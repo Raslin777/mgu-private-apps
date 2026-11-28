@@ -1,0 +1,29 @@
+"""Write the release catalog and checksums for the already-built app."""
+from pathlib import Path
+from urllib.parse import quote
+import argparse
+import hashlib
+import json
+
+ROOT = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument('--base-url', required=True)
+args = parser.parse_args()
+if not args.base_url.startswith('https://'):
+    raise SystemExit('HTTPS release base URL required')
+manifest = json.loads((ROOT / 'apps' / 'road_sight' / 'app.json').read_text())
+version = manifest['version']
+dist = ROOT / 'dist'
+asset = dist / ('road_sight@' + version + '.tgz')
+digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+catalog = {'schema': 2, 'components': [{
+    'id': 'road_sight', 'kind': 'app', 'version': version,
+    'title': 'Road Sight', 'mguHmi': ['ID7'], 'uninstallable': True,
+    'artifact': {'name': asset.name, 'url': args.base_url.rstrip('/') + '/' + quote(asset.name, safe=''),
+                 'size': asset.stat().st_size, 'sha256': digest}
+}]}
+target = dist / 'catalog.json'
+target.write_text(json.dumps(catalog, indent=2) + '\n', encoding='utf-8')
+(dist / 'SHA256SUMS.txt').write_text(digest + '  ' + asset.name + '\n' +
+    hashlib.sha256(target.read_bytes()).hexdigest() + '  catalog.json\n', encoding='utf-8')
+print(target)

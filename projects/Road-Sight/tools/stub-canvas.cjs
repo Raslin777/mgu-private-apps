@@ -1,0 +1,34 @@
+'use strict';
+// A canvas that draws nothing and checks what it is asked to draw: every
+// coordinate must be a finite number, every colour a hex colour, every text a
+// string. Offers only the methods the head unit's drawing surface has.
+function stubCanvas() {
+    const calls = [], texts = [];
+    const finite = (what, values) => values.forEach(v => { if (typeof v !== 'number' || !isFinite(v)) throw new Error(what + ' got ' + String(v)); });
+    const colour = (what, c) => { if (typeof c !== 'string' || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)) throw new Error(what + ' colour ' + String(c)); };
+    const shape = (what, numbers, c) => { finite(what, numbers); colour(what, c); calls.push([what].concat(numbers)); return cv; };
+    const cv = { calls: calls, texts: texts,
+        clear(c) { colour('clear', c); calls.push(['clear']); return cv; },
+        fillRect(x, y, w, h, c) { return shape('fillRect', [x, y, w, h], c); },
+        gradientRect(x, y, w, h, stops) {
+            stops.forEach(s => { finite('gradient stop', [s[0]]); colour('gradient stop', s[1]); });
+            return shape('gradientRect', [x, y, w, h], stops[0][1]);
+        },
+        roundRect(x, y, w, h, r, c) { return shape('roundRect', [x, y, w, h, r], c); },
+        circle(x, y, r, c) { return shape('circle', [x, y, r], c); },
+        line(xa, ya, xb, yb, width, c) { return shape('line', [xa, ya, xb, yb, width], c); },
+        quad(pts, c) {
+            if (!Array.isArray(pts) || pts.length !== 4) throw new Error('quad needs four corners');
+            return shape('quad', pts.reduce((all, p) => all.concat([p[0], p[1]]), []), c);
+        },
+        text(str, x, y, size, c, opts) {
+            if (typeof str !== 'string') throw new Error('text got ' + typeof str);
+            finite('text', [x, y, size]); colour('text', c);
+            texts.push({ text: str, x: x, y: y, size: size, opts: opts || {} });
+            calls.push(['text', x, y, size]);
+            return str.length * size * 0.5;
+        },
+        textWidth(str, size) { return String(str).length * size * 0.5; } };
+    return cv;
+}
+module.exports = { stubCanvas };

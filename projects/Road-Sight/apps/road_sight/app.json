@@ -1,8 +1,8 @@
 {
  "id": "road_sight",
  "title": "Road Sight",
- "description": "Lists everything the car reports about what it sees: lanes, signs, traffic lights, objects and warnings. Read-only, not car-tested.",
- "version": "0.1.0",
+ "description": "Draws what the front camera reports (lane lines, road users, signs) and lists every value. Read-only.",
+ "version": "0.3.0",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -13,6 +13,10 @@
    "kind": "canvas",
    "title": "Road Sight",
    "buttons": [
+    [
+     "BTN_SCENE",
+     "Scene"
+    ],
     [
      "BTN_PREV",
      "Previous"
@@ -41,17 +45,12 @@
   }
  ],
  "signals": {
-  "de.bmw.environmentalmodel.LaneBoundariesLegacy2": {
+  "de.bmw.environmentalmodel.LaneBoundaries": {
    "_instances": "1",
-   "_optional": "Lanes: LaneBoundariesLegacy2",
+   "_optional": "Lanes: LaneBoundaries",
    "_broadcasts": [
-    "laneMarkingEgoLeftHandGeometry",
-    "laneMarkingEgoLeftHandProperty",
-    "laneMarkingEgoRightHandGeometry",
-    "laneMarkingEgoRightHandProperty",
-    "laneMarkingExtensionLeftRight",
-    "laneMarkingList",
-    "laneMarkingNext"
+    "LaneBoundaries",
+    "LaneChange"
    ]
   },
   "de.bmw.environmentalmodel.LaneBoundariesLegacy": {
@@ -69,21 +68,6 @@
     "laneMarkingNextRightGeometry"
    ]
   },
-  "de.bmw.sensors.road.SemanticLaneDescription": {
-   "_instances": "1",
-   "_optional": "Lanes: SemanticLaneDescription",
-   "_broadcasts": [
-    "semanticLaneDescription"
-   ]
-  },
-  "de.bmw.environmentalmodel.LaneBoundaries": {
-   "_instances": "1",
-   "_optional": "Lanes: LaneBoundaries",
-   "_broadcasts": [
-    "LaneBoundaries",
-    "LaneChange"
-   ]
-  },
   "de.bmw.environmentalmodel.Lanes": {
    "_instances": "1",
    "_optional": "Lanes: Lanes",
@@ -91,13 +75,6 @@
     "LaneChange",
     "LanesDetection",
     "VerticalCurvatureEgoLane"
-   ]
-  },
-  "de.bmw.environmentalmodel.LaneChangeInformation": {
-   "_instances": "1",
-   "_optional": "Lanes: LaneChangeInformation",
-   "_broadcasts": [
-    "laneChange"
    ]
   },
   "de.bmw.environmentalmodel.Road": {
@@ -114,19 +91,19 @@
     "LplData"
    ]
   },
+  "de.bmw.environmentalmodel.SignRecognitionFrontCamera": {
+   "_instances": "1",
+   "_optional": "Signs: SignRecognitionFrontCamera",
+   "_broadcasts": [
+    "TrafficSignRecognitionFrontCamera"
+   ]
+  },
   "de.bmw.environmentalmodel.SignRecognitionFrontCameraLegacy": {
    "_instances": "1",
    "_optional": "Signs: SignRecognitionFrontCameraLegacy",
    "_broadcasts": [
     "RecognitionTrafficSignCamera",
     "recognitionTrafficSignCamera2"
-   ]
-  },
-  "de.bmw.environmentalmodel.SignRecognitionFrontCamera": {
-   "_instances": "1",
-   "_optional": "Signs: SignRecognitionFrontCamera",
-   "_broadcasts": [
-    "TrafficSignRecognitionFrontCamera"
    ]
   },
   "de.bmw.dass.TrafficSignRecognition": {
@@ -143,28 +120,18 @@
     "RecognitionTrafficLightCamera"
    ]
   },
-  "de.bmw.sensors.objects.RecogFrontCameraLightDetection": {
+  "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2": {
    "_instances": "1",
-   "_optional": "Lights: RecogFrontCameraLightDetection",
+   "_optional": "Objects: ObjectRecognitionFrontCamera2",
    "_broadcasts": [
-    "MainBeamAssistantDataObject11",
-    "MainBeamAssistantDataObject12",
-    "MainBeamAssistantDataObject15",
-    "controlHighBeamAssistant",
-    "mEObjectID1",
-    "mEObjectID2",
-    "mainBeamAssistantDataObject1",
-    "mainBeamAssistantDataObject10",
-    "mainBeamAssistantDataObject13",
-    "mainBeamAssistantDataObject14",
-    "mainBeamAssistantDataObject2",
-    "mainBeamAssistantDataObject3",
-    "mainBeamAssistantDataObject4",
-    "mainBeamAssistantDataObject5",
-    "mainBeamAssistantDataObject6",
-    "mainBeamAssistantDataObject7",
-    "mainBeamAssistantDataObject8",
-    "mainBeamAssistantDataObject9"
+    "ObjectMovement",
+    "ObjectMovementStandardDeviation",
+    "ObjectPolarCoordinates",
+    "ObjectPosition",
+    "ObjectPositionStandardDeviation",
+    "ObjectProbability",
+    "ObjectRecognition",
+    "ObjectSensorSpecificFrontCamera"
    ]
   },
   "de.bmw.environmentalmodel.DAADataServer": {
@@ -180,54 +147,6 @@
     "RoadModel"
    ]
   },
-  "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera": {
-   "_instances": "1",
-   "_optional": "Objects: ObjectRecognitionFrontCamera",
-   "_broadcasts": [
-    "ObjectMovement",
-    "ObjectMovementStandardDeviation",
-    "ObjectPosition",
-    "ObjectPositionStandardDeviation",
-    "ObjectProbability",
-    "ObjectRecognition",
-    "ObjectSensorSpecificFrontCamera"
-   ]
-  },
-  "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2": {
-   "_instances": "1",
-   "_optional": "Objects: ObjectRecognitionFrontCamera2",
-   "_broadcasts": [
-    "ObjectMovement",
-    "ObjectMovementStandardDeviation",
-    "ObjectPolarCoordinates",
-    "ObjectPosition",
-    "ObjectPositionStandardDeviation",
-    "ObjectProbability",
-    "ObjectRecognition",
-    "ObjectSensorSpecificFrontCamera"
-   ]
-  },
-  "de.bmw.environmentalmodel.FusedSensorDetectionData": {
-   "_instances": "1",
-   "_optional": "Objects: FusedSensorDetectionData",
-   "_broadcasts": [
-    "objects"
-   ]
-  },
-  "de.bmw.sensors.objects.RecogFrontCameraObjectlist": {
-   "_instances": "1",
-   "_optional": "Objects: RecogFrontCameraObjectlist",
-   "_broadcasts": [
-    "objectlistTCP"
-   ]
-  },
-  "de.bmw.dass.pad.communication.ObjectListSuAAR": {
-   "_instances": "1",
-   "_optional": "Objects: ObjectListSuAAR",
-   "_broadcasts": [
-    "suAARObjectList"
-   ]
-  },
   "de.bmw.dass.GapVehicleAhead": {
    "_instances": "1",
    "_optional": "Objects: GapVehicleAhead",
@@ -241,46 +160,10 @@
    "FrontDistanceNotificationPDC2": "s",
    "RearDistanceNotificationPDC2": "s"
   },
-  "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": {
-   "_instances": "1",
-   "_optional": "Warnings: LateralCollisionAvoidance",
-   "lateralCollisionAvoidanceQualifiers": "s",
-   "_broadcasts": [
-    "requestWarningSteeringWheelExteriorMirror"
-   ]
-  },
-  "de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance": {
-   "_instances": "1",
-   "_optional": "Warnings: AssistedDrivingViewLateralCollisionAvoidance",
-   "_broadcasts": [
-    "assistedDrivingViewLcaInput"
-   ]
-  },
-  "de.bmw.dass.AssistedDrivingViewFunctionInput": {
-   "_instances": "1",
-   "_optional": "Warnings: AssistedDrivingViewFunctionInput",
-   "_broadcasts": [
-    "assistedDrivingViewFunctionInputIbVip"
-   ]
-  },
-  "de.bmw.dass.pad.communication.AssistedDrivingViewLateralFunctionInput": {
-   "_instances": "1",
-   "_optional": "Warnings: AssistedDrivingViewLateralFunctionInput",
-   "_broadcasts": [
-    "lateralFunctionInputAssistedDrivingView"
-   ]
-  },
   "de.bmw.environmentalmodel.environmentalconditions.Weather": {
    "_instances": "1",
    "_optional": "Conditions: Weather",
    "RecognitionWeather": "s"
-  },
-  "de.bmw.environmentalmodel.environmentalconditions.BlockageAndWeatherFrontCameraMain": {
-   "_instances": "1",
-   "_optional": "Conditions: BlockageAndWeatherFrontCameraMain",
-   "_broadcasts": [
-    "blockageAndWeatherFrontcameraMain"
-   ]
   },
   "de.bmw.environmentalmodel.EgoMotionLegacy": {
    "_instances": "1",
@@ -288,13 +171,6 @@
    "_broadcasts": [
     "ProperMotionVehicle",
     "ProperMotionVehicleStandardDeviation"
-   ]
-  },
-  "de.bmw.environmentalmodel.roadforesight.AutonomousDrivingOffboardRoadApproval": {
-   "_instances": "1",
-   "_optional": "Conditions: AutonomousDrivingOffboardRoadApproval",
-   "_broadcasts": [
-    "autonomousDrivingRoadApprovalOffboard"
    ]
   }
  },

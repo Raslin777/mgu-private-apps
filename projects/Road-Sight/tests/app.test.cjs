@@ -11,7 +11,9 @@ const services = require('../apps/road_sight/services');
 const { Collector } = require('../apps/road_sight/collector');
 const { flatten, oneLine } = require('../apps/road_sight/flatten');
 const view = require('../apps/road_sight/view');
+const { stubCanvas } = require('../tools/stub-canvas.cjs');
 const quiet = { info() {}, warn() {} };
+const texts = cv => cv.texts.map(t => t.text);
 
 function fakeSignals(options) {
     const opts = options || {};
@@ -42,8 +44,19 @@ test('manifest declares exactly the generated services, read-only', () => {
         assert.equal(block._methods, undefined);
         for (const [key, value] of Object.entries(block)) if (key[0] !== '_') assert.equal(value, 's');
     }
-    assert.ok(services.length >= 20);
-    assert.ok(services.some(s => s.evidence === 'A') && services.some(s => s.evidence === 'B'));
+    assert.ok(services.length >= 8);
+    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions'].indexOf(s.group) >= 0, s.group);
+    for (const s of services) assert.ok(['S', 'O'].indexOf(s.evidence) >= 0, s.name + ' was not seen on the test car');
+    // the scene page needs these
+    for (const [name, member] of [['LaneBoundaries', 'LaneBoundaries'], ['ObjectRecognitionFrontCamera2', 'ObjectPosition'],
+        ['ObjectRecognitionFrontCamera2', 'ObjectRecognition'], ['ObjectRecognitionFrontCamera2', 'ObjectMovement'],
+        ['ObjectRecognitionFrontCamera2', 'ObjectSensorSpecificFrontCamera'], ['SignRecognitionFrontCamera', 'TrafficSignRecognitionFrontCamera'],
+        ['TrafficLightRecognitionFrontCameraLegacy', 'RecognitionTrafficLightCamera'], ['GapVehicleAhead', 'GapVehicleDrivingAhead'],
+        ['Weather', 'RecognitionWeather']]) {
+        const s = services.find(x => x.name === name);
+        assert.ok(s && s.events.concat(s.fields).indexOf(member) >= 0, name + '.' + member);
+    }
+    assert.deepEqual(spec.screens[0].buttons.map(b => b[0]), ['BTN_SCENE', 'BTN_PREV', 'BTN_NEXT', 'BTN_OVERVIEW', 'BTN_LIVE', 'BTN_MORE', 'BTN_LOG']);
 });
 
 test('collector subscribes to every member, counts events and keeps the latest value', async () => {
@@ -104,7 +117,7 @@ test('flatten names every value, summarises lists and prints bytes as hex', () =
     assert.equal(oneLine({ a: Buffer.from([1, 255]) }, 80), '{"a":"hex:01ff"}');
 });
 
-test('pages: overview first, one page per service, live-only filters, long values split into parts', async () => {
+test('pages: scene first, then overview, one page per service; live-only filters; long values split into parts', async () => {
     const signals = fakeSignals();
     const collector = new Collector(signals, services, quiet, { logFirst: () => false });
     await collector.start();
@@ -113,28 +126,56 @@ test('pages: overview first, one page per service, live-only filters, long value
     signals.handlers[s.iface + '|' + s.events[0]](big);
     const snap = collector.snapshot();
     const all = view.pages(snap, false), live = view.pages(snap, true);
+    assert.equal(all[0].kind, 'scene'); assert.equal(all[1].kind, 'overview');
     const overview = all.filter(p => p.kind === 'overview').length;
-    assert.equal(all.length, overview + services.length); assert.equal(live.length, overview + 1);
-    const texts = [];
-    const cv = { clear() {}, text(t) { texts.push(String(t)); }, roundRect() {} };
-    for (let page = 0; page < all.length; page++) view.draw(cv, { snapshot: snap, liveOnly: false, page, scroll: 0 });
-    for (const svc of services) assert.ok(texts.some(t => t === svc.name.slice(0, 40) || t === svc.name.slice(0, 44)), svc.name);
-    texts.length = 0;
-    const at = view.draw(cv, { snapshot: snap, liveOnly: true, page: 99, scroll: 1 });
+    assert.equal(all.length, 1 + overview + services.length); assert.equal(live.length, 1 + overview + 1);
+    const cv = stubCanvas();
+    const kinds = [];
+    for (let page = 0; page < all.length; page++) kinds.push(view.draw(cv, { snapshot: snap, liveOnly: false, page, scroll: 0, now: 0 }).kind);
+    assert.deepEqual(kinds.slice(0, 2), ['scene', 'overview']);
+    for (const svc of services) assert.ok(texts(cv).some(t => t === svc.name.slice(0, 40) || t === svc.name.slice(0, 44)), svc.name);
+    const part = stubCanvas();
+    const at = view.draw(part, { snapshot: snap, liveOnly: true, page: 99, scroll: 1, now: 0 });
     assert.equal(at.index, live.length - 1, 'an out-of-range page is clamped');
-    assert.ok(texts.some(t => /part 2\//.test(t)), 'More lines moves to the next part');
-    assert.ok(texts.some(t => t === 'field40' || t === 'field45'));
+    assert.ok(texts(part).some(t => /part 2\//.test(t)), 'More lines moves to the next part');
+    assert.ok(texts(part).some(t => t === 'field40' || t === 'field45'));
+});
+
+test('nothing is drawn under the strip the display covers, and long values keep their end', async () => {
+    const signals = fakeSignals();
+    const collector = new Collector(signals, services, quiet, { logFirst: () => false });
+    await collector.start();
+    const s = services.find(x => x.name === 'GapVehicleAhead');
+    signals.handlers[s.iface + '|DataFrontVehicleExtended']({ frontVehicleExtendedObjectID: 79,
+        frontVehicleExtendedStatusMove: 'STOPPED_OBJECT_MOVEMENT_DIRECTION_WAS_SAME_AS_EGOVEHICLE', frontVehicleExtendedWidth: 17 });
+    const snap = collector.snapshot();
+    const list = view.pages(snap, false);
+    for (let page = 0; page < list.length; page++) {
+        const cv = stubCanvas();
+        view.draw(cv, { snapshot: snap, liveOnly: false, page, scroll: 0, now: 0 });
+        for (const t of cv.texts) {
+            assert.ok(t.y - t.size * 0.8 >= 30, 'page ' + page + ': "' + t.text + '" would be cut off at the top');
+            assert.ok(t.y <= 516, 'page ' + page + ': "' + t.text + '" is below the canvas');
+        }
+    }
+    const cv = stubCanvas();
+    view.draw(cv, { snapshot: snap, liveOnly: false, page: list.findIndex(p => p.iface === s.iface), scroll: 0, now: 0 });
+    const shown = texts(cv).find(t => /^STOPPED/.test(t));
+    assert.ok(shown, 'the long value is on the page');
+    assert.match(shown, /EGOVEHICLE$/, 'its end, which tells the values apart, is still there: ' + shown);
 });
 
 test('main: background collects without a screen; buttons page, filter and log; shutdown closes everything', async () => {
     let implementation;
     const signals = fakeSignals();
     const fakeProcess = new EventEmitter();
+    let clock = 5000;
+    const FakeDate = { now: () => clock };
     vm.runInNewContext(fs.readFileSync(path.join(app, 'main.js'), 'utf8'), {
         require(name) {
             if (name === './kit/mgu') return { run(config) { implementation = config; } };
             return require(path.join(app, name));
-        }, process: fakeProcess, Date, Promise, Math, Object, String, JSON
+        }, process: fakeProcess, Date: FakeDate, Promise, Math, Object, String, JSON
     });
     const settings = { values: Object.fromEntries(spec.settings.map(s => [s.key, s.default])),
         get(k) { return this.values[k]; }, set(k, v) { this.values[k] = v; } };
@@ -142,18 +183,29 @@ test('main: background collects without a screen; buttons page, filter and log; 
     const log = { info(m) { logged.push(m); }, warn(m) { logged.push(m); } };
     const bg = await implementation.background({ app: platform, settings, log, signals });
     await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
-    for (let i = 0; i < 200 && Object.keys(signals.handlers).length < 88; i++) await new Promise(resolve => setImmediate(resolve));
+    for (let i = 0; i < 200 && Object.keys(signals.handlers).length < services.reduce((n, s) => n + s.events.length + s.fields.length, 0); i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(bg.snapshot().length, services.length);
     const s = services[0];
     signals.handlers[s.iface + '|' + s.events[0]]({ a: 1 });
-    const buttons = {}; let frame, draws = 0;
+    const buttons = {}, frames = []; let frame, asked;
     await implementation.start({ background: bg, settings, log,
-        ui: { onClick(id, fn) { buttons[id] = fn; }, image() { draws++; } },
-        canvas() { return { clear() {}, text() {}, roundRect() {} }; }, loop(state, fps, fn) { frame = fn; fn(); } });
+        ui: { onClick(id, fn) { buttons[id] = fn; }, image(name, cv) { frames.push(cv); } },
+        canvas() { return stubCanvas(); }, loop(state, fps, fn) { frame = fn; asked = fps; fn(); } });
+    const title = () => texts(frames[frames.length - 1]);
     for (const [id] of spec.screens[0].buttons) assert.equal(typeof buttons[id], 'function', id);
-    buttons.BTN_NEXT(); frame(); buttons.BTN_PREV(); buttons.BTN_PREV(); frame(); buttons.BTN_MORE(); frame();
-    buttons.BTN_LIVE(); assert.equal(settings.get('liveOnly'), true); frame();
-    buttons.BTN_OVERVIEW(); frame(); assert.ok(draws >= 5);
+    assert.ok(asked >= 5, 'the scene is asked to refresh several times a second');
+    assert.equal(frames.length, 1); assert.ok(title().indexOf('SCENE') >= 0, 'the app opens on the scene');
+    frame(); assert.equal(frames.length, 1, 'a frame asked for too soon is not drawn');
+    clock += 150; frame(); assert.equal(frames.length, 2, 'the scene is redrawn after a tenth of a second');
+    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'Next goes to the overview');
+    clock += 150; frame(); assert.equal(frames.length, 3, 'a list page is not redrawn that often');
+    clock += 400; frame(); assert.equal(frames.length, 4);
+    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf(services[0].name) >= 0);
+    buttons.BTN_MORE(); frame(); buttons.BTN_PREV(); buttons.BTN_PREV(); frame(); assert.ok(title().indexOf('SCENE') >= 0);
+    buttons.BTN_PREV(); frame(); assert.ok(title().indexOf(services[services.length - 1].name.slice(0, 44)) >= 0, 'Previous wraps to the last page');
+    buttons.BTN_LIVE(); assert.equal(settings.get('liveOnly'), true); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
+    buttons.BTN_SCENE(); frame(); assert.ok(title().indexOf('SCENE') >= 0);
+    buttons.BTN_OVERVIEW(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
     buttons.BTN_LOG(); assert.ok(logged.some(m => /snapshot: 1 members with data/.test(m)));
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);

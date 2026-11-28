@@ -1,70 +1,101 @@
 'use strict';
 // Draws the app's pages with SIMULATED values, using the app kit's own canvas.
-// The numbers are invented to show the layout; they are not from a car.
+// The numbers are invented to show the layout; they are not a recording from a car.
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const { Canvas } = require(path.join(root, '.cache', 'idrive-kit', 'kit', 'runtime', 'canvas'));
 const services = require('../apps/road_sight/services');
 const { Collector } = require('../apps/road_sight/collector');
 const { draw, pages } = require('../apps/road_sight/view');
+
+// ---- an invented moment on a three-lane road ----
+const line = (y, angle, curve, len) => ({ laneBoundaryInvalidFlags: 0, statusMeasurement: 'ELEMENT_MEASURED', existenceProbability: 0.98,
+    modelQualifier: 'LANE_BOUNDARY_MODEL_AVAILABLE', pointSegment1: { x: 0, y: y }, baseSegment1: { angle: angle, curvature: curve },
+    parametersSegment1: { curvatureChange: 0.000004, validLength: len }, parametersSegment2: { curvatureChange: 0, validLength: 18 }, id: 1, accuracyLevel: 2 });
+const mark = (type, colour) => ({ width: 0.15, typeInfo: { type: type, existenceProbability: 0.9 }, color: colour });
+// [x ahead, y left, class, movement, lane, speed, heading, brake, indicator]
+const USERS = [
+    [27.5, 0.1, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 12.6, 0.01, 'REGULAR_BRAKING', 'NO_FLASHING'],
+    [48, 3.7, 'TRUCK_BUS_VAN', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_NEXT_LANE_LEFT', 14.8, 0.02, 'NO_BRAKING', 'NO_FLASHING'],
+    [14, -3.6, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_NEXT_LANE_RIGHT', 13.9, 0.0, 'NO_BRAKING', 'FLASHING_LEFT'],
+    [62, 8.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 13.3, 3.13, 'NO_BRAKING', 'NO_FLASHING'],
+    [36, 9.1, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 12.1, 3.14, 'NO_BRAKING', 'NO_FLASHING'],
+    [22, -7.2, 'PEDESTRIAN', 'STATIONARY_OR_PARKING_OBJECT_UNKNOWN', 'INITIALIZATION_UNKNOWN', 0.1, 0, 'NO_BRAKING', 'NO_FLASHING'],
+    [80, 0.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 15.2, 0.03, 'NO_BRAKING', 'NO_FLASHING']
+];
+const pad = (items, blank) => items.concat(new Array(20 - items.length).fill(blank));
+const stamp = { nanoseconds: 31250000, seconds: 4821, sync_state: 'KSTDTIMESTAMPSYNCSTATE_INSYNC' };
+const head = { length: 0, counter: 12, dataID: 7, cRC: 0, timestamp: stamp, eventDataQualifier: 'EVENT_DATA_AVAILABLE', numberOfObjects: USERS.length };
+const sign = (type, form, value, x, y, z, right) => ({ timestamp: 4821, value: value, type: type, trafficSignForm: form,
+    position: { left: !right, right: right, overhead: false }, firstSupplementalType: 'SIGNAL_UNFILLED', secondSupplementalType: 'SIGNAL_UNFILLED',
+    additionalInfo: 'NO_ADDITIONAL_RESTRICTION', variable: false, location: { locationInvalidFlags: 0, x: x, y: y, z: z } });
+const noSign = { timestamp: 0, value: 0, type: 'SIGNAL_UNFILLED', trafficSignForm: 'SIGNAL_UNFILLED', position: { left: false, right: false, overhead: false }, location: { x: 0, y: 0, z: 0 } };
 const SAMPLES = {
-    'LaneBoundariesLegacy2|laneMarkingList': { cRCLaneMarkingList: 142, aliveLaneMarkingList: 7, cHLLaneMarkingList: 3, nanoseconds: 31250,
-        eventDataQualifier: 1, secondsLaneMarking: 4821, extendedQualifierLaneMarking: 0, laneRoutingLaneMarking: 1,
-        synchronizationStatusLaneMarking: 1, integrityLaneBoundaries: 2, dummy1: 0 },
-    'LaneBoundariesLegacy2|laneMarkingEgoLeftHandGeometry': { cRCLaneMarkingEgoLeftHandGeometry: 88, aliveLaneMarkingEgoLeftHandGeometry: 7,
-        cHLLaneMarkingEgoLeftHandGometry: 3, rangeLaneMarkingEgoLeftHand: 46, coefficient0LaneMarkingEgoLeftHand: 588,
-        coefficient1LaneMarkingEgoLeftHand: 511, coefficient2LaneMarkingEgoLeftHand: 514, coefficient3LaneMarkingEgoLeftHand: 2047 },
-    'LaneBoundariesLegacy2|laneMarkingEgoLeftHandProperty': { cRCLaneMarkingEgoLeftHandProperty: 201, aliveLaneMarkingEgoLeftHandProperty: 7,
-        cHLLaneMarkingEgoLeftHandProperty: 3, iDLaneMarkingEgoLeftHand: 4, subsistenceProbabilityLaneMarkingEgoLeftHand: 14,
-        statusMeasurmentLaneMarkingEgoLeftHand: 1, dummy1: 0, typeLaneMarkingEgoLeftHand: 2, colorLaneMarkingEgoLeftHand: 1,
-        branchLaneMarkingEgoLeftHand: 0, dummy2: 0, distanceBranchLaneMarkingEgoLeftHand: 63, qualityLaneWidtLaneMarkingNextLeftHand: 3,
-        laneWidthLaneMarkingNextLeftHand: 175 },
-    'LaneBoundariesLegacy2|laneMarkingEgoRightHandGeometry': { cRCLaneMarkingEgoRightHandGeometry: 19, aliveLaneMarkingEgoRightHandGeometry: 7,
-        cHLLaneMarkingEgoRightHandGometry: 3, rangeLaneMarkingEgoRightHand: 44, coefficient0LaneMarkingEgoRightHand: 436,
-        coefficient1LaneMarkingEgoRightHand: 510, coefficient2LaneMarkingEgoRightHand: 514, coefficient3LaneMarkingEgoRightHand: 2047 },
-    'LaneBoundariesLegacy2|laneMarkingExtensionLeftRight': { widthLaneBoundaryEgoRight: 15, widthLaneBoundaryEgoLeft: 12,
-        ratioLaneBoundaryEgoRight: 255, ratioLaneBoundaryEgoLeft: 40 },
-    'SignRecognitionFrontCameraLegacy|RecognitionTrafficSignCamera': { trafficSignID: 3, trafficSignType: 1, trafficSignAddOnType1: 63,
-        trafficSignAddOnType2: 63, qualityRecognitionTrafficSign: 3, trafficSignValue: 13, speedLimitUnitOfMeasurement: 1,
-        trafficSignPositionX: 84, trafficSignPositionY: 131, trafficSignPositionZ: 9, trafficSignStatus: 1 },
-    'TrafficLightRecognitionFrontCameraLegacy|RecognitionTrafficLightCamera': { trafficLightID: 2, trafficLightPositionX: 120,
-        trafficLightPositionY: 128, trafficLightPositionZ: 22, trafficLightStatus: 1, trafficLightArrow: 0, trafficLightIndicateDirection: 0,
-        trafficLightColor: 3, qualityRecognitionTrafficLight: 2 },
-    'GapVehicleAhead|GapVehicleDrivingAhead': { gapVehicleDrivingAhead: 412, statusGapVehicleDrivingAhead: 1 },
-    'ParkDistanceInformation|FrontDistanceNotificationPDC2': { distanceFrontLeft: 255, distanceFrontMiddleLeft: 255, distanceFrontMiddleRight: 255, distanceFrontRight: 255 },
-    'LateralCollisionAvoidance|lateralCollisionAvoidanceQualifiers': { qualifierLaneChangeWarning: 9,
-        statusLaneChangeWarning: { statusLaneChangeWarningLeft: 'NO_WARNING', statusLaneChangeWarningRight: 'WARNING' } }
+    'LaneBoundaries|LaneBoundaries': { length: 1201, counter: 3, dataID: 1, cRC: 0, timestamp: 4821, eventDataQualifier: 'EVENT_DATA_AVAILABLE',
+        extendedQualifier: 'NORMAL_OPERATION_MODE',
+        laneRecognitionFront: { laneRecognitionInvalidFlags: 0, widthEgoLane: 3.5, routing: 'LANE_ROUTING_REGULAR', visibilityConditions: 'REGULAR_ENVIRONMENT_CONDITIONS' },
+        laneBoundaryFront: [line(1.75, 0.004, -0.0009, 62), line(-1.75, 0.004, -0.0009, 60), line(5.3, 0.004, -0.0009, 55), line(-5.25, 0.004, -0.0009, 48)],
+        laneBoundaryPropertiesFront: [mark('DASHED', 'WHITE'), mark('DASHED', 'WHITE'), mark('DOUBLE_LINE_UNCROSSABLE', 'YELLOW'), mark('SOLID', 'WHITE')] },
+    'ObjectRecognitionFrontCamera2|ObjectPosition': Object.assign({}, head, {
+        objectPositionInfo: pad(USERS.map(u => ({ objectPositionInfoInvalidFlags: 0, positionX: u[0], positionY: u[1] })), { objectPositionInfoInvalidFlags: 3, positionX: 0, positionY: 0 }),
+        objectDimensionInfo: pad(USERS.map(u => ({ objectDimensionInfoInvalidFlags: 1, length: 0, width: /TRUCK/.test(u[2]) ? 2.5 : /PEDES/.test(u[2]) ? 0.6 : 1.85, heigth: /TRUCK/.test(u[2]) ? 3.4 : /PEDES/.test(u[2]) ? 1.75 : 1.5 })), { length: 0, width: 0, heigth: 0 }) }),
+    'ObjectRecognitionFrontCamera2|ObjectRecognition': Object.assign({}, head, { extendedQualifier: 'NORMAL_OPERATION_MODE',
+        objectRecognitionInfo: pad(USERS.map((u, i) => ({ statusMeasurement: 'ELEMENT_MEASURED', statusMovement: u[3], classificationType: u[2],
+            modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: 70 + i, referencePoint: u[6] > 1 ? 'MIDDLE_FRONT' : 'MIDDLE_REAR' })),
+        { statusMeasurement: 'SIGNAL_UNFILLED', statusMovement: 'SIGNAL_UNFILLED', classificationType: 'SIGNAL_UNFILLED', objectID: 255 }) }),
+    'ObjectRecognitionFrontCamera2|ObjectMovement': Object.assign({}, head, {
+        objectMovementInfo: pad(USERS.map(u => ({ objectMovementInfoInvalidFlags: 0, speedAbsoluteX: u[5] * Math.cos(u[6]), speedAbsoluteY: u[5] * Math.sin(u[6]),
+            accelerationAbsoluteX: 0, accelerationAbsoluteY: 0, yawAngle: u[6], yawSpeed: 0 })), { speedAbsoluteX: 0, speedAbsoluteY: 0, yawAngle: 0, yawSpeed: 0 }) }),
+    'ObjectRecognitionFrontCamera2|ObjectSensorSpecificFrontCamera': Object.assign({}, head, {
+        objectFrontCameraInfo: pad(USERS.map(u => ({ statusFlashlight: u[8], statusBrakingLight: u[7], percentageOwnDrivingLane: 0, iTTC: 0 })),
+            { statusFlashlight: 'SIGNAL_UNFILLED', statusBrakingLight: 'SIGNAL_UNFILLED' }) }),
+    'SignRecognitionFrontCamera|TrafficSignRecognitionFrontCamera': { timestamp: 4821, eventDataQualifier: 'EVENT_DATA_AVAILABLE', extendedQualifier: 'NORMAL_OPERATION_MODE',
+        trafficSignRecognition: { version: 98, visibilityCondition: 'REGULAR_ENVIRONMENT_CONDITIONS', numberSigns: 2, speedLimitUnit: 'MPH' },
+        trafficSign: pad([sign('SPEED_LIMIT', 'RECTANGLE', 45, 33, -8.2, 2.6, true), sign('DS_ROAD_WORKS', 'DIAMOND', 0, 54, -8.6, 2.9, true)], noSign) },
+    'TrafficLightRecognitionFrontCameraLegacy|RecognitionTrafficLightCamera': { trafficLightID: 3, trafficLightPositionX: 252, trafficLightPositionY: 124,
+        trafficLightPositionZ: 86, trafficLightStatus: 0, trafficLightArrow: 0, trafficLightIndicateDirection: 0, trafficLightColor: 2, qualityRecognitionTrafficLight: 10 },
+    'GapVehicleAhead|GapVehicleDrivingAhead': { qualifierFunctionVehicleDrivingAhead: 'FUNKTION_VERFUEGBAR', statusMeasurementVehicleDrivingAhead: 'ELEMENT__GEMESSEN',
+        gapVehicleDrivingAhead: 28, vehicleTypeVehicleDrivingAhead: 'ZWEISPURIGES_FAHRZEUG', lampStatusVehicleDrivingAhead: 'LICHT_AN' },
+    'GapVehicleAhead|DataFrontVehicle': { frontVehicleObjectID: 70, frontVehicleSpeedX: 1500, frontVehicleSpeedY: 1500, frontVehicleGapX: 56, frontVehicleGapY: 1503,
+        qualifierEventDataFunctionFrontVehicle: 'EVENT_DATA_AVAILABLE', qualifierExtendedFunctionFrontVehicle: 'NORMAL_OPERATION_MODE' },
+    'Weather|RecognitionWeather': { rangeOfSightCamera: 'UNKNOWN', statusWeatherCamera: 'CLEAR', statusWeatherIntensityCamera: 0 }
 };
-const RATES = { LaneBoundariesLegacy2: 200, SignRecognitionFrontCameraLegacy: 1000, TrafficLightRecognitionFrontCameraLegacy: 500,
-    GapVehicleAhead: 100, ParkDistanceInformation: 250, LateralCollisionAvoidance: 2000 };
-async function main() {
+const PERIOD = { LaneBoundaries: 60, ObjectRecognitionFrontCamera2: 60, SignRecognitionFrontCamera: 100, TrafficLightRecognitionFrontCameraLegacy: 60,
+    GapVehicleAhead: 60, Weather: 200 };
+
+// A collector that has "driven" for a minute with the samples above (all of them, or only the named services).
+async function simulated(only) {
     let now = 0;
     const handlers = {}, quiet = { info() {}, warn() {} };
-    const offered = ['LaneBoundariesLegacy', 'SemanticLaneDescription', 'TrafficSignRecognition'];
     const signals = { async proxy(iface) { return { iface: iface }; },
-        async onAvailable(p, fn) { const n = p.iface.split('.').pop(); fn(!!RATES[n] || offered.indexOf(n) >= 0); },
+        async onAvailable(p, fn) { fn(!!PERIOD[p.iface.split('.').pop()]); },
         async on(p, name, fn) { handlers[p.iface.split('.').pop() + '|' + name] = fn; } };
     const collector = new Collector(signals, services, quiet, { now: () => now, logFirst: () => false });
     await collector.start();
-    // twelve simulated minutes of driving
-    for (now = 0; now <= 720000; now += 50) Object.keys(SAMPLES).forEach(key => {
-        const period = RATES[key.split('|')[0]];
-        if (now % period === 0 && handlers[key]) handlers[key](SAMPLES[key]);
+    for (now = 0; now <= 60000; now += 20) Object.keys(SAMPLES).forEach(key => {
+        if (only && only.indexOf(key.split('|')[0]) < 0) return;
+        if (now % PERIOD[key.split('|')[0]] === 0 && handlers[key]) handlers[key](SAMPLES[key]);
     });
-    now = 720080;
-    const snap = collector.snapshot();
+    now = 60040;
+    return collector.snapshot();
+}
+async function main() {
+    const { Canvas } = require(path.join(root, '.cache', 'idrive-kit', 'kit', 'runtime', 'canvas'));
+    const snap = await simulated();
     const dir = path.join(root, 'preview'); fs.mkdirSync(dir, { recursive: true });
+    fs.readdirSync(dir).filter(f => /\.png$/.test(f)).forEach(f => fs.unlinkSync(path.join(dir, f)));
     const list = pages(snap, false);
-    const shot = (name, page, scroll) => {
+    const shot = (name, snapshot, page) => {
         const cv = new Canvas(1600, 520);
-        draw(cv, { snapshot: snap, liveOnly: false, page: page, scroll: scroll || 0 });
+        draw(cv, { snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 0 });
         fs.writeFileSync(path.join(dir, name + '.png'), cv.png());
     };
-    shot('overview-1', 0); shot('overview-2', 1);
     const find = name => list.findIndex(p => p.kind === 'service' && p.iface.split('.').pop() === name);
-    shot('lanes', find('LaneBoundariesLegacy2')); shot('lanes-part2', find('LaneBoundariesLegacy2'), 1);
-    shot('signs', find('SignRecognitionFrontCameraLegacy'));
-    console.log('Simulated previews (invented values): ' + dir);
+    shot('scene', snap, 0);
+    shot('scene-waiting', await simulated([]), 0);
+    shot('overview', snap, 1);
+    shot('signs', snap, find('SignRecognitionFrontCamera'));
+    console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
-main().catch(e => { console.error(e); process.exitCode = 1; });
+if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
+module.exports = { SAMPLES, simulated };

@@ -20,6 +20,9 @@ const services = require(path.join(app, 'services'));
 const { Collector } = require(path.join(app, 'collector'));
 const { flatten, oneLine } = require(path.join(app, 'flatten'));
 const view = require(path.join(app, 'view'));
+const scene = require(path.join(app, 'scene'));
+const { stubCanvas } = require('./stub-canvas.cjs');
+const { simulated } = require('./preview.cjs');
 async function run() {
     const handlers = {}, log = { info() {}, warn() {} };
     const signals = { async proxy(iface) { return { iface: iface, shutdown() {} }; },
@@ -35,13 +38,19 @@ async function run() {
     assert.strictEqual(snap[0].total, 1);
     assert.ok(flatten(snap[0].members.filter(m => m.count)[0].value).length >= 3);
     assert.ok(oneLine({ a: Buffer.from([1]) }, 100).indexOf('hex:01') > 0);
-    const calls = [];
-    const cv = { clear() {}, text(t) { calls.push(String(t)); }, roundRect() {} };
+    const cv = stubCanvas();
     const list = view.pages(snap, false);
-    for (let page = 0; page < list.length; page++) view.draw(cv, { snapshot: snap, liveOnly: false, page: page, scroll: 0 });
-    assert.ok(calls.some(t => t.indexOf('ROAD SIGHT') === 0));
+    for (let page = 0; page < list.length; page++) view.draw(cv, { snapshot: snap, liveOnly: false, page: page, scroll: 0, now: 0 });
+    assert.ok(cv.texts.some(t => t.text.indexOf('ROAD SIGHT') === 0));
+    assert.ok(cv.texts.some(t => t.text === 'waiting for camera data'));
     collector.stop();
+    // the scene with a simulated road
+    const road = await simulated(), model = scene.build(road), picture = stubCanvas();
+    assert.strictEqual(model.lanes.length, 4); assert.strictEqual(model.objects.length, 7); assert.strictEqual(model.lead.dist, 27.5);
+    view.draw(picture, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 0 });
+    assert.ok(picture.texts.some(t => t.text === 'Car, braking'));
+    assert.ok(picture.calls.filter(c => c[0] === 'quad').length > 60);
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
-        ' subscriptions, ' + list.length + ' pages drawn');
+        ' subscriptions, ' + list.length + ' pages drawn, scene drawn with ' + picture.calls.length + ' shapes');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

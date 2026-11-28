@@ -3,6 +3,8 @@ const mgu = require('./kit/mgu');
 const SERVICES = require('./services');
 const { Collector } = require('./collector');
 const { draw, pages } = require('./view');
+const SCENE_FPS = 8;      // asked of the display for the scene; the lists are redrawn twice a second
+const SCENE_MS = 100, LIST_MS = 480;
 mgu.run({
     async background(ctx) {
         const collector = new Collector(ctx.signals, SERVICES, ctx.log, { logFirst: () => ctx.settings.get('logFirst') !== false });
@@ -20,20 +22,28 @@ mgu.run({
     async start(ctx) {
         const background = ctx.background;
         if (!background) { ctx.log.warn('Road Sight background failed to initialize'); return; }
+        // Page 0 is the scene, page 1 the overview.
         const view = { page: 0, scroll: 0 };
-        const count = () => pages(background.snapshot(), ctx.settings.get('liveOnly') === true).length;
+        const liveOnly = () => ctx.settings.get('liveOnly') === true;
+        const count = () => pages(background.snapshot(), liveOnly()).length;
+        const show = page => () => { view.page = page; view.scroll = 0; };
         const go = step => () => { const n = count(); view.page = ((Math.min(view.page, n - 1) + step) % n + n) % n; view.scroll = 0; };
+        ctx.ui.onClick('BTN_SCENE', show(0));
         ctx.ui.onClick('BTN_PREV', go(-1));
         ctx.ui.onClick('BTN_NEXT', go(1));
-        ctx.ui.onClick('BTN_OVERVIEW', () => { view.page = 0; view.scroll = 0; });
-        ctx.ui.onClick('BTN_LIVE', () => { ctx.settings.set('liveOnly', ctx.settings.get('liveOnly') !== true); view.page = 0; view.scroll = 0; });
+        ctx.ui.onClick('BTN_OVERVIEW', show(1));
+        ctx.ui.onClick('BTN_LIVE', () => { ctx.settings.set('liveOnly', !liveOnly()); view.page = 1; view.scroll = 0; });
         ctx.ui.onClick('BTN_MORE', () => { view.scroll++; });
         ctx.ui.onClick('BTN_LOG', () => { background.logAll(); });
-        ctx.loop('MAIN', 2, () => {
+        let shown = '', shownAt = 0;
+        ctx.loop('MAIN', SCENE_FPS, () => {
+            const now = Date.now(), key = view.page + '/' + view.scroll + '/' + liveOnly();
+            // The same page is drawn again only when its turn has come: the scene often, a list rarely.
+            if (key === shown && now - shownAt < (view.page === 0 ? SCENE_MS : LIST_MS)) return undefined;
             const cv = ctx.canvas(1600, 520);
-            const at = draw(cv, { snapshot: background.snapshot(), liveOnly: ctx.settings.get('liveOnly') === true,
-                page: view.page, scroll: view.scroll });
+            const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now });
             view.page = at.index;
+            shown = view.page + '/' + view.scroll + '/' + liveOnly(); shownAt = now;
             return ctx.ui.image('MAIN_GFX', cv);
         });
     }
