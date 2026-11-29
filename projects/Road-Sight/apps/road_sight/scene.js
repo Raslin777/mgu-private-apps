@@ -225,9 +225,10 @@ function roadModel(snapshot) {
 // which lanes there are (centre and width), the road users it chose to show (class, lane,
 // position, size, highlight), how each line of the own lane is to be shown (including the lane
 // departure and lane change warnings), a lane-change manoeuvre and the cruise control's state.
-// This reads that scene. Nothing of it has been seen on a car: whether an app is given it, its
-// units and where its zero point is are all assumed (metres, x ahead, y left, lanes and road
-// users in one frame in which the own car sits at egoVehicle.positionY).
+// This reads that scene. It reaches an app: with 0.5.1 on the test car its road users and the
+// hands-off plate showed (the owner's report, 2026-11-29). No value of it has been photographed,
+// so its units and zero point are still taken as assumed (metres, x ahead, y left, lanes and
+// road users in one frame in which the own car sits at egoVehicle.positionY).
 const DISPLAY = ['DO_NOT_DISPLAY', 'DISPLAY', 'DISPLAY_REDUCED'];
 const MARKING = ['NOT_VISIBLE', 'VISIBLE', 'VISIBLE_REDUCED', 'VISIBLE_WARNING_LANE_CHANGE', 'VISIBLE_WARNING_LANE_DEPARTURE'];
 const MANEUVER = ['NO_MANEUVER', 'LANE_CHANGE_LEFT', 'LANE_CHANGE_RIGHT', 'LANE_CHANGE_SEARCH_LEFT', 'LANE_CHANGE_SEARCH_RIGHT'];
@@ -254,7 +255,7 @@ function bmwScene(snapshot) {
         x: num(o.positionX), y: num(o.positionY), len: within(o.length, 0.2, 30, 0), wid: within(o.width, 0.2, 5, 0), hgt: within(o.height, 0.3, 5, 0),
         speed: within(o.absoluteVelocityX, -100, 100, null), mark: name(o.highlighting, HIGHLIGHT) } : null))
         .filter(o => o && o.x !== null && o.y !== null && o.x > -BACK && o.x < 200 && Math.abs(o.y) < 40 && (o.len > 0 || o.wid > 0)).slice(0, MAX_LIST)
-        .map(o => Object.assign(o, { y: o.y - egoY }));
+        .map(o => Object.assign(o, { y: o.y - egoY, look: lookOf(o.kind)[0], label: lookOf(o.kind)[1] }));
     const manoeuvre = name(lsa.lsaManeuver, MANEUVER), following = name(acc.followingState, FOLLOW);
     // the catalog spells this member with zeros in place of two of its letters
     const hands = name(ego.hands0ff0ption60State !== undefined ? ego.hands0ff0ption60State : ego.handsOffOption60State, HANDS_OFF);
@@ -340,6 +341,9 @@ function objects(snapshot) {
     const kinds = list(event('ObjectRecognition', 'objectRecognitionInfo').objectRecognitionInfo);
     const moves = list(event('ObjectMovement', 'objectMovementInfo').objectMovementInfo);
     const cams = list(event('ObjectSensorSpecificFrontCamera', 'objectFrontCameraInfo').objectFrontCameraInfo);
+    // How sure the camera is that the road user exists: a whole number, taken as per cent (255 for not given).
+    // Not seen on a car; the first one is shown as sent in the small print.
+    const probs = list(event('ObjectProbability', 'objectProbabilityInfo').objectProbabilityInfo);
     let count = num(pos.numberOfObjects);
     count = Math.min(count === null ? places.length : count, places.length, MAX_LIST);
     const out = [];
@@ -357,13 +361,15 @@ function objects(snapshot) {
         const cos = Math.cos(yaw), sin = Math.sin(yaw), fx = at[0] * len / 2, fy = at[1] * wid / 2;
         const vx = num(m.speedAbsoluteX), vy = num(m.speedAbsoluteY);
         const flash = name(cam.statusFlashlight, FLASH), brake = name(cam.statusBrakingLight, BRAKE);
+        const sent = num((probs[i] || {}).existenceProbability), sure = sent === null || sent === 255 || sent < 0 ? null : sent > 1 ? Math.min(sent, 100) / 100 : sent;
         out.push({ id: num(r.objectID), kind: kind, x: px - (fx * cos - fy * sin), y: py - (fx * sin + fy * cos), dist: px, side: py,
             yaw: yaw, len: len, wid: wid, hgt: hgt, tube: name(r.drivingTubeMapping, TUBE),
             state: moving ? 'moving' : /^STOPPED/.test(movement) ? 'stopped' : /^STATIONARY/.test(movement) ? 'parked' : '',
             oncoming: oncoming, crossing: /CROSSING/.test(movement),
             speed: vx === null ? null : Math.sqrt(vx * vx + (vy || 0) * (vy || 0)),
             brake: brake === 'HEAVY_BREAKING' ? 2 : brake === 'REGULAR_BRAKING' ? 1 : 0,
-            flash: flash === 'FLASHING_LEFT' ? 'left' : flash === 'FLASHING_RIGHT' ? 'right' : flash === 'HAZARD_FLASHING' ? 'both' : '' });
+            flash: flash === 'FLASHING_LEFT' ? 'left' : flash === 'FLASHING_RIGHT' ? 'right' : flash === 'HAZARD_FLASHING' ? 'both' : '',
+            sure: sure, sureSent: sent });
     }
     return out;
 }
@@ -499,6 +505,62 @@ function sky(snapshot) {
     if (!kind && !SIGHT_TEXT[sight]) return null;
     return { kind: kind, sight: SIGHT_TEXT[sight] || '', reach: SIGHT_METRES[sight] || null, strength: strength !== null && strength >= 0 && strength < 250 ? strength : null };
 }
+/* ---------- the navigation and the map ---------- */
+// The type of the road the car is on, as the navigation's map has it. From it follow two things
+// the picture's rules use: whether traffic can come the other way on this carriageway, and whether
+// it is a motorway, where there are no pedestrians and no traffic lights. The road's name and the
+// next junction come from the route guidance service. Fields: sent on subscribing and on a change,
+// so they are used whatever their age. None of this has been seen on a car.
+const STREET = { 1: 'RAIL', 2: 'TRAFFIC_CALMED_ZONE_BOTH_DIRECTIONS', 3: 'TRAFFIC_CALMED_ZONE_ONEWAY', 4: 'RESIDENTAL_AREA_BOTH_DIRECTIONS',
+    5: 'RESIDENTAL_AREA_ONEWAY', 6: 'URBAN_BOTH_DIRECTIONS', 7: 'URBAN_ONEWAY', 8: 'URBAN_WITH_DIVIDING', 9: 'CITY_MOTORWAY',
+    10: 'CITY_MOTORWAY_WITH_DIVIDING', 11: 'HIGHWAY', 12: 'HIGHWAY_WITH_DIVIDING', 13: 'FEDERAL_HIGHWAY', 14: 'FEDERAL_HIGHWAY_WITH_DIVIDING',
+    15: 'FEDERAL_HIGHWAY_ENTRY', 16: 'FEDERAL_HIGHWAY_EXIT', 17: 'FEDERAL_HIGHWAY_ENTRY_AND_EXIT', 18: 'MOTORWAY', 19: 'MOTORWAY_ENTRY',
+    20: 'MOTORWAY_EXIT', 21: 'MOTORWAY_ENTRY_AND_EXIT', 22: 'FERRY', 23: 'RACE_COURSE' };
+const DISTANCE_UNIT = { 1: 'km', 2: 'mi', 3: 'mi', 4: 'm', 5: 'yd', 6: 'ft', KM: 'km', MILE_UK: 'mi', MILE_US: 'mi', METER: 'm', YARD: 'yd', FEET: 'ft' };
+const GUIDING = ['INACTIVE', 'CALCULATING_ROUTE', 'ACTIVE'];
+// A name the navigation gives as a list of pieces (texts, spaces, icons): the texts, joined.
+function described(value) {
+    const d = holder(value, 'elements');
+    return d ? list(d.elements).map(e => (e && typeof e.text === 'string' ? e.text : '')).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+}
+// A field's value may arrive bare or wrapped as { value: ... }.
+function bare(v) { return v && typeof v === 'object' && !Array.isArray(v) && v.value !== undefined ? v.value : v; }
+function navigation(snapshot) {
+    const field = (service, member) => { const m = latest(snapshot, service, member); return m ? m.value : undefined; };
+    const link = holder(field('CurrentLinkInfo', 'currentLinkInfo'), 'adasStreetType');
+    const street = link && link.valid !== false && link.valid !== 0 ? name(link.adasStreetType, STREET) : '';
+    const known = /^[A-Z_]+$/.test(street) ? street : '';
+    const junction = holder(field('Guidance', 'nextIntersection'), 'intersection');
+    const far = junction && junction.distance && typeof junction.distance === 'object' ? junction.distance : null;
+    const where = junction ? described(junction.intersection) : '', shown = far && typeof far.distance === 'string' ? far.distance.trim() : '';
+    const unit = far ? DISTANCE_UNIT[far.unit] || '' : '', on = bare(field('Guidance', 'isOnGuidableRoad'));
+    const out = { street: known, road: described(field('Guidance', 'currentRoad')),
+        next: where ? where + (shown ? ', ' + shown + (unit ? ' ' + unit : '') : '') : '',
+        guiding: name(bare(field('Guidance', 'guidanceState')), GUIDING) === 'ACTIVE',
+        onRoad: on === undefined || on === null ? null : flag(on),
+        // no traffic the other way on this carriageway; and a motorway, without pedestrians or traffic lights
+        noOncoming: /ONEWAY|WITH_DIVIDING|ENTRY|EXIT|^MOTORWAY/.test(known), fast: /MOTORWAY/.test(known) };
+    return out.street || out.road || out.next || out.onRoad !== null ? out : null;
+}
+// What the map service has sent about the road ahead: the most probable path as a chain of links.
+// Only counted here; see mapask.js for the question the app asks about those links.
+function mapPath(snapshot) {
+    const m = latest(snapshot, 'MapData', 'mpp'), v = m && holder(m.value, 'mainPathLinks');
+    if (!v) return null;
+    const links = list(v.mainPathLinks), sum = links.reduce((n, l) => n + (l && typeof l.length === 'number' && isFinite(l.length) ? l.length : 0), 0);
+    return { links: links.length, side: list(v.sidePathLinks).length, length: sum };
+}
+// The road as connected lane pieces, which the assistance computer of newer cars sends for their
+// own driving view. Only counted and shown as sent: nothing is drawn from it before it has been seen.
+function roadPieces(snapshot) {
+    const m = latest(snapshot, 'RoadOutputAssistedDrivingView', 'roadSegmentUpdate'), v = m && holder(m.value, 'laneSegments');
+    if (!v) return null;
+    const pieces = list(v.laneSegments), first = pieces[0] && typeof pieces[0] === 'object' ? pieces[0] : {}, line = list(first.centerline);
+    const point = q => (q && typeof q === 'object' ? Object.keys(q).slice(0, 3).map(k => two(q[k])).join(' / ') : '--');
+    return { pieces: pieces.length, lines: list(v.laneBoundaries).length, own: num(v.egoVehicleLaneSegmentIndex), points: line.length,
+        first: line.length ? point(line[0]) : '', last: line.length ? point(line[line.length - 1]) : '' };
+}
+function countOf(snapshot, service, member) { const m = latest(snapshot, service, member); return m ? m.count : undefined; }
 function ageOf(snapshot, service, member) { const m = latest(snapshot, service, member); return m ? m.age : null; }
 
 // Everything the picture needs, as plain values.
@@ -511,6 +573,10 @@ function build(snapshot) {
         laneWidth: road.width, visibility: road.visibility, routing: road.routing,
         // the lead is the camera's where it has one; a road user known from BMW's scene alone only stands in
         objects: users, lead: leadOf(camera) || leadOf(users.filter(o => o.scene)), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
+        // for the memory between frames (steady.js): the camera's own list, and a counter per source that tells a new message from an old one
+        camera: camera, stamps: { camera: countOf(snapshot, OBJECTS, 'ObjectPosition'), scene: countOf(snapshot, 'SichtAbsicht', 'cyclicSceneUpdate'),
+            lanes: countOf(snapshot, 'LaneBoundaries', 'LaneBoundaries') },
+        nav: navigation(snapshot), map: mapPath(snapshot), pieces: roadPieces(snapshot),
         light: light(snapshot), trail: [], limit: limitClass(snapshot), parking: parking(snapshot),
         ahead: ahead(snapshot), weather: weather(snapshot), sky: sky(snapshot),
         laneAge: ageOf(snapshot, 'LaneBoundaries', 'LaneBoundaries'), objectAge: ageOf(snapshot, OBJECTS, 'ObjectPosition'),
@@ -960,7 +1026,7 @@ function drawWeatherPlate(cv, w) {
     if (w.sight) label(cv, w.sight, px + 56, py + 40, 13, C.dim);
 }
 // Hands-off driving, as BMW's scene reports it: not available, available or active. A steering
-// wheel on a small plate, grey, white or green. Not seen on a car.
+// wheel on a small plate, grey, white or green.
 const HANDS = { NOT_AVAILABLE: ['not available', C.lampOff], AVAILABLE: ['available', C.text], ACTIVE: ['active', C.lead] };
 function drawHands(cv, state) {
     const look = HANDS[state];
@@ -997,10 +1063,24 @@ function rawText(m) {
     if (third) rows.push(third);
     return rows;
 }
+// What the navigation, the map service and the road pieces of newer cars sent, and how the question to the
+// map service went (m.asked, from mapask.js): one row each, only for what is there.
+function navText(m) {
+    const rows = [], n = m.nav, a = m.asked;
+    if (n) rows.push('navigation: ' + [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean).join(' | '));
+    if (m.map || a) rows.push('map: ' + [m.map ? m.map.links + ' links ahead, ' + Math.round(m.map.length) + ' long, ' + m.map.side + ' beside' : 'no path sent',
+        a ? 'asked ' + a.asked + ', answered ' + a.answered + (a.note ? ' (' + a.note + ')' : a.state ? ' (' + a.state + ')' : '') : ''].filter(Boolean).join(' | '));
+    if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +
+        (m.pieces.points ? ', first centre line ' + m.pieces.points + ' points from ' + m.pieces.first + ' to ' + m.pieces.last : ''));
+    const first = list(m.camera)[0];
+    if (first && first.sureSent !== null && first.sureSent !== undefined) rows.push('camera certainty of the first road user, as sent: ' + code(first.sureSent));
+    if (m.frame) rows.push('picture: ' + m.frame);
+    return rows;
+}
 // The first three rows stand in the sky. BMW's lanes and road users, which would run into the
 // distance tags of far road users there, stand on a plate in the bottom right corner of the picture.
 function drawRaw(cv, m) {
-    const rows = rawText(m).map(t => fit(cv, t, 13, 640)), low = rows.slice(3);
+    const rows = rawText(m).map(t => fit(cv, t, 13, 640)), low = rows.slice(3).concat(navText(m).map(t => fit(cv, t, 13, 640)));
     rows.slice(0, 3).forEach((t, i) => label(cv, t, 340, 50 + i * 16, 13, C.faint));
     if (!low.length) return;
     const wide = Math.max.apply(null, low.map(t => width(cv, t, 13))) + 18, x = VIEW.x + VIEW.w - 10 - wide, y = 514 - low.length * 16 - 6;
@@ -1055,5 +1135,5 @@ function drawScene(cv, m, now) {
     if (!m.live) label(cv, 'No lane or object data in the last ' + FRESH_MS / 1000 + ' s', CAM.cx, 250, 20, C.dim, { align: 'center' });
 }
 
-module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText, rawText,
-    FRESH_MS, SIGN_HOLD_MS };
+module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText, rawText, navText, navigation,
+    signIcon, isLimit, signal, colourOf, drawParking, speedText, lookOf, FRESH_MS, SIGN_HOLD_MS };

@@ -41,7 +41,8 @@ test('archive holds the current source, licences and a read-only manifest, and n
             assert.deepEqual((proxy.broadcasts || []).slice().sort(), s.events.slice().sort());
             for (const f of s.fields) assert.equal(proxy.attributes[f], 's');
             for (const value of Object.values(proxy.attributes || {})) assert.equal(value, 's', 'no readable-writable or writable attribute');
-            assert.ok(!(proxy.methods && proxy.methods.length), 'no methods');
+            // one method in the whole app: the question to the head unit's map service
+            assert.deepEqual(proxy.methods || [], s.name === 'MapData' ? ['getDataAttributesForLinks'] : [], s.iface);
         }
         // Everything else in the manifest is the app platform's own head-unit plumbing (screen, lifecycle, user),
         // added by the app kit for every app. None of it may be a car-side service.

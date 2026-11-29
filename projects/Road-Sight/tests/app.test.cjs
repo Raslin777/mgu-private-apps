@@ -40,15 +40,22 @@ test('manifest declares exactly the generated services, read-only', () => {
         assert.ok(block._optional, s.iface + ' must be optional so the app runs without it');
         assert.deepEqual((block._broadcasts || []).slice().sort(), s.events.slice().sort());
         for (const f of s.fields) assert.equal(block[f], 's', s.iface + '.' + f + ' is subscribe-only');
-        // nothing writable and no method may ever be declared
-        assert.equal(block._methods, undefined);
+        // nothing writable may ever be declared, and one method only: the question to the map service
+        assert.deepEqual(block._methods, s.name === 'MapData' ? ['getDataAttributesForLinks'] : undefined, s.iface);
+        assert.deepEqual(s.methods, s.name === 'MapData' ? ['getDataAttributesForLinks'] : []);
         for (const [key, value] of Object.entries(block)) if (key[0] !== '_') assert.equal(value, 's');
     }
     assert.ok(services.length >= 8);
-    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions', 'Driving view'].indexOf(s.group) >= 0, s.group);
-    // every service was seen on the test car, except BMW's scene service, which has not been tried there yet
-    for (const s of services) assert.ok(['S', 'O'].indexOf(s.evidence) >= 0 || s.name === 'SichtAbsicht', s.name + ' was not seen on the test car');
-    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['SichtAbsicht']);
+    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions', 'Driving view', 'Navigation'].indexOf(s.group) >= 0, s.group);
+    // every service was seen on the test car, except the road pieces of newer cars and the navigation's three, which have not been tried there yet
+    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['RoadOutputAssistedDrivingView', 'CurrentLinkInfo', 'Guidance', 'MapData']);
+    assert.equal(services.find(s => s.name === 'SichtAbsicht').evidence, 'S');
+    // the navigation's values say where the car is: they are marked, and the collector keeps them out of the log
+    assert.deepEqual(services.filter(s => s.private).map(s => s.group), ['Navigation', 'Navigation', 'Navigation']);
+    // of the route guidance service only five fields are asked for, and none of its events
+    const guidance = services.find(s => s.name === 'Guidance');
+    assert.deepEqual(guidance.fields, ['currentLaneGuiding', 'currentRoad', 'guidanceState', 'isOnGuidableRoad', 'nextIntersection']);
+    assert.deepEqual(guidance.events, []);
     // the scene page needs these
     for (const [name, member] of [['LaneBoundaries', 'LaneBoundaries'], ['ObjectRecognitionFrontCamera2', 'ObjectPosition'],
         ['ObjectRecognitionFrontCamera2', 'ObjectRecognition'], ['ObjectRecognitionFrontCamera2', 'ObjectMovement'],
@@ -173,12 +180,13 @@ test('main: background collects without a screen; buttons page, filter and log; 
     const signals = fakeSignals();
     const fakeProcess = new EventEmitter();
     let clock = 5000;
-    const FakeDate = { now: () => clock };
+    const FakeDate = { now: () => clock }, timers = [], cleared = [];
     vm.runInNewContext(fs.readFileSync(path.join(app, 'main.js'), 'utf8'), {
         require(name) {
             if (name === './kit/mgu') return { run(config) { implementation = config; } };
             return require(path.join(app, name));
-        }, process: fakeProcess, Date: FakeDate, Promise, Math, Object, String, JSON
+        }, process: fakeProcess, Date: FakeDate, Promise, Math, Object, String, JSON,
+        setInterval(fn, ms) { timers.push({ fn, ms }); return timers.length; }, clearInterval(id) { cleared.push(id); }
     });
     const settings = { values: Object.fromEntries(spec.settings.map(s => [s.key, s.default])),
         get(k) { return this.values[k]; }, set(k, v) { this.values[k] = v; } };
@@ -201,20 +209,39 @@ test('main: background collects without a screen; buttons page, filter and log; 
     const title = () => texts(frames[frames.length - 1]);
     for (const [id] of spec.screens[0].buttons) assert.equal(typeof buttons[id], 'function', id);
     assert.ok(asked >= 5, 'the scene is asked to refresh several times a second');
-    assert.equal(frames.length, 1); assert.ok(title().indexOf('SCENE') >= 0, 'the app opens on the scene');
-    assert.ok(title().some(t => /^So far: green /.test(t)), 'and shows the colours seen so far');
+    // the app opens on the scene's drive view; "Scene" pressed there changes to the details view and back
+    assert.equal(frames.length, 1); assert.ok(title().indexOf('Waiting for data from the car') >= 0, 'the app opens on the drive view');
+    assert.ok(title().indexOf('SCENE') < 0);
     frame(); assert.equal(frames.length, 1, 'a frame asked for too soon is not drawn');
-    clock += 150; frame(); assert.equal(frames.length, 2, 'the scene is redrawn after a tenth of a second');
+    clock += 30; frame(); assert.equal(frames.length, 1, 'nor one after 30 ms');
+    clock += 40; frame(); assert.equal(frames.length, 2, 'the scene is redrawn about 15 times a second');
+    buttons.BTN_SCENE(); frame(); assert.equal(settings.get('details'), true);
+    assert.ok(title().indexOf('SCENE') >= 0, 'Scene, pressed on the scene, shows the details view');
+    assert.ok(title().some(t => /^So far: green /.test(t)), 'which shows the colours seen so far');
+    buttons.BTN_SCENE(); frame(); assert.equal(settings.get('details'), false); assert.ok(title().indexOf('SCENE') < 0, 'and back');
+    buttons.BTN_SCENE(); frame();
+    const before = frames.length;
     buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'Next goes to the overview');
-    clock += 150; frame(); assert.equal(frames.length, 3, 'a list page is not redrawn that often');
-    clock += 400; frame(); assert.equal(frames.length, 4);
-    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf(services[0].name) >= 0);
-    buttons.BTN_MORE(); frame(); buttons.BTN_PREV(); buttons.BTN_PREV(); frame(); assert.ok(title().indexOf('SCENE') >= 0);
+    clock += 150; frame(); assert.equal(frames.length, before + 1, 'a list page is not redrawn that often');
+    clock += 400; frame(); assert.equal(frames.length, before + 2);
+    // the overview takes as many pages as the services need; the first service's page comes after them
+    const overviews = view.pages(bg.snapshot(), false).filter(p => p.kind === 'overview').length;
+    for (let i = 0; i < overviews; i++) buttons.BTN_NEXT();
+    frame(); assert.ok(title().indexOf(services[0].name) >= 0);
+    buttons.BTN_MORE(); frame();
+    for (let i = 0; i <= overviews; i++) buttons.BTN_PREV();
+    frame(); assert.ok(title().indexOf('SCENE') >= 0);
     buttons.BTN_PREV(); frame(); assert.ok(title().indexOf(services[services.length - 1].name.slice(0, 44)) >= 0, 'Previous wraps to the last page');
     buttons.BTN_LIVE(); assert.equal(settings.get('liveOnly'), true); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
-    buttons.BTN_SCENE(); frame(); assert.ok(title().indexOf('SCENE') >= 0);
+    buttons.BTN_SCENE(); frame(); assert.ok(title().indexOf('SCENE') >= 0, 'Scene from another page opens the scene in the view it was left in');
+    assert.equal(settings.get('details'), true);
     buttons.BTN_OVERVIEW(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
     buttons.BTN_LOG(); assert.ok(logged.some(m => /snapshot: 2 members with data/.test(m)));
+    // the map question: asked once a second from the background, never without a path from the map service
+    assert.equal(timers.length, 1); assert.equal(timers[0].ms, 1000);
+    timers[0].fn(); assert.equal(bg.asked().asked, 0); assert.equal(bg.asked().state, 'waiting for the path');
+    settings.set('mapAsk', false); timers[0].fn(); assert.equal(bg.asked().state, 'switched off');
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);
+    assert.deepEqual(cleared, [1], 'the timer of the map question is stopped too');
 });

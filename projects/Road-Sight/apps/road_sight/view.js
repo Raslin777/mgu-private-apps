@@ -1,6 +1,7 @@
 'use strict';
 const { flatten } = require('./flatten');
 const scene = require('./scene');
+const drive = require('./drive');
 // The display covers the top 30 px of the canvas, so nothing is drawn above TOP.
 const W = 1600, TOP = 36, ROWS = 18, DETAIL_ROWS = 20, COLS = 2;
 const C = { bg: '#090e15', panel: '#121e2c', text: '#edf4ff', dim: '#a6b5c8', faint: '#6f8097', live: '#7fd9c1', warn: '#ffb62a', bad: '#ff7a6b' };
@@ -32,8 +33,8 @@ function pages(snapshot, liveOnly) {
 function detailRows(svc) {
     const rows = [];
     svc.members.forEach(m => {
-        rows.push({ head: true, text: m.name + (m.kind === 'field' ? ' (field)' : ''),
-            right: m.error ? 'error: ' + m.error : m.count ? 'x' + m.count + '   ' + rate(m.rate) + '   ' + age(m.age) + ' ago' : 'nothing received',
+        rows.push({ head: true, text: m.name + (m.kind === 'field' ? ' (field)' : m.kind === 'asked' ? ' (asked for)' : ''),
+            right: m.error ? 'error: ' + m.error : m.count ? 'x' + m.count + '   ' + rate(m.rate) + '   ' + age(m.age) + ' ago' : m.kind === 'asked' ? 'no answer yet' : 'nothing received',
             live: m.count > 0, bad: !!m.error });
         if (m.count) flatten(m.value).forEach(pair => rows.push({ head: false, text: pair[0], right: pair[1] }));
     });
@@ -86,14 +87,19 @@ function draw(cv, model) {
     if (page.kind === 'scene') {
         const picture = scene.build(model.snapshot);
         picture.trail = model.trail || [];   // how long each traffic-light colour code lasted
-        scene.drawScene(cv, picture, model.now);
+        picture.asked = model.asked || null; picture.frame = model.frame || '';
+        // The drive view is drawn from what the memory between frames makes of the picture; the
+        // details view shows each moment as the car sent it, with every number.
+        const memory = model.steady || null, seen = memory ? memory.update(picture, model.now) : null;
+        if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), model.now);
+        else scene.drawScene(cv, picture, model.now);
     }
     else if (page.kind === 'overview') drawOverview(cv, model.snapshot, page);
     else {
         const svc = model.snapshot.filter(s => s.iface === page.iface)[0];
         if (svc) drawService(cv, svc, model.scroll);
     }
-    cv.text((index + 1) + '/' + list.length + (model.liveOnly ? '   live only' : ''), 1500, 508, 17, C.faint);
+    if (page.kind !== 'scene' || model.details || !model.steady) cv.text((index + 1) + '/' + list.length + (model.liveOnly ? '   live only' : ''), 1500, 508, 17, C.faint);
     return { index: index, count: list.length, kind: page.kind };
 }
 module.exports = { draw, pages, detailRows, age, rate, status, W };

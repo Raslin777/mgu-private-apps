@@ -3,25 +3,115 @@
 An iDrive 7 (MGU) app that draws what the car's front camera and parking
 sensors report (lane lines, other road users, signs, the traffic light it
 follows, obstacles at the bumpers) and lists every value behind the picture.
-It only listens.
+It only reads: it listens to the car, and asks the head unit's own map service
+one question about the road ahead, which can be switched off.
 
 **Status:** versions 0.1.0, 0.4.0 and 0.4.1 ran on one car (a 2020 G12 750i).
 The scene page drew road users, brake lights, signs, the traffic light and the
 parking sensors there. Its lane lines were wrong in 0.4.0 and 0.4.1 (the angle
-was read as radians; the car sends degrees), corrected in 0.4.2. **0.4.2,
-0.5.0 and 0.5.1 have not run on a car yet.** 0.5.0 and 0.5.1 read BMW's own
-scene for the Assisted Driving View, which no app of this project has received
-yet.
+was read as radians; the car sends degrees), corrected in 0.4.2. **0.5.1 ran
+on that car on 2026-11-29** (the owner's report, without photos): BMW's own
+scene for the Assisted Driving View arrives, the road users taken from it and
+the hands-off plate showed, object types, weather and distances were right,
+and the lines looked much better. The picture was restless: it "constantly
+readjusted". **0.6.0, which is built to cure that, has not run on a car.**
 
 ## The scene page
 
-![Scene](preview/scene.png)
+The scene has two views. "Scene" opens it; pressed there, it changes between
+them, and the app remembers which one you left it in.
+
+### The drive view
+
+![Drive view](preview/scene.png)
 
 Drawn by `tools/preview.cjs` with the app's own drawing code and **invented
 values**. This is not a capture from a car.
 
-The app opens on this page. It is redrawn several times a second from the
-latest values, seen from behind and above your own car.
+The app opens on this view: a calm picture of the road, seen from behind and
+above your own car. The lanes are a plain surface that fades into the distance,
+with the lines between them; road users are shaped models in one colour; the
+dashes of a dashed line move towards you as you drive. On top stands only what
+matters right now:
+
+- the speed limit last seen and the traffic light, top left;
+- hands-off driving (while available or active) and the weather, top right;
+- how far the road user ahead is, on a plate above it, and "braking" while its
+  brake lights are on;
+- a green patch under the road user the cruise control follows, a red one
+  under one BMW's scene warns about, a line in red for a lane warning;
+- arrows on the road towards the lane a lane change goes to;
+- the parking sensors while one reports something;
+- the road's name and the next junction, bottom right, when the navigation
+  gives them.
+
+It is drawn from a **memory between frames** (`steady.js`), not from one
+moment's messages. Drawn as it arrives, every bit of sensor noise shows as
+movement, and anything close to a threshold flickers; that is what 0.5.1 did on
+the car.
+
+- **A road user is followed by its id.** Its position and heading are
+  smoothed, and between messages it moves on at the speed it has shown, so it
+  glides instead of stepping.
+- **Its size settles** in its first second and is nearly fixed after that. Its
+  class changes only after the new one has held for a second.
+- **It appears and goes with a delay.** It is shown after three sightings (two
+  when the camera is at least 90 % sure) and fades in; when it is lost it is
+  carried on for 0.7 s and then fades out.
+- **The camera's road users and BMW's are paired once.** A pair is made after
+  the two have been close twice running and kept until they have been clearly
+  apart for a while. 0.5.1 matched them afresh in every frame; when the match
+  flipped, a car changed colour or showed twice.
+- **Lanes share one bend.** Where BMW's scene is there, its lanes are the
+  road: each is followed by where it is, smoothed, and appears or goes over a
+  moment, so a lane change slides. The bend comes from the camera's lines of
+  your lane, averaged and smoothed. Without BMW's scene the lanes come from the
+  camera's lines; one line alone still gives your lane, as wide as it was.
+- **A line takes its look from the camera line nearest to it** (solid, dashed,
+  double, white or yellow) after the camera has reported that look five times.
+  Without one, the outer lines are solid and the inner ones dashed.
+- **The road user ahead** changes only after the new one has held for a third
+  of a second, and its distance does not flip between two neighbouring numbers.
+
+**What cannot be is left out:**
+
+- two road users in one place (the camera's and the older one stay);
+- a road user inside your own car;
+- a jump no speed explains: it is not followed, and if the new place holds,
+  it is taken as another road user under the same id;
+- a lane under 2.2 m or over 5.5 m wide, or one lying on another;
+- a size no vehicle of that class has.
+
+**Kept where they probably are:**
+
+- A vehicle in a lane is drawn inside that lane and pointing along it, unless
+  it is indicating or moving sideways.
+- **The probable road.** A vehicle that moves outside every lane the car
+  reports is on a road too. One lane's width of surface is put under it, darker
+  and without lines, so that oncoming traffic does not float beside the road.
+  That lane is a guess, and nothing is pulled into it.
+
+**With the road type from the navigation** (see "The navigation and the map"):
+
+- on a carriageway without oncoming traffic (one-way, divided, a slip road, a
+  motorway) a road user is turned round only after "oncoming" has held for 1.5 s
+  instead of 0.5 s;
+- on a motorway a pedestrian or cyclist is shown after a second, and a traffic
+  light after a second instead of 0.3 s.
+
+Every time and distance above is this app's own choice. None is tuned against
+a recording from a car; see [VALIDATION.md](VALIDATION.md).
+
+### The details view
+
+![Details view](preview/details.png)
+
+Each moment as the car sent it, unsmoothed, with every number: the picture of
+the versions before 0.6.0. It is the view to photograph when something looks
+wrong, because it shows the values behind the picture. The rest of this section
+describes it.
+
+It is redrawn from the latest values, seen from behind and above your own car.
 
 | Drawn | Taken from | What is used |
 |---|---|---|
@@ -288,6 +378,55 @@ On the test car the sensors reported in normal traffic, not only when parking.
   They are on the list pages.
 - Blind-spot warnings: the car does not send them to the head unit.
 
+## The navigation and the map
+
+From 0.6.0 the app also reads what the navigation knows about the road. **None
+of it has been tried on a car**: whether the head unit gives an app these
+services is not known, and each is optional.
+
+| Service | What is read | What it is used for |
+|---|---|---|
+| `CurrentLinkInfo` (`0xFB23`) | the type of the road you are on: one-way or two-way, divided or not, urban, motorway, slip road | the rules of the drive view (above) |
+| `Guidance` (`0xFB1A`), five fields | the road's name, the next junction and its distance, whether you are on a mapped road, whether route guidance runs, the lane arrows before a turn | name and junction on the drive view; the rest on its list page |
+| `MapData` (`0xFB16`), field `mpp` | the most probable path: the road you are expected to take, as a chain of map links | counted in the small print; asked about (below) |
+| `RoadOutputAssistedDrivingView` (`0x31AE`) | the road as connected lane pieces, which the assistance computer of newer cars sends | counted and shown as sent; nothing is drawn from it before it has been seen |
+
+**The one question the app asks.** Everything else it only listens to. The
+head unit runs a program, `mapdataservice`, whose package describes it as an
+API for apps "to access MPP Structure and attributes". The path arrives by
+itself; the road's shape, lane count and curvature have to be asked for, link
+by link (`getDataAttributesForLinks`). The app asks:
+
+- when the path has a new first link, at most once in five seconds, never two
+  questions at once;
+- first for every attribute of the one link you are on, then for the road's
+  attributes (shape points, lane count, curvature, lane and street type,
+  traffic lights, roundabout, ramp, direction) of the six links ahead;
+- and gives up after nine unanswered questions.
+
+That call reads from the navigation's map. It changes nothing, and it goes to
+the head unit's own program, not to the car. The service's other method,
+`configureMpp`, would change how the service works for everything that uses it
+and is never called. To switch the question off: Settings, "Ask the map service
+for the road ahead".
+
+The answer is listed on the `MapData` page like any other value, and the
+details view's small print says how the asking went. **Nothing is drawn from it
+yet.** The attribute numbers are read from the name table inside the program
+(firmware 21-07); that the interface uses the same numbers is assumed. One
+photo of the `MapData` page shows which number brings what, and in which form
+the shape points come.
+
+**Location data.** These values say where the car is. They are shown on
+screen, and never written to the log: not as a first value, not by "Log all".
+
+Not available to an app, checked in every version of the head unit's packages
+in the ISTA data on the build PC: the newer map feeds the catalog lists
+(`foresight.LanePosition`, `foresight.MapApiLinksSD`, `externalize.adasng`),
+for which this head unit has no program; and the navigation's curve and slope
+preview (`navigation.ADAS`), which the head unit writes out to the car and no
+app can listen to.
+
 ## The list pages
 
 - **Overview:** one row per service with status, how many of its events have
@@ -297,7 +436,10 @@ On the test car the sensors reported in normal traffic, not only when parking.
   value of the latest event as `name = value`. Lists show how many entries are
   filled and the first four. Long events split into parts.
 - **Log:** the first value of each event is written to the app log once, and
-  "Log all" writes the latest value of everything on demand.
+  "Log all" writes the latest value of everything on demand. The navigation's
+  values are left out of both: they say where the car is.
+- **An answer the app asked for** (the map service's) is listed like an
+  event, marked "asked for".
 
 ![Overview](preview/overview.png)
 
@@ -309,7 +451,7 @@ Also drawn with invented values.
 
 | Button | Does |
 |---|---|
-| Scene | back to the picture |
+| Scene | back to the picture; pressed there, changes between the drive view and the details view |
 | Previous / Next | move through the pages |
 | Overview | the list of services |
 | Live only | hide services that have sent nothing |
@@ -320,7 +462,7 @@ It does not start by itself; open it from the app menu.
 
 ## Services
 
-16 services, 49 subscriptions. "On the test car" is what a 2020 G12 750i did
+20 services, 58 subscriptions and one question. "On the test car" is what a 2020 G12 750i did
 while driving on 2026-11-28, read from the app's own overview page.
 
 | Group | Service | Id | On the test car |
@@ -340,7 +482,11 @@ while driving on 2026-11-28, read from the app's own overview page.
 | Objects | ParkDistanceInformation | `0x3532` | when a value changes, up to 4 a second |
 | Conditions | Weather | `0xD028` | 5 a second |
 | Conditions | EgoMotionLegacy | `0xD027` | 33 a second |
-| Driving view | SichtAbsicht | `0xFB09` | not tried yet: the head unit's own finished scene for the Assisted Driving View |
+| Driving view | SichtAbsicht | `0xFB09` | arrives (0.5.1 on 2026-11-29, the owner's report; rate not read): the head unit's own finished scene for the Assisted Driving View |
+| Driving view | RoadOutputAssistedDrivingView | `0x31AE` | not tried yet: the road as lane pieces, probably of newer cars |
+| Navigation | CurrentLinkInfo | `0xFB23` | not tried yet: the type of the road you are on |
+| Navigation | Guidance | `0xFB1A` | not tried yet: road name, next junction, lane arrows (5 of its fields) |
+| Navigation | MapData | `0xFB16` | not tried yet: the map's path ahead, and the one question (see above) |
 
 The traffic-light service had 24,727 messages near the end of the drive,
 against 45,418 for `LaneBoundaries` at the same rate. So it was silent for
@@ -372,9 +518,11 @@ interface catalog by `tools/gen_services.py`.
 
 ## Safety
 
-Read-only by construction: for the car-side services the manifest declares
-notifications only, with no writable field and no method. A test fails the build
-if that changes.
+Reading only, by construction: for the car-side services the manifest declares
+notifications only, with no writable field and no method. One method is
+declared in the whole app, on the head unit's own map service: the question
+described under "The navigation and the map", which reads and can be switched
+off. A test fails the build if a writable field or any other method appears.
 
 The picture is a viewer for curiosity and for working out what the values
 mean. It can be late, incomplete or wrong. Do not use it to judge distance,
@@ -401,14 +549,28 @@ SDK. Install the `.tgz` through MGU Store.
   raw numbers without a unit.
 - If the head unit refuses a subscription, the overview shows which; the rest
   keep working.
-- The scene asks for 8 frames a second. Without the kit's GPU renderer each
-  frame is drawn in JavaScript and sent as an image, so the real rate on the
-  head unit may be lower. It has not been measured.
+- Where the head unit's own renderer shows the page, the scene is redrawn
+  about 15 times a second; elsewhere it asks for 8 frames a second, each drawn
+  in JavaScript and sent as an image. The real rate on the head unit has not
+  been measured: the details view's small print now shows it ("picture: ...
+  ms to make, ... a second").
+- The drive view smooths, delays and leaves out. It shows what is probably
+  there, a moment late, and can leave out something real that the car
+  reported only briefly. The details view shows everything at once.
 - A stray piece of the title shows in the head unit's own header bar next to
   the app name. It is outside the app's drawing area and is not fixed.
 
 ## Versions
 
+- **0.6.0** The drive view: a calm picture drawn from a memory between
+  frames instead of from one moment, with road users as shaped models; rules
+  for what cannot be; road under traffic outside the known lanes. "Scene"
+  changes between it and the details view, which is the picture as before.
+  The navigation's road type, road name and next junction; the map's path
+  ahead and one question to the map service about it (nothing drawn from the
+  answer yet); the road pieces of newer cars, to see whether this car sends
+  them. The scene is redrawn about 15 times a second where the head unit's
+  renderer shows it. 20 services.
 - **0.5.1** More from BMW's scene. Its road users that the camera does not
   have are drawn as vehicles (traffic beside the car). Speeds on the labels
   over road users; closing speed and gap in seconds for the one ahead. The

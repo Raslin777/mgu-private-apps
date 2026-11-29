@@ -21,6 +21,8 @@ const { Collector } = require(path.join(app, 'collector'));
 const { flatten, oneLine } = require(path.join(app, 'flatten'));
 const view = require(path.join(app, 'view'));
 const scene = require(path.join(app, 'scene'));
+const { Steady } = require(path.join(app, 'steady'));
+const { MapAsk } = require(path.join(app, 'mapask'));
 const { stubCanvas } = require('./stub-canvas.cjs');
 const { simulatedDrive } = require('./preview.cjs');
 async function run() {
@@ -54,7 +56,16 @@ async function run() {
     ['PARKING SENSORS', 'rear 121 at L1', 'Light 3: green', 'So far: green 60 s', 'Lane 3.5 m wide, 4 lines drawn']
         .forEach(expected => assert.ok(picture.texts.some(t => t.text === expected), expected));
     assert.ok(picture.calls.filter(c => c[0] === 'quad').length > 60);
+    // the drive view, from a memory that has seen three frames
+    const steady = new Steady(), calm = stubCanvas();
+    [4868, 4934].forEach(at => steady.update(scene.build(road), at));
+    view.draw(calm, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: steady, details: false });
+    ['28 m  braking', 'Harbour Road', '45'].forEach(expected => assert.ok(calm.texts.some(t => t.text === expected), expected));
+    assert.ok(calm.calls.filter(c => c[0] === 'quad').length > 200);
+    // the map question finds no path in an empty collector and asks nothing
+    const ask = new MapAsk({ call() { throw new Error('must not be called'); } }, new Collector(signals, services, log), log);
+    assert.strictEqual(ask.tick(), false);
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
-        ' subscriptions, ' + list.length + ' pages drawn, scene drawn with ' + picture.calls.length + ' shapes');
+        ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length);
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

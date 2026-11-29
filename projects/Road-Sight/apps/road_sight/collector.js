@@ -11,12 +11,31 @@ class Collector {
         this.logFirst = opts.logFirst || (() => true);
         this.onValue = opts.onValue || null;   // told of every value as it arrives: (service, member, value, time)
         this.stopped = false; this.proxies = [];
+        // A member of kind 'asked' is the answer to a question the app put itself (see mapask.js): it
+        // is not subscribed, and its latest answer is kept and listed like any other value.
         this.services = services.map(spec => ({
-            spec: spec, state: 'waiting', available: null, error: '',
+            spec: spec, state: 'waiting', available: null, error: '', proxy: null,
             members: spec.fields.map(name => ({ name: name, kind: 'field' }))
                 .concat(spec.events.map(name => ({ name: name, kind: 'event' })))
+                .concat((spec.methods || []).map(name => ({ name: name, kind: 'asked' })))
                 .map(m => Object.assign(m, { count: 0, at: null, first: null, value: undefined, error: '', stamps: [] }))
         }));
+    }
+    _service(name) { return this.services.filter(s => s.spec.name === name)[0] || null; }
+    // The proxy of a service once it is open and its provider is there; null before that.
+    proxyOf(name) { const svc = this._service(name); return svc && svc.proxy && svc.available !== false ? svc.proxy : null; }
+    // The latest value of one member, or undefined.
+    valueOf(name, member) {
+        const svc = this._service(name), m = svc && svc.members.filter(x => x.name === member)[0];
+        return m && m.count ? m.value : undefined;
+    }
+    // Records an answer (or why there was none) under a member of kind 'asked'.
+    note(name, member, value, error) {
+        const svc = this._service(name), m = svc && svc.members.filter(x => x.name === member)[0];
+        if (!m || this.stopped) return;
+        if (error) { m.error = String(error).slice(0, 100); return; }
+        m.error = '';
+        this._receive(svc, m, value);
     }
     async start() {
         // One service after another: a failure in one must not stop the rest.
@@ -27,7 +46,7 @@ class Collector {
         try {
             proxy = await this.signals.proxy(svc.spec.iface, svc.spec.instance);
             if (this.stopped) { if (proxy && proxy.shutdown) await proxy.shutdown(); return; }
-            this.proxies.push(proxy);
+            this.proxies.push(proxy); svc.proxy = proxy;
             svc.state = 'subscribing';
             await this.signals.onAvailable(proxy, on => { if (!this.stopped) svc.available = on === true; });
         } catch (e) {
@@ -38,6 +57,7 @@ class Collector {
         let ok = 0;
         for (let i = 0; i < svc.members.length && !this.stopped; i++) {
             const member = svc.members[i];
+            if (member.kind === 'asked') { ok++; continue; }
             try {
                 await this.signals.on(proxy, member.name, value => this._receive(svc, member, value), this.log);
                 ok++;
@@ -57,9 +77,11 @@ class Collector {
         if (this.onValue) { try { this.onValue(svc.spec.name, member.name, value, now); } catch (e) { /* a listener must not stop the count */ } }
         if (member.first === null) {
             member.first = now;
-            if (this.logFirst()) this.log.info('road-sight first ' + svc.spec.name + '.' + member.name + ': ' + oneLine(value, 900));
+            if (this.logFirst()) this.log.info('road-sight first ' + svc.spec.name + '.' + member.name + ': ' + this._text(svc, value));
         }
     }
+    // What goes to the log for a value. The navigation's values say where the car is: never logged.
+    _text(svc, value) { return svc.spec.private ? '(location data, not logged)' : oneLine(value, 900); }
     // Events per second over the last few seconds.
     static rate(member, now) {
         const recent = member.stamps.filter(t => now - t <= RATE_WINDOW_MS);
@@ -72,7 +94,7 @@ class Collector {
             const members = svc.members.map(m => ({ name: m.name, kind: m.kind, count: m.count, error: m.error,
                 age: m.at === null ? null : now - m.at, rate: Collector.rate(m, now), value: m.value }));
             const seen = members.filter(m => m.count > 0);
-            return { name: svc.spec.name, iface: svc.spec.iface, group: svc.spec.group, id: svc.spec.id, evidence: svc.spec.evidence,
+            return { name: svc.spec.name, iface: svc.spec.iface, group: svc.spec.group, id: svc.spec.id, evidence: svc.spec.evidence, private: !!svc.spec.private,
                 state: svc.state, available: svc.available, error: svc.error, members: members,
                 total: members.reduce((n, m) => n + m.count, 0), seen: seen.length,
                 age: seen.length ? Math.min.apply(null, seen.map(m => m.age)) : null,
@@ -85,7 +107,7 @@ class Collector {
         snap.forEach(svc => svc.members.forEach(m => {
             if (!m.count) return;
             written++;
-            this.log.info('road-sight ' + svc.name + '.' + m.name + ' x' + m.count + ': ' + oneLine(m.value, 900));
+            this.log.info('road-sight ' + svc.name + '.' + m.name + ' x' + m.count + ': ' + (svc.private ? '(location data, not logged)' : oneLine(m.value, 900)));
         }));
         this.log.info('road-sight snapshot: ' + written + ' members with data, ' +
             snap.filter(s => s.total > 0).length + ' of ' + snap.length + ' services');

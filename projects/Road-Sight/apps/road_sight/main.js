@@ -4,16 +4,23 @@ const SERVICES = require('./services');
 const { Collector } = require('./collector');
 const { draw, pages } = require('./view');
 const { readLight, lightTrail } = require('./scene');
-const SCENE_FPS = 8;      // asked of the display for the scene; the lists are redrawn twice a second
-const SCENE_MS = 100, LIST_MS = 480;
+const { Steady } = require('./steady');
+const { MapAsk } = require('./mapask');
+// Where the head unit's own renderer shows the page, the loop runs at the display's rate and the scene
+// is redrawn about 15 times a second; elsewhere the loop is asked for 8. The lists are redrawn twice a second.
+const SCENE_FPS = 8;
+const SCENE_MS = 62, LIST_MS = 480, ASK_MS = 1000;
 mgu.run({
     async background(ctx) {
         // The traffic-light colour codes are followed all the time, also while the screen is closed.
         const trail = lightTrail();
         const collector = new Collector(ctx.signals, SERVICES, ctx.log, { logFirst: () => ctx.settings.get('logFirst') !== false,
             onValue: (service, member, value, now) => { if (member === 'RecognitionTrafficLightCamera') trail.note(readLight(value), now); } });
+        // The one question the app asks: the map's attributes of the links ahead (mapask.js). Off by a setting.
+        const ask = new MapAsk(ctx.signals, collector, ctx.log, { enabled: () => ctx.settings.get('mapAsk') !== false });
+        const asking = setInterval(() => { try { ask.tick(); } catch (e) { ctx.log.warn('road-sight map: ' + String(e && e.message || e)); } }, ASK_MS);
         let stopped = false;
-        const stop = () => { if (stopped) return; stopped = true; collector.stop(); };
+        const stop = () => { if (stopped) return; stopped = true; clearInterval(asking); ask.stop(); collector.stop(); };
         ctx.app.on('shutdown', stop); process.once('exit', stop);
         // Subscriptions run in the background so the page opens at once and fills in as services answer.
         collector.start().then(() => {
@@ -21,34 +28,42 @@ mgu.run({
             ctx.log.info('road-sight: ' + snap.filter(s => s.state === 'subscribed' || s.state === 'partly subscribed').length +
                 ' of ' + snap.length + ' services subscribed');
         }, e => ctx.log.warn('road-sight start: ' + String(e && e.message || e)));
-        return { snapshot: () => collector.snapshot(), logAll: () => collector.logAll(), trail: () => trail.list(), stop: stop };
+        return { snapshot: () => collector.snapshot(), logAll: () => collector.logAll(), trail: () => trail.list(), asked: () => ask.status(), stop: stop };
     },
     async start(ctx) {
         const background = ctx.background;
         if (!background) { ctx.log.warn('Road Sight background failed to initialize'); return; }
-        // Page 0 is the scene, page 1 the overview.
+        // Page 0 is the scene, page 1 the overview. The scene has two views: the drive view, drawn from
+        // what the memory between frames holds, and the details view with every number as sent.
         const view = { page: 0, scroll: 0 };
+        const steady = new Steady();
+        const details = () => ctx.settings.get('details') === true;
         const liveOnly = () => ctx.settings.get('liveOnly') === true;
         const count = () => pages(background.snapshot(), liveOnly()).length;
         const show = page => () => { view.page = page; view.scroll = 0; };
         const go = step => () => { const n = count(); view.page = ((Math.min(view.page, n - 1) + step) % n + n) % n; view.scroll = 0; };
-        ctx.ui.onClick('BTN_SCENE', show(0));
+        // "Scene" opens the scene; pressed there, it changes between the two views.
+        ctx.ui.onClick('BTN_SCENE', () => { if (view.page === 0) ctx.settings.set('details', !details()); view.page = 0; view.scroll = 0; });
         ctx.ui.onClick('BTN_PREV', go(-1));
         ctx.ui.onClick('BTN_NEXT', go(1));
         ctx.ui.onClick('BTN_OVERVIEW', show(1));
         ctx.ui.onClick('BTN_LIVE', () => { ctx.settings.set('liveOnly', !liveOnly()); view.page = 1; view.scroll = 0; });
         ctx.ui.onClick('BTN_MORE', () => { view.scroll++; });
         ctx.ui.onClick('BTN_LOG', () => { background.logAll(); });
-        let shown = '', shownAt = 0;
+        let shown = '', shownAt = 0, frames = 0, spent = 0, since = Date.now(), frame = '';
         ctx.loop('MAIN', SCENE_FPS, () => {
-            const now = Date.now(), key = view.page + '/' + view.scroll + '/' + liveOnly();
+            const now = Date.now(), key = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details();
             // The same page is drawn again only when its turn has come: the scene often, a list rarely.
             if (key === shown && now - shownAt < (view.page === 0 ? SCENE_MS : LIST_MS)) return undefined;
             const cv = ctx.canvas(1600, 520);
             const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now,
-                trail: background.trail ? background.trail() : [] });
+                trail: background.trail ? background.trail() : [], steady: steady, details: details(),
+                asked: background.asked ? background.asked() : null, frame: frame });
             view.page = at.index;
-            shown = view.page + '/' + view.scroll + '/' + liveOnly(); shownAt = now;
+            shown = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details(); shownAt = now;
+            // how long a picture takes to make and how many there are a second, for the details view's small print
+            frames++; spent += Date.now() - now;
+            if (now - since >= 3000) { frame = Math.round(spent / frames) + ' ms to make, ' + Math.round(frames * 1000 / (now - since)) + ' a second'; frames = 0; spent = 0; since = now; }
             return ctx.ui.image('MAIN_GFX', cv);
         });
     }

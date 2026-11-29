@@ -13,7 +13,9 @@ module.exports = [
    "LaneBoundaries",
    "LaneChange"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.LaneBoundariesLegacy",
@@ -33,7 +35,9 @@ module.exports = [
    "laneMarkingNextLeftGeometry",
    "laneMarkingNextRightGeometry"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.Lanes",
@@ -47,7 +51,9 @@ module.exports = [
    "LanesDetection",
    "VerticalCurvatureEgoLane"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.Road",
@@ -59,7 +65,9 @@ module.exports = [
   "events": [
    "LaneChangeFused"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.LanePreciseLocalization",
@@ -71,7 +79,9 @@ module.exports = [
   "events": [
    "LplData"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.SignRecognitionFrontCamera",
@@ -83,7 +93,9 @@ module.exports = [
   "events": [
    "TrafficSignRecognitionFrontCamera"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.SignRecognitionFrontCameraLegacy",
@@ -96,7 +108,9 @@ module.exports = [
    "RecognitionTrafficSignCamera",
    "recognitionTrafficSignCamera2"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.dass.TrafficSignRecognition",
@@ -108,7 +122,9 @@ module.exports = [
   "events": [
    "TrafficSignRecognition"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy",
@@ -120,7 +136,9 @@ module.exports = [
   "events": [
    "RecognitionTrafficLightCamera"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2",
@@ -139,7 +157,9 @@ module.exports = [
    "ObjectRecognition",
    "ObjectSensorSpecificFrontCamera"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.DAADataServer",
@@ -157,7 +177,9 @@ module.exports = [
    "ObjectListMerged",
    "RoadModel"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.dass.GapVehicleAhead",
@@ -171,7 +193,9 @@ module.exports = [
    "DataFrontVehicle",
    "DataFrontVehicleExtended",
    "GapVehicleDrivingAhead"
-  ]
+  ],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.dass.ParkDistanceInformation",
@@ -184,7 +208,9 @@ module.exports = [
   "fields": [
    "FrontDistanceNotificationPDC2",
    "RearDistanceNotificationPDC2"
-  ]
+  ],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.environmentalconditions.Weather",
@@ -196,7 +222,9 @@ module.exports = [
   "events": [],
   "fields": [
    "RecognitionWeather"
-  ]
+  ],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.environmentalmodel.EgoMotionLegacy",
@@ -209,7 +237,9 @@ module.exports = [
    "ProperMotionVehicle",
    "ProperMotionVehicleStandardDeviation"
   ],
-  "fields": []
+  "fields": [],
+  "methods": [],
+  "private": false
  },
  {
   "iface": "de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht",
@@ -217,7 +247,7 @@ module.exports = [
   "group": "Driving view",
   "id": 64265,
   "instance": "Main_Instance",
-  "evidence": "N",
+  "evidence": "S",
   "events": [
    "cyclicSceneUpdate"
   ],
@@ -226,6 +256,71 @@ module.exports = [
    "configuration",
    "operatingState",
    "widgetConfiguration"
-  ]
+  ],
+  "methods": [],
+  "private": false
+ },
+ {
+  "iface": "de.bmw.dass.pad.communication.RoadOutputAssistedDrivingView",
+  "name": "RoadOutputAssistedDrivingView",
+  "group": "Driving view",
+  "id": 12718,
+  "instance": "1",
+  "evidence": "N",
+  "events": [
+   "egoVehiclePositionUpdate",
+   "roadSegmentUpdate"
+  ],
+  "fields": [],
+  "methods": [],
+  "private": false
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.currentlinkinfo.CurrentLinkInfo",
+  "name": "CurrentLinkInfo",
+  "group": "Navigation",
+  "id": 64291,
+  "instance": "Main_Instance",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "currentLinkInfo"
+  ],
+  "methods": [],
+  "private": true
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.guiding.Guidance",
+  "name": "Guidance",
+  "group": "Navigation",
+  "id": 64282,
+  "instance": "Main_Instance",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "currentLaneGuiding",
+   "currentRoad",
+   "guidanceState",
+   "isOnGuidableRoad",
+   "nextIntersection"
+  ],
+  "methods": [],
+  "private": true
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.mapdata.MapData",
+  "name": "MapData",
+  "group": "Navigation",
+  "id": 64278,
+  "instance": "Main_Instance",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "mpp"
+  ],
+  "methods": [
+   "getDataAttributesForLinks"
+  ],
+  "private": true
  }
 ];

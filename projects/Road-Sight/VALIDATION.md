@@ -1,16 +1,17 @@
 # Validation
 
-Version 0.5.1, 2026-11-29.
+Version 0.6.0, 2026-11-29.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 32 of 32 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 16 services, 49 subscriptions, 18 pages drawn, scene drawn |
-| `python tools/build.py` | `dist/road_sight@0.5.1.tgz` built, SDK-free |
-| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 710 of 3.3 million colour values differ, each by 1 step of 255 |
-| Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line (0.4.2; not repeated for 0.5.1) | a straight lane 21 m long, both lines drawn |
+| `node --test tests/*.test.cjs` | 50 of 50 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 20 services, 58 subscriptions, 23 pages drawn, details view and drive view drawn |
+| `python tools/build.py` | `dist/road_sight@0.6.0.tgz` built, SDK-free |
+| Drive view drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 546 of 3.3 million colour values differ, each by 1 step of 255 (details view, 0.5.1: 710) |
+| Time to draw one frame on the build PC, software drawing | drive view 6 to 7 ms, details view 11 to 14 ms, reading the values and the memory 0.06 ms. A comparison only: the head unit is slower and draws differently |
+| Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line (0.4.2; not repeated since) | a straight lane 21 m long, both lines drawn |
 
 The 0.3.0 note called the recorder result "identical, pixel for pixel". That
 check allowed a small tolerance and so said more than it showed. The line
@@ -19,8 +20,42 @@ above is the exact count.
 What the tests cover:
 
 - The manifest declares exactly the generated services, each optional, with
-  notifications only (no writable field, no method), and includes every event
-  the scene reads.
+  notifications only: no writable field, and one method in the whole app (the
+  question to the map service). It includes every event the scene reads.
+- The memory between frames: a road user is shown after three sightings and
+  fades in; noise of 1.2 m in the data moves it by a fraction of that; it
+  moves on between messages and is carried on, then fades, when lost; a jump
+  is not followed and never slides through the road in between; a class holds
+  until the new one has held a second; sizes are held to what the class
+  allows; the first moment and a return after a pause show everything at once.
+- Pairing: the camera's road user and BMW's become one, with the camera's
+  brake lights and BMW's highlight; a squeezed distance does not split the
+  pair; one only BMW has is drawn as its own; BMW's takes over when the
+  camera loses its one.
+- What cannot be: two road users in one place, one inside the own car, a lane
+  too narrow, too wide or lying on another.
+- Lanes: followed by where they are, smoothed, fading in and out; a lane
+  change slides without a jump; one camera line alone still gives the own
+  lane; a line takes the camera's look after five frames; BMW's warning turns
+  the right line red, also for another lane; the bend is averaged, carried on
+  straight beyond the lines and eased out when they are gone.
+- A vehicle in a lane stays inside it and points along it, unless it is
+  indicating; traffic outside the known lanes gets road under it, without
+  lines, and is not pulled into it.
+- The road type: a pedestrian and a traffic light on a motorway need a
+  second; "oncoming" needs 1.5 s on a carriageway without oncoming traffic.
+- The road user ahead changes only after a third of a second, and its
+  distance does not flicker.
+- The drive view: its texts, more than 200 shapes, nothing under the strip
+  the display covers, the whole own car in the picture; the details view
+  still shows the panel and the numbers.
+- The navigation: road type as a name or a number, wrapped or bare; road
+  name; next junction with its distance; a link marked not valid says nothing.
+- The map question: nothing is asked without a path, with the service away
+  or with the setting off; first every attribute of one link, then the
+  road's attributes of six; never two at once; not more often than every five
+  seconds; a rest after three unanswered and the end after three rests; no
+  other method is ever called; map links and coordinates never reach the log.
 - Every member is subscribed; events are counted, the latest value kept, the
   rate computed and dropped to zero when events stop; the first value is logged
   once; nothing is counted after stop and every proxy is closed.
@@ -116,6 +151,14 @@ it, against 2 ms for a list page. The head unit is slower by an unknown
 factor.
 
 ## Seen on a car
+
+**Version 0.5.1 ran on the same car on 2026-11-29.** The owner's report, in
+words, without photos: the road users from BMW's scene and the hands-off
+plate showed, so `SichtAbsicht` reaches an app; object types, weather and
+distances were right; the lines looked much better; the picture "constantly
+readjusted" to what it saw. No value of BMW's scene has been photographed,
+so its units and zero point are confirmed only as far as "the picture looked
+right".
 
 Version 0.1.0 ran on a 2020 G12 750i on 2026-11-28 (photos of the overview and
 of several service pages):
@@ -222,10 +265,28 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Versions 0.4.2, 0.5.0 and 0.5.1 have not run on a car.**
-- **BMW's scene (`SichtAbsicht`) has never reached an app of this project.**
-  Whether the head unit grants it, how often it is sent, its units, where its
-  zero point is and whether its lists hold empty entries are all assumed.
+- **Version 0.6.0 has not run on a car.** Whether its drive view is calm on a
+  real road is not known. Every smoothing time, delay and distance in
+  `steady.js` is an estimate: there is no recording from the car to tune them
+  against, and a value that is too slow would show as lag.
+- BMW's scene (`SichtAbsicht`) arrives, by the owner's report. How often it
+  is sent, its exact units and zero point and whether its lists hold empty
+  entries are still assumed: no value of it has been photographed.
+- **The navigation services** (`CurrentLinkInfo`, `Guidance`, `MapData`):
+  whether the head unit grants an app any of them, and the form of every
+  value. The programs that provide them are in the head unit's 21-07
+  packages; the car's own software version is not known.
+- **The question to the map service:** whether an app may call it, whether
+  the attribute numbers are the ones read from the program's name table
+  (ShapePoints 22, NumberOfLanes 17, Curvature 10 and so on), and what an
+  answer looks like. Nothing is drawn from it.
+- `RoadOutputAssistedDrivingView`: whether this car sends it. The head unit
+  has no program for it, and it probably belongs to newer cars.
+- The camera's certainty per road user (`ObjectProbability`): taken as per
+  cent; its scale has not been seen.
+- The frame rate on the head unit, and what the drive view costs there.
+- That BMW's own speed is metres per second: the dashes of a dashed line
+  move at that speed.
 - The lane-change event and the lanes-beside event have not been seen on the
   car either; their "invalid" flags are read by the rule found for lane lines.
 - BMW's road users: that a position is the road user's middle in metres, that

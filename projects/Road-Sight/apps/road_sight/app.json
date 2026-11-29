@@ -1,8 +1,8 @@
 {
  "id": "road_sight",
  "title": "Road Sight",
- "description": "Draws what the front camera and the parking sensors report (lane lines, road users, signs, traffic-light codes) and lists every value. Read-only.",
- "version": "0.5.1",
+ "description": "Draws the road as the car sees it: lanes, road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, and lists every value. Read-only.",
+ "version": "0.6.0",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -183,6 +183,36 @@
    "_broadcasts": [
     "cyclicSceneUpdate"
    ]
+  },
+  "de.bmw.dass.pad.communication.RoadOutputAssistedDrivingView": {
+   "_instances": "1",
+   "_optional": "Driving view: RoadOutputAssistedDrivingView",
+   "_broadcasts": [
+    "egoVehiclePositionUpdate",
+    "roadSegmentUpdate"
+   ]
+  },
+  "de.bmw.infotainment.navigation.currentlinkinfo.CurrentLinkInfo": {
+   "_instances": "Main_Instance",
+   "_optional": "Navigation: CurrentLinkInfo",
+   "currentLinkInfo": "s"
+  },
+  "de.bmw.infotainment.navigation.guiding.Guidance": {
+   "_instances": "Main_Instance",
+   "_optional": "Navigation: Guidance",
+   "currentLaneGuiding": "s",
+   "currentRoad": "s",
+   "guidanceState": "s",
+   "isOnGuidableRoad": "s",
+   "nextIntersection": "s"
+  },
+  "de.bmw.infotainment.navigation.mapdata.MapData": {
+   "_instances": "Main_Instance",
+   "_optional": "Navigation: MapData",
+   "mpp": "s",
+   "_methods": [
+    "getDataAttributesForLinks"
+   ]
   }
  },
  "settings": [
@@ -195,6 +225,18 @@
   {
    "key": "logFirst",
    "label": "Write the first value of each event to the log",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "details",
+   "label": "Show the scene with every number (details view)",
+   "type": "bool",
+   "default": false
+  },
+  {
+   "key": "mapAsk",
+   "label": "Ask the map service for the road ahead",
    "type": "bool",
    "default": true
   }
