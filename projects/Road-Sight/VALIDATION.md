@@ -1,15 +1,16 @@
 # Validation
 
-Version 0.6.0, 2026-11-29.
+Version 0.6.1, 2026-11-29.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 50 of 50 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 20 services, 58 subscriptions, 23 pages drawn, details view and drive view drawn |
-| `python tools/build.py` | `dist/road_sight@0.6.0.tgz` built, SDK-free |
+| `node --test tests/*.test.cjs` | 55 of 55 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 20 services, 58 subscriptions, 23 pages drawn, details view and drive view drawn, the drive view also with the rounded models |
+| `python tools/build.py` | `dist/road_sight@0.6.1.tgz` built, SDK-free |
 | Drive view drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 546 of 3.3 million colour values differ, each by 1 step of 255 (details view, 0.5.1: 710) |
+| The rounded models (0.6.1) recorded with the app kit's recorder | the kit's recorder takes the triangle command (its number is the kit's own, 10) and plays it back without error. Played back in JavaScript every triangle is one flat colour with a seam round it: this is why the app uses the rounded models only where the renderer draws. Recording a frame with them takes about 1 ms on the build PC, 0.2 ms with the light models |
 | Time to draw one frame on the build PC, software drawing | drive view 6 to 7 ms, details view 11 to 14 ms, reading the values and the memory 0.06 ms. A comparison only: the head unit is slower and draws differently |
 | Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line (0.4.2; not repeated since) | a straight lane 21 m long, both lines drawn |
 
@@ -46,6 +47,14 @@ What the tests cover:
   second; "oncoming" needs 1.5 s on a carriageway without oncoming traffic.
 - The road user ahead changes only after a third of a second, and its
   distance does not flicker.
+- The rounded models: every kind has a well-formed model, finer when it is
+  large in the picture; seen from behind a car shows tail lamps and no head
+  lamps, turned round the other way; an indicator takes its side's lamp; the
+  triangle command is written as the renderer reads it; on a pixel canvas the
+  corner colours are blended; the drive view with them has the same texts as
+  without, and the own car's roof is light and its rear window dark.
+- Who draws: four quick calls of the loop in a row switch to the rounded
+  models and to 30 pictures a second, three slow ones switch back.
 - The drive view: its texts, more than 200 shapes, nothing under the strip
   the display covers, the whole own car in the picture; the details view
   still shows the panel and the numbers.
@@ -265,6 +274,14 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
+- **The rounded models (0.6.1) have not been seen on a head unit.** That its
+  renderer blends the corner colours of a triangle is read from the
+  renderer's source. Whether the test car has the renderer installed is not
+  known; without it nothing changes against 0.6.0. Triangle edges are not
+  softened by the renderer, so outlines may look slightly stepped. What some
+  5,000 triangles a frame cost on the head unit is not measured.
+- That the loop's pace tells who draws rests on the kit's code (the renderer
+  calls the loop every 16 ms, the app's own drawing about 8 times a second).
 - **Version 0.6.0 has not run on a car.** Whether its drive view is calm on a
   real road is not known. Every smoothing time, delay and distance in
   `steady.js` is an estimate: there is no recording from the car to tune them

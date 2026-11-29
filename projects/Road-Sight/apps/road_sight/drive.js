@@ -7,6 +7,7 @@
 // The style is this app's own. Nothing here decodes a value: that is done in scene.js.
 const { pathAt, slopeAt } = require('./steady');
 const base = require('./scene');
+const mesh = require('./mesh');
 
 const W = 1600, H = 520, TOP = 30;   // the display covers the top 30 px
 const FAR = 115, BEHIND = -13;       // metres of road drawn ahead of and behind the car's zero point
@@ -229,6 +230,38 @@ function model(cv, o, paint, glass, tint, now, plain) {
     if (o.brake === 2 && !simple && faces(o, -1)) patch(cv, o, -L * 0.37 - 0.03, -Wd * 0.2, Wd * 0.2, belt + 0.06, belt + 0.14, P.brake);
     lamps(cv, o, hl + 0.02, 1, Wd * 0.2, hw - 0.3, belt - 0.34, belt - 0.18, now, tint);
 }
+// [red, green, blue] of a '#rrggbb' colour.
+function rgb(hex) { return [part(hex, 1), part(hex, 3), part(hex, 5)]; }
+const RGB = { body: rgb('#a9b1bc'), away: rgb('#8a929d'), person: rgb('#cfd5dc'), glass: rgb('#1a222c'), ego: rgb('#eceff3'), egoGlass: rgb('#161d26'),
+    warn: rgb('#d9695e'), road: rgb(P.road), haze: rgb(P.haze) };
+const EYE = [-CAM.back, 0, CAM.up];
+// What distance and fading in do to a model's colours: the colour they move to, and how far.
+function fadeOf(there, far) {
+    const keep = there * (1 - far), k = 1 - keep;
+    if (k <= 0.001) return [0, 0, 0, 0];
+    return [0, 1, 2].map(i => (RGB.road[i] * (1 - there) * (1 - far) + RGB.haze[i] * far) / k).concat([k]);
+}
+// One road user as a rounded model, lit smoothly: for the head unit's own renderer (see mesh.js).
+function smoothUser(cv, u, now, following) {
+    if (u.x < BEHIND + 1 || u.x > FAR) return;
+    const there = clamp(u.alpha, 0, 1), far = haze(u.x), mid = project(u.x, u.y, 0), side = project(u.x, u.y + u.wid, 0);
+    if (!mid || !side) return;
+    const mark = u.mark === 'WARNING' ? P.warn : u.mark === 'FOLLOWING' || (u.lead && following) ? P.follow : '';
+    if (mark && there > 0.6) {
+        const cos = Math.cos(u.yaw), sin = Math.sin(u.yaw), hl = u.len / 2 + 0.6, hw = u.wid / 2 + 0.45;
+        const at = (lx, ly) => project(u.x + lx * cos - ly * sin, u.y + lx * sin + ly * cos, 0.012);
+        quad(cv, [at(hl, hw), at(hl, -hw), at(-hl, -hw), at(-hl, hw)], mix(P.road, mark, 0.5 * (1 - far)));
+    }
+    if (there > 0.5 && far < 0.85) mesh.shadow(cv, u, project, 0.5 * there * (1 - far));
+    const person = u.kind === 'pedestrian' || u.kind === 'cyclist', paint = u.mark === 'WARNING' ? RGB.warn : person ? RGB.person : u.oncoming ? RGB.away : RGB.body;
+    const kind = u.kind === 'other' ? 'car' : u.kind, fine = Math.abs(mid[0] - side[0]) > 48;
+    mesh.drawModel(cv, mesh.modelOf(kind, fine), u, project, EYE, mesh.paints(paint, RGB.glass, u, Math.floor((now || 0) / 350) % 2 === 0), fadeOf(there, far));
+}
+function smoothEgo(cv, car, change, now) {
+    const o = { x: EGO_NOSE - car.len / 2, y: 0, yaw: 0, len: car.len, wid: car.wid, hgt: 1.46, brake: 0, flash: change && change.shown ? change.dir : '' };
+    mesh.shadow(cv, o, project, 0.6);
+    mesh.drawModel(cv, mesh.modelOf('car', true), o, project, EYE, mesh.paints(RGB.ego, RGB.egoGlass, o, Math.floor((now || 0) / 350) % 2 === 0), [0, 0, 0, 0]);
+}
 function drawUser(cv, u, now, following) {
     if (u.x < BEHIND + 1 || u.x > FAR) return;
     const there = clamp(u.alpha, 0, 1), far = haze(u.x), tint = c => mix(mix(P.road, c, there), P.haze, far);
@@ -334,7 +367,9 @@ function drawLeadTag(cv, m, view) {
 }
 
 // The whole drive view. `m` is what scene.build() returned, `view` what Steady.update() made of it.
-function drawDrive(cv, m, view, now) {
+// `smooth`: rounded, smoothly shaded models, for the head unit's own renderer; without it the light,
+// flat-sided ones, which the head unit can also draw by itself.
+function drawDrive(cv, m, view, now, smooth) {
     const road = view.road;
     sight = m.sky && m.sky.reach ? clamp(m.sky.reach, 30, FAR) : m.sky && m.sky.kind === 'fog' ? 70 : FAR;
     drawSky(cv);
@@ -344,9 +379,9 @@ function drawDrive(cv, m, view, now) {
     const car = m.car || { len: 5, wid: 1.9 }, mid = EGO_NOSE - car.len / 2, following = !!(m.bmw && /FOLLOWING/.test(m.bmw.following || '') && !/NOT_/.test(m.bmw.following || ''));
     const things = (m.signs || []).filter(s => s.x !== null).map(s => ({ depth: s.x, sign: s }))
         .concat(view.users.map(u => ({ depth: u.x, user: u }))).sort((a, b) => b.depth - a.depth);
-    const paint = t => { if (t.sign) drawSign(cv, t.sign); else drawUser(cv, t.user, now || 0, following); };
+    const paint = t => { if (t.sign) drawSign(cv, t.sign); else if (smooth) smoothUser(cv, t.user, now || 0, following); else drawUser(cv, t.user, now || 0, following); };
     things.filter(t => t.depth >= mid).forEach(paint);
-    drawEgo(cv, car, m.change, now || 0);
+    if (smooth) smoothEgo(cv, car, m.change, now || 0); else drawEgo(cv, car, m.change, now || 0);
     things.filter(t => t.depth < mid).forEach(paint);   // beside the car's rear half or behind it: nearer to the viewpoint
     drawWeather(cv, m.sky, now);
     drawLeadTag(cv, m, view);

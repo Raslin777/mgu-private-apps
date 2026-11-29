@@ -215,6 +215,14 @@ test('main: background collects without a screen; buttons page, filter and log; 
     frame(); assert.equal(frames.length, 1, 'a frame asked for too soon is not drawn');
     clock += 30; frame(); assert.equal(frames.length, 1, 'nor one after 30 ms');
     clock += 40; frame(); assert.equal(frames.length, 2, 'the scene is redrawn about 15 times a second');
+    // Who draws is read off the loop's pace. Called at the display's rate (the head unit's renderer), the app asks for
+    // the rounded models and redraws twice as often; called slowly again, it goes back to the light ones.
+    const quads = () => frames[frames.length - 1].calls.filter(c => c[0] === 'quad').length, light = quads();
+    clock += 10; frame(); assert.equal(frames.length, 3, 'the fourth quick call in a row changes the models at once');
+    assert.ok(quads() > light + 300, 'the own car as a rounded model: ' + quads() + ' against ' + light);
+    clock += 20; frame(); assert.equal(frames.length, 3); clock += 15; frame(); assert.equal(frames.length, 4, 'about 30 times a second');
+    for (let i = 0; i < 3; i++) { clock += 150; frame(); }
+    assert.equal(quads(), light, 'three slow calls: the light models again');
     buttons.BTN_SCENE(); frame(); assert.equal(settings.get('details'), true);
     assert.ok(title().indexOf('SCENE') >= 0, 'Scene, pressed on the scene, shows the details view');
     assert.ok(title().some(t => /^So far: green /.test(t)), 'which shows the colours seen so far');

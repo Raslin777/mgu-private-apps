@@ -1,6 +1,6 @@
 {
   "name": "mgu-road-sight",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Read-only picture and list of what the front camera reports (lane lines, road users, signs, traffic lights) for iDrive 7",
   "scripts": {

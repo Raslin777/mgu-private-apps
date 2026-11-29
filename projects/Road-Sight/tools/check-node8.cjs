@@ -62,10 +62,14 @@ async function run() {
     view.draw(calm, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: steady, details: false });
     ['28 m  braking', 'Harbour Road', '45'].forEach(expected => assert.ok(calm.texts.some(t => t.text === expected), expected));
     assert.ok(calm.calls.filter(c => c[0] === 'quad').length > 200);
+    // the same with the rounded models, as asked for where the head unit's renderer draws
+    const round = stubCanvas();
+    view.draw(round, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 5066, trail: drive.trail, steady: steady, details: false, smooth: true });
+    assert.ok(round.calls.filter(c => c[0] === 'quad').length > 3000);
     // the map question finds no path in an empty collector and asks nothing
     const ask = new MapAsk({ call() { throw new Error('must not be called'); } }, new Collector(signals, services, log), log);
     assert.strictEqual(ask.tick(), false);
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
-        ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length);
+        ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length);
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

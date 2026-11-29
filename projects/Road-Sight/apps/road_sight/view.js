@@ -91,7 +91,7 @@ function draw(cv, model) {
         // The drive view is drawn from what the memory between frames makes of the picture; the
         // details view shows each moment as the car sent it, with every number.
         const memory = model.steady || null, seen = memory ? memory.update(picture, model.now) : null;
-        if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), model.now);
+        if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), model.now, model.smooth === true);
         else scene.drawScene(cv, picture, model.now);
     }
     else if (page.kind === 'overview') drawOverview(cv, model.snapshot, page);

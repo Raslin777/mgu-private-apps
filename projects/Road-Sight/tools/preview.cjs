@@ -146,17 +146,19 @@ async function main() {
     const dir = path.join(root, 'preview'); fs.mkdirSync(dir, { recursive: true });
     fs.readdirSync(dir).filter(f => /\.png$/.test(f)).forEach(f => fs.unlinkSync(path.join(dir, f)));
     const list = pages(snap, false);
-    // `details` false draws the scene's drive view, from a memory that has seen this one moment
-    const shot = (name, snapshot, page, details) => {
+    // `details` false draws the scene's drive view, from a memory that has seen this one moment; `smooth` with the
+    // rounded models, as the head unit's own renderer draws them
+    const shot = (name, snapshot, page, details, smooth) => {
         const cv = new Canvas(1600, 520), steady = new Steady();
         // the memory has seen this moment for half a second before the frame that is drawn
         if (page === 0) [4538, 4604, 4670, 4736, 4802, 4868, 4934].forEach(at => steady.update(build(snapshot), at));
         draw(cv, { snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 5000, trail: snapshot === snap ? drive.trail : [],
-            steady: steady, details: details !== false });
+            steady: steady, details: details !== false, smooth: smooth === true });
         fs.writeFileSync(path.join(dir, name + '.png'), cv.png());
     };
     const find = name => list.findIndex(p => p.kind === 'service' && p.iface.split('.').pop() === name);
-    shot('scene', snap, 0, false);
+    shot('scene', snap, 0, false, true);
+    shot('scene-light', snap, 0, false, false);
     shot('details', snap, 0);
     shot('scene-waiting', await simulated([]), 0, false);
     shot('overview', snap, 1);

@@ -14,7 +14,8 @@ on that car on 2026-11-29** (the owner's report, without photos): BMW's own
 scene for the Assisted Driving View arrives, the road users taken from it and
 the hands-off plate showed, object types, weather and distances were right,
 and the lines looked much better. The picture was restless: it "constantly
-readjusted". **0.6.0, which is built to cure that, has not run on a car.**
+readjusted". **0.6.0, which is built to cure that, and 0.6.1 have not run on a
+car.**
 
 ## The scene page
 
@@ -101,6 +102,29 @@ the car.
 
 Every time and distance above is this app's own choice. None is tuned against
 a recording from a car; see [VALIDATION.md](VALIDATION.md).
+
+**Rounded models, from 0.6.1.** The picture above shows the road users as
+rounded, smoothly lit models: a body with rounded corners and a sloping
+bonnet, a cabin of glass, wheel arches and wheels, a soft shadow underneath.
+Each is a skin of some hundred small triangles with a colour at every corner
+(`mesh.js`); blending between the corners is what makes it look smooth. The
+shapes are generic and this app's own.
+
+Only the head unit's graphics renderer can draw that well: the app kit's
+`mgu-renderd`, or `mgu-render` from MGU Store, a separate tool. With it the
+scene is also redrawn about 30 times a second. **Without it the app draws
+the picture itself, with the light, flat-sided models of 0.6.0:**
+
+![Drive view without the renderer](preview/scene-light.png)
+
+The app does not ask which it is: it reads it off how often its drawing loop
+is called (the renderer calls it at the display's rate, about 60 times a
+second; without it, 8 times). The details view's small print says who draws:
+"picture: ... drawn by the head unit's renderer" or "... by the app".
+
+That the renderer blends the corner colours is read from its source, not
+seen on a car. The preview above is drawn on a PC by this app's own code,
+filling the triangles the way a graphics chip does.
 
 ### The details view
 
@@ -550,10 +574,12 @@ SDK. Install the `.tgz` through MGU Store.
 - If the head unit refuses a subscription, the overview shows which; the rest
   keep working.
 - Where the head unit's own renderer shows the page, the scene is redrawn
-  about 15 times a second; elsewhere it asks for 8 frames a second, each drawn
+  about 30 times a second; elsewhere it asks for 8 frames a second, each drawn
   in JavaScript and sent as an image. The real rate on the head unit has not
   been measured: the details view's small print now shows it ("picture: ...
-  ms to make, ... a second").
+  ms to make, ... a second, drawn by ...").
+- The rounded models need the head unit's graphics renderer. Without it the
+  road users are the flat-sided ones.
 - The drive view smooths, delays and leaves out. It shows what is probably
   there, a moment late, and can leave out something real that the car
   reported only briefly. The details view shows everything at once.
@@ -562,6 +588,10 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.6.1** Rounded, smoothly lit models for the road users and your own car,
+  with soft shadows, where the head unit's graphics renderer draws the page;
+  the scene is redrawn about 30 times a second there. Without the renderer the
+  picture is as in 0.6.0.
 - **0.6.0** The drive view: a calm picture drawn from a memory between
   frames instead of from one moment, with road users as shaped models; rules
   for what cannot be; road under traffic outside the known lanes. "Scene"

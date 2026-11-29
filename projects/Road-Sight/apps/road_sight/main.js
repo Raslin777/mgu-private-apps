@@ -6,10 +6,13 @@ const { draw, pages } = require('./view');
 const { readLight, lightTrail } = require('./scene');
 const { Steady } = require('./steady');
 const { MapAsk } = require('./mapask');
-// Where the head unit's own renderer shows the page, the loop runs at the display's rate and the scene
-// is redrawn about 15 times a second; elsewhere the loop is asked for 8. The lists are redrawn twice a second.
+// Where the head unit's own renderer shows the page, the loop is called at the display's rate: the scene
+// is then redrawn about 30 times a second, with rounded, smoothly shaded models (mesh.js), which only that
+// renderer can draw well. Elsewhere the loop is asked for 8 calls a second and the app draws the light
+// models itself. Who draws is read off how often the loop is called. The lists are redrawn twice a second.
 const SCENE_FPS = 8;
-const SCENE_MS = 62, LIST_MS = 480, ASK_MS = 1000;
+const SCENE_MS = 62, SMOOTH_MS = 31, LIST_MS = 480, ASK_MS = 1000;
+const QUICK_MS = 50, SLOW_MS = 100;   // calls closer together than this: the renderer; further apart: the app itself
 mgu.run({
     async background(ctx) {
         // The traffic-light colour codes are followed all the time, also while the screen is closed.
@@ -51,19 +54,26 @@ mgu.run({
         ctx.ui.onClick('BTN_MORE', () => { view.scroll++; });
         ctx.ui.onClick('BTN_LOG', () => { background.logAll(); });
         let shown = '', shownAt = 0, frames = 0, spent = 0, since = Date.now(), frame = '';
+        let called = 0, quick = 0, slow = 0, renderer = false;
         ctx.loop('MAIN', SCENE_FPS, () => {
-            const now = Date.now(), key = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details();
+            const now = Date.now(), gap = now - called;
+            called = now;
+            if (gap < QUICK_MS) { slow = 0; if (++quick >= 4) renderer = true; } else if (gap > SLOW_MS) { quick = 0; if (++slow >= 3) renderer = false; }
+            const key = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details() + '/' + renderer;
             // The same page is drawn again only when its turn has come: the scene often, a list rarely.
-            if (key === shown && now - shownAt < (view.page === 0 ? SCENE_MS : LIST_MS)) return undefined;
+            if (key === shown && now - shownAt < (view.page === 0 ? (renderer ? SMOOTH_MS : SCENE_MS) : LIST_MS)) return undefined;
             const cv = ctx.canvas(1600, 520);
             const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now,
-                trail: background.trail ? background.trail() : [], steady: steady, details: details(),
+                trail: background.trail ? background.trail() : [], steady: steady, details: details(), smooth: renderer,
                 asked: background.asked ? background.asked() : null, frame: frame });
             view.page = at.index;
-            shown = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details(); shownAt = now;
+            shown = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details() + '/' + renderer; shownAt = now;
             // how long a picture takes to make and how many there are a second, for the details view's small print
             frames++; spent += Date.now() - now;
-            if (now - since >= 3000) { frame = Math.round(spent / frames) + ' ms to make, ' + Math.round(frames * 1000 / (now - since)) + ' a second'; frames = 0; spent = 0; since = now; }
+            if (now - since >= 3000) {
+                frame = Math.round(spent / frames) + ' ms to make, ' + Math.round(frames * 1000 / (now - since)) + ' a second, drawn by ' + (renderer ? 'the head unit\'s renderer' : 'the app');
+                frames = 0; spent = 0; since = now;
+            }
             return ctx.ui.image('MAIN_GFX', cv);
         });
     }
