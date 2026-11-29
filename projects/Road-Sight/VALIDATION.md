@@ -1,15 +1,15 @@
 # Validation
 
-Version 0.4.2, 2026-11-29.
+Version 0.5.0, 2026-11-29.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 24 of 24 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 15 services, 44 subscriptions, 17 pages drawn, scene drawn |
-| `python tools/build.py` | `dist/road_sight@0.4.2.tgz` built, SDK-free |
-| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 679 of 3.3 million colour values differ, each by 1 step of 255 |
+| `node --test tests/*.test.cjs` | 27 of 27 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 16 services, 49 subscriptions, 18 pages drawn, scene drawn |
+| `python tools/build.py` | `dist/road_sight@0.5.0.tgz` built, SDK-free |
+| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 693 of 3.3 million colour values differ, each by 1 step of 255 |
 | Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line | a straight lane 21 m long, both lines drawn |
 
 The 0.3.0 note called the recorder result "identical, pixel for pixel". That
@@ -46,6 +46,18 @@ What the tests cover:
   means no line; no angle leaves the line out; no curvature draws it straight;
   an existence probability that is not given is not held against the line; a
   lane width that is not given is not shown.
+- Line states: a line of the own lane turns amber within 0.3 m of the car's
+  side and red on it; a predicted line is not coloured; a line without an angle
+  is drawn straight.
+- A lane change the car reports draws an arrow and is named; one the car is not
+  sure of is not shown. A lane beside the own one is drawn where the car says
+  one exists, also without a far line, and not where it denies one.
+- BMW's scene: only available lanes are taken, measured from the car; names
+  and numbers are both understood; its warnings turn the lines red and replace
+  the app's own rule; a manoeuvre draws the arrow; the road user it follows or
+  warns about gets a mark; its cruise control line replaces the older signal;
+  its lanes bend with the camera's lines; a scene older than 2 s, an empty one
+  and a broken one are not used and do not break the drawing.
 - The four lines keep the car's order, and the numbers of the own lane's two
   lines and of the road model's own lane are shown as sent.
 - Lane rules: a line too far off the car's direction, too uncertain, too
@@ -61,6 +73,10 @@ What the tests cover:
   leaves out the time before the first and after the last light and stays
   short; code 0 lights the red lamp and code 2 the green one, in the picture
   and on the card, and codes 1 and 3 light nothing and stay numbers.
+- Weather: kind, range of sight and strength are read as names and as numbers;
+  the plate names them; rain draws a streak per drop and moves with time, snow
+  draws flakes, fog and a short range of sight draw haze, glare brightens the
+  horizon; unknown, old and broken values draw nothing.
 - The older sign signal's speed-limit class is shown as a raw code and left
   out at its default value.
 - Drawing: every shape gets finite coordinates and a valid colour, also when
@@ -156,14 +172,50 @@ The lane width's flags were 254 with a width of 2.8.
   second left and entry 3 as the second right.
 - No program in that firmware reads `DAADataServer`, and none draws lanes.
 
+**Read from the head unit's second firmware set (the swfk packages,
+018_027_001), found on 2026-11-29 after the owner pointed out that the cluster
+does show an Assisted Driving View:**
+
+- `/usr/bin/SAbController` ("Sicht/Absicht MiddleWare") reads `DAADataServer`
+  (road model, object lists, lane information, the FAS view block),
+  "post-processes and filters it and emits a scene description" as the service
+  `de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht`. The words in
+  quotes are from its package description.
+- `/usr/bin/HmiDisplayClusterScenes` names the Assisted Driving View and BMW's
+  RAMSES renderer: it builds the scenes the cluster shows.
+- An earlier version of this note said neither firmware had a view of the
+  surrounding traffic. That was wrong: only the first firmware set had been
+  searched.
+
+**Read from the instrument cluster's firmware (IC_HIGH, 090_005_001 from the
+21-07 data), by the names left in its main program, without disassembly:**
+
+- Its SOME/IP services are for rendering content the head unit provides, for
+  display data, trip data and control. `LaneBoundaries`, `DAADataServer`,
+  `RoadModel`, "clothoid" and "curvature" do not occur in it.
+- Its lane picture is a fixed model of two rails (`rail_A`, `rail_B`) with the
+  inputs shown / opacity / green / red per rail and a shift for a lane change.
+  The steering and lane assistant gives it a colour per marking and a flag for
+  its length.
+- It renders content the head unit provides in slots of its own; one of them (`DCSM_SA`) takes the Assisted Driving View.
+
 ## Not verified
 
-- **Version 0.4.2 has not run on a car.**
+- **Versions 0.4.2 and 0.5.0 have not run on a car.**
+- **BMW's scene (`SichtAbsicht`) has never reached an app of this project.**
+  Whether the head unit grants it, how often it is sent, its units, where its
+  zero point is and whether its lists hold empty entries are all assumed.
+- The lane-change event and the lanes-beside event have not been seen on the
+  car either; their "invalid" flags are read by the rule found for lane lines.
+- The colours for BMW's two line warnings (both red) are this app's choice.
+- Weather other than "clear" has not been seen on a car, and the scale of its
+  strength number is not known.
 - **That a lane line's angle is in degrees.** It rests on one message and on
   the two reports above. No code was found that uses the angle.
 - What the "invalid" flags mean: read off the same one message (a set bit for
   each number that is not given, unused bits set).
-- That the car's head unit runs the firmware version that was read.
+- That the car's head unit and cluster run the firmware versions that were
+  read.
 - The units and axes of the road model's values. They are shown as sent and
   not drawn.
 - What traffic-light colour codes 1 and 3 mean, what the status, arrow and

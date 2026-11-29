@@ -2,7 +2,7 @@
  "id": "road_sight",
  "title": "Road Sight",
  "description": "Draws what the front camera and the parking sensors report (lane lines, road users, signs, traffic-light codes) and lists every value. Read-only.",
- "version": "0.4.2",
+ "version": "0.5.0",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -171,6 +171,17 @@
    "_broadcasts": [
     "ProperMotionVehicle",
     "ProperMotionVehicleStandardDeviation"
+   ]
+  },
+  "de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht": {
+   "_instances": "Main_Instance",
+   "_optional": "Driving view: SichtAbsicht",
+   "assistViewStatus": "s",
+   "configuration": "s",
+   "operatingState": "s",
+   "widgetConfiguration": "s",
+   "_broadcasts": [
+    "cyclicSceneUpdate"
    ]
   }
  },

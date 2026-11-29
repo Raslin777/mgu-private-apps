@@ -45,14 +45,17 @@ test('manifest declares exactly the generated services, read-only', () => {
         for (const [key, value] of Object.entries(block)) if (key[0] !== '_') assert.equal(value, 's');
     }
     assert.ok(services.length >= 8);
-    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions'].indexOf(s.group) >= 0, s.group);
-    for (const s of services) assert.ok(['S', 'O'].indexOf(s.evidence) >= 0, s.name + ' was not seen on the test car');
+    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions', 'Driving view'].indexOf(s.group) >= 0, s.group);
+    // every service was seen on the test car, except BMW's scene service, which has not been tried there yet
+    for (const s of services) assert.ok(['S', 'O'].indexOf(s.evidence) >= 0 || s.name === 'SichtAbsicht', s.name + ' was not seen on the test car');
+    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['SichtAbsicht']);
     // the scene page needs these
     for (const [name, member] of [['LaneBoundaries', 'LaneBoundaries'], ['ObjectRecognitionFrontCamera2', 'ObjectPosition'],
         ['ObjectRecognitionFrontCamera2', 'ObjectRecognition'], ['ObjectRecognitionFrontCamera2', 'ObjectMovement'],
         ['ObjectRecognitionFrontCamera2', 'ObjectSensorSpecificFrontCamera'], ['SignRecognitionFrontCamera', 'TrafficSignRecognitionFrontCamera'],
         ['TrafficLightRecognitionFrontCameraLegacy', 'RecognitionTrafficLightCamera'], ['GapVehicleAhead', 'GapVehicleDrivingAhead'],
-        ['Weather', 'RecognitionWeather']]) {
+        ['Weather', 'RecognitionWeather'], ['SichtAbsicht', 'cyclicSceneUpdate'], ['Lanes', 'LanesDetection'], ['LaneBoundaries', 'LaneChange'],
+        ['DAADataServer', 'RoadModel']]) {
         const s = services.find(x => x.name === name);
         assert.ok(s && s.events.concat(s.fields).indexOf(member) >= 0, name + '.' + member);
     }

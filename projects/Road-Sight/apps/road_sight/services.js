@@ -210,5 +210,22 @@ module.exports = [
    "ProperMotionVehicleStandardDeviation"
   ],
   "fields": []
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht",
+  "name": "SichtAbsicht",
+  "group": "Driving view",
+  "id": 64265,
+  "instance": "Main_Instance",
+  "evidence": "N",
+  "events": [
+   "cyclicSceneUpdate"
+  ],
+  "fields": [
+   "assistViewStatus",
+   "configuration",
+   "operatingState",
+   "widgetConfiguration"
+  ]
  }
 ];

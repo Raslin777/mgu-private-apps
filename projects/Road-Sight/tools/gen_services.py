@@ -31,6 +31,9 @@ GROUPS = [
     ('Objects', ['de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2', 'de.bmw.environmentalmodel.DAADataServer',
                  'de.bmw.dass.GapVehicleAhead', 'de.bmw.dass.ParkDistanceInformation']),
     ('Conditions', ['de.bmw.environmentalmodel.environmentalconditions.Weather', 'de.bmw.environmentalmodel.EgoMotionLegacy']),
+    # The head unit's own "Sicht/Absicht" service: the finished scene its SAbController makes from the
+    # assistance computer's data for the Assisted Driving View. Not tried on a car yet.
+    ('Driving view', ['de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht']),
 ]
 ONLY_EVENTS = {}
 

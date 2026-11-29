@@ -131,8 +131,10 @@ test('the car\'s "invalid" flags decide which numbers of a line are used; the li
     // bit 1 of the point's flags: the sideways offset is not given, so there is no line
     const noOffset = build([make(b => { b.pointSegment1.commonPoint2DInvalidFlags = 254; })]);
     assert.deepEqual([noOffset.lanes.length, noOffset.lanesOut.length], [0, 0]);
-    // bit 0 of the base's flags: no angle
-    assert.deepEqual(build([make(b => { b.baseSegment1.commonClothoidBaseInvalidFlags = 253; })]).lanesOut, ['no direction']);
+    // bit 0 of the base's flags: no angle. The offset is still good, so the line is drawn straight ahead
+    const noAngle = build([make(b => { b.baseSegment1.commonClothoidBaseInvalidFlags = 253; b.baseSegment1.angle = 9; })]);
+    assert.deepEqual([noAngle.lanes.length, noAngle.lanes[0].a, noAngle.lanes[0].c, noAngle.lanesRaw[0].deg], [1, 0, 0, null]);
+    assert.equal(scene.laneY(noAngle.lanes[0], 40), 1.75);
     // bit 1 of the base's flags: no curvature, the line is drawn straight
     const straight = build([make(b => { b.baseSegment1.commonClothoidBaseInvalidFlags = 254; b.baseSegment1.curvature = 0.5; })]).lanes[0];
     assert.equal(straight.c, 0);
@@ -151,10 +153,165 @@ test('the car\'s "invalid" flags decide which numbers of a line are used; the li
     assert.ok(Math.abs(m.lanes[0].a - 0.23 * Math.PI / 180) < 1e-12, 'degrees turned into radians for the drawing');
     assert.deepEqual(m.model, { y: 0.02, angle: 0.23, width: 3.5, len: 62, pieces: 2, sure: 0.97 });
     assert.deepEqual(scene.rawText(m), ['lines as sent: left 1.75 m, 0.23 deg, 62 m long | right -1.75 m, 0.23 deg, 60 m long',
-        'road model, own lane: y 0.02, angle 0.23, width 3.5, 62 long']);
+        'BMW scene: display, car at y 0.02 in lane 2, 3 road users, lines visible / visible',
+        'BMW lanes (id: centre / width): 1: 3.5 / 3.5, 2: 0 / 3.5, 3: -3.5 / 3.5']);
+    assert.equal(scene.rawText(scene.build((await simulated()).filter(x => x.name !== 'SichtAbsicht')))[2],
+        'lanes beside: left 0.97 same way | right 0.96 same way | lane change: no lane change 0.99', 'without the BMW scene the lanes beside are shown as sent');
+    assert.equal(scene.rawText(scene.build(snapshot({ 'DAADataServer|RoadModel': SAMPLES['DAADataServer|RoadModel'] })))[0],
+        'road model, own lane: y 0.02, angle 0.23, width 3.5, 62 long', 'without BMW\'s scene its raw input is shown');
     assert.deepEqual(scene.rawText(scene.build([])), []);
     assert.equal(scene.build(snapshot({ 'DAADataServer|RoadModel': { egoLane: 7 } })).model, null);
     scene.drawScene(stubCanvas(), scene.build(snapshot({ 'DAADataServer|RoadModel': { egoLane: { centerLine: 'x', width: 'wide' } } })), 0);
+});
+
+test('lane states: a line turns amber and red as the car nears it, a lane change shows an arrow, side lanes follow the car\'s word', () => {
+    const LANES = 'LaneBoundaries|LaneBoundaries', CHANGE = 'LaneBoundaries|LaneChange', BESIDE = 'Lanes|LanesDetection';
+    const lane = copy(SAMPLES[LANES]), change = copy(SAMPLES[CHANGE]), beside = copy(SAMPLES[BESIDE]);
+    const scenes = values => scene.build(snapshot(values));
+    const drawn = m => { const cv = stubCanvas(); scene.drawScene(cv, m, 0); return cv; };
+    const lineColours = cv => cv.colours.filter((c, i) => cv.calls[i][0] === 'line');
+    const quads = cv => cv.calls.filter(c => c[0] === 'quad').length;
+    // the car's body is 0.95 m to each side: 1.75 m away is clear, 1.2 m is near, 0.98 m is on the line
+    const states = (left, right) => { lane.laneBoundaryFront[0].pointSegment1.y = left; lane.laneBoundaryFront[1].pointSegment1.y = right; return scenes({ [LANES]: lane }); };
+    let m = states(1.75, -1.75);
+    assert.deepEqual(m.lanes.map(l => l.state), ['', '', '', '']); assert.ok(Math.abs(m.lanes[0].gap - 0.8) < 1e-9); assert.equal(m.lanes[2].gap, null);
+    m = states(1.2, -2.3);
+    assert.deepEqual(m.lanes.slice(0, 2).map(l => l.state), ['near', '']);
+    let cv = drawn(m);
+    assert.ok(lineColours(cv).indexOf('#ffb62a') >= 0, 'the near line is amber'); assert.ok(texts(cv).indexOf('0.3 m to the left line') >= 0, JSON.stringify(texts(cv)));
+    m = states(2.52, -0.98);
+    assert.deepEqual(m.lanes.slice(0, 2).map(l => l.state), ['', 'on']);
+    cv = drawn(m);
+    assert.ok(lineColours(cv).indexOf('#ff3b30') >= 0, 'the line under the car is red'); assert.ok(texts(cv).indexOf('On the right line') >= 0);
+    m = states(-0.4, -3.9);                                   // the left line is now right of the car's middle: the car is over it
+    assert.equal(m.lanes[0].state, 'on');
+    lane.laneBoundaryFront[0].pointSegment1.y = 1.0; lane.laneBoundaryFront[0].statusMeasurement = 'ELEMENT_PREDICTED';
+    assert.equal(scenes({ [LANES]: lane }).lanes[0].state, '', 'a line the camera only predicts is not held against the driver');
+    // a lane change the car reports
+    const plain = copy(SAMPLES[LANES]);
+    const calm = quads(drawn(scenes({ [LANES]: plain, [CHANGE]: change })));
+    change.laneChangeInfo.laneChange = 'DRIVING_LANE_CHANGE_LEFT'; change.laneChangeInfo.existenceProbability = 0.9;
+    m = scenes({ [LANES]: plain, [CHANGE]: change });
+    assert.deepEqual(m.change, { dir: 'left', kind: 'DRIVING_LANE_CHANGE_LEFT', sure: 0.9, shown: true });
+    cv = drawn(m);
+    assert.equal(quads(cv) - calm, 2, 'an arrow of two shapes'); assert.ok(texts(cv).indexOf('Lane change to the left') >= 0);
+    change.laneChangeInfo.laneChange = 2; change.laneChangeInfo.existenceProbability = 0.2;
+    m = scenes({ [LANES]: plain, [CHANGE]: change });
+    assert.deepEqual([m.change.dir, m.change.shown], ['right', false], 'not shown when the car is not sure');
+    assert.equal(scenes({ [LANES]: plain }).change, null);
+    assert.equal(scenes({ 'Lanes|LaneChange': { laneChangeInfo: { laneChange: 'DRIVING_LANE_CHANGE_RIGHT', existenceProbability: 0.8 } } }).change.dir, 'right', 'the other service is read too');
+    // lanes beside the own one: only the own lane's two lines are there
+    const two = copy(SAMPLES[LANES]);
+    two.laneBoundaryFront[2].modelQualifier = 'LANE_BOUNDARY_MODEL_NOT_AVAILABLE'; two.laneBoundaryFront[3].modelQualifier = 'LANE_BOUNDARY_MODEL_NOT_AVAILABLE';
+    const alone = quads(drawn(scenes({ [LANES]: two })));     // no word from the car: only the own lane
+    beside.laneLeft = { invalid_flags: 252, lane_existence_probability: 0.9, laneType: 'KLANETYPEONCOMINGDIRECTIONLANE', lane_type_existence_probability: 0.9 };
+    beside.laneRight = { invalid_flags: 252, lane_existence_probability: 0.1, laneType: 0, lane_type_existence_probability: 0 };
+    m = scenes({ [LANES]: two, [BESIDE]: beside });
+    assert.deepEqual(m.beside, { left: { sure: 0.9, exists: true, kind: 'oncoming' }, right: { sure: 0.1, exists: false, kind: '' } });
+    cv = drawn(m);
+    assert.ok(quads(cv) > alone, 'the lane the car reports on the left is drawn without a far line');
+    assert.ok(cv.colours.indexOf('#2a1a1d') >= 0, 'in the tint for oncoming traffic');
+    assert.ok(texts(cv).indexOf('Left: oncoming lane, right: no lane') >= 0, JSON.stringify(texts(cv)));
+    // the car denies a lane on a side where two lines are seen: no lane surface there
+    const four = scenes({ [LANES]: copy(SAMPLES[LANES]) }), denied = scenes({ [LANES]: copy(SAMPLES[LANES]), [BESIDE]: beside });
+    assert.ok(quads(drawn(denied)) < quads(drawn(four)) + 30, 'still draws');
+    beside.laneLeft.lane_existence_probability = 0;
+    assert.ok(quads(drawn(scenes({ [LANES]: copy(SAMPLES[LANES]), [BESIDE]: beside }))) < quads(drawn(four)), 'fewer surfaces when the car sees no lane on either side');
+    // a probability flagged as not given counts as no lane, and junk does not break it
+    beside.laneLeft = { invalid_flags: 255, lane_existence_probability: 0.99, laneType: 4 };
+    assert.equal(scenes({ [BESIDE]: beside }).beside.left.exists, false);
+    assert.deepEqual(scenes({ [BESIDE]: { laneEgo: 1, laneLeft: 'x' } }).beside.left, { sure: null, exists: false, kind: '' });
+    drawn(scenes({ [LANES]: lane, [CHANGE]: { laneChangeInfo: 7 }, [BESIDE]: { laneEgo: null } }));
+});
+
+test('BMW\'s own scene: its lanes, its warnings, its manoeuvre and the road users it shows are used when it is there', () => {
+    const SCENE = 'SichtAbsicht|cyclicSceneUpdate', LANES = 'LaneBoundaries|LaneBoundaries';
+    const sent = copy(SAMPLES[SCENE]), s = sent.scene, lane = copy(SAMPLES[LANES]);
+    const build = extra => scene.build(snapshot(Object.assign({ [SCENE]: sent }, extra || {})));
+    const drawn = m => { const cv = stubCanvas(); scene.drawScene(cv, m, 0); return cv; };
+    const quads = cv => cv.calls.filter(c => c[0] === 'quad').length;
+    let m = build();
+    assert.equal(m.live, true, 'the scene alone makes the page live');
+    assert.deepEqual([m.bmw.display, m.bmw.egoLane, m.bmw.acc, m.bmw.following, m.bmw.wanted, m.bmw.actual], ['DISPLAY', 2, 'ACTIVE', 'FOLLOWING', 30, 27.5]);
+    assert.deepEqual(m.bmw.lanes.map(l => [l.id, Math.round(l.y * 100) / 100, l.wide]), [[1, 3.5, 3.5], [2, 0, 3.5], [3, -3.5, 3.5]], 'only available lanes, measured from the car');
+    assert.deepEqual(m.bmw.objects.map(o => [o.id, o.kind, o.lane, o.mark]), [[70, 'CAR_WITHOUT_TRAILER', 2, 'FOLLOWING'], [71, 'TRUCK', 1, 'NONE'], [72, 'CAR_WITHOUT_TRAILER', 3, 'NONE']]);
+    assert.ok(Math.abs(m.bmw.objects[0].y - 0.1) < 1e-9);
+    let cv = drawn(m);
+    assert.ok(cv.colours.indexOf('#1d2836') >= 0 && cv.colours.indexOf('#151c26') >= 0, 'own lane and side lanes as surfaces');
+    assert.ok(cv.colours.indexOf('#2fbf9baa') >= 0, 'a green mark under the road user the cruise control follows');
+    assert.ok(texts(cv).indexOf('Cruise control active, following, set 30, now 27.5') >= 0);
+    // numbers in place of names, and a warning on the left line
+    s.displayState = 2; s.egoVehicle.lsaState.laneMarkingDisplayLeft = 4; s.egoVehicle.lsaState.laneMarkingDisplayRight = 3; s.detectedObjects[1].highlighting = 2;
+    s.detectedObjects[1].classification = 6;
+    m = build({ [LANES]: lane });
+    assert.deepEqual([m.bmw.display, m.bmw.left, m.bmw.right, m.bmw.objects[1].mark, m.bmw.objects[1].kind], ['DISPLAY_REDUCED', 'VISIBLE_WARNING_LANE_DEPARTURE', 'VISIBLE_WARNING_LANE_CHANGE', 'WARNING', 'TRUCK']);
+    assert.deepEqual(m.lanes.slice(0, 2).map(l => l.state), ['departure', 'change'], 'BMW\'s word on the two lines replaces the app\'s own rule');
+    cv = drawn(m);
+    assert.ok(cv.colours.filter((c, i) => cv.calls[i][0] === 'line' && c === '#ff3b30').length > 6, 'both lines red');
+    assert.ok(cv.colours.indexOf('#ff3b30aa') >= 0, 'a red mark under the road user BMW warns about');
+    assert.ok(texts(cv).indexOf('Lane departure warning, left line') >= 0, JSON.stringify(texts(cv)));
+    // close to a line by the app's own rule, but BMW shows the line as normal: no colour
+    s.egoVehicle.lsaState.laneMarkingDisplayLeft = 'VISIBLE'; s.egoVehicle.lsaState.laneMarkingDisplayRight = 'VISIBLE';
+    lane.laneBoundaryFront[0].pointSegment1.y = 1.0;
+    assert.equal(build({ [LANES]: lane }).lanes[0].state, '');
+    // a manoeuvre: an arrow, and words for it
+    const calm = quads(drawn(build({ [LANES]: lane })));
+    s.egoVehicle.lsaState.lsaManeuver = 'LANE_CHANGE_SEARCH_RIGHT';
+    m = build({ [LANES]: lane });
+    assert.deepEqual([m.change.dir, m.change.shown, m.bmw.searching], ['right', true, true]);
+    cv = drawn(m);
+    assert.equal(quads(cv) - calm, 2); assert.ok(texts(cv).indexOf('Looking for a gap to the right') >= 0);
+    // the own car's place in BMW's frame is taken off lanes and road users
+    s.egoVehicle.positionY = 0.5;
+    m = build();
+    assert.ok(Math.abs(m.bmw.lanes[1].y + 0.48) < 1e-9 && Math.abs(m.bmw.objects[0].y + 0.38) < 1e-9);
+    // without the camera's lines the lanes are straight; with them they bend the same way
+    s.egoVehicle.positionY = 0;
+    lane.laneBoundaryFront.forEach(b => { b.baseSegment1.curvature = 0.004; });
+    assert.notDeepEqual(drawn(build({ [LANES]: lane })).calls.filter(c => c[0] === 'quad')[5], drawn(build()).calls.filter(c => c[0] === 'quad')[5]);
+    // old, empty or broken scenes
+    assert.equal(scene.build(snapshot({ [SCENE]: sent }, 5000)).bmw, null, 'a scene older than two seconds is not used');
+    assert.equal(scene.build(snapshot({ [SCENE]: { scene: { egoVehicle: 3 } } })).bmw, null);
+    m = scene.build(snapshot({ [SCENE]: { scene: { egoVehicle: {}, lanes: 'x', detectedObjects: [null, 4, { positionX: 'a' }, { positionX: 5, positionY: 0, length: 0, width: 0 }] } } }));
+    assert.deepEqual([m.bmw.lanes.length, m.bmw.objects.length, m.bmw.display, m.live], [0, 0, '', false]);
+    drawn(m);
+});
+
+test('weather: the kind, the range of sight and the strength are shown on a plate and over the road', () => {
+    const KEY = 'Weather|RecognitionWeather';
+    const with_ = value => scene.build(snapshot({ [KEY]: value }));
+    const drawn = (m, now) => { const cv = stubCanvas(); scene.drawScene(cv, m, now || 0); return cv; };
+    const count = (cv, what) => cv.calls.filter(c => c[0] === what).length;
+    // as the test car sent it
+    let m = with_({ rangeOfSightCamera: 'UNKNOWN', statusWeatherCamera: 'CLEAR', statusWeatherIntensityCamera: 0 });
+    assert.deepEqual(m.sky, { kind: 'clear', sight: '', reach: null, strength: 0 }); assert.equal(m.weather, 'clear');
+    const clear = drawn(m);
+    assert.ok(texts(clear).indexOf('Clear') >= 0); assert.ok(!texts(clear).some(t => /^sight|strength/.test(t)));
+    // rain with a strength and a range of sight, as names and as numbers
+    m = with_({ rangeOfSightCamera: 'SIGHT_50_TO_100', statusWeatherCamera: 'RAIN', statusWeatherIntensityCamera: 3 });
+    assert.deepEqual(m.sky, { kind: 'rain', sight: 'sight 50 to 100 m', reach: 100, strength: 3 });
+    assert.deepEqual(with_({ rangeOfSightCamera: 2, statusWeatherCamera: 0, statusWeatherIntensityCamera: 3 }).sky, m.sky);
+    const rain = drawn(m);
+    for (const expected of ['Rain, strength 3', 'sight 50 to 100 m']) assert.ok(texts(rain).indexOf(expected) >= 0, expected);
+    assert.equal(count(rain, 'line') - count(clear, 'line'), 28 + 3 * 8 + 3 - 8, 'a streak per drop, three on the symbol, and no sun rays');
+    assert.ok(rain.colours.indexOf('#9fb0c488') >= 0, 'haze beyond the range of sight');
+    assert.notDeepEqual(drawn(m, 300).calls.filter(c => c[0] === 'line'), rain.calls.filter(c => c[0] === 'line'), 'the rain falls');
+    // snow, fog and glare
+    const snow = drawn(with_({ rangeOfSightCamera: 255, statusWeatherCamera: 'SNOW', statusWeatherIntensityCamera: 0 }));
+    assert.ok(count(snow, 'circle') >= 28 + 3 + 3, 'flakes, and a cloud with three more'); assert.ok(texts(snow).indexOf('Snow') >= 0);
+    const fog = drawn(with_({ rangeOfSightCamera: 'SIGHT_1_TO_50', statusWeatherCamera: 'FOG', statusWeatherIntensityCamera: 1 }));
+    assert.ok(texts(fog).indexOf('Fog, strength 1') >= 0 && texts(fog).indexOf('sight under 50 m') >= 0);
+    assert.ok(fog.colours.filter(c => /^#9fb0c4/.test(c)).length >= 6, 'bands of haze');
+    assert.ok(drawn(with_({ statusWeatherCamera: 'FOG' })).colours.indexOf('#9fb0c488') >= 0, 'fog without a range still gets haze');
+    assert.ok(drawn(with_({ statusWeatherCamera: 3, statusWeatherIntensityCamera: 2 })).colours.indexOf('#fff3c466') >= 0, 'glare brightens the horizon');
+    // only the range is known; nothing is known; old or broken values
+    m = with_({ rangeOfSightCamera: 'SIGHT_GREATER_THAN_300', statusWeatherCamera: 255, statusWeatherIntensityCamera: 255 });
+    assert.deepEqual(m.sky, { kind: '', sight: 'sight over 300 m', reach: null, strength: null });
+    assert.ok(texts(drawn(m)).indexOf('Weather not known') >= 0);
+    assert.equal(with_({ rangeOfSightCamera: 255, statusWeatherCamera: 255, statusWeatherIntensityCamera: 0 }).sky, null);
+    assert.equal(scene.build(snapshot({ [KEY]: { statusWeatherCamera: 'RAIN' } }, 60000)).sky, null, 'weather older than ten seconds is not shown');
+    assert.equal(with_({ statusWeatherCamera: { a: 1 }, rangeOfSightCamera: [] }).sky, null);
+    assert.ok(!texts(drawn(scene.build([]))).some(t => /Clear|Rain|Weather not known/.test(t)));
 });
 
 test('a road user is placed by the corner or edge its position refers to', () => {
@@ -233,11 +390,15 @@ test('drawing: every shape has real coordinates, nearer things are lower and lar
     for (const expected of ['SCENE', 'live from the front camera', '28 m', '28', 'Car, braking', '28 mph', 'limit 45 mph', 'road works', '45',
         'Light 3: green', 'code 2, status 0, arrow 0, quality 10, at 252 / 124 / 86', 'So far: green 60 s', 'green',
         'PARKING SENSORS', 'rear 121 at L1', 'Older signal: speed-limit class 8, unit code 1 (not decoded)',
-        'Lane 3.5 m wide, 4 lines drawn', 'visibility regular, weather clear',
-        'lines as sent: left 1.75 m, 0.23 deg, 62 m long | right -1.75 m, 0.23 deg, 60 m long', 'road model, own lane: y 0.02, angle 0.23, width 3.5, 62 long'])
+        'Lane 3.5 m wide, 4 lines drawn', 'Left: lane, right: lane',
+        'lines as sent: left 1.75 m, 0.23 deg, 62 m long | right -1.75 m, 0.23 deg, 60 m long',
+        'BMW scene: display, car at y 0.02 in lane 2, 3 road users, lines visible / visible',
+        'BMW lanes (id: centre / width): 1: 3.5 / 3.5, 2: 0 / 3.5, 3: -3.5 / 3.5', 'Cruise control active, following, set 30, now 27.5'])
         assert.ok(shown.indexOf(expected) >= 0, expected + ' in ' + JSON.stringify(shown));
     assert.ok(shown.some(t => /^7 road users tracked, data \d+ ms old$/.test(t)));
-    assert.ok(shown.some(t => /Older signal: value 28, lights on/.test(t)));
+    const plain = stubCanvas(), noScene = scene.build(drive.snapshot.filter(s => s.name !== 'SichtAbsicht'));
+    scene.drawScene(plain, noScene, 0);
+    assert.ok(texts(plain).some(t => /Older signal: value 28, lights on/.test(t)), 'without BMW\'s scene the older signal is shown');
     assert.ok(cv.calls.filter(c => c[0] === 'quad').length > 60, 'road, boxes and lamps');
     assert.ok(cv.calls.filter(c => c[0] === 'line').length > 20, 'lane lines');
     // indicators blink: the lamp is there in one phase and gone in the other

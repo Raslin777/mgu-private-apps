@@ -7,9 +7,10 @@ It only listens.
 
 **Status:** versions 0.1.0, 0.4.0 and 0.4.1 ran on one car (a 2020 G12 750i).
 The scene page drew road users, brake lights, signs, the traffic light and the
-parking sensors there. **Its lane lines were wrong in 0.4.0 and 0.4.1**: both
-read a line's angle as radians, and the car sends it in degrees. 0.4.2 corrects
-that. **0.4.2 itself has not run on a car yet.**
+parking sensors there. Its lane lines were wrong in 0.4.0 and 0.4.1 (the angle
+was read as radians; the car sends degrees), corrected in 0.4.2. **0.4.2 and
+0.5.0 have not run on a car yet.** 0.5.0 adds BMW's own scene for the Assisted
+Driving View, which no app of this project has received yet.
 
 ## The scene page
 
@@ -29,6 +30,7 @@ latest values, seen from behind and above your own car.
 | Their brake lights and indicators | `ObjectRecognitionFrontCamera2` | brake light and flashing status per road user |
 | Signs on posts | `SignRecognitionFrontCamera` | place, shape, type, the number on a speed limit |
 | A signal head in the top right corner | `TrafficLightRecognitionFrontCameraLegacy` | shown while the camera follows a light; red or green lit, other codes as a number |
+| Weather: a small plate on the left, and haze, rain, snow or glare over the road | `Weather` | the kind, the range of sight and a strength number |
 | Parking sensors, bottom left | `ParkDistanceInformation` | 8 sectors at each bumper, shown while one reports something |
 
 The road user ahead in your own lane is drawn in green with its distance. The
@@ -119,25 +121,83 @@ Whether a second curve piece's length is its own or is counted from the start
 of the line is not known. It is taken as counted from the start, so a line is
 never drawn further than the camera vouches for.
 
-### The car's own road model
+### Line states, lane changes and lanes beside
 
-The assistance computer also sends a ready-made road model
-(`DAADataServer.RoadModel`): the left, the own and the right lane, each as a
-centre line of up to five curve pieces with a width and an existence
-probability. Beside it come a merged list of six road users with their lane,
-and a block for the driver-assistance display. This is the data the car
-prepares for showing lanes, and the test car sends it.
+From 0.5.0 a line of your own lane is coloured by its state, the way the
+instrument cluster tints its two lane "rails":
 
-Nothing is drawn from it yet, because its values have not been seen on a car.
-The second line of small print shows the own lane's numbers as sent (`road
-model, own lane: y ..., angle ..., width ..., ... long`). Once a photo shows
-what they look like, the lanes can be drawn from it.
+| Shown as | Meaning |
+|---|---|
+| its own colour | measured, nothing to report |
+| fainter | the camera only predicts it |
+| red | BMW's scene reports a lane departure or lane change warning on it |
+| amber, then red | without BMW's scene: the car's side is within 0.3 m of the line, then on it |
 
-How BMW's instrument cluster draws its lanes was not traced: its firmware was
-not at hand unpacked, and the head unit's firmware (21-11) holds no program
-that draws lanes. The head unit's only reader of the camera's lines is its
-positioning service, which takes each line's distance to the side, type, colour
-and existence probability and nothing else.
+The amber and red rule is this app's own (distance from the car's side, taken
+as 0.95 m from its middle, to the line). It is used only when BMW's scene is
+not there.
+
+A lane change the car reports is shown as an arrow on the road and named on the
+Road card. A lane beside your own is drawn where the car says one exists, tinted
+when it carries oncoming traffic.
+
+### BMW's own scene (Sicht/Absicht)
+
+**The Assisted Driving View in the instrument cluster is made by the head
+unit.** A program in it, `SAbController` ("Sicht/Absicht"), takes the assistance
+computer's raw data (`DAADataServer`), filters it and sends out a finished
+scene, which another head-unit program renders into the cluster. That scene is
+offered as a service an app can subscribe to
+(`de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht`). It holds:
+
+| In the scene | What Road Sight does with it |
+|---|---|
+| The lanes: id, available, centre, width | drawn as the road surface, your own lane lighter, bent like the camera's lines of your lane |
+| How each line of your lane is shown: not visible, visible, reduced, lane change warning, lane departure warning | the two warnings turn that line red and are named on the Road card |
+| A lane-change manoeuvre: left, right, or looking for a gap | the arrow on the road, and its name |
+| The road users BMW shows: class, lane, position, size, and a highlight (followed, warning) | a flat mark on the road under each: green for the one followed, red for a warning |
+| Cruise control: state, following state, set and actual distance | one line on the "Ahead" card |
+
+**None of this has been seen on a car.** Whether the head unit gives an app
+this service, its units and its zero point are assumptions. When the scene does
+not arrive, the picture is drawn from the camera as before. The small print
+above the road shows what the scene sends (`BMW scene: ...`, `BMW lanes ...`),
+so one photo tells whether it arrives and what it looks like.
+
+BMW's lanes have no curve in them: a centre and a width each. Bending them with
+the camera's lines is this app's addition.
+
+### What BMW's own software does with this data
+
+Read from firmware, not seen on a car:
+
+- **Head unit, positioning:** takes each camera line's distance to the side,
+  type, colour and existence probability, in the order left, right, next left,
+  next right. Nothing of the curve.
+- **Head unit, `SAbController`:** makes the scene above. Its settings are named
+  in the program: limits for showing a lane beside the own one with a
+  hysteresis, a minimum speed, expiry times for lanes and road users, thresholds
+  for existence probability, a threshold for detecting a lane change, how far
+  the own car may be shown off-centre, and minimum display times for the two
+  warnings. Their values were not read.
+- **Instrument cluster (IC_HIGH, 21-07):** renders what the head unit provides,
+  in a slot of its own. Beside it, it draws its own status display: distance
+  bars, the car ahead and two lane "rails" with only on/off, opacity, a green
+  or red tint and a shift for a lane change.
+
+### Weather
+
+The camera reports the weather as one of clear, rain, snow, fog or glare, how
+far it can see (in steps: under 50 m, 50 to 100, 100 to 150, 150 to 300, over
+300 m) and a strength number. From 0.5.0 a small plate on the left shows a
+symbol, the kind, the strength and the range of sight. Over the road, rain is
+drawn as streaks and snow as flakes (more of them for a higher strength), glare
+as a bright band at the horizon, and everything beyond the range of sight is
+hazed over. Fog without a range gets a fixed band of haze.
+
+The test car sent "clear", range unknown and strength 0 on a dry day. Rain,
+snow, fog and glare have not been seen on a car, and the scale of the strength
+number is not known: it is shown as sent.
 
 ### Parking sensors
 
@@ -211,7 +271,7 @@ It does not start by itself; open it from the app menu.
 
 ## Services
 
-15 services, 44 subscriptions. "On the test car" is what a 2020 G12 750i did
+16 services, 49 subscriptions. "On the test car" is what a 2020 G12 750i did
 while driving on 2026-11-28, read from the app's own overview page.
 
 | Group | Service | Id | On the test car |
@@ -231,6 +291,7 @@ while driving on 2026-11-28, read from the app's own overview page.
 | Objects | ParkDistanceInformation | `0x3532` | when a value changes, up to 4 a second |
 | Conditions | Weather | `0xD028` | 5 a second |
 | Conditions | EgoMotionLegacy | `0xD027` | 33 a second |
+| Driving view | SichtAbsicht | `0xFB09` | not tried yet: the head unit's own finished scene for the Assisted Driving View |
 
 The traffic-light service had 24,727 messages near the end of the drive,
 against 45,418 for `LaneBoundaries` at the same rate. So it was silent for
@@ -299,6 +360,12 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.5.0** Weather shown: a plate with the kind, strength and range of sight,
+  and haze, rain, snow or glare over the road. Reads BMW's finished scene for the Assisted Driving View
+  (`SichtAbsicht`): its lanes, lane-line warnings, lane-change manoeuvre, road
+  users and cruise control state. Lines of the own lane are coloured by state.
+  A lane change shows an arrow. Lanes beside the own one follow the car's word.
+  A line without an angle is drawn straight instead of left out. 16 services.
 - **0.4.2** Lane lines: the angle is read as degrees, not radians, which was
   the cause of the wrong lines in 0.4.0 and of the missing lines in 0.4.1. The
   car's "invalid" flags decide which numbers of a line are used. The lines keep

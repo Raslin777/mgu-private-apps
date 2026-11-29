@@ -100,6 +100,11 @@ const DEG = Math.PI / 180;
 // itself (existence probability given, the two vertical curvatures not).
 function invalid(flags, bit) { return typeof flags === 'number' && isFinite(flags) && ((flags >> bit) & 1) === 1; }
 function given(value, flags, bit) { return invalid(flags, bit) ? null : num(value); }
+// The state of a line of the own lane, shown by its colour the way the instrument cluster tints
+// its two lane "rails". The rule is this app's own: the distance from the car's side to the line.
+const HALF_CAR = 0.95;   // half the width of the test car's body, metres
+const NEAR_LINE = 0.3;   // the car's side closer than this to the line: amber
+const ON_LINE = 0.05;    // closer than this, or over it: red
 // What a line must keep to before it is drawn as a lane line: one the car drives along is within
 // a few degrees of its direction and bends gently.
 const LINE = {
@@ -135,17 +140,22 @@ function boundary(b, props, slot) {
     if (reach <= 0) return null;
     const raw = { slot: slot, y: y0, deg: deg, len: reach };
     const out = why => ({ out: why, raw: raw });
-    if (deg === null) return out('no direction');
     if (reach < LINE.short) return out('too short');
     if (prob !== null && prob < LINE.sure) return out('unsure (' + Math.round(prob * 100) + '%)');
-    if (Math.abs(deg) > LINE.angle) return out(Math.round(Math.abs(deg)) + ' deg off');
+    if (deg !== null && Math.abs(deg) > LINE.angle) return out(Math.round(Math.abs(deg)) + ' deg off');
     if (Math.abs(y0) > LINE.aside) return out('too far aside');
     if (Math.abs(c) > LINE.curve || Math.abs(k1) > LINE.change) return out('too curved');
     const info = props && props.typeInfo || {};
-    return { x0: x0, y0: y0, a: deg * DEG, c: c, k1: k1, k2: k2, l1: l1, start: x0 - BACK, end: x0 + reach, slot: slot, raw: raw,
+    // the camera is carrying the line on from memory instead of seeing it
+    const predicted = /PREDICTED/.test(name(b.statusMeasurement, STATUS));
+    // How far the car's side is from a line of its own lane; below zero the car is over the line.
+    const gap = slot === 0 ? y0 - HALF_CAR : slot === 1 ? -y0 - HALF_CAR : null;
+    // The sideways offset is the number BMW's own software relies on, so a line without an angle
+    // is still drawn, straight ahead.
+    return { x0: x0, y0: y0, a: (deg || 0) * DEG, c: deg === null ? 0 : c, k1: deg === null ? 0 : k1, k2: deg === null ? 0 : k2, l1: l1,
+        start: x0 - BACK, end: x0 + reach, slot: slot, raw: raw, predicted: predicted,
         type: name(info.type, LINE_TYPE) || 'UNKNOWN', colour: name(props && props.color, LINE_COLOUR) || 'UNKNOWN',
-        // the camera is carrying the line on from memory instead of seeing it
-        predicted: /PREDICTED/.test(name(b.statusMeasurement, STATUS)) };
+        gap: gap, state: gap === null || predicted ? '' : gap < ON_LINE ? 'on' : gap < NEAR_LINE ? 'near' : '' };
 }
 // Sideways position of a line at distance x ahead.
 function laneY(b, x) {
@@ -166,6 +176,32 @@ function lanes(snapshot) {
         visibility: unfilled(road.visibilityConditions) ? '' : name(road.visibilityConditions, VISIBILITY),
         routing: unfilled(road.routing) ? '' : name(road.routing) };
 }
+// The car's own verdict on a lane change: to the left, to the right or none, with how sure it is.
+// Both lane services carry one; the camera's is tried first. Not seen on a car yet.
+const CHANGE = ['UNKNOWN', 'DRIVING_LANE_CHANGE_LEFT', 'DRIVING_LANE_CHANGE_RIGHT', 'NO_LANE_CHANGE'];
+function laneChange(snapshot) {
+    const read = service => {
+        const v = fresh(latest(snapshot, service, 'LaneChange'), FRESH_MS, 'laneChangeInfo'), info = v && v.laneChangeInfo;
+        if (!info || typeof info !== 'object') return null;
+        const kind = name(info.laneChange, CHANGE), sure = given(info.existenceProbability, info.laneChangeInfoStructInvalidFlags, 0);
+        const dir = /LEFT/.test(kind) ? 'left' : /RIGHT/.test(kind) ? 'right' : '';
+        return { dir: dir, kind: kind, sure: sure, shown: dir !== '' && (sure === null || sure >= 0.5) };
+    };
+    return read('LaneBoundaries') || read('Lanes');
+}
+// Whether the car sees a lane beside its own, and of what kind. Not seen on a car yet.
+const LANE_KIND = ['KLANETYPEUNKNOWN', 'KLANETYPEHARDSHOULDER', 'KLANETYPECARPOOLLANE', 'KLANETYPEONCOMINGDIRECTIONLANE', 'KLANETYPEEGODIRECTIONLANE'];
+function beside(snapshot) {
+    const v = fresh(latest(snapshot, 'Lanes', 'LanesDetection'), FRESH_MS, 'laneEgo');
+    if (!v) return null;
+    const lane = l => {
+        if (!l || typeof l !== 'object') return { sure: null, exists: false, kind: '' };
+        const sure = given(l.lane_existence_probability, l.invalid_flags, 0), kind = name(l.laneType, LANE_KIND);
+        return { sure: sure, exists: sure !== null && sure >= 0.5,
+            kind: /ONCOMING/.test(kind) ? 'oncoming' : /SHOULDER/.test(kind) ? 'hard shoulder' : /CARPOOL/.test(kind) ? 'carpool' : /EGODIRECTION/.test(kind) ? 'same way' : '' };
+    };
+    return { left: lane(v.laneLeft), right: lane(v.laneRight) };
+}
 // The assistance computer's own road model: the left, the own and the right lane, each as a centre
 // line of up to five curve pieces with a width. It is the lane data the car prepares for display.
 // Nothing is drawn from it yet: only the own lane's numbers are shown as sent, so that a photo
@@ -178,6 +214,42 @@ function roadModel(snapshot) {
     let len = 0;
     pieces.slice(0, count === null ? 5 : Math.max(0, Math.min(count, 5))).forEach(p => { const l = num(p && p.valid_length); if (l !== null && l > 0) len += l; });
     return { y: num(start.y), angle: num((pieces[0] || {}).angle), width: num(lane.width), len: len, pieces: count, sure: num(lane.existenceProbability) };
+}
+
+/* ---------- BMW's own scene ---------- */
+// The head unit runs a program, SAbController ("Sicht/Absicht"), that takes the assistance
+// computer's raw data, filters it and sends out a finished scene for the Assisted Driving View:
+// which lanes there are (centre and width), the road users it chose to show (class, lane,
+// position, size, highlight), how each line of the own lane is to be shown (including the lane
+// departure and lane change warnings), a lane-change manoeuvre and the cruise control's state.
+// This reads that scene. Nothing of it has been seen on a car: whether an app is given it, its
+// units and where its zero point is are all assumed (metres, x ahead, y left, lanes and road
+// users in one frame in which the own car sits at egoVehicle.positionY).
+const DISPLAY = ['DO_NOT_DISPLAY', 'DISPLAY', 'DISPLAY_REDUCED'];
+const MARKING = ['NOT_VISIBLE', 'VISIBLE', 'VISIBLE_REDUCED', 'VISIBLE_WARNING_LANE_CHANGE', 'VISIBLE_WARNING_LANE_DEPARTURE'];
+const MANEUVER = ['NO_MANEUVER', 'LANE_CHANGE_LEFT', 'LANE_CHANGE_RIGHT', 'LANE_CHANGE_SEARCH_LEFT', 'LANE_CHANGE_SEARCH_RIGHT'];
+const ACC_STATE = ['OFF', 'ACTIVE', 'OVERRULED', 'TAKE_OVER_REQUEST', 'STANDBY'];
+const FOLLOW = ['NOT_FOLLOWING', 'FOLLOWING', 'REQUEST_START_DRIVING', 'OVERRULED', 'TAKE_OVER_REQUEST'];
+const HIGHLIGHT = ['NONE', 'FOLLOWING', 'WARNING'];
+const SCENE_CLASS = { 0: 'MOTORBIKE', 1: 'MOPED', 2: 'CYCLIST', 3: 'CAR_WITHOUT_TRAILER', 4: 'CAR_WITH_TRAILER', 5: 'VAN', 6: 'TRUCK', 7: 'TRUCK_WITH_TRAILER', 8: 'BUS', 255: 'UNKNOWN' };
+const SCENE_MS = 2000;
+function bmwScene(snapshot) {
+    const v = fresh(latest(snapshot, 'SichtAbsicht', 'cyclicSceneUpdate'), SCENE_MS, 'egoVehicle');
+    if (!v || !v.egoVehicle || typeof v.egoVehicle !== 'object') return null;
+    const ego = v.egoVehicle, lsa = ego.lsaState && typeof ego.lsaState === 'object' ? ego.lsaState : {};
+    const acc = ego.accState && typeof ego.accState === 'object' ? ego.accState : {}, egoY = num(ego.positionY) || 0;
+    const lanes = list(v.lanes).map(l => (l && typeof l === 'object' ? { id: num(l.laneId), on: flag(l.available), y: num(l.centerY), wide: num(l.width) } : null))
+        .filter(l => l && l.on && l.y !== null && l.wide !== null && l.wide > 1.5 && l.wide < 7 && Math.abs(l.y) < 30).slice(0, 8)
+        .map(l => ({ id: l.id, y: l.y - egoY, wide: l.wide }));
+    const objects = list(v.detectedObjects).map(o => (o && typeof o === 'object' ? { id: num(o.objectId), kind: name(o.classification, SCENE_CLASS), lane: num(o.laneId),
+        x: num(o.positionX), y: num(o.positionY), len: within(o.length, 0.2, 30, 0), wid: within(o.width, 0.2, 5, 0), mark: name(o.highlighting, HIGHLIGHT) } : null))
+        .filter(o => o && o.x !== null && o.y !== null && o.x > -BACK && o.x < 200 && Math.abs(o.y) < 40 && (o.len > 0 || o.wid > 0)).slice(0, MAX_LIST)
+        .map(o => Object.assign(o, { y: o.y - egoY }));
+    const manoeuvre = name(lsa.lsaManeuver, MANEUVER), following = name(acc.followingState, FOLLOW);
+    return { display: name(v.displayState, DISPLAY), egoY: egoY, egoLane: num(ego.laneId), lanes: lanes, objects: objects,
+        left: name(lsa.laneMarkingDisplayLeft, MARKING), right: name(lsa.laneMarkingDisplayRight, MARKING),
+        change: /LEFT/.test(manoeuvre) ? 'left' : /RIGHT/.test(manoeuvre) ? 'right' : '', searching: /SEARCH/.test(manoeuvre),
+        acc: name(acc.accState, ACC_STATE), following: following, wanted: num(acc.desiredDistance), actual: num(acc.actualDistance) };
 }
 
 /* ---------- road users ---------- */
@@ -335,18 +407,41 @@ function weather(snapshot) {
     const status = name(v.statusWeatherCamera, WEATHER);
     return /^[A-Z_]+$/.test(status) && status !== 'UNKNOWN' ? pretty(status) : '';
 }
+// What the camera says about the weather: its kind, how far it can see, and a strength number
+// whose scale is not known. The test car sent "clear", sight unknown and strength 0.
+const SIGHT = ['SIGHT_0', 'SIGHT_1_TO_50', 'SIGHT_50_TO_100', 'SIGHT_100_TO_150', 'SIGHT_150_TO_300', 'SIGHT_GREATER_THAN_300'];
+const SIGHT_TEXT = { SIGHT_0: 'no sight', SIGHT_1_TO_50: 'sight under 50 m', SIGHT_50_TO_100: 'sight 50 to 100 m', SIGHT_100_TO_150: 'sight 100 to 150 m',
+    SIGHT_150_TO_300: 'sight 150 to 300 m', SIGHT_GREATER_THAN_300: 'sight over 300 m' };
+const SIGHT_METRES = { SIGHT_0: 5, SIGHT_1_TO_50: 50, SIGHT_50_TO_100: 100, SIGHT_100_TO_150: 150, SIGHT_150_TO_300: 300 };
+function sky(snapshot) {
+    const v = fresh(latest(snapshot, 'Weather', 'RecognitionWeather'), 10000, 'statusWeatherCamera');
+    if (!v) return null;
+    const status = v.statusWeatherCamera === 255 ? '' : name(v.statusWeatherCamera, WEATHER);
+    const sight = v.rangeOfSightCamera === 255 || v.rangeOfSightCamera === undefined ? '' : name(v.rangeOfSightCamera, SIGHT);
+    const kind = /^(RAIN|SNOW|FOG|GLARE|CLEAR)$/.test(status) ? status.toLowerCase() : '', strength = num(v.statusWeatherIntensityCamera);
+    if (!kind && !SIGHT_TEXT[sight]) return null;
+    return { kind: kind, sight: SIGHT_TEXT[sight] || '', reach: SIGHT_METRES[sight] || null, strength: strength !== null && strength >= 0 && strength < 250 ? strength : null };
+}
 function ageOf(snapshot, service, member) { const m = latest(snapshot, service, member); return m ? m.age : null; }
 
 // Everything the picture needs, as plain values.
 function build(snapshot) {
-    const road = lanes(snapshot), users = objects(snapshot), seen = signs(snapshot);
-    return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot),
+    const road = lanes(snapshot), users = objects(snapshot), seen = signs(snapshot), bmw = bmwScene(snapshot);
+    // Where BMW's scene says how a line of the own lane is to be shown, that replaces this app's own rule.
+    if (bmw) road.lines.forEach(l => {
+        if (l.slot > 1) return;
+        const shown = l.slot ? bmw.right : bmw.left;
+        l.state = /DEPARTURE/.test(shown) ? 'departure' : /LANE_CHANGE/.test(shown) ? 'change' : '';
+    });
+    return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot), bmw: bmw,
+        change: bmw && bmw.change ? { dir: bmw.change, kind: bmw.searching ? 'LOOKING_FOR_A_GAP' : 'LANE_CHANGE', sure: null, shown: true } : laneChange(snapshot),
+        beside: beside(snapshot),
         laneWidth: road.width, visibility: road.visibility, routing: road.routing,
         objects: users, lead: leadOf(users), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
         light: light(snapshot), trail: [], limit: limitClass(snapshot), parking: parking(snapshot),
-        ahead: ahead(snapshot), weather: weather(snapshot),
+        ahead: ahead(snapshot), weather: weather(snapshot), sky: sky(snapshot),
         laneAge: ageOf(snapshot, 'LaneBoundaries', 'LaneBoundaries'), objectAge: ageOf(snapshot, OBJECTS, 'ObjectPosition'),
-        live: road.lines.length > 0 || road.out.length > 0 || users.length > 0 };
+        live: road.lines.length > 0 || road.out.length > 0 || users.length > 0 || !!(bmw && (bmw.lanes.length || bmw.objects.length)) };
 }
 
 /* ---------- drawing ---------- */
@@ -359,7 +454,7 @@ const C = { skyTop: '#060b14', skyLow: '#16263b', ground: '#0a1017', road: '#151
     edge: '#7d8a9a', text: '#edf4ff', dim: '#a6b5c8', faint: '#6f8097', panel: '#090e15', card: '#121e2c', live: '#7fd9c1', warn: '#ffb62a',
     car: '#4f7fd6', lead: '#2fbf9b', oncoming: '#7f8da3', person: '#ffb62a', ego: '#cfd6e2', glass: '#2a3442', brake: '#ff3b30',
     brakeOff: '#6b1f1c', head: '#fff3c4', blink: '#ffa200', red: '#d6362c', sign: '#f4f6f8', ink: '#11161d', pole: '#5c6877', plate: '#060b14d8',
-    lampOff: '#39424f', sectorOff: '#26313f' };
+    lampOff: '#39424f', sectorOff: '#26313f', against: '#2a1a1d', shoulder: '#0e1319' };
 const LIT = { literal: true };
 
 // A point in metres (ahead, left, up) to canvas pixels; null when it is behind the viewpoint.
@@ -410,22 +505,75 @@ function drawGround(cv) {
     });
 }
 function step(x) { return Math.max(3, (x + CAM.back) * 0.12); }
-function strip(cv, a, b, colour) {
-    const from = Math.max(a.start, b.start), to = Math.min(a.end, b.end);
+// A surface on the road between two sideways positions given as functions of the distance ahead.
+function band(cv, ya, yb, from, to, colour) {
     if (!(to > from)) return;
     let prev = null, x = from;
     for (let guard = 0; guard < 200; guard++) {
-        const pa = project(x, laneY(a, x), 0), pb = project(x, laneY(b, x), 0), cur = pa && pb ? [pa, pb] : null;
+        const pa = project(x, ya(x), 0), pb = project(x, yb(x), 0), cur = pa && pb ? [pa, pb] : null;
         if (prev && cur) quad(cv, [prev[0], [cur[0][0], cur[0][1] - 1], [cur[1][0], cur[1][1] - 1], prev[1]], colour);
         prev = cur;
         if (x >= to) break;
         x = Math.min(x + step(x), to);
     }
 }
-function drawRoad(cv, lines) {
-    if (lines.length < 2) return;
-    const sorted = lines.slice().sort((a, b) => b.y0 - a.y0);   // left to right
-    for (let i = 0; i + 1 < sorted.length; i++) strip(cv, sorted[i], sorted[i + 1], sorted[i].y0 > 0 && sorted[i + 1].y0 <= 0 ? C.own : C.road);
+function strip(cv, a, b, colour) {
+    band(cv, x => laneY(a, x), x => laneY(b, x), Math.max(a.start, b.start), Math.min(a.end, b.end), colour);
+}
+// How the own lane bends, from the camera's two lines of it: the sideways shift at a distance
+// ahead, carried on in the same direction beyond where the lines end. Zero without those lines.
+function bend(lines) {
+    const own = lines.filter(l => l.slot < 2);
+    if (!own.length) return () => 0;
+    const shift = (l, x) => {
+        const at = Math.min(Math.max(x, l.start), l.end), slope = laneY(l, l.end) - laneY(l, l.end - 1);
+        return laneY(l, at) - l.y0 + (x > l.end ? slope * (x - l.end) : 0);
+    };
+    return x => own.reduce((sum, l) => sum + shift(l, x), 0) / own.length;
+}
+const SCENE_RANGE = 80;   // how far ahead BMW's lanes are drawn, metres
+// The road surface: the own lane between its two lines, and a lane on each side where there is one.
+// When the car says whether a lane exists beside its own, that decides: a lane it reports is drawn
+// even without a far line (as wide as the own lane), and one it denies is not drawn. Without that
+// word from the car a side lane is drawn only between two real lines.
+function drawRoad(cv, m) {
+    // BMW's scene names the lanes outright (centre and width): those are drawn, bent like the
+    // camera's lines of the own lane, with the own lane lighter. Its lanes are straight.
+    if (m.bmw && m.bmw.lanes.length) {
+        const curve = bend(m.lanes);
+        m.bmw.lanes.forEach(l => {
+            const own = l.id !== null && l.id === m.bmw.egoLane || Math.abs(l.y) < l.wide / 2;
+            band(cv, x => l.y + l.wide / 2 + curve(x), x => l.y - l.wide / 2 + curve(x), -BACK, SCENE_RANGE, own ? C.own : C.road);
+        });
+        return;
+    }
+    const at = slot => m.lanes.filter(l => l.slot === slot)[0] || null, left = at(0), right = at(1);
+    if (left && right) strip(cv, left, right, C.own);
+    const wide = m.laneWidth || (left && right ? Math.abs(left.y0 - right.y0) : 3.5);
+    [[left, at(2), 1, m.beside && m.beside.left], [right, at(3), -1, m.beside && m.beside.right]].forEach(s => {
+        const near = s[0], info = s[3];
+        if (!near || (m.beside ? !(info && info.exists) : !s[1])) return;
+        const far = s[1] || Object.assign({}, near, { y0: near.y0 + s[2] * wide });
+        strip(cv, near, far, info && info.kind === 'oncoming' ? C.against : info && info.kind === 'hard shoulder' ? C.shoulder : C.road);
+    });
+}
+// The road users BMW's scene shows, as flat marks on the road under this app's own boxes: green
+// for the one the cruise control follows, red for one it warns about, a faint outline otherwise.
+function drawMarks(cv, m) {
+    if (!m.bmw) return;
+    const curve = bend(m.lanes);
+    m.bmw.objects.forEach(o => {
+        const hl = (o.len || 4.5) / 2 + 0.4, hw = (o.wid || 1.9) / 2 + 0.3, y = o.y + curve(o.x);
+        const colour = o.mark === 'FOLLOWING' ? C.lead + 'aa' : o.mark === 'WARNING' ? C.brake + 'aa' : C.edge + '55';
+        quad(cv, [project(o.x + hl, y + hw, 0.01), project(o.x + hl, y - hw, 0.01), project(o.x - hl, y - hw, 0.01), project(o.x - hl, y + hw, 0.01)], colour);
+    });
+}
+// An arrow on the road ahead while the car reports a lane change.
+function drawChange(cv, change) {
+    if (!change || !change.shown) return;
+    const d = change.dir === 'left' ? 1 : -1, at = (x, y) => project(x, y * d, 0.02);
+    quad(cv, [at(11, 0.2), at(13, 0.2), at(13, 1.7), at(11, 1.7)], C.live);
+    quad(cv, [at(9.6, 1.7), at(14.4, 1.7), at(12, 2.9), at(12, 2.9)], C.live);
 }
 function segment(cv, b, x1, x2, shift, colour) {
     const p = project(x1, laneY(b, x1) + shift, 0), q = project(x2, laneY(b, x2) + shift, 0);
@@ -434,7 +582,8 @@ function segment(cv, b, x1, x2, shift, colour) {
 }
 function drawLine(cv, b) {
     const edge = /EDGE|CURB/.test(b.type);
-    let colour = b.colour === 'YELLOW' ? C.yellow : edge ? C.edge : C.white;
+    // red: on the line, or BMW's own lane departure or lane change warning; amber: close to the line
+    let colour = b.state === 'near' ? C.warn : b.state ? C.brake : b.colour === 'YELLOW' ? C.yellow : edge ? C.edge : C.white;
     if (b.predicted) colour += '88';
     const shifts = /DOUBLE|MULTIPLE/.test(b.type) ? [-0.14, 0.14] : [0];
     shifts.forEach(shift => {
@@ -630,7 +779,11 @@ function drawPanel(cv, m) {
         const detail = [lead.state === 'moving' ? speedText(lead.speed, m.unit) : '', lead.flash ? 'indicator ' + (lead.flash === 'both' ? 'hazard' : lead.flash) : ''].filter(Boolean).join(', ');
         if (detail) label(cv, fit(cv, detail, 16, max - 190), x + 190, 120, 16, C.dim);
     } else label(cv, 'Nothing seen', x, 104, 24, C.dim);
-    if (m.ahead && m.ahead.seen)
+    // the cruise control's state from BMW's scene takes the place of the older raw signal
+    if (m.bmw && m.bmw.acc && m.bmw.acc !== 'OFF')
+        label(cv, fit(cv, 'Cruise control ' + pretty(m.bmw.acc) + ', ' + pretty(m.bmw.following) +
+            (m.bmw.wanted !== null ? ', set ' + two(m.bmw.wanted) : '') + (m.bmw.actual !== null ? ', now ' + two(m.bmw.actual) : ''), 14, max), x, 142, 14, C.dim);
+    else if (m.ahead && m.ahead.seen)
         label(cv, fit(cv, 'Older signal: value ' + (m.ahead.gap === null ? '--' : m.ahead.gap) + (m.ahead.lamp ? ', ' + m.ahead.lamp : '') + ' (unit not known)', 14, max), x, 142, 14, C.faint);
 
     card(cv, 158, 120, 'SIGNS');
@@ -661,31 +814,91 @@ function drawPanel(cv, m) {
     card(cv, 398, 96, 'ROAD');
     label(cv, m.lanes.length ? (m.laneWidth ? 'Lane ' + m.laneWidth.toFixed(1) + ' m wide, ' : '') + m.lanes.length + (m.lanes.length === 1 ? ' line' : ' lines') + ' drawn' : 'No lane lines drawn',
         x, 448, 18, m.lanes.length ? C.text : C.dim);
-    // lines the camera reports that are not drawn take the place of the visibility line
-    const out = list(m.lanesOut), left = out.slice(0, 3).join(', ') + (out.length > 3 ? ' and ' + (out.length - 3) + ' more' : '');
-    const sight = [m.visibility ? 'visibility ' + pretty(m.visibility).replace(' environment conditions', '') : '', m.weather ? 'weather ' + m.weather : ''].filter(Boolean).join(', ');
-    label(cv, fit(cv, out.length ? 'Left out: ' + left : sight || 'no visibility data', 15, max), x, 468, 15, C.dim);
+    const note = laneNote(m);
+    label(cv, fit(cv, note.text, 15, max), x, 468, 15, note.colour);
     const age = Math.max(m.laneAge === null ? -1 : m.laneAge, m.objectAge === null ? -1 : m.objectAge);
     label(cv, fit(cv, m.objects.length + (m.objects.length === 1 ? ' road user' : ' road users') + ' tracked' + (age >= 0 ? ', data ' + ageText(age) + ' old' : ''), 15, max), x, 487, 15, C.dim);
 }
 
+// The weather the camera reports. Over the road: haze beyond how far it can see (or a fixed band of
+// it in fog), streaks for rain, flakes for snow, a bright band for glare. Beside the road: a small
+// plate with a symbol, the kind and the range of sight.
+const HAZE = ['88', '70', '58', '40', '2a', '16'], MIST = '#9fb0c4';
+function drawWeather(cv, w, now) {
+    if (!w) return;
+    const floor = VIEW.y + VIEW.h, t = (now || 0) / 1000;
+    const far = w.reach ? project(w.reach, 0, 0) : null, depth = far && far[1] > CAM.horizon ? Math.min(far[1] - CAM.horizon, 260) : w.kind === 'fog' ? 110 : 0;
+    for (let i = 0; depth && i < HAZE.length; i++) cv.fillRect(VIEW.x, CAM.horizon + i * depth / HAZE.length, VIEW.w, depth / HAZE.length + 1, MIST + HAZE[i]);
+    if (w.kind === 'glare') [['33', -30], ['66', -12], ['66', 6], ['33', 24]].forEach(b => cv.fillRect(VIEW.x, CAM.horizon + b[1], VIEW.w, 18, C.head + b[0]));
+    if (w.kind === 'rain' || w.kind === 'snow') {
+        const count = 28 + Math.min(Math.max(w.strength || 0, 0), 7) * 8, room = floor - CAM.horizon - 20, speed = w.kind === 'rain' ? 900 : 110;
+        for (let i = 0; i < count; i++) {
+            const x = VIEW.x + ((i * 97 + 13) % 1000) / 1000 * VIEW.w, y = CAM.horizon + ((i * 61 + 7) % 400 + t * speed) % room;
+            if (w.kind === 'rain') cv.line(x, y, x - 5, y + 16, 1.2, '#9fc4e866'); else cv.circle(x, y, 2, '#e9eff8aa');
+        }
+    }
+    const px = VIEW.x + 16, py = 244, cx = px + 26, cy = py + 25;
+    cv.roundRect(px, py, 176, 50, 10, C.plate);
+    const cloud = () => { cv.circle(cx - 7, cy - 2, 7, C.dim); cv.circle(cx + 2, cy - 6, 9, C.dim); cv.circle(cx + 10, cy - 1, 6, C.dim); cv.roundRect(cx - 13, cy - 2, 28, 8, 4, C.dim); };
+    if (w.kind === 'clear' || w.kind === 'glare') {
+        const reach = w.kind === 'glare' ? 19 : 15, colour = w.kind === 'glare' ? C.head : C.yellow;
+        cv.circle(cx, cy, 8, colour);
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; cv.line(cx + 11 * Math.cos(a), cy + 11 * Math.sin(a), cx + reach * Math.cos(a), cy + reach * Math.sin(a), 2, colour); }
+    } else if (w.kind === 'fog') [-8, 0, 8].forEach((dy, k) => cv.line(cx - 14 + k * 3, cy + dy, cx + 14 - k * 3, cy + dy, 3, C.dim));
+    else if (w.kind === 'rain') { cloud(); [-8, 0, 8].forEach(dx => cv.line(cx + dx + 2, cy + 9, cx + dx - 2, cy + 17, 2, '#9fc4e8')); }
+    else if (w.kind === 'snow') { cloud(); [-8, 0, 8].forEach(dx => cv.circle(cx + dx, cy + 13, 2.2, C.white)); }
+    else label(cv, '?', cx, cy + 8, 22, C.dim, { align: 'center' });
+    const kind = w.kind ? w.kind.charAt(0).toUpperCase() + w.kind.slice(1) : 'Weather not known';
+    label(cv, kind + (w.strength && w.kind !== 'clear' ? ', strength ' + w.strength : ''), px + 56, py + (w.sight ? 22 : 31), 16, C.text);
+    if (w.sight) label(cv, w.sight, px + 56, py + 40, 13, C.dim);
+}
 // The lane numbers as the car sends them, in the sky above the road: the two lines of the own lane
 // and the road model's own lane. They are there so that a photo of the picture carries the values.
 function two(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 100) / 100) : '--'; }
 function rawText(m) {
     const rows = [], own = list(m.lanesRaw).filter(r => r && r.slot < 2);
     if (own.length) rows.push('lines as sent: ' + own.map(r => SLOT[r.slot] + ' ' + two(r.y) + ' m, ' + two(r.deg) + ' deg, ' + Math.round(r.len) + ' m long').join(' | '));
+    // BMW's finished scene takes the place of its raw inputs: the road model and the lanes beside
+    if (m.bmw) {
+        rows.push('BMW scene: ' + (pretty(m.bmw.display) || '--') + ', car at y ' + two(m.bmw.egoY) + ' in lane ' + code(m.bmw.egoLane) + ', ' + m.bmw.objects.length +
+            ' road users, lines ' + (pretty(m.bmw.left) || '--') + ' / ' + (pretty(m.bmw.right) || '--'));
+        rows.push('BMW lanes (id: centre / width): ' + (m.bmw.lanes.map(l => code(l.id) + ': ' + two(l.y) + ' / ' + two(l.wide)).join(', ') || 'none'));
+        return rows;
+    }
     if (m.model) rows.push('road model, own lane: y ' + two(m.model.y) + ', angle ' + two(m.model.angle) + ', width ' + two(m.model.width) + ', ' + Math.round(m.model.len) + ' long');
+    const side = (where, l) => where + ' ' + two(l.sure) + (l.kind ? ' ' + l.kind : '');
+    const third = [m.beside ? 'lanes beside: ' + side('left', m.beside.left) + ' | ' + side('right', m.beside.right) : '',
+        m.change ? 'lane change: ' + (pretty(m.change.kind) || '--') + ' ' + two(m.change.sure) : ''].filter(Boolean).join(' | ');
+    if (third) rows.push(third);
     return rows;
 }
 function drawRaw(cv, m) {
-    rawText(m).forEach((t, i) => label(cv, fit(cv, t, 13, 640), 340, 52 + i * 17, 13, C.faint));
+    rawText(m).forEach((t, i) => label(cv, fit(cv, t, 13, 640), 340, 50 + i * 16, 13, C.faint));
+}
+// One line on the Road card: what matters most about the lane right now.
+function laneNote(m) {
+    const warned = m.lanes.filter(l => l.state === 'departure' || l.state === 'change')[0];
+    if (warned) return { text: (warned.state === 'departure' ? 'Lane departure warning, ' : 'Lane change warning, ') + SLOT[warned.slot] + ' line', colour: C.brake };
+    if (m.change && m.change.shown) return { text: (m.bmw && m.bmw.searching ? 'Looking for a gap to the ' : 'Lane change to the ') + m.change.dir, colour: C.live };
+    const own = m.lanes.filter(l => l.state).sort((a, b) => a.gap - b.gap)[0];
+    if (own) return { text: own.state === 'on' ? 'On the ' + SLOT[own.slot] + ' line' : Math.max(0, own.gap).toFixed(1) + ' m to the ' + SLOT[own.slot] + ' line',
+        colour: own.state === 'on' ? C.brake : C.warn };
+    const out = list(m.lanesOut);
+    if (out.length) return { text: 'Left out: ' + out.slice(0, 3).join(', ') + (out.length > 3 ? ' and ' + (out.length - 3) + ' more' : ''), colour: C.dim };
+    if (m.beside) {
+        const say = l => (l.exists ? l.kind === 'oncoming' ? 'oncoming lane' : l.kind === 'hard shoulder' ? 'hard shoulder' : l.kind === 'carpool' ? 'carpool lane' : 'lane' : 'no lane');
+        return { text: 'Left: ' + say(m.beside.left) + ', right: ' + say(m.beside.right), colour: C.dim };
+    }
+    const sight = [m.visibility ? 'visibility ' + pretty(m.visibility).replace(' environment conditions', '') : '', m.weather ? 'weather ' + m.weather : ''].filter(Boolean).join(', ');
+    return { text: sight || 'no visibility data', colour: C.dim };
 }
 
 function drawScene(cv, m, now) {
     drawGround(cv);
-    drawRoad(cv, m.lanes);
+    drawRoad(cv, m);
     m.lanes.forEach(b => drawLine(cv, b));
+    drawMarks(cv, m);
+    drawChange(cv, m.change);
     const things = m.signs.filter(s => s.x !== null).map(s => ({ depth: s.x, sign: s }))
         .concat(m.objects.map(o => ({ depth: o.x, user: o })));
     const tags = [];
@@ -693,6 +906,7 @@ function drawScene(cv, m, now) {
         if (t.sign) drawSign(cv, t.sign);
         else if (t.user.x > -BACK) drawUser(cv, t.user, t.user === m.lead, now || 0, tags);
     });
+    drawWeather(cv, m.sky, now);
     drawEgo(cv);
     drawTags(cv, tags);
     drawParking(cv, m.parking);
