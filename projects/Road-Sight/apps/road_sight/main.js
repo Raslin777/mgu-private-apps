@@ -3,11 +3,15 @@ const mgu = require('./kit/mgu');
 const SERVICES = require('./services');
 const { Collector } = require('./collector');
 const { draw, pages } = require('./view');
+const { readLight, lightTrail } = require('./scene');
 const SCENE_FPS = 8;      // asked of the display for the scene; the lists are redrawn twice a second
 const SCENE_MS = 100, LIST_MS = 480;
 mgu.run({
     async background(ctx) {
-        const collector = new Collector(ctx.signals, SERVICES, ctx.log, { logFirst: () => ctx.settings.get('logFirst') !== false });
+        // The traffic-light colour codes are followed all the time, also while the screen is closed.
+        const trail = lightTrail();
+        const collector = new Collector(ctx.signals, SERVICES, ctx.log, { logFirst: () => ctx.settings.get('logFirst') !== false,
+            onValue: (service, member, value, now) => { if (member === 'RecognitionTrafficLightCamera') trail.note(readLight(value), now); } });
         let stopped = false;
         const stop = () => { if (stopped) return; stopped = true; collector.stop(); };
         ctx.app.on('shutdown', stop); process.once('exit', stop);
@@ -17,7 +21,7 @@ mgu.run({
             ctx.log.info('road-sight: ' + snap.filter(s => s.state === 'subscribed' || s.state === 'partly subscribed').length +
                 ' of ' + snap.length + ' services subscribed');
         }, e => ctx.log.warn('road-sight start: ' + String(e && e.message || e)));
-        return { snapshot: () => collector.snapshot(), logAll: () => collector.logAll(), stop: stop };
+        return { snapshot: () => collector.snapshot(), logAll: () => collector.logAll(), trail: () => trail.list(), stop: stop };
     },
     async start(ctx) {
         const background = ctx.background;
@@ -41,7 +45,8 @@ mgu.run({
             // The same page is drawn again only when its turn has come: the scene often, a list rarely.
             if (key === shown && now - shownAt < (view.page === 0 ? SCENE_MS : LIST_MS)) return undefined;
             const cv = ctx.canvas(1600, 520);
-            const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now });
+            const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now,
+                trail: background.trail ? background.trail() : [] });
             view.page = at.index;
             shown = view.page + '/' + view.scroll + '/' + liveOnly(); shownAt = now;
             return ctx.ui.image('MAIN_GFX', cv);

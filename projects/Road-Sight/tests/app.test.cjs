@@ -187,6 +187,10 @@ test('main: background collects without a screen; buttons page, filter and log; 
     assert.equal(bg.snapshot().length, services.length);
     const s = services[0];
     signals.handlers[s.iface + '|' + s.events[0]]({ a: 1 });
+    const lights = services.find(x => x.name === 'TrafficLightRecognitionFrontCameraLegacy');
+    assert.deepEqual(bg.trail(), []);
+    signals.handlers[lights.iface + '|RecognitionTrafficLightCamera']({ trafficLightID: 3, trafficLightColor: 2 });
+    assert.deepEqual(bg.trail().map(r => r.code), [2], 'traffic-light colour codes are followed before the screen is opened');
     const buttons = {}, frames = []; let frame, asked;
     await implementation.start({ background: bg, settings, log,
         ui: { onClick(id, fn) { buttons[id] = fn; }, image(name, cv) { frames.push(cv); } },
@@ -195,6 +199,7 @@ test('main: background collects without a screen; buttons page, filter and log; 
     for (const [id] of spec.screens[0].buttons) assert.equal(typeof buttons[id], 'function', id);
     assert.ok(asked >= 5, 'the scene is asked to refresh several times a second');
     assert.equal(frames.length, 1); assert.ok(title().indexOf('SCENE') >= 0, 'the app opens on the scene');
+    assert.ok(title().some(t => /^Codes so far: 2 for /.test(t)), 'and shows the colour codes seen so far');
     frame(); assert.equal(frames.length, 1, 'a frame asked for too soon is not drawn');
     clock += 150; frame(); assert.equal(frames.length, 2, 'the scene is redrawn after a tenth of a second');
     buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'Next goes to the overview');
@@ -206,7 +211,7 @@ test('main: background collects without a screen; buttons page, filter and log; 
     buttons.BTN_LIVE(); assert.equal(settings.get('liveOnly'), true); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
     buttons.BTN_SCENE(); frame(); assert.ok(title().indexOf('SCENE') >= 0);
     buttons.BTN_OVERVIEW(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
-    buttons.BTN_LOG(); assert.ok(logged.some(m => /snapshot: 1 members with data/.test(m)));
+    buttons.BTN_LOG(); assert.ok(logged.some(m => /snapshot: 2 members with data/.test(m)));
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);
 });

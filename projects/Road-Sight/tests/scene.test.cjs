@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const scene = require('../apps/road_sight/scene');
 const view = require('../apps/road_sight/view');
-const { SAMPLES, simulated } = require('../tools/preview.cjs');
+const { SAMPLES, simulated, simulatedDrive } = require('../tools/preview.cjs');
 const { stubCanvas } = require('../tools/stub-canvas.cjs');
 const texts = cv => cv.texts.map(t => t.text);
 // A snapshot holding just the given values: { 'Service|Member': value }, all of one age.
@@ -31,7 +31,10 @@ test('the picture is built from lanes, road users, signs and conditions', async 
     assert.equal(m.signs.length, 2); assert.equal(m.unit, 'mph');
     assert.equal(scene.signText(m.signs[0]), 'limit 45 mph'); assert.equal(scene.signText(m.signs[1]), 'road works');
     assert.equal(m.signs[0].side, 'right'); assert.equal(m.signs[0].x, 33);
-    assert.deepEqual([m.light.present, m.light.colour, m.light.status], [true, 2, 0]);
+    assert.deepEqual([m.light.present, m.light.id, m.light.colour, m.light.status, m.light.quality], [true, 3, 2, 0, 10]);
+    assert.deepEqual(m.light.at, [252, 124, 86]);
+    assert.deepEqual(m.limit, { cls: 8, unit: 1 });
+    assert.deepEqual(m.parking.nearest, { value: 121, end: 'rear', name: 'L1' });
     assert.deepEqual([m.ahead.seen, m.ahead.gap, m.ahead.lamp], [true, 28, 'lights on']);
     assert.equal(m.weather, 'clear');
 });
@@ -130,11 +133,14 @@ test('drawing: every shape has real coordinates, nearer things are lower and lar
     assert.ok(left[0] < near[0], 'y to the left is left on the screen');
     assert.ok(up[1] < near[1], 'higher is higher');
     assert.equal(scene.project(-500, 0, 0), null, 'behind the viewpoint');
-    const cv = stubCanvas();
-    scene.drawScene(cv, scene.build(await simulated()), 0);
+    const cv = stubCanvas(), drive = await simulatedDrive(), whole = scene.build(drive.snapshot);
+    whole.trail = drive.trail;
+    scene.drawScene(cv, whole, 0);
     const shown = texts(cv);
     for (const expected of ['SCENE', 'live from the front camera', '28 m', '28', 'Car, braking', '28 mph', 'limit 45 mph', 'road works', '45',
-        'colour code 2, status 0', 'Lane 3.5 m wide, 4 lines seen', 'visibility regular, weather clear'])
+        'Light 3, colour code 2', 'status 0, arrow 0, quality 10, at 252 / 124 / 86', 'Codes so far: 2 for 60 s', 'code 2',
+        'PARKING SENSORS', 'rear 121 at L1', 'Older signal: speed-limit class 8, unit code 1 (not decoded)',
+        'Lane 3.5 m wide, 4 lines seen', 'visibility regular, weather clear'])
         assert.ok(shown.indexOf(expected) >= 0, expected + ' in ' + JSON.stringify(shown));
     assert.ok(shown.some(t => /^7 road users tracked, data \d+ ms old$/.test(t)));
     assert.ok(shown.some(t => /Older signal: value 28, lights on/.test(t)));
@@ -171,10 +177,101 @@ test('a waiting scene says so, and a wrapped value is still found', () => {
     const cv = stubCanvas();
     scene.drawScene(cv, scene.build([]), 0);
     assert.ok(texts(cv).indexOf('waiting for camera data') >= 0);
-    assert.ok(texts(cv).indexOf('Nothing seen') >= 0); assert.ok(texts(cv).indexOf('None seen yet') >= 0); assert.ok(texts(cv).indexOf('No data') >= 0);
+    assert.ok(texts(cv).indexOf('Nothing seen') >= 0); assert.ok(texts(cv).indexOf('None seen yet') >= 0); assert.ok(texts(cv).indexOf('No light tracked') >= 0);
+    assert.ok(texts(cv).indexOf('Codes are not matched to colours yet') >= 0);
+    assert.ok(!texts(cv).some(t => /parking|speed-limit|^code /i.test(t)), 'nothing is said about what has not been heard from');
     const wrapped = scene.build(snapshot({ 'Weather|RecognitionWeather': { value: { statusWeatherCamera: 'SNOW' } },
         'LaneBoundaries|LaneBoundaries': { payload: SAMPLES['LaneBoundaries|LaneBoundaries'] } }));
     assert.equal(wrapped.weather, 'snow'); assert.equal(wrapped.lanes.length, 4);
+});
+
+test('parking sensors: sectors left to right, no age limit, drawn only while something is near', () => {
+    const front = copy(SAMPLES['ParkDistanceInformation|FrontDistanceNotificationPDC2']), rear = copy(SAMPLES['ParkDistanceInformation|RearDistanceNotificationPDC2']);
+    const build = age => scene.build(snapshot({ 'ParkDistanceInformation|FrontDistanceNotificationPDC2': front, 'ParkDistanceInformation|RearDistanceNotificationPDC2': rear }, age));
+    let p = build(40).parking;
+    assert.deepEqual(p.rear.map(c => c.name), ['L1', 'L2', 'L3', 'L4', 'R4', 'R3', 'R2', 'R1']);
+    assert.deepEqual(p.rear.map(c => c.value), [121, 163, null, null, null, null, null, null], '253 is taken as nothing in range');
+    assert.deepEqual(p.front.map(c => c.value), new Array(8).fill(null));
+    assert.deepEqual(p.nearest, { value: 121, end: 'rear', name: 'L1' });
+    assert.deepEqual(build(30 * 60 * 1000).parking.nearest, p.nearest, 'a field keeps its value until it changes, however old');
+    front.gapBarrierSector4PDCFSRH = 45; front.gapBarrierSector1PDCFSRH = 250;
+    p = build(40).parking;
+    assert.deepEqual(p.nearest, { value: 45, end: 'front', name: 'R4' });
+    assert.equal(p.front[4].value, 45, 'the right half runs from the middle outwards'); assert.equal(p.front[7].value, null);
+    const cv = stubCanvas();
+    scene.drawScene(cv, build(40), 0);
+    for (const expected of ['PARKING SENSORS', 'front 45 at R4', 'rear 121 at L1']) assert.ok(texts(cv).indexOf(expected) >= 0, expected);
+    const quads = canvas => canvas.calls.filter(c => c[0] === 'quad').length, empty = stubCanvas();
+    scene.drawScene(empty, scene.build([]), 0);
+    assert.equal(quads(cv) - quads(empty), 16, 'eight sectors at each bumper');
+    // nothing near: one quiet line instead of the drawing
+    Object.keys(rear).forEach(k => { rear[k] = 253; }); Object.keys(front).forEach(k => { front[k] = 255; });
+    const quiet = stubCanvas();
+    scene.drawScene(quiet, build(40), 0);
+    assert.ok(texts(quiet).indexOf('parking sensors: nothing near') >= 0); assert.equal(texts(quiet).indexOf('PARKING SENSORS'), -1);
+    // only one bumper heard from, and only one of its values
+    const one = scene.build(snapshot({ 'ParkDistanceInformation|RearDistanceNotificationPDC2': { gapBarrierSector1PDCRSLH: 30 } }));
+    assert.equal(one.parking.front, null); assert.deepEqual(one.parking.nearest, { value: 30, end: 'rear', name: 'L1' });
+    scene.drawScene(stubCanvas(), one, 0);
+    assert.equal(scene.build([]).parking, null);
+});
+
+test('traffic light: the codes are shown as sent, and how long each lasted is remembered', () => {
+    const KEY = 'TrafficLightRecognitionFrontCameraLegacy|RecognitionTrafficLightCamera';
+    const value = (id, colour) => ({ trafficLightID: id, trafficLightPositionX: 252, trafficLightPositionY: 124, trafficLightPositionZ: 86, trafficLightStatus: 0,
+        trafficLightArrow: 0, trafficLightIndicateDirection: 0, trafficLightColor: colour, qualityRecognitionTrafficLight: 10 });
+    assert.equal(scene.readLight(value(3, 2)).present, true);
+    assert.equal(scene.readLight(value(63, 15)).present, false, 'the catalog defaults mean no light');
+    assert.equal(scene.readLight(value(3, 15)).present, false); assert.equal(scene.readLight('x'), null);
+    const trail = scene.lightTrail();
+    let t = 0;
+    const feed = (colour, seconds, id) => { for (const end = t + seconds * 1000; t < end; t += 60) trail.note(scene.readLight(value(id === undefined ? 3 : id, colour)), t); };
+    feed(15, 5, 63);            // no light yet
+    assert.deepEqual(trail.list(), []);
+    feed(3, 20); feed(2, 4); feed(1, 30);
+    const seconds = () => trail.list().map(r => [r.code, Math.round(r.ms / 1000)]);
+    assert.deepEqual(seconds(), [[3, 20], [2, 4], [1, 30]]);
+    assert.equal(scene.trailText(trail.list()), '3 for 20 s > 2 for 4 s > 1 for 30 s');
+    t += 10000;                 // the event stops for ten seconds, then the same code comes again
+    feed(1, 5);
+    assert.deepEqual(seconds(), [[3, 20], [2, 4], [1, 30], [null, 10], [1, 5]]);
+    assert.equal(scene.trailText(trail.list()), '2 for 4 s > 1 for 30 s > none 10 s > 1 for 5 s', 'the last four');
+    feed(15, 3, 63);            // the defaults again: the light is gone, and the time after it is not listed
+    assert.equal(trail.list().length, 5);
+    trail.note(null, t);        // a value that could not be read counts as no light
+    for (let i = 0; i < 40; i++) feed(i % 2 ? 1 : 3, 1);
+    assert.ok(trail.list().length <= 8, 'the record stays short');
+    assert.equal(scene.trailText([null, { code: 'a', ms: NaN }, 'x']), ''); assert.equal(scene.trailText('x'), '');
+    // on the page
+    const tracked = scene.build(snapshot({ [KEY]: value(3, 2) }));
+    tracked.trail = [{ code: 3, ms: 20000 }, { code: 2, ms: 4000 }];
+    const cv = stubCanvas();
+    scene.drawScene(cv, tracked, 0);
+    for (const expected of ['Light 3, colour code 2', 'status 0, arrow 0, quality 10, at 252 / 124 / 86', 'Codes so far: 3 for 20 s > 2 for 4 s', 'code 2'])
+        assert.ok(texts(cv).indexOf(expected) >= 0, expected + ' in ' + JSON.stringify(texts(cv)));
+    const gone = scene.build(snapshot({ [KEY]: value(63, 15) }));
+    gone.trail = tracked.trail;
+    const off = stubCanvas();
+    scene.drawScene(off, gone, 0);
+    for (const expected of ['No light tracked', 'Codes so far: 3 for 20 s > 2 for 4 s', 'Codes are not matched to colours yet'])
+        assert.ok(texts(off).indexOf(expected) >= 0, expected);
+    assert.ok(!texts(off).some(t => /^code /.test(t)), 'no signal in the picture without a light');
+    // no code has been matched to a colour, so the same lamps are drawn whatever the code
+    const other = scene.build(snapshot({ [KEY]: value(3, 1) })), lamps = stubCanvas();
+    scene.drawScene(lamps, other, 0);
+    assert.equal(lamps.calls.filter(c => c[0] === 'circle').length, 6, 'three dark lamps in the picture and three on the card');
+});
+
+test('the older sign signal shows its speed-limit class as a raw code', () => {
+    const tsr = copy(SAMPLES['TrafficSignRecognition|TrafficSignRecognition']);
+    const line = v => {
+        const cv = stubCanvas();
+        scene.drawScene(cv, scene.build(snapshot({ 'TrafficSignRecognition|TrafficSignRecognition': v })), 0);
+        return texts(cv).find(t => /speed-limit class/.test(t));
+    };
+    assert.equal(line(tsr), 'Older signal: speed-limit class 8, unit code 1 (not decoded)');
+    tsr.presentClassLimitSpeed = 255;
+    assert.equal(line(tsr), undefined, 'the default value means there is none');
 });
 
 test('a text that does not fit keeps its start and its end', () => {

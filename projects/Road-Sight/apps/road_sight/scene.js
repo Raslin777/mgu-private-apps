@@ -8,6 +8,8 @@
 const FRESH_MS = 1500;        // lanes and objects arrive about 17 times a second; older values are not drawn
 const SIGN_HOLD_MS = 2500;    // signs are only sent while one is in view
 const LAST_SIGN_MS = 120000;  // how long the panel still names the last sign
+const TRAIL_GAP_MS = 2000;    // no traffic-light event for this long ends a run of one colour code
+const TRAIL_KEEP = 8, PARK_NONE = 250;
 const RANGE = 120, BACK = 8, MAX_LIST = 20;
 const OBJECTS = 'ObjectRecognitionFrontCamera2';
 
@@ -192,13 +194,73 @@ function isLimit(sign) { return /SPEED_LIMIT/.test(sign.type) && !/WITHDRAWAL/.t
 function signText(sign) {
     return isLimit(sign) ? 'limit ' + sign.value + (sign.unit ? ' ' + sign.unit : '') : pretty(sign.type) || 'sign';
 }
-// The legacy traffic-light event carries raw codes only; their meaning has not been worked out.
-function light(snapshot) {
-    const v = fresh(latest(snapshot, 'TrafficLightRecognitionFrontCameraLegacy', 'RecognitionTrafficLightCamera'), FRESH_MS, 'trafficLightColor');
+// The legacy traffic-light event carries raw codes only. ID 63 and colour 15 are the catalog's
+// defaults, taken here as "no light". On the test car a light came as ID 3, colour 2, quality 10.
+// Which colour a code stands for has not been worked out.
+function readLight(value) {
+    const v = holder(value, 'trafficLightColor');
     if (!v) return null;
     const id = num(v.trafficLightID), colour = num(v.trafficLightColor);
     return { present: id !== null && id !== 63 && colour !== null && colour !== 15, id: id, colour: colour,
-        status: num(v.trafficLightStatus), arrow: num(v.trafficLightArrow), quality: num(v.qualityRecognitionTrafficLight) };
+        status: num(v.trafficLightStatus), arrow: num(v.trafficLightArrow), quality: num(v.qualityRecognitionTrafficLight),
+        at: [num(v.trafficLightPositionX), num(v.trafficLightPositionY), num(v.trafficLightPositionZ)] };
+}
+function light(snapshot) {
+    const v = fresh(latest(snapshot, 'TrafficLightRecognitionFrontCameraLegacy', 'RecognitionTrafficLightCamera'), FRESH_MS, 'trafficLightColor');
+    return v ? readLight(v) : null;
+}
+// Remembers how long each colour code lasted. One light watched through a change is enough to
+// match the codes: the short phase between two long ones is yellow.
+function lightTrail() {
+    const runs = [];   // { code: a colour code, or null for no light; from; to }
+    return {
+        note(seen, now) {
+            const code = seen && seen.present ? seen.colour : null;
+            let last = runs[runs.length - 1];
+            if (last && now - last.to > TRAIL_GAP_MS) {      // the event stopped for a while: no light in between
+                if (last.code === null) last.to = now; else runs.push(last = { code: null, from: last.to, to: now });
+            }
+            if (last && last.code === code) last.to = now;
+            else runs.push({ code: code, from: last ? last.to : now, to: now });
+            while (runs.length > TRAIL_KEEP) runs.shift();
+        },
+        // Oldest first, without the time before the first light and after the last one.
+        list() {
+            let from = 0, to = runs.length;
+            while (from < to && runs[from].code === null) from++;
+            while (to > from && runs[to - 1].code === null) to--;
+            return runs.slice(from, to).map(r => ({ code: r.code, ms: r.to - r.from }));
+        }
+    };
+}
+// The legacy sign event gives the speed limit as a class code, not decoded.
+function limitClass(snapshot) {
+    const v = fresh(latest(snapshot, 'TrafficSignRecognition', 'TrafficSignRecognition'), 5000, 'presentClassLimitSpeed');
+    const cls = v ? num(v.presentClassLimitSpeed) : null;
+    return cls === null || cls < 0 || cls >= 250 ? null : { cls: cls, unit: num(v.unitOfMeasurementSpeedLimit) };
+}
+// Parking sensors: four sectors on each half of the front and of the rear bumper, as raw numbers.
+// Taken as centimetres, with 250 and above as "nothing in range" (the test car sent 253 with
+// nothing near) and sector 1 as the outermost. None of that is confirmed. These are fields,
+// sent when a value changes, so they are used whatever their age.
+function sectors(snapshot, member, end) {
+    const m = latest(snapshot, 'ParkDistanceInformation', member);
+    const v = m && holder(m.value, 'gapBarrierSector1PDC' + end + 'SLH');
+    if (!v) return null;
+    const cell = (side, i) => {
+        const n = num(v['gapBarrierSector' + i + 'PDC' + end + 'S' + side + 'H']);
+        return { name: side + i, value: n !== null && n >= 0 && n < PARK_NONE ? n : null };
+    };
+    return [cell('L', 1), cell('L', 2), cell('L', 3), cell('L', 4), cell('R', 4), cell('R', 3), cell('R', 2), cell('R', 1)];   // left to right
+}
+function parking(snapshot) {
+    const front = sectors(snapshot, 'FrontDistanceNotificationPDC2', 'F'), rear = sectors(snapshot, 'RearDistanceNotificationPDC2', 'R');
+    if (!front && !rear) return null;
+    let nearest = null;
+    [['front', front], ['rear', rear]].forEach(end => (end[1] || []).forEach(c => {
+        if (c.value !== null && (!nearest || c.value < nearest.value)) nearest = { value: c.value, end: end[0], name: c.name };
+    }));
+    return { front: front, rear: rear, nearest: nearest };
 }
 // The legacy "vehicle ahead" fields: raw numbers without a known unit.
 function ahead(snapshot) {
@@ -221,7 +283,8 @@ function build(snapshot) {
     const road = lanes(snapshot), users = objects(snapshot), seen = signs(snapshot);
     return { lanes: road.lines, laneWidth: road.width, visibility: road.visibility, routing: road.routing,
         objects: users, lead: leadOf(users), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
-        light: light(snapshot), ahead: ahead(snapshot), weather: weather(snapshot),
+        light: light(snapshot), trail: [], limit: limitClass(snapshot), parking: parking(snapshot),
+        ahead: ahead(snapshot), weather: weather(snapshot),
         laneAge: ageOf(snapshot, 'LaneBoundaries', 'LaneBoundaries'), objectAge: ageOf(snapshot, OBJECTS, 'ObjectPosition'),
         live: road.lines.length > 0 || users.length > 0 };
 }
@@ -235,7 +298,8 @@ const COS = Math.cos(CAM.pitch), SIN = Math.sin(CAM.pitch), CY = CAM.horizon + C
 const C = { skyTop: '#060b14', skyLow: '#16263b', ground: '#0a1017', road: '#151c26', own: '#1d2836', white: '#e9eff8', yellow: '#f2c230',
     edge: '#7d8a9a', text: '#edf4ff', dim: '#a6b5c8', faint: '#6f8097', panel: '#090e15', card: '#121e2c', live: '#7fd9c1', warn: '#ffb62a',
     car: '#4f7fd6', lead: '#2fbf9b', oncoming: '#7f8da3', person: '#ffb62a', ego: '#cfd6e2', glass: '#2a3442', brake: '#ff3b30',
-    brakeOff: '#6b1f1c', head: '#fff3c4', blink: '#ffa200', red: '#d6362c', sign: '#f4f6f8', ink: '#11161d', pole: '#5c6877', plate: '#060b14d8' };
+    brakeOff: '#6b1f1c', head: '#fff3c4', blink: '#ffa200', red: '#d6362c', sign: '#f4f6f8', ink: '#11161d', pole: '#5c6877', plate: '#060b14d8',
+    lampOff: '#39424f', sectorOff: '#26313f' };
 const LIT = { literal: true };
 
 // A point in metres (ahead, left, up) to canvas pixels; null when it is behind the viewpoint.
@@ -430,48 +494,115 @@ function ageText(ms) {
     if (ms === null || ms === undefined || !isFinite(ms)) return '';
     return ms < 1000 ? Math.round(ms) + ' ms' : ms < 60000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min';
 }
+function code(v) { return typeof v === 'number' && isFinite(v) ? String(v) : '--'; }
+
+// A signal head, w wide. A lamp is lit only for a colour code that has been matched to a colour;
+// none has been yet, so LAMP is empty and all three stay dark.
+const LAMP = {};   // colour code -> 'red', 'amber' or 'green'
+const LAMPS = [['red', '#ff3b30'], ['amber', '#ffa200'], ['green', '#2fbf9b']];
+function signal(cv, x, y, w, colourCode) {
+    const h = w * 2.4;
+    cv.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, w * 0.24, C.pole);
+    cv.roundRect(x, y, w, h, w * 0.2, C.ink);
+    LAMPS.forEach((lamp, i) => cv.circle(x + w / 2, y + h * (0.19 + i * 0.31), w * 0.27, LAMP[colourCode] === lamp[0] ? lamp[1] : C.lampOff));
+}
+// The light the camera follows, shown in the corner of the picture: where it stands is not decoded.
+function drawLight(cv, tl) {
+    if (!tl || !tl.present) return;
+    const x = VIEW.x + VIEW.w - 88;
+    cv.roundRect(x, 38, 74, 112, 10, C.plate);
+    signal(cv, x + 23, 47, 28, tl.colour);
+    label(cv, 'code ' + code(tl.colour), x + 37, 138, 15, C.text, { align: 'center' });
+}
+function trailText(trail) {
+    const span = ms => (ms < 90000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min');
+    return list(trail).filter(r => r && typeof r.ms === 'number' && isFinite(r.ms)).slice(-4)
+        .map(r => (r.code === null ? 'none ' : code(r.code) + ' for ') + span(r.ms)).join(' > ');
+}
+
+// Eight sectors fanned around one bumper of the small car: dir -1 for the front (up), +1 for the rear.
+const PARK = { x: 16, y: 302, w: 176, h: 204 };
+function fan(cv, cx, cy, dir, cells) {
+    for (let i = 0; i < 8; i++) {
+        const a0 = (-76 + i * 19 + 1.5) * Math.PI / 180, a1 = (-76 + (i + 1) * 19 - 1.5) * Math.PI / 180;
+        const v = cells && cells[i] ? cells[i].value : null;
+        const colour = v === null ? C.sectorOff : v < 60 ? C.brake : v < 120 ? C.warn : C.lead;
+        const at = (a, r) => [cx + r * Math.sin(a), cy + dir * r * Math.cos(a)];
+        quad(cv, [at(a0, 34), at(a1, 34), at(a1, 50), at(a0, 50)], colour);
+    }
+}
+// The smallest reading at one bumper and the sector it is in; the colours show the rest.
+function sectorText(end, cells) {
+    const near = list(cells).filter(c => c.value !== null).sort((a, b) => a.value - b.value)[0];
+    return near ? end + ' ' + near.value + ' at ' + near.name : '';
+}
+// Shown only while a sensor reports something; otherwise one line says the sensors are quiet.
+function drawParking(cv, p) {
+    if (!p) return;
+    if (!p.nearest) {
+        const quiet = 'parking sensors: nothing near';
+        cv.roundRect(VIEW.x + 10, 488, width(cv, quiet, 13) + 18, 24, 6, C.plate);
+        label(cv, quiet, VIEW.x + 19, 505, 13, C.dim);
+        return;
+    }
+    const cx = PARK.x + PARK.w / 2, top = PARK.y + 58;
+    cv.roundRect(PARK.x, PARK.y, PARK.w, PARK.h, 10, C.plate);
+    label(cv, 'PARKING SENSORS', PARK.x + 12, PARK.y + 22, 13, C.faint);
+    fan(cv, cx, top + 22, -1, p.front); fan(cv, cx, top + 56, 1, p.rear);
+    cv.roundRect(cx - 21, top, 42, 78, 10, C.ego);
+    cv.roundRect(cx - 15, top + 22, 30, 30, 5, C.glass);
+    [sectorText('front', p.front), sectorText('rear', p.rear)].filter(Boolean)
+        .forEach((t, i) => label(cv, fit(cv, t, 13, PARK.w - 20), PARK.x + 10, PARK.y + 182 + i * 16, 13, C.text));
+}
+
 function drawPanel(cv, m) {
     cv.fillRect(VIEW.x + VIEW.w, 0, 1600 - VIEW.w - VIEW.x, 520, C.panel);
     const x = PANEL.x + 16, max = PANEL.w - 32, lead = m.lead;
-    card(cv, 40, 118, 'AHEAD IN YOUR LANE');
+    card(cv, 40, 110, 'AHEAD IN YOUR LANE');
     if (lead) {
         const big = String(Math.round(lead.dist)), w = width(cv, big, 54, { font: 'num' });
-        label(cv, big, x, 126, 54, C.text, { font: 'num' });
-        label(cv, 'm', x + w + 8, 126, 22, C.dim);
+        label(cv, big, x, 122, 54, C.text, { font: 'num' });
+        label(cv, 'm', x + w + 8, 122, 22, C.dim);
         const state = lead.brake === 2 ? 'braking hard' : lead.brake ? 'braking' : lead.state;
-        label(cv, fit(cv, LABEL[lead.kind] + (state ? ', ' + state : ''), 20, max - 190), x + 190, 100, 20, lead.brake ? C.warn : C.text);
+        label(cv, fit(cv, LABEL[lead.kind] + (state ? ', ' + state : ''), 20, max - 190), x + 190, 98, 20, lead.brake ? C.warn : C.text);
         const detail = [lead.state === 'moving' ? speedText(lead.speed, m.unit) : '', lead.flash ? 'indicator ' + (lead.flash === 'both' ? 'hazard' : lead.flash) : ''].filter(Boolean).join(', ');
-        if (detail) label(cv, fit(cv, detail, 16, max - 190), x + 190, 124, 16, C.dim);
-    } else label(cv, 'Nothing seen', x, 106, 24, C.dim);
+        if (detail) label(cv, fit(cv, detail, 16, max - 190), x + 190, 120, 16, C.dim);
+    } else label(cv, 'Nothing seen', x, 104, 24, C.dim);
     if (m.ahead && m.ahead.seen)
-        label(cv, fit(cv, 'Older signal: value ' + (m.ahead.gap === null ? '--' : m.ahead.gap) + (m.ahead.lamp ? ', ' + m.ahead.lamp : '') + ' (unit not known)', 14, max), x, 148, 14, C.faint);
+        label(cv, fit(cv, 'Older signal: value ' + (m.ahead.gap === null ? '--' : m.ahead.gap) + (m.ahead.lamp ? ', ' + m.ahead.lamp : '') + ' (unit not known)', 14, max), x, 142, 14, C.faint);
 
-    card(cv, 166, 112, 'SIGNS');
+    card(cv, 158, 120, 'SIGNS');
     if (m.signs.length) m.signs.slice(0, 3).forEach((s, i) => {
         const sx = x + 30 + i * 150;
-        signIcon(cv, sx, 226, 22, s);
-        label(cv, fit(cv, signText(s), 14, 144), sx - 26, 268, 14, C.dim);
+        signIcon(cv, sx, 216, 20, s);
+        label(cv, fit(cv, signText(s), 14, 144), sx - 26, 252, 14, C.dim);
     });
     else if (m.lastSign) {
-        signIcon(cv, x + 30, 232, 22, m.lastSign);
-        label(cv, fit(cv, 'Last: ' + signText(m.lastSign), 20, max - 70), x + 70, 226, 20, C.dim);
-        label(cv, ageText(m.lastSignAge) + ' ago' + (m.lastSign.side ? ', on the ' + m.lastSign.side : ''), x + 70, 250, 15, C.faint);
-    } else label(cv, 'None seen yet', x, 232, 22, C.dim);
+        signIcon(cv, x + 30, 222, 20, m.lastSign);
+        label(cv, fit(cv, 'Last: ' + signText(m.lastSign), 20, max - 70), x + 70, 216, 20, C.dim);
+        label(cv, ageText(m.lastSignAge) + ' ago' + (m.lastSign.side ? ', on the ' + m.lastSign.side : ''), x + 70, 238, 15, C.faint);
+    } else label(cv, 'None seen yet', x, 224, 22, C.dim);
+    if (m.limit)
+        label(cv, fit(cv, 'Older signal: speed-limit class ' + m.limit.cls + ', unit code ' + code(m.limit.unit) + ' (not decoded)', 14, max), x, 270, 14, C.faint);
 
-    card(cv, 286, 84, 'TRAFFIC LIGHT');
-    cv.roundRect(x, 320, 22, 44, 5, C.ink);
-    [330, 342, 354].forEach(cy => cv.circle(x + 11, cy, 4.5, C.pole));
-    const tl = m.light;
-    label(cv, !tl ? 'No data' : !tl.present ? 'None reported' : 'colour code ' + tl.colour + ', status ' + (tl.status === null ? '--' : tl.status), x + 40, 338, 19, tl && tl.present ? C.text : C.dim);
-    label(cv, 'raw codes, not matched to colours yet', x + 40, 360, 14, C.faint);
+    card(cv, 286, 104, 'TRAFFIC LIGHT');
+    const tl = m.light && m.light.present ? m.light : null, trail = trailText(m.trail);
+    signal(cv, x, 322, 24, tl ? tl.colour : null);
+    const lines = tl
+        ? ['status ' + code(tl.status) + ', arrow ' + code(tl.arrow) + ', quality ' + code(tl.quality) + ', at ' + list(tl.at).map(code).join(' / ')]
+        : [];
+    if (trail) lines.push('Codes so far: ' + trail);
+    if (lines.length < 2) lines.push('Codes are not matched to colours yet');
+    label(cv, tl ? 'Light ' + code(tl.id) + ', colour code ' + code(tl.colour) : 'No light tracked', x + 40, 338, 19, tl ? C.text : C.dim);
+    lines.forEach((t, i) => label(cv, fit(cv, t, 14, max - 40), x + 40, 358 + i * 20, 14, i ? C.faint : C.dim));
 
-    card(cv, 378, 114, 'ROAD');
+    card(cv, 398, 96, 'ROAD');
     label(cv, m.lanes.length ? (m.laneWidth ? 'Lane ' + m.laneWidth.toFixed(1) + ' m wide, ' : '') + m.lanes.length + (m.lanes.length === 1 ? ' line' : ' lines') + ' seen' : 'No lane lines seen',
-        x, 428, 19, m.lanes.length ? C.text : C.dim);
+        x, 448, 18, m.lanes.length ? C.text : C.dim);
     const sight = [m.visibility ? 'visibility ' + pretty(m.visibility).replace(' environment conditions', '') : '', m.weather ? 'weather ' + m.weather : ''].filter(Boolean).join(', ');
-    label(cv, fit(cv, sight || 'no visibility data', 16, max), x, 452, 16, C.dim);
+    label(cv, fit(cv, sight || 'no visibility data', 15, max), x, 468, 15, C.dim);
     const age = Math.max(m.laneAge === null ? -1 : m.laneAge, m.objectAge === null ? -1 : m.objectAge);
-    label(cv, fit(cv, m.objects.length + (m.objects.length === 1 ? ' road user' : ' road users') + ' tracked' + (age >= 0 ? ', data ' + ageText(age) + ' old' : ''), 16, max), x, 476, 16, C.dim);
+    label(cv, fit(cv, m.objects.length + (m.objects.length === 1 ? ' road user' : ' road users') + ' tracked' + (age >= 0 ? ', data ' + ageText(age) + ' old' : ''), 15, max), x, 487, 15, C.dim);
 }
 
 function drawScene(cv, m, now) {
@@ -487,10 +618,13 @@ function drawScene(cv, m, now) {
     });
     drawEgo(cv);
     drawTags(cv, tags);
+    drawParking(cv, m.parking);
+    drawLight(cv, m.light);
     drawPanel(cv, m);
     label(cv, 'SCENE', 24, 62, 24, C.text, { font: 'bold' });
     label(cv, m.live ? 'live from the front camera' : 'waiting for camera data', 124, 62, 17, m.live ? C.live : C.warn);
     if (!m.live) label(cv, 'No lane or object data in the last ' + FRESH_MS / 1000 + ' s', CAM.cx, 250, 20, C.dim, { align: 'center' });
 }
 
-module.exports = { build, drawScene, project, laneY, fit, pretty, signText, FRESH_MS, SIGN_HOLD_MS };
+module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText,
+    FRESH_MS, SIGN_HOLD_MS };

@@ -9,6 +9,7 @@ class Collector {
         const opts = options || {};
         this.signals = signals; this.log = log; this.now = opts.now || Date.now;
         this.logFirst = opts.logFirst || (() => true);
+        this.onValue = opts.onValue || null;   // told of every value as it arrives: (service, member, value, time)
         this.stopped = false; this.proxies = [];
         this.services = services.map(spec => ({
             spec: spec, state: 'waiting', available: null, error: '',
@@ -53,6 +54,7 @@ class Collector {
         member.count++; member.at = now; member.value = value;
         member.stamps.push(now);
         while (member.stamps.length && now - member.stamps[0] > RATE_WINDOW_MS) member.stamps.shift();
+        if (this.onValue) { try { this.onValue(svc.spec.name, member.name, value, now); } catch (e) { /* a listener must not stop the count */ } }
         if (member.first === null) {
             member.first = now;
             if (this.logFirst()) this.log.info('road-sight first ' + svc.spec.name + '.' + member.name + ': ' + oneLine(value, 900));

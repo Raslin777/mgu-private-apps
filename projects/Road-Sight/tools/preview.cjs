@@ -7,6 +7,7 @@ const root = path.join(__dirname, '..');
 const services = require('../apps/road_sight/services');
 const { Collector } = require('../apps/road_sight/collector');
 const { draw, pages } = require('../apps/road_sight/view');
+const { readLight, lightTrail } = require('../apps/road_sight/scene');
 
 // ---- an invented moment on a three-lane road ----
 const line = (y, angle, curve, len) => ({ laneBoundaryInvalidFlags: 0, statusMeasurement: 'ELEMENT_MEASURED', existenceProbability: 0.98,
@@ -58,36 +59,47 @@ const SAMPLES = {
         gapVehicleDrivingAhead: 28, vehicleTypeVehicleDrivingAhead: 'ZWEISPURIGES_FAHRZEUG', lampStatusVehicleDrivingAhead: 'LICHT_AN' },
     'GapVehicleAhead|DataFrontVehicle': { frontVehicleObjectID: 70, frontVehicleSpeedX: 1500, frontVehicleSpeedY: 1500, frontVehicleGapX: 56, frontVehicleGapY: 1503,
         qualifierEventDataFunctionFrontVehicle: 'EVENT_DATA_AVAILABLE', qualifierExtendedFunctionFrontVehicle: 'NORMAL_OPERATION_MODE' },
-    'Weather|RecognitionWeather': { rangeOfSightCamera: 'UNKNOWN', statusWeatherCamera: 'CLEAR', statusWeatherIntensityCamera: 0 }
+    'Weather|RecognitionWeather': { rangeOfSightCamera: 'UNKNOWN', statusWeatherCamera: 'CLEAR', statusWeatherIntensityCamera: 0 },
+    'TrafficSignRecognition|TrafficSignRecognition': { presentWithdrawalLimitSpeed: 1, recognitionNoPassing: 0, nextWithdrawalLimitSpeed: 0,
+        presentClassLimitSpeed: 8, nextClassLimitSpeed: 254, countryCodingTrafficSign: 2, displayTextMessage: 0, unitOfMeasurementSpeedLimit: 1,
+        displayTextMessageNpi: 0, statusDataMatchingCameraADAS: 1, statusStreetTyp: 1, evaluationStreetTyp: 0, displaySupplementalSign: 0,
+        triggerPresentClassLimitSpeed: 0, displaySpeedNPIDistance: 253, controlSLIWarning: 0 },
+    'ParkDistanceInformation|FrontDistanceNotificationPDC2': { gapBarrierSector1PDCFSLH: 253, gapBarrierSector2PDCFSLH: 253, gapBarrierSector3PDCFSLH: 253,
+        gapBarrierSector4PDCFSLH: 253, gapBarrierSector1PDCFSRH: 253, gapBarrierSector2PDCFSRH: 253, gapBarrierSector3PDCFSRH: 253, gapBarrierSector4PDCFSRH: 253 },
+    'ParkDistanceInformation|RearDistanceNotificationPDC2': { gapBarrierSector1PDCRSLH: 121, gapBarrierSector2PDCRSLH: 163, gapBarrierSector3PDCRSLH: 253,
+        gapBarrierSector4PDCRSLH: 253, gapBarrierSector1PDCRSRH: 253, gapBarrierSector2PDCRSRH: 253, gapBarrierSector3PDCRSRH: 253, gapBarrierSector4PDCRSRH: 253 }
 };
 const PERIOD = { LaneBoundaries: 60, ObjectRecognitionFrontCamera2: 60, SignRecognitionFrontCamera: 100, TrafficLightRecognitionFrontCameraLegacy: 60,
-    GapVehicleAhead: 60, Weather: 200 };
+    GapVehicleAhead: 60, Weather: 200, TrafficSignRecognition: 500, ParkDistanceInformation: 1000 };
 
-// A collector that has "driven" for a minute with the samples above (all of them, or only the named services).
-async function simulated(only) {
+// A collector that has "driven" for a minute with the samples above (all of them, or only the named services):
+// what it holds at the end, and how long each traffic-light colour code lasted.
+async function simulatedDrive(only) {
     let now = 0;
-    const handlers = {}, quiet = { info() {}, warn() {} };
+    const handlers = {}, quiet = { info() {}, warn() {} }, trail = lightTrail();
     const signals = { async proxy(iface) { return { iface: iface }; },
         async onAvailable(p, fn) { fn(!!PERIOD[p.iface.split('.').pop()]); },
         async on(p, name, fn) { handlers[p.iface.split('.').pop() + '|' + name] = fn; } };
-    const collector = new Collector(signals, services, quiet, { now: () => now, logFirst: () => false });
+    const collector = new Collector(signals, services, quiet, { now: () => now, logFirst: () => false,
+        onValue: (service, member, value, at) => { if (member === 'RecognitionTrafficLightCamera') trail.note(readLight(value), at); } });
     await collector.start();
     for (now = 0; now <= 60000; now += 20) Object.keys(SAMPLES).forEach(key => {
         if (only && only.indexOf(key.split('|')[0]) < 0) return;
         if (now % PERIOD[key.split('|')[0]] === 0 && handlers[key]) handlers[key](SAMPLES[key]);
     });
     now = 60040;
-    return collector.snapshot();
+    return { snapshot: collector.snapshot(), trail: trail.list() };
 }
+async function simulated(only) { return (await simulatedDrive(only)).snapshot; }
 async function main() {
     const { Canvas } = require(path.join(root, '.cache', 'idrive-kit', 'kit', 'runtime', 'canvas'));
-    const snap = await simulated();
+    const drive = await simulatedDrive(), snap = drive.snapshot;
     const dir = path.join(root, 'preview'); fs.mkdirSync(dir, { recursive: true });
     fs.readdirSync(dir).filter(f => /\.png$/.test(f)).forEach(f => fs.unlinkSync(path.join(dir, f)));
     const list = pages(snap, false);
     const shot = (name, snapshot, page) => {
         const cv = new Canvas(1600, 520);
-        draw(cv, { snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 0 });
+        draw(cv, { snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 0, trail: snapshot === snap ? drive.trail : [] });
         fs.writeFileSync(path.join(dir, name + '.png'), cv.png());
     };
     const find = name => list.findIndex(p => p.kind === 'service' && p.iface.split('.').pop() === name);
@@ -98,4 +110,4 @@ async function main() {
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
-module.exports = { SAMPLES, simulated };
+module.exports = { SAMPLES, simulated, simulatedDrive };

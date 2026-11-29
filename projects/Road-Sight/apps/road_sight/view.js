@@ -83,7 +83,11 @@ function draw(cv, model) {
     cv.clear(C.bg);
     const list = pages(model.snapshot, model.liveOnly);
     const index = Math.min(Math.max(model.page, 0), list.length - 1), page = list[index];
-    if (page.kind === 'scene') scene.drawScene(cv, scene.build(model.snapshot), model.now);
+    if (page.kind === 'scene') {
+        const picture = scene.build(model.snapshot);
+        picture.trail = model.trail || [];   // how long each traffic-light colour code lasted
+        scene.drawScene(cv, picture, model.now);
+    }
     else if (page.kind === 'overview') drawOverview(cv, model.snapshot, page);
     else {
         const svc = model.snapshot.filter(s => s.iface === page.iface)[0];
