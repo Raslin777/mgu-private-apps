@@ -41,12 +41,14 @@ test('the picture is built from lanes, road users, signs and conditions', async 
 
 test('a lane line follows its two curve pieces without a jump', () => {
     const lane = copy(SAMPLES['LaneBoundaries|LaneBoundaries']);
+    // the test car's own numbers for one line (angle 0.4478), with a far piece added
     lane.laneBoundaryFront[0] = { existenceProbability: 1, modelQualifier: 'LANE_BOUNDARY_MODEL_AVAILABLE', pointSegment1: { x: 0, y: 1.45 },
-        baseSegment1: { angle: 0.0478, curvature: -0.0006 }, parametersSegment1: { curvatureChange: 0.00001, validLength: 20.87 },
+        baseSegment1: { angle: 0.4478, curvature: -0.0006 }, parametersSegment1: { curvatureChange: 0.00001, validLength: 20.87 },
         parametersSegment2: { curvatureChange: -0.00002, validLength: 30 } };
     const line = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })).lanes[0];
     assert.equal(scene.laneY(line, 0), 1.45);
-    assert.ok(Math.abs(scene.laneY(line, 10) - (1.45 + 0.478 - 0.03 + 0.00001 * 1000 / 6)) < 1e-9, 'offset + heading + curvature + its change');
+    assert.ok(Math.abs(scene.laneY(line, 10) - (1.45 + 0.4478 * Math.PI / 180 * 10 - 0.03 + 0.00001 * 1000 / 6)) < 1e-9, 'offset + heading in degrees + curvature + its change');
+    assert.ok(scene.laneY(line, 10) - 1.45 < 0.1, 'the angle is degrees: after 10 m the line has moved centimetres, not metres');
     assert.ok(Math.abs(scene.laneY(line, 20.87 - 1e-6) - scene.laneY(line, 20.87 + 1e-6)) < 1e-5, 'the pieces join');
     const slope = x => (scene.laneY(line, x + 1e-4) - scene.laneY(line, x - 1e-4)) / 2e-4;
     assert.ok(Math.abs(slope(20.8) - slope(20.94)) < 1e-3, 'and keep their direction where they join');
@@ -71,13 +73,12 @@ test('lane lines the camera does not have are left out', () => {
 });
 
 test('a line that could not be a lane line is left out and named; a predicted one is drawn fainter', () => {
-    // what 0.4.0 drew on the car at a junction: two lines 31 and 19 degrees off the car's direction
     const lane = copy(SAMPLES['LaneBoundaries|LaneBoundaries']);
     const good = lane.laneBoundaryFront[0], make = change => { const b = copy(good); change(b); return b; };
     lane.laneBoundaryFront = [
         good,
-        make(b => { b.pointSegment1.y = -2.9; b.baseSegment1.angle = 0.54; }),
-        make(b => { b.pointSegment1.y = -16; b.baseSegment1.angle = -0.34; }),
+        make(b => { b.pointSegment1.y = -2.9; b.baseSegment1.angle = 31; }),
+        make(b => { b.pointSegment1.y = -16; b.baseSegment1.angle = -19; }),
         make(b => { b.existenceProbability = 0.3; }),
         make(b => { b.baseSegment1.curvature = 0.05; }),
         make(b => { b.parametersSegment1.curvatureChange = -0.01; }),
@@ -92,14 +93,14 @@ test('a line that could not be a lane line is left out and named; a predicted on
     assert.ok(texts(cv).indexOf('Left out: 31 deg off, 19 deg off, unsure (30%) and 4 more') >= 0, JSON.stringify(texts(cv)));
     assert.ok(!texts(cv).some(t => /^visibility/.test(t)), 'the left-out lines take the place of the visibility line');
     // only lines that are left out: the camera is still sending, so the scene is not "waiting"
-    lane.laneBoundaryFront = [make(b => { b.baseSegment1.angle = 0.54; })];
+    lane.laneBoundaryFront = [make(b => { b.baseSegment1.angle = 31; })];
     const none = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })), bare = stubCanvas();
     scene.drawScene(bare, none, 0);
     assert.deepEqual([none.lanes.length, none.live], [0, true]);
     assert.ok(texts(bare).indexOf('No lane lines drawn') >= 0); assert.ok(texts(bare).indexOf('Left out: 31 deg off') >= 0);
     assert.equal(texts(bare).indexOf('waiting for camera data'), -1);
     // just inside the limits: still a lane line
-    lane.laneBoundaryFront = [make(b => { b.baseSegment1.angle = 0.19; b.baseSegment1.curvature = -0.029; b.existenceProbability = 0.5; b.pointSegment1.y = -11.9; })];
+    lane.laneBoundaryFront = [make(b => { b.baseSegment1.angle = 11.9; b.baseSegment1.curvature = -0.029; b.existenceProbability = 0.5; b.pointSegment1.y = -11.9; })];
     assert.equal(scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })).lanes.length, 1);
     // a far piece with a wild bend is dropped, the near piece stays
     lane.laneBoundaryFront = [make(b => { b.parametersSegment1.validLength = 20; b.parametersSegment2 = { curvatureChange: 0.4, validLength: 60 }; })];
@@ -118,6 +119,42 @@ test('a line that could not be a lane line is left out and named; a predicted on
         const seen = colours(status);
         assert.equal(seen.predicted, true, String(status)); assert.ok(seen.faint > 3, 'faint line pieces for ' + status);
     }
+});
+
+test('the car\'s "invalid" flags decide which numbers of a line are used; the lines keep the car\'s order', async () => {
+    const lane = copy(SAMPLES['LaneBoundaries|LaneBoundaries']);
+    const good = lane.laneBoundaryFront[0], make = change => { const b = copy(good); change(b); return b; };
+    const build = lines => { lane.laneBoundaryFront = lines; return scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })); };
+    // as the car sends it: the second piece is flagged 255, so its numbers count for nothing
+    assert.equal(build([make(b => { b.parametersSegment2.validLength = 90; b.parametersSegment2.curvatureChange = 0.001; })]).lanes[0].end, 62);
+    assert.equal(build([make(b => { b.parametersSegment2 = { commonClothoidParametersInvalidFlags: 252, curvatureChange: 0, validLength: 90 }; })]).lanes[0].end, 90, 'a second piece that is given is used');
+    // bit 1 of the point's flags: the sideways offset is not given, so there is no line
+    const noOffset = build([make(b => { b.pointSegment1.commonPoint2DInvalidFlags = 254; })]);
+    assert.deepEqual([noOffset.lanes.length, noOffset.lanesOut.length], [0, 0]);
+    // bit 0 of the base's flags: no angle
+    assert.deepEqual(build([make(b => { b.baseSegment1.commonClothoidBaseInvalidFlags = 253; })]).lanesOut, ['no direction']);
+    // bit 1 of the base's flags: no curvature, the line is drawn straight
+    const straight = build([make(b => { b.baseSegment1.commonClothoidBaseInvalidFlags = 254; b.baseSegment1.curvature = 0.5; })]).lanes[0];
+    assert.equal(straight.c, 0);
+    // bit 1 of the first piece's flags: no length, and no second piece either, so there is no line
+    assert.equal(build([make(b => { b.parametersSegment1.commonClothoidParametersInvalidFlags = 254; })]).lanes.length, 0);
+    // bit 0 of the line's flags: the existence probability is not given and is not held against the line
+    assert.equal(build([make(b => { b.laneBoundaryInvalidFlags = 255; b.existenceProbability = 0; })]).lanes.length, 1);
+    assert.equal(build([make(b => { b.existenceProbability = 0.3; })]).lanes.length, 0, 'given and low: left out');
+    // a lane width that is flagged as not given is not shown
+    lane.laneRecognitionFront.laneRecognitionInvalidFlags = 255;
+    assert.equal(build([good]).laneWidth, null);
+    // the four lines in the car's order, and the numbers as sent for the own lane's two
+    const m = scene.build(await simulated());
+    assert.deepEqual(m.lanes.map(l => l.slot), [0, 1, 2, 3]);
+    assert.deepEqual(m.lanesRaw[0], { slot: 0, y: 1.75, deg: 0.23, len: 62 });
+    assert.ok(Math.abs(m.lanes[0].a - 0.23 * Math.PI / 180) < 1e-12, 'degrees turned into radians for the drawing');
+    assert.deepEqual(m.model, { y: 0.02, angle: 0.23, width: 3.5, len: 62, pieces: 2, sure: 0.97 });
+    assert.deepEqual(scene.rawText(m), ['lines as sent: left 1.75 m, 0.23 deg, 62 m long | right -1.75 m, 0.23 deg, 60 m long',
+        'road model, own lane: y 0.02, angle 0.23, width 3.5, 62 long']);
+    assert.deepEqual(scene.rawText(scene.build([])), []);
+    assert.equal(scene.build(snapshot({ 'DAADataServer|RoadModel': { egoLane: 7 } })).model, null);
+    scene.drawScene(stubCanvas(), scene.build(snapshot({ 'DAADataServer|RoadModel': { egoLane: { centerLine: 'x', width: 'wide' } } })), 0);
 });
 
 test('a road user is placed by the corner or edge its position refers to', () => {
@@ -196,7 +233,8 @@ test('drawing: every shape has real coordinates, nearer things are lower and lar
     for (const expected of ['SCENE', 'live from the front camera', '28 m', '28', 'Car, braking', '28 mph', 'limit 45 mph', 'road works', '45',
         'Light 3: green', 'code 2, status 0, arrow 0, quality 10, at 252 / 124 / 86', 'So far: green 60 s', 'green',
         'PARKING SENSORS', 'rear 121 at L1', 'Older signal: speed-limit class 8, unit code 1 (not decoded)',
-        'Lane 3.5 m wide, 4 lines drawn', 'visibility regular, weather clear'])
+        'Lane 3.5 m wide, 4 lines drawn', 'visibility regular, weather clear',
+        'lines as sent: left 1.75 m, 0.23 deg, 62 m long | right -1.75 m, 0.23 deg, 60 m long', 'road model, own lane: y 0.02, angle 0.23, width 3.5, 62 long'])
         assert.ok(shown.indexOf(expected) >= 0, expected + ' in ' + JSON.stringify(shown));
     assert.ok(shown.some(t => /^7 road users tracked, data \d+ ms old$/.test(t)));
     assert.ok(shown.some(t => /Older signal: value 28, lights on/.test(t)));
@@ -235,7 +273,7 @@ test('a waiting scene says so, and a wrapped value is still found', () => {
     assert.ok(texts(cv).indexOf('waiting for camera data') >= 0);
     assert.ok(texts(cv).indexOf('Nothing seen') >= 0); assert.ok(texts(cv).indexOf('None seen yet') >= 0); assert.ok(texts(cv).indexOf('No light tracked') >= 0);
     assert.ok(texts(cv).indexOf('Matched on the car: code 0 red, code 2 green') >= 0); assert.ok(texts(cv).indexOf('No lane lines drawn') >= 0);
-    assert.ok(!texts(cv).some(t => /parking|speed-limit|^code |^Left out/i.test(t)), 'nothing is said about what has not been heard from');
+    assert.ok(!texts(cv).some(t => /parking|speed-limit|^code |^Left out|as sent|road model/i.test(t)), 'nothing is said about what has not been heard from');
     const wrapped = scene.build(snapshot({ 'Weather|RecognitionWeather': { value: { statusWeatherCamera: 'SNOW' } },
         'LaneBoundaries|LaneBoundaries': { payload: SAMPLES['LaneBoundaries|LaneBoundaries'] } }));
     assert.equal(wrapped.weather, 'snow'); assert.equal(wrapped.lanes.length, 4);

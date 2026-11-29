@@ -10,9 +10,19 @@ const { draw, pages } = require('../apps/road_sight/view');
 const { readLight, lightTrail } = require('../apps/road_sight/scene');
 
 // ---- an invented moment on a three-lane road ----
-const line = (y, angle, curve, len) => ({ laneBoundaryInvalidFlags: 0, statusMeasurement: 'ELEMENT_MEASURED', existenceProbability: 0.98,
-    modelQualifier: 'LANE_BOUNDARY_MODEL_AVAILABLE', pointSegment1: { x: 0, y: y }, baseSegment1: { angle: angle, curvature: curve },
-    parametersSegment1: { curvatureChange: 0.000004, validLength: 21 }, parametersSegment2: { curvatureChange: 0.000002, validLength: len }, id: 1, accuracyLevel: 2 });
+// A line the way the test car sends one: the angle in degrees, one curve piece, and "invalid" flags
+// that mark the second piece and the vertical curvatures as not given.
+const line = (y, angle, curve, len) => ({ laneBoundaryInvalidFlags: 254, statusMeasurement: 'ELEMENT_MEASURED', existenceProbability: 0.98,
+    verticalCurvatureSegment1: 0, verticalCurvatureChangeSegment1: 0, modelQualifier: 'LANE_BOUNDARY_MODEL_AVAILABLE',
+    pointSegment1: { commonPoint2DInvalidFlags: 252, x: 0, y: y }, baseSegment1: { commonClothoidBaseInvalidFlags: 252, angle: angle, curvature: curve },
+    parametersSegment1: { commonClothoidParametersInvalidFlags: 252, curvatureChange: 0.000004, validLength: len },
+    parametersSegment2: { commonClothoidParametersInvalidFlags: 255, curvatureChange: 0, validLength: 0 }, id: 6, accuracyLevel: 255 });
+// The road model's lanes: a centre line of up to five curve pieces and a width (values invented).
+const piece = (angle, curve, len) => ({ invalid_flags: 240, angle: angle, curvature: curve, curvature_change: 0, valid_length: len });
+const modelLane = (y, width) => ({ invalidFlags: 0, centerLine: { numSegments: 2, startPoint: { commonPoint2DInvalidFlags: 252, x: 0, y: y },
+    segments: [piece(0.23, -0.0009, 30), piece(0.2, -0.0009, 32), piece(0, 0, 0), piece(0, 0, 0), piece(0, 0, 0)],
+    segmentsConfidence: new Array(5).fill({ confidence: 90, fusionWeights: [1, 0, 0, 0] }) },
+    width: width, widthConfidence: 90, laneEndingType: 0, existenceProbability: 0.97, trackId: 1 });
 const mark = (type, colour) => ({ width: 0.15, typeInfo: { type: type, existenceProbability: 0.9 }, color: colour });
 // [x ahead, y left, class, movement, lane, speed, heading, brake, indicator]
 const USERS = [
@@ -34,9 +44,12 @@ const noSign = { timestamp: 0, value: 0, type: 'SIGNAL_UNFILLED', trafficSignFor
 const SAMPLES = {
     'LaneBoundaries|LaneBoundaries': { length: 1201, counter: 3, dataID: 1, cRC: 0, timestamp: 4821, eventDataQualifier: 'EVENT_DATA_AVAILABLE',
         extendedQualifier: 'NORMAL_OPERATION_MODE',
-        laneRecognitionFront: { laneRecognitionInvalidFlags: 0, widthEgoLane: 3.5, routing: 'LANE_ROUTING_REGULAR', visibilityConditions: 'REGULAR_ENVIRONMENT_CONDITIONS' },
-        laneBoundaryFront: [line(1.75, 0.004, -0.0009, 62), line(-1.75, 0.004, -0.0009, 60), line(5.3, 0.004, -0.0009, 55), line(-5.25, 0.004, -0.0009, 48)],
+        laneRecognitionFront: { laneRecognitionInvalidFlags: 254, widthEgoLane: 3.5, routing: 'LANE_ROUTING_REGULAR', visibilityConditions: 'REGULAR_ENVIRONMENT_CONDITIONS' },
+        // in the car's order: left and right line of the own lane, then the next line to the left and to the right
+        laneBoundaryFront: [line(1.75, 0.23, -0.0009, 62), line(-1.75, 0.23, -0.0009, 60), line(5.3, 0.23, -0.0009, 55), line(-5.25, 0.23, -0.0009, 48)],
         laneBoundaryPropertiesFront: [mark('DASHED', 'WHITE'), mark('DASHED', 'WHITE'), mark('DOUBLE_LINE_UNCROSSABLE', 'YELLOW'), mark('SOLID', 'WHITE')] },
+    'DAADataServer|RoadModel': { timestamp: stamp, eventDataQualifier: 'EVENT_DATA_AVAILABLE', extendedQualifier: 'NORMAL_OPERATION_MODE',
+        leftLane: modelLane(3.5, 3.5), egoLane: modelLane(0.02, 3.5), rightLane: modelLane(-3.5, 3.4) },
     'ObjectRecognitionFrontCamera2|ObjectPosition': Object.assign({}, head, {
         objectPositionInfo: pad(USERS.map(u => ({ objectPositionInfoInvalidFlags: 0, positionX: u[0], positionY: u[1] })), { objectPositionInfoInvalidFlags: 3, positionX: 0, positionY: 0 }),
         objectDimensionInfo: pad(USERS.map(u => ({ objectDimensionInfoInvalidFlags: 1, length: 0, width: /TRUCK/.test(u[2]) ? 2.5 : /PEDES/.test(u[2]) ? 0.6 : 1.85, heigth: /TRUCK/.test(u[2]) ? 3.4 : /PEDES/.test(u[2]) ? 1.75 : 1.5 })), { length: 0, width: 0, heigth: 0 }) }),
@@ -69,7 +82,7 @@ const SAMPLES = {
     'ParkDistanceInformation|RearDistanceNotificationPDC2': { gapBarrierSector1PDCRSLH: 121, gapBarrierSector2PDCRSLH: 163, gapBarrierSector3PDCRSLH: 253,
         gapBarrierSector4PDCRSLH: 253, gapBarrierSector1PDCRSRH: 253, gapBarrierSector2PDCRSRH: 253, gapBarrierSector3PDCRSRH: 253, gapBarrierSector4PDCRSRH: 253 }
 };
-const PERIOD = { LaneBoundaries: 60, ObjectRecognitionFrontCamera2: 60, SignRecognitionFrontCamera: 100, TrafficLightRecognitionFrontCameraLegacy: 60,
+const PERIOD = { LaneBoundaries: 60, DAADataServer: 100, ObjectRecognitionFrontCamera2: 60, SignRecognitionFrontCamera: 100, TrafficLightRecognitionFrontCameraLegacy: 60,
     GapVehicleAhead: 60, Weather: 200, TrafficSignRecognition: 500, ParkDistanceInformation: 1000 };
 
 // A collector that has "driven" for a minute with the samples above (all of them, or only the named services):

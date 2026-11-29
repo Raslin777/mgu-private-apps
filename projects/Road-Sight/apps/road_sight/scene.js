@@ -2,9 +2,10 @@
 // The scene page: a picture of what the front camera reports, redrawn from the
 // latest values the collector holds. Read-only.
 //
-// Assumed, not verified on a car: the float values are metres, metres per second
-// and radians, x points ahead of the car and y to its left, and the entries of
-// the object events line up by list position.
+// Assumed, not verified on a car: the float values are metres and metres per
+// second, a road user's heading is in radians and a lane line's angle in degrees,
+// x points ahead of the car and y to its left, and the entries of the object
+// events line up by list position.
 const FRESH_MS = 1500;        // lanes and objects arrive about 17 times a second; older values are not drawn
 const SIGN_HOLD_MS = 2500;    // signs are only sent while one is in view
 const LAST_SIGN_MS = 120000;  // how long the panel still names the last sign
@@ -83,13 +84,27 @@ function pretty(text) {
 }
 
 /* ---------- lane lines ---------- */
-// What a line must keep to before it is drawn as a lane line. On the test car (0.4.0, 2026-11-28)
-// the camera also reported lines 20 to 30 degrees off the car's direction while the car stood at
-// junctions, and 0.4.0 drew those straight across the picture. A line the car drives along is
-// within a few degrees of its direction and bends gently.
+// The car sends four lines in a fixed order. The head unit's own positioning service reads them
+// as the left and right line of the car's lane, then the next line to the left and to the right
+// (LaneBoundariesImpl::onLaneBoundariesEvent in libnavsens_mgu.so, firmware 21-11).
+const SLOT = ['left', 'right', 'next left', 'next right'];
+// A line's angle arrives in DEGREES. On the test car a certain, measured line on a straight road
+// came with angle 0.4478: as radians that would be 26 degrees across the lane. Versions up to
+// 0.4.1 took it as radians, which threw the lines across the picture (0.4.0) and then left most
+// of them out (0.4.1). No program in the head unit uses the angle, so this rests on the car's
+// values, not on BMW's code.
+const DEG = Math.PI / 180;
+// Each part of a line carries "invalid" flags: bit n set means the part's n-th number is not
+// given, and the unused bits are set as well. Read off the test car: 252 for a point, a base and
+// a first piece that were all given, 255 for a second piece that was not, and 254 for the line
+// itself (existence probability given, the two vertical curvatures not).
+function invalid(flags, bit) { return typeof flags === 'number' && isFinite(flags) && ((flags >> bit) & 1) === 1; }
+function given(value, flags, bit) { return invalid(flags, bit) ? null : num(value); }
+// What a line must keep to before it is drawn as a lane line: one the car drives along is within
+// a few degrees of its direction and bends gently.
 const LINE = {
     sure: 0.5,       // the camera's own existence probability, 0 to 1
-    angle: 0.2,      // radians off the car's direction, about 11 degrees
+    angle: 12,       // degrees off the car's direction
     curve: 0.03,     // 1/m, a bend of 33 m radius
     change: 0.002,   // 1/m2, how fast the bend may tighten
     aside: 12,       // metres to the side at the car
@@ -97,32 +112,37 @@ const LINE = {
 };
 // A line is two joined curve pieces: offset, heading and curvature at its start, and how fast the
 // curvature changes in each piece. Returns the line, { out: why } for one the camera reports but
-// that is not drawn, or null for an empty place in the list.
-function boundary(b, props) {
+// that is not drawn, or null for an empty place in the list. Both carry `raw`, the numbers as sent.
+function boundary(b, props, slot) {
     if (!b || typeof b !== 'object') return null;
     const start = b.pointSegment1 || {}, base = b.baseSegment1 || {}, one = b.parametersSegment1 || {}, two = b.parametersSegment2 || {};
-    const y0 = num(start.y);
+    const y0 = given(start.y, start.commonPoint2DInvalidFlags, 1);
     if (y0 === null) return null;
     const quality = name(b.modelQualifier, MODEL);
     if (quality === 'LANE_BOUNDARY_MODEL_NOT_AVAILABLE' || unfilled(b.modelQualifier)) return null;
     if (b.statusMeasurement === 255 || b.statusMeasurement === 'SIGNAL_UNFILLED') return null;
-    const prob = num(b.existenceProbability);
+    const prob = given(b.existenceProbability, b.laneBoundaryInvalidFlags, 0);
     if (prob !== null && prob < 0.05) return null;
-    const length = v => { const n = num(v); return n === null || n < 0 ? 0 : Math.min(n, RANGE); };
-    const x0 = num(start.x) || 0, a = num(base.angle) || 0, c = num(base.curvature) || 0;
-    const k1 = num(one.curvatureChange) || 0, k2 = num(two.curvatureChange) || 0;
-    // The far piece is only used when its bend is believable. Whether its length is its own or is
-    // counted from the start of the line is not known; it is taken as counted from the start, the
-    // reading that never draws further than the camera vouches for.
-    const l1 = length(one.validLength), reach = Math.max(l1, Math.abs(k2) > LINE.change ? 0 : length(two.validLength));
+    const length = n => (n === null || n < 0 ? 0 : Math.min(n, RANGE));
+    const fb = base.commonClothoidBaseInvalidFlags, f1 = one.commonClothoidParametersInvalidFlags, f2 = two.commonClothoidParametersInvalidFlags;
+    const x0 = given(start.x, start.commonPoint2DInvalidFlags, 0) || 0, deg = given(base.angle, fb, 0), c = given(base.curvature, fb, 1) || 0;
+    const k1 = given(one.curvatureChange, f1, 0) || 0, k2 = given(two.curvatureChange, f2, 0) || 0;
+    // The far piece is only used when it is given and its bend is believable. Whether its length
+    // is its own or is counted from the start of the line is not known; it is taken as counted
+    // from the start, the reading that never draws further than the camera vouches for. The test
+    // car sent no far piece in the one message that was read.
+    const l1 = length(given(one.validLength, f1, 1)), reach = Math.max(l1, Math.abs(k2) > LINE.change ? 0 : length(given(two.validLength, f2, 1)));
     if (reach <= 0) return null;
-    if (reach < LINE.short) return { out: 'too short' };
-    if (prob !== null && prob < LINE.sure) return { out: 'unsure (' + Math.round(prob * 100) + '%)' };
-    if (Math.abs(a) > LINE.angle) return { out: Math.round(Math.abs(a) * 180 / Math.PI) + ' deg off' };
-    if (Math.abs(y0) > LINE.aside) return { out: 'too far aside' };
-    if (Math.abs(c) > LINE.curve || Math.abs(k1) > LINE.change) return { out: 'too curved' };
+    const raw = { slot: slot, y: y0, deg: deg, len: reach };
+    const out = why => ({ out: why, raw: raw });
+    if (deg === null) return out('no direction');
+    if (reach < LINE.short) return out('too short');
+    if (prob !== null && prob < LINE.sure) return out('unsure (' + Math.round(prob * 100) + '%)');
+    if (Math.abs(deg) > LINE.angle) return out(Math.round(Math.abs(deg)) + ' deg off');
+    if (Math.abs(y0) > LINE.aside) return out('too far aside');
+    if (Math.abs(c) > LINE.curve || Math.abs(k1) > LINE.change) return out('too curved');
     const info = props && props.typeInfo || {};
-    return { x0: x0, y0: y0, a: a, c: c, k1: k1, k2: k2, l1: l1, start: x0 - BACK, end: x0 + reach,
+    return { x0: x0, y0: y0, a: deg * DEG, c: c, k1: k1, k2: k2, l1: l1, start: x0 - BACK, end: x0 + reach, slot: slot, raw: raw,
         type: name(info.type, LINE_TYPE) || 'UNKNOWN', colour: name(props && props.color, LINE_COLOUR) || 'UNKNOWN',
         // the camera is carrying the line on from memory instead of seeing it
         predicted: /PREDICTED/.test(name(b.statusMeasurement, STATUS)) };
@@ -137,13 +157,27 @@ function laneY(b, x) {
 }
 function lanes(snapshot) {
     const v = fresh(latest(snapshot, 'LaneBoundaries', 'LaneBoundaries'), FRESH_MS, 'laneBoundaryFront');
-    if (!v) return { lines: [], out: [], width: null, visibility: '', routing: '' };
+    if (!v) return { lines: [], out: [], raw: [], width: null, visibility: '', routing: '' };
     const props = list(v.laneBoundaryPropertiesFront), road = v.laneRecognitionFront || {};
-    const read = list(v.laneBoundaryFront).slice(0, 8).map((b, i) => boundary(b, props[i])).filter(Boolean);
-    const lines = read.filter(l => !l.out), width = num(road.widthEgoLane);
-    return { lines: lines, out: read.filter(l => l.out).map(l => l.out), width: width !== null && width > 1.5 && width < 7 ? width : null,
+    const read = list(v.laneBoundaryFront).slice(0, 8).map((b, i) => boundary(b, props[i], i)).filter(Boolean);
+    const lines = read.filter(l => !l.out), width = given(road.widthEgoLane, road.laneRecognitionInvalidFlags, 0);
+    return { lines: lines, out: read.filter(l => l.out).map(l => l.out), raw: read.map(l => l.raw),
+        width: width !== null && width > 1.5 && width < 7 ? width : null,
         visibility: unfilled(road.visibilityConditions) ? '' : name(road.visibilityConditions, VISIBILITY),
         routing: unfilled(road.routing) ? '' : name(road.routing) };
+}
+// The assistance computer's own road model: the left, the own and the right lane, each as a centre
+// line of up to five curve pieces with a width. It is the lane data the car prepares for display.
+// Nothing is drawn from it yet: only the own lane's numbers are shown as sent, so that a photo
+// tells what they look like on the car.
+function roadModel(snapshot) {
+    const v = fresh(latest(snapshot, 'DAADataServer', 'RoadModel'), FRESH_MS, 'egoLane');
+    const lane = v && v.egoLane;
+    if (!lane || typeof lane !== 'object') return null;
+    const line = lane.centerLine || {}, start = line.startPoint || {}, pieces = list(line.segments), count = num(line.numSegments);
+    let len = 0;
+    pieces.slice(0, count === null ? 5 : Math.max(0, Math.min(count, 5))).forEach(p => { const l = num(p && p.valid_length); if (l !== null && l > 0) len += l; });
+    return { y: num(start.y), angle: num((pieces[0] || {}).angle), width: num(lane.width), len: len, pieces: count, sure: num(lane.existenceProbability) };
 }
 
 /* ---------- road users ---------- */
@@ -306,7 +340,8 @@ function ageOf(snapshot, service, member) { const m = latest(snapshot, service, 
 // Everything the picture needs, as plain values.
 function build(snapshot) {
     const road = lanes(snapshot), users = objects(snapshot), seen = signs(snapshot);
-    return { lanes: road.lines, lanesOut: road.out, laneWidth: road.width, visibility: road.visibility, routing: road.routing,
+    return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot),
+        laneWidth: road.width, visibility: road.visibility, routing: road.routing,
         objects: users, lead: leadOf(users), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
         light: light(snapshot), trail: [], limit: limitClass(snapshot), parking: parking(snapshot),
         ahead: ahead(snapshot), weather: weather(snapshot),
@@ -634,6 +669,19 @@ function drawPanel(cv, m) {
     label(cv, fit(cv, m.objects.length + (m.objects.length === 1 ? ' road user' : ' road users') + ' tracked' + (age >= 0 ? ', data ' + ageText(age) + ' old' : ''), 15, max), x, 487, 15, C.dim);
 }
 
+// The lane numbers as the car sends them, in the sky above the road: the two lines of the own lane
+// and the road model's own lane. They are there so that a photo of the picture carries the values.
+function two(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 100) / 100) : '--'; }
+function rawText(m) {
+    const rows = [], own = list(m.lanesRaw).filter(r => r && r.slot < 2);
+    if (own.length) rows.push('lines as sent: ' + own.map(r => SLOT[r.slot] + ' ' + two(r.y) + ' m, ' + two(r.deg) + ' deg, ' + Math.round(r.len) + ' m long').join(' | '));
+    if (m.model) rows.push('road model, own lane: y ' + two(m.model.y) + ', angle ' + two(m.model.angle) + ', width ' + two(m.model.width) + ', ' + Math.round(m.model.len) + ' long');
+    return rows;
+}
+function drawRaw(cv, m) {
+    rawText(m).forEach((t, i) => label(cv, fit(cv, t, 13, 640), 340, 52 + i * 17, 13, C.faint));
+}
+
 function drawScene(cv, m, now) {
     drawGround(cv);
     drawRoad(cv, m.lanes);
@@ -652,8 +700,9 @@ function drawScene(cv, m, now) {
     drawPanel(cv, m);
     label(cv, 'SCENE', 24, 62, 24, C.text, { font: 'bold' });
     label(cv, m.live ? 'live from the front camera' : 'waiting for camera data', 124, 62, 17, m.live ? C.live : C.warn);
+    drawRaw(cv, m);
     if (!m.live) label(cv, 'No lane or object data in the last ' + FRESH_MS / 1000 + ' s', CAM.cx, 250, 20, C.dim, { align: 'center' });
 }
 
-module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText,
+module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText, rawText,
     FRESH_MS, SIGN_HOLD_MS };

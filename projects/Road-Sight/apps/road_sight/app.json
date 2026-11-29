@@ -2,7 +2,7 @@
  "id": "road_sight",
  "title": "Road Sight",
  "description": "Draws what the front camera and the parking sensors report (lane lines, road users, signs, traffic-light codes) and lists every value. Read-only.",
- "version": "0.4.1",
+ "version": "0.4.2",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",

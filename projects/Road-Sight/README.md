@@ -5,10 +5,11 @@ sensors report (lane lines, other road users, signs, the traffic light it
 follows, obstacles at the bumpers) and lists every value behind the picture.
 It only listens.
 
-**Status:** versions 0.1.0 and 0.4.0 ran on one car (a 2020 G12 750i). The
-scene page drew road users, brake lights, signs, the traffic-light codes and
-the parking sensors there. Its lane lines were wrong at junctions, which 0.4.1
-corrects. **0.4.1 itself has not run on a car yet.**
+**Status:** versions 0.1.0, 0.4.0 and 0.4.1 ran on one car (a 2020 G12 750i).
+The scene page drew road users, brake lights, signs, the traffic light and the
+parking sensors there. **Its lane lines were wrong in 0.4.0 and 0.4.1**: both
+read a line's angle as radians, and the car sends it in degrees. 0.4.2 corrects
+that. **0.4.2 itself has not run on a car yet.**
 
 ## The scene page
 
@@ -22,7 +23,8 @@ latest values, seen from behind and above your own car.
 
 | Drawn | Taken from | What is used |
 |---|---|---|
-| Lane lines and the road between them | `LaneBoundaries` | each line's offset, heading and curve; solid, dashed or double; white or yellow |
+| Lane lines and the road between them | `LaneBoundaries` | each line's offset, angle and curve; solid, dashed or double; white or yellow |
+| Small print above the road | `LaneBoundaries`, `DAADataServer` | the lane numbers as the car sends them, for checking the picture |
 | Other road users as boxes | `ObjectRecognitionFrontCamera2` | position, size, class (car, truck, motorbike, cyclist, pedestrian), heading |
 | Their brake lights and indicators | `ObjectRecognitionFrontCamera2` | brake light and flashing status per road user |
 | Signs on posts | `SignRecognitionFrontCamera` | place, shape, type, the number on a speed limit |
@@ -74,16 +76,32 @@ decoded.
 
 ### Lane lines
 
-The camera sends four lines, each as a curve with a status and its own
-existence probability. Not all of them are lanes. On the test car, standing at
-a junction, it also reported lines 20 to 30 degrees off the car's direction,
-and version 0.4.0 drew them straight across the picture. From 0.4.1 a line is
-drawn only if it keeps to all of these:
+The camera sends four lines, each as a curve: where it starts beside the car,
+its angle, its curvature, how fast the curvature changes, and how far it is
+valid.
+
+**The angle is in degrees.** Versions 0.4.0 and 0.4.1 read it as radians, 57
+times too steep. 0.4.0 therefore threw the lines across the picture, and 0.4.1,
+which left out anything steeper than 0.2, left out most of them. The evidence
+is one message read off the test car: a certain, measured line on a straight
+road with angle 0.4478. As radians that is 26 degrees across the lane; as
+degrees it is a car driving along its lane. No program in the head unit uses
+the angle, so BMW's own code could not confirm it.
+
+What 0.4.2 takes from the car and its head unit:
+
+| Fact | Source |
+|---|---|
+| The four lines come in a fixed order: left and right line of your lane, then the next line to the left and to the right | the head unit's positioning service (`LaneBoundariesImpl` in `libnavsens_mgu.so`, firmware 21-11) reads them in that order |
+| Each part of a line has "invalid" flags; a set bit means that number is not given | the same message: 252 where both numbers were given, 255 for a second curve piece that was all zeros, 254 for the line itself |
+| The camera sent one curve piece, 20.87 m long, and no second one | the same message |
+
+A line is drawn only if it keeps to all of these:
 
 | What | Limit |
 |---|---|
-| The camera's own existence probability | at least 50 % |
-| Direction against the car's | within 0.2 rad, about 11 degrees |
+| The camera's own existence probability, when given | at least 50 % |
+| Direction against the car's | within 12 degrees |
 | Bend | no tighter than a 33 m radius, tightening by at most 0.002 per m² |
 | Distance to the side, at the car | within 12 m |
 | Length the camera vouches for | at least 3 m |
@@ -92,13 +110,34 @@ A line that fails one is left out, and the Road card says why (`Left out:
 31 deg off`). A line the camera marks as predicted (carried on from memory,
 not seen at this moment) is drawn fainter.
 
-Each line has a near and a far curve piece. Whether the far piece's length is
-its own or is counted from the start of the line is not known. It is taken as
-counted from the start, so a line is never drawn further than the camera
-vouches for; it may end sooner than the camera sees.
+Above the road, in small print, the picture shows the numbers of your lane's
+two lines as the car sends them (`lines as sent: left 1.45 m, 0.45 deg, 21 m
+long | right ...`). A photo of the page then carries the values, so a wrong
+picture can be checked against them.
 
-These limits are a judgement from two photos of the picture, not from recorded
-values, and they have not run on a car.
+Whether a second curve piece's length is its own or is counted from the start
+of the line is not known. It is taken as counted from the start, so a line is
+never drawn further than the camera vouches for.
+
+### The car's own road model
+
+The assistance computer also sends a ready-made road model
+(`DAADataServer.RoadModel`): the left, the own and the right lane, each as a
+centre line of up to five curve pieces with a width and an existence
+probability. Beside it come a merged list of six road users with their lane,
+and a block for the driver-assistance display. This is the data the car
+prepares for showing lanes, and the test car sends it.
+
+Nothing is drawn from it yet, because its values have not been seen on a car.
+The second line of small print shows the own lane's numbers as sent (`road
+model, own lane: y ..., angle ..., width ..., ... long`). Once a photo shows
+what they look like, the lanes can be drawn from it.
+
+How BMW's instrument cluster draws its lanes was not traced: its firmware was
+not at hand unpacked, and the head unit's firmware (21-11) holds no program
+that draws lanes. The head unit's only reader of the camera's lines is its
+positioning service, which takes each line's distance to the side, type, colour
+and existence probability and nothing else.
 
 ### Parking sensors
 
@@ -112,15 +151,20 @@ On the test car the sensors reported in normal traffic, not only when parking.
 
 ### Assumed, not verified on a car
 
-- Distances are metres, speeds metres per second, angles radians.
+- Distances are metres and speeds metres per second. A road user's heading is
+  in radians (oncoming traffic came as 3.14) and a lane line's angle in degrees
+  (see "Lane lines").
 - x points ahead of the car and y to its left.
 - The road-user lists of the separate events line up entry by entry.
 - Where the car's own zero point is. The own car is drawn with it near the
   front axle.
 - Lane lines are drawn 8 m back from where the camera's description starts, so
   the part beside your own car is an extension, not a measurement.
-- Which reported lines are lanes, and how far the far curve piece reaches
-  (see "Lane lines").
+- That a lane line's angle is in degrees, what its "invalid" flags mean, and
+  how far a second curve piece reaches (see "Lane lines"). Each rests on one
+  message from the car.
+- The order of the four lines comes from head-unit firmware 21-11; the car may
+  run another version.
 - Traffic light: number 63 or colour 15 (the catalog's defaults) mean "no
   light".
 - Parking sensors: the numbers are centimetres, 250 and above mean "nothing in
@@ -255,6 +299,11 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.4.2** Lane lines: the angle is read as degrees, not radians, which was
+  the cause of the wrong lines in 0.4.0 and of the missing lines in 0.4.1. The
+  car's "invalid" flags decide which numbers of a line are used. The lines keep
+  the car's order (left, right, next left, next right). The lane numbers are
+  shown as sent, together with the own lane of the car's road model.
 - **0.4.1** After the first run of the scene on the car. Traffic light: code 0
   lights the red lamp and code 2 the green one, as matched on the car. Lane
   lines: a line is drawn only if it could be a lane the car drives along; the

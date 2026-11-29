@@ -1,15 +1,16 @@
 # Validation
 
-Version 0.4.1, 2026-11-28.
+Version 0.4.2, 2026-11-29.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 23 of 23 pass |
+| `node --test tests/*.test.cjs` | 24 of 24 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 15 services, 44 subscriptions, 17 pages drawn, scene drawn |
-| `python tools/build.py` | `dist/road_sight@0.4.1.tgz` built, SDK-free |
-| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 662 of 3.3 million colour values differ, each by 1 step of 255 |
+| `python tools/build.py` | `dist/road_sight@0.4.2.tgz` built, SDK-free |
+| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 679 of 3.3 million colour values differ, each by 1 step of 255 |
+| Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line | a straight lane 21 m long, both lines drawn |
 
 The 0.3.0 note called the recorder result "identical, pixel for pixel". That
 check allowed a small tolerance and so said more than it showed. The line
@@ -38,8 +39,15 @@ What the tests cover:
   values older than the limits are dropped and the last sign is kept for a
   while.
 - Lane geometry: a line follows its two curve pieces and they join without a
-  jump in position or direction; the far piece ends where its length says,
-  counted from the start of the line.
+  jump in position or direction; the angle is taken as degrees; the far piece
+  ends where its length says, counted from the start of the line.
+- The car's "invalid" flags: a second piece flagged as not given counts for
+  nothing even when it holds numbers, and one that is given is used; no offset
+  means no line; no angle leaves the line out; no curvature draws it straight;
+  an existence probability that is not given is not held against the line; a
+  lane width that is not given is not shown.
+- The four lines keep the car's order, and the numbers of the own lane's two
+  lines and of the road model's own lane are shown as sent.
 - Lane rules: a line too far off the car's direction, too uncertain, too
   curved, too far aside or too short is left out and named on the Road card;
   a line just inside the limits is still drawn; an empty place in the list is
@@ -112,10 +120,52 @@ the scene page, both with the car standing at a junction):
   showed a 45 limit, and class 8 in the other photo.
 - The stray piece of title in the head unit's header is still there.
 
+Version 0.4.1 ran on the same car after its release. The owner reported on
+2026-11-29 that the lane lines were still wrong and that most of the time none
+was shown. No photo.
+
+**What was wrong, found on 2026-11-29.** The photo of the `LaneBoundaries` page
+from the 0.1.0 drive was read again at full resolution. The first line's angle
+is 0.4478. It had been copied down as 0.0478, which looked like a plausible
+angle in radians. 0.4478 on a straight road, for a line the camera calls
+measured and certain, would be 26 degrees across the lane as radians, so it is
+taken as degrees. Reading it as radians explains both
+reports: lines thrown across the picture in 0.4.0, and lines left out by
+0.4.1's limit of 0.2. The whole line as sent:
+
+| Member | Value |
+|---|---|
+| `laneBoundaryInvalidFlags` | 254 |
+| `statusMeasurement`, `existenceProbability`, `modelQualifier` | `ELEMENT_MEASURED`, 1, `LANE_BOUNDARY_MODEL_AVAILABLE` |
+| `verticalCurvatureSegment1`, `verticalCurvatureChangeSegment1` | 0, 0 |
+| `pointSegment1`: flags, x, y | 252, 0, 1.45 |
+| `baseSegment1`: flags, angle, curvature | 252, 0.4478, -0.0006 |
+| `parametersSegment1`: flags, curvatureChange, validLength | 252, 0, 20.87 |
+| `parametersSegment2`: flags, curvatureChange, validLength | 255, 0, 0 |
+| `id`, `accuracyLevel` | 6, 255 |
+
+The lane width's flags were 254 with a width of 2.8.
+
+**Read from the head unit's firmware (21-11), not from the car:**
+
+- The only program that reads `LaneBoundaries` is the positioning service
+  (`LaneBoundariesImpl` in `/usr/lib/navsens/libnavsens_mgu.so`). From each line
+  it takes the existence probability, the colour, the type and the sideways
+  offset, and nothing of the curve.
+- It stores entry 0 as the left line, entry 1 as the right line, entry 2 as the
+  second left and entry 3 as the second right.
+- No program in that firmware reads `DAADataServer`, and none draws lanes.
+
 ## Not verified
 
-- **Version 0.4.1 has not run on a car.** Its lane-line rules come from the
-  two photos above, not from recorded values.
+- **Version 0.4.2 has not run on a car.**
+- **That a lane line's angle is in degrees.** It rests on one message and on
+  the two reports above. No code was found that uses the angle.
+- What the "invalid" flags mean: read off the same one message (a set bit for
+  each number that is not given, unused bits set).
+- That the car's head unit runs the firmware version that was read.
+- The units and axes of the road model's values. They are shown as sent and
+  not drawn.
 - What traffic-light colour codes 1 and 3 mean, what the status, arrow and
   position codes are, and that the service is silent exactly when no light is
   followed.
