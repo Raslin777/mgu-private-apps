@@ -70,6 +70,8 @@ const LINE_TYPE = ['UNKNOWN', 'DASHED', 'SOLID', 'DOTTED', 'ROAD_EDGE', 'DOUBLE_
     'MULTIPLE_LINES_CROSSABLE', 'MULTIPLE_LINES_UNCROSSABLE', 'CURB', 'SNOW_EDGE', 'STRUCTURED'];
 const LINE_COLOUR = ['UNKNOWN', 'WHITE', 'YELLOW', 'BLUE', 'GREEN', 'RED'];
 const MODEL = ['LANE_BOUNDARY_MODEL_AVAILABLE', 'LANE_BOUNDARY_MODEL_AVAILABLE_REDUCED', 'LANE_BOUNDARY_MODEL_NOT_AVAILABLE'];
+const STATUS = ['ELEMENT_MEASURED_FIRST_TIME_ELEMENT_NEW', 'ELEMENT_MEASURED_FIRST_TIME_ELEMENT_NEW_PARTLY_OCCLUDED', 'ELEMENT_MEASURED',
+    'ELEMENT_MEASURED_PARTLY_OCCLUDED', 'ELEMENT_PREDICTED', 'ELEMENT_PREDICTED_PARTLY_OCCLUDED'];
 const FORM = { 0: 'INITIALIZATION_STATUS_UNKNOWN', 2: 'ROUND', 3: 'TRIANGLE', 4: 'RECTANGLE', 5: 'DIAMOND' };
 const UNIT = ['INITIALIZATION_STATUS_UNKNOWN', 'KM_H', 'MPH'];
 const WEATHER = ['RAIN', 'SNOW', 'FOG', 'GLARE', 'CLEAR'];
@@ -81,26 +83,49 @@ function pretty(text) {
 }
 
 /* ---------- lane lines ---------- */
-// A line is two joined curve pieces: offset, heading and curvature at its start, and how fast the curvature changes in each piece.
+// What a line must keep to before it is drawn as a lane line. On the test car (0.4.0, 2026-11-28)
+// the camera also reported lines 20 to 30 degrees off the car's direction while the car stood at
+// junctions, and 0.4.0 drew those straight across the picture. A line the car drives along is
+// within a few degrees of its direction and bends gently.
+const LINE = {
+    sure: 0.5,       // the camera's own existence probability, 0 to 1
+    angle: 0.2,      // radians off the car's direction, about 11 degrees
+    curve: 0.03,     // 1/m, a bend of 33 m radius
+    change: 0.002,   // 1/m2, how fast the bend may tighten
+    aside: 12,       // metres to the side at the car
+    short: 3         // metres of line the camera vouches for
+};
+// A line is two joined curve pieces: offset, heading and curvature at its start, and how fast the
+// curvature changes in each piece. Returns the line, { out: why } for one the camera reports but
+// that is not drawn, or null for an empty place in the list.
 function boundary(b, props) {
     if (!b || typeof b !== 'object') return null;
     const start = b.pointSegment1 || {}, base = b.baseSegment1 || {}, one = b.parametersSegment1 || {}, two = b.parametersSegment2 || {};
     const y0 = num(start.y);
-    if (y0 === null || Math.abs(y0) > 40) return null;
+    if (y0 === null) return null;
     const quality = name(b.modelQualifier, MODEL);
     if (quality === 'LANE_BOUNDARY_MODEL_NOT_AVAILABLE' || unfilled(b.modelQualifier)) return null;
+    if (b.statusMeasurement === 255 || b.statusMeasurement === 'SIGNAL_UNFILLED') return null;
     const prob = num(b.existenceProbability);
     if (prob !== null && prob < 0.05) return null;
     const length = v => { const n = num(v); return n === null || n < 0 ? 0 : Math.min(n, RANGE); };
-    const l1 = length(one.validLength), l2 = Math.min(length(two.validLength), RANGE - l1);
-    if (l1 + l2 < 3) return null;
     const x0 = num(start.x) || 0, a = num(base.angle) || 0, c = num(base.curvature) || 0;
     const k1 = num(one.curvatureChange) || 0, k2 = num(two.curvatureChange) || 0;
-    if (Math.abs(a) > 0.8 || Math.abs(c) > 0.2) return null;
+    // The far piece is only used when its bend is believable. Whether its length is its own or is
+    // counted from the start of the line is not known; it is taken as counted from the start, the
+    // reading that never draws further than the camera vouches for.
+    const l1 = length(one.validLength), reach = Math.max(l1, Math.abs(k2) > LINE.change ? 0 : length(two.validLength));
+    if (reach <= 0) return null;
+    if (reach < LINE.short) return { out: 'too short' };
+    if (prob !== null && prob < LINE.sure) return { out: 'unsure (' + Math.round(prob * 100) + '%)' };
+    if (Math.abs(a) > LINE.angle) return { out: Math.round(Math.abs(a) * 180 / Math.PI) + ' deg off' };
+    if (Math.abs(y0) > LINE.aside) return { out: 'too far aside' };
+    if (Math.abs(c) > LINE.curve || Math.abs(k1) > LINE.change) return { out: 'too curved' };
     const info = props && props.typeInfo || {};
-    return { x0: x0, y0: y0, a: a, c: c, k1: k1, k2: k2, l1: l1, start: x0 - BACK, end: x0 + l1 + l2,
+    return { x0: x0, y0: y0, a: a, c: c, k1: k1, k2: k2, l1: l1, start: x0 - BACK, end: x0 + reach,
         type: name(info.type, LINE_TYPE) || 'UNKNOWN', colour: name(props && props.color, LINE_COLOUR) || 'UNKNOWN',
-        prob: prob === null ? 1 : prob };
+        // the camera is carrying the line on from memory instead of seeing it
+        predicted: /PREDICTED/.test(name(b.statusMeasurement, STATUS)) };
 }
 // Sideways position of a line at distance x ahead.
 function laneY(b, x) {
@@ -112,11 +137,11 @@ function laneY(b, x) {
 }
 function lanes(snapshot) {
     const v = fresh(latest(snapshot, 'LaneBoundaries', 'LaneBoundaries'), FRESH_MS, 'laneBoundaryFront');
-    if (!v) return { lines: [], width: null, visibility: '', routing: '' };
+    if (!v) return { lines: [], out: [], width: null, visibility: '', routing: '' };
     const props = list(v.laneBoundaryPropertiesFront), road = v.laneRecognitionFront || {};
-    const lines = list(v.laneBoundaryFront).slice(0, 8).map((b, i) => boundary(b, props[i])).filter(Boolean);
-    const width = num(road.widthEgoLane);
-    return { lines: lines, width: width !== null && width > 1.5 && width < 7 ? width : null,
+    const read = list(v.laneBoundaryFront).slice(0, 8).map((b, i) => boundary(b, props[i])).filter(Boolean);
+    const lines = read.filter(l => !l.out), width = num(road.widthEgoLane);
+    return { lines: lines, out: read.filter(l => l.out).map(l => l.out), width: width !== null && width > 1.5 && width < 7 ? width : null,
         visibility: unfilled(road.visibilityConditions) ? '' : name(road.visibilityConditions, VISIBILITY),
         routing: unfilled(road.routing) ? '' : name(road.routing) };
 }
@@ -196,7 +221,7 @@ function signText(sign) {
 }
 // The legacy traffic-light event carries raw codes only. ID 63 and colour 15 are the catalog's
 // defaults, taken here as "no light". On the test car a light came as ID 3, colour 2, quality 10.
-// Which colour a code stands for has not been worked out.
+// Colour codes 0 (red) and 2 (green) have been matched on the car; see LAMP.
 function readLight(value) {
     const v = holder(value, 'trafficLightColor');
     if (!v) return null;
@@ -209,8 +234,8 @@ function light(snapshot) {
     const v = fresh(latest(snapshot, 'TrafficLightRecognitionFrontCameraLegacy', 'RecognitionTrafficLightCamera'), FRESH_MS, 'trafficLightColor');
     return v ? readLight(v) : null;
 }
-// Remembers how long each colour code lasted. One light watched through a change is enough to
-// match the codes: the short phase between two long ones is yellow.
+// Remembers how long each colour code lasted, which is how the codes are matched to colours:
+// the short phase between a green and a red one is yellow.
 function lightTrail() {
     const runs = [];   // { code: a colour code, or null for no light; from; to }
     return {
@@ -281,12 +306,12 @@ function ageOf(snapshot, service, member) { const m = latest(snapshot, service, 
 // Everything the picture needs, as plain values.
 function build(snapshot) {
     const road = lanes(snapshot), users = objects(snapshot), seen = signs(snapshot);
-    return { lanes: road.lines, laneWidth: road.width, visibility: road.visibility, routing: road.routing,
+    return { lanes: road.lines, lanesOut: road.out, laneWidth: road.width, visibility: road.visibility, routing: road.routing,
         objects: users, lead: leadOf(users), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
         light: light(snapshot), trail: [], limit: limitClass(snapshot), parking: parking(snapshot),
         ahead: ahead(snapshot), weather: weather(snapshot),
         laneAge: ageOf(snapshot, 'LaneBoundaries', 'LaneBoundaries'), objectAge: ageOf(snapshot, OBJECTS, 'ObjectPosition'),
-        live: road.lines.length > 0 || users.length > 0 };
+        live: road.lines.length > 0 || road.out.length > 0 || users.length > 0 };
 }
 
 /* ---------- drawing ---------- */
@@ -375,7 +400,7 @@ function segment(cv, b, x1, x2, shift, colour) {
 function drawLine(cv, b) {
     const edge = /EDGE|CURB/.test(b.type);
     let colour = b.colour === 'YELLOW' ? C.yellow : edge ? C.edge : C.white;
-    if (b.prob < 0.5) colour += '88';
+    if (b.predicted) colour += '88';
     const shifts = /DOUBLE|MULTIPLE/.test(b.type) ? [-0.14, 0.14] : [0];
     shifts.forEach(shift => {
         if (b.type === 'DASHED' || b.type === 'DOTTED') {
@@ -496,15 +521,17 @@ function ageText(ms) {
 }
 function code(v) { return typeof v === 'number' && isFinite(v) ? String(v) : '--'; }
 
-// A signal head, w wide. A lamp is lit only for a colour code that has been matched to a colour;
-// none has been yet, so LAMP is empty and all three stay dark.
-const LAMP = {};   // colour code -> 'red', 'amber' or 'green'
-const LAMPS = [['red', '#ff3b30'], ['amber', '#ffa200'], ['green', '#2fbf9b']];
+// A signal head, w wide. A lamp is lit only for a colour code that has been matched to a colour.
+// Matched by the owner on the test car on 2026-11-28: 0 is red and 2 is green. Codes 1 and 3 are
+// not matched (3 was seen once, for 3 s between two red phases), so they light nothing.
+const LAMP = { 0: 'red', 2: 'green' };   // colour code -> 'red', 'yellow' or 'green'
+const LAMPS = [['red', '#ff3b30'], ['yellow', '#ffa200'], ['green', '#2fbf9b']];
+function colourOf(v) { return typeof v === 'number' && LAMP[v] !== undefined ? LAMP[v] : ''; }
 function signal(cv, x, y, w, colourCode) {
-    const h = w * 2.4;
+    const h = w * 2.4, lit = colourOf(colourCode);
     cv.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, w * 0.24, C.pole);
     cv.roundRect(x, y, w, h, w * 0.2, C.ink);
-    LAMPS.forEach((lamp, i) => cv.circle(x + w / 2, y + h * (0.19 + i * 0.31), w * 0.27, LAMP[colourCode] === lamp[0] ? lamp[1] : C.lampOff));
+    LAMPS.forEach((lamp, i) => cv.circle(x + w / 2, y + h * (0.19 + i * 0.31), w * 0.27, lit === lamp[0] ? lamp[1] : C.lampOff));
 }
 // The light the camera follows, shown in the corner of the picture: where it stands is not decoded.
 function drawLight(cv, tl) {
@@ -512,12 +539,12 @@ function drawLight(cv, tl) {
     const x = VIEW.x + VIEW.w - 88;
     cv.roundRect(x, 38, 74, 112, 10, C.plate);
     signal(cv, x + 23, 47, 28, tl.colour);
-    label(cv, 'code ' + code(tl.colour), x + 37, 138, 15, C.text, { align: 'center' });
+    label(cv, colourOf(tl.colour) || 'code ' + code(tl.colour), x + 37, 138, 15, C.text, { align: 'center' });
 }
 function trailText(trail) {
     const span = ms => (ms < 90000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min');
     return list(trail).filter(r => r && typeof r.ms === 'number' && isFinite(r.ms)).slice(-4)
-        .map(r => (r.code === null ? 'none ' : code(r.code) + ' for ') + span(r.ms)).join(' > ');
+        .map(r => (r.code === null ? 'none ' : colourOf(r.code) ? colourOf(r.code) + ' ' : 'code ' + code(r.code) + ' for ') + span(r.ms)).join(' > ');
 }
 
 // Eight sectors fanned around one bumper of the small car: dir -1 for the front (up), +1 for the rear.
@@ -589,18 +616,20 @@ function drawPanel(cv, m) {
     const tl = m.light && m.light.present ? m.light : null, trail = trailText(m.trail);
     signal(cv, x, 322, 24, tl ? tl.colour : null);
     const lines = tl
-        ? ['status ' + code(tl.status) + ', arrow ' + code(tl.arrow) + ', quality ' + code(tl.quality) + ', at ' + list(tl.at).map(code).join(' / ')]
+        ? ['code ' + code(tl.colour) + ', status ' + code(tl.status) + ', arrow ' + code(tl.arrow) + ', quality ' + code(tl.quality) + ', at ' + list(tl.at).map(code).join(' / ')]
         : [];
-    if (trail) lines.push('Codes so far: ' + trail);
-    if (lines.length < 2) lines.push('Codes are not matched to colours yet');
-    label(cv, tl ? 'Light ' + code(tl.id) + ', colour code ' + code(tl.colour) : 'No light tracked', x + 40, 338, 19, tl ? C.text : C.dim);
+    if (trail) lines.push('So far: ' + trail);
+    if (lines.length < 2) lines.push('Matched on the car: code 0 red, code 2 green');
+    label(cv, tl ? 'Light ' + code(tl.id) + ': ' + (colourOf(tl.colour) || 'colour not matched') : 'No light tracked', x + 40, 338, 19, tl ? C.text : C.dim);
     lines.forEach((t, i) => label(cv, fit(cv, t, 14, max - 40), x + 40, 358 + i * 20, 14, i ? C.faint : C.dim));
 
     card(cv, 398, 96, 'ROAD');
-    label(cv, m.lanes.length ? (m.laneWidth ? 'Lane ' + m.laneWidth.toFixed(1) + ' m wide, ' : '') + m.lanes.length + (m.lanes.length === 1 ? ' line' : ' lines') + ' seen' : 'No lane lines seen',
+    label(cv, m.lanes.length ? (m.laneWidth ? 'Lane ' + m.laneWidth.toFixed(1) + ' m wide, ' : '') + m.lanes.length + (m.lanes.length === 1 ? ' line' : ' lines') + ' drawn' : 'No lane lines drawn',
         x, 448, 18, m.lanes.length ? C.text : C.dim);
+    // lines the camera reports that are not drawn take the place of the visibility line
+    const out = list(m.lanesOut), left = out.slice(0, 3).join(', ') + (out.length > 3 ? ' and ' + (out.length - 3) + ' more' : '');
     const sight = [m.visibility ? 'visibility ' + pretty(m.visibility).replace(' environment conditions', '') : '', m.weather ? 'weather ' + m.weather : ''].filter(Boolean).join(', ');
-    label(cv, fit(cv, sight || 'no visibility data', 15, max), x, 468, 15, C.dim);
+    label(cv, fit(cv, out.length ? 'Left out: ' + left : sight || 'no visibility data', 15, max), x, 468, 15, C.dim);
     const age = Math.max(m.laneAge === null ? -1 : m.laneAge, m.objectAge === null ? -1 : m.objectAge);
     label(cv, fit(cv, m.objects.length + (m.objects.length === 1 ? ' road user' : ' road users') + ' tracked' + (age >= 0 ? ', data ' + ageText(age) + ' old' : ''), 15, max), x, 487, 15, C.dim);
 }

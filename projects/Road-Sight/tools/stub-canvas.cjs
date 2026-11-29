@@ -3,12 +3,12 @@
 // coordinate must be a finite number, every colour a hex colour, every text a
 // string. Offers only the methods the head unit's drawing surface has.
 function stubCanvas() {
-    const calls = [], texts = [];
+    const calls = [], texts = [], colours = [];   // colours[i] is the colour of calls[i]
     const finite = (what, values) => values.forEach(v => { if (typeof v !== 'number' || !isFinite(v)) throw new Error(what + ' got ' + String(v)); });
     const colour = (what, c) => { if (typeof c !== 'string' || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)) throw new Error(what + ' colour ' + String(c)); };
-    const shape = (what, numbers, c) => { finite(what, numbers); colour(what, c); calls.push([what].concat(numbers)); return cv; };
-    const cv = { calls: calls, texts: texts,
-        clear(c) { colour('clear', c); calls.push(['clear']); return cv; },
+    const shape = (what, numbers, c) => { finite(what, numbers); colour(what, c); calls.push([what].concat(numbers)); colours.push(c); return cv; };
+    const cv = { calls: calls, texts: texts, colours: colours,
+        clear(c) { colour('clear', c); calls.push(['clear']); colours.push(c); return cv; },
         fillRect(x, y, w, h, c) { return shape('fillRect', [x, y, w, h], c); },
         gradientRect(x, y, w, h, stops) {
             stops.forEach(s => { finite('gradient stop', [s[0]]); colour('gradient stop', s[1]); });
@@ -25,7 +25,7 @@ function stubCanvas() {
             if (typeof str !== 'string') throw new Error('text got ' + typeof str);
             finite('text', [x, y, size]); colour('text', c);
             texts.push({ text: str, x: x, y: y, size: size, opts: opts || {} });
-            calls.push(['text', x, y, size]);
+            calls.push(['text', x, y, size]); colours.push(c);
             return str.length * size * 0.5;
         },
         textWidth(str, size) { return String(str).length * size * 0.5; } };

@@ -5,8 +5,10 @@ sensors report (lane lines, other road users, signs, the traffic light it
 follows, obstacles at the bumpers) and lists every value behind the picture.
 It only listens.
 
-**Status:** the list pages ran on one car (a 2020 G12 750i) with version 0.1.0.
-**The scene page (0.3.0) and what 0.4.0 adds to it have not run on a car yet.**
+**Status:** versions 0.1.0 and 0.4.0 ran on one car (a 2020 G12 750i). The
+scene page drew road users, brake lights, signs, the traffic-light codes and
+the parking sensors there. Its lane lines were wrong at junctions, which 0.4.1
+corrects. **0.4.1 itself has not run on a car yet.**
 
 ## The scene page
 
@@ -24,7 +26,7 @@ latest values, seen from behind and above your own car.
 | Other road users as boxes | `ObjectRecognitionFrontCamera2` | position, size, class (car, truck, motorbike, cyclist, pedestrian), heading |
 | Their brake lights and indicators | `ObjectRecognitionFrontCamera2` | brake light and flashing status per road user |
 | Signs on posts | `SignRecognitionFrontCamera` | place, shape, type, the number on a speed limit |
-| A signal head in the top right corner | `TrafficLightRecognitionFrontCameraLegacy` | shown while the camera follows a light, with its colour code |
+| A signal head in the top right corner | `TrafficLightRecognitionFrontCameraLegacy` | shown while the camera follows a light; red or green lit, other codes as a number |
 | Parking sensors, bottom left | `ParkDistanceInformation` | 8 sectors at each bumper, shown while one reports something |
 
 The road user ahead in your own lane is drawn in green with its distance. The
@@ -33,11 +35,12 @@ panel on the right shows:
 - **Ahead in your lane:** distance, class, braking or moving, speed.
 - **Signs:** the signs in view, or the last one seen and how long ago. Below
   them the older signal's speed-limit class as a raw code.
-- **Traffic light:** the light's number, colour code, status, arrow, quality
-  and position codes as the car sends them, and how long each colour code
-  lasted ("Codes so far").
-- **Road:** lane width, number of lines seen, visibility, weather, how many
-  road users are tracked and how old the data is.
+- **Traffic light:** the light's number and colour, then its colour code,
+  status, arrow, quality and position codes as the car sends them, and how
+  long each colour lasted ("So far").
+- **Road:** lane width, number of lines drawn, the lines that were left out
+  and why (or visibility and weather when none was), how many road users are
+  tracked and how old the data is.
 
 Lane and road-user values older than 1.5 s are not drawn. Signs stay for 2.5 s
 after the last message (the car only sends them while a sign is in view), and
@@ -45,19 +48,57 @@ the panel names the last sign for two minutes.
 
 ### Traffic lights
 
-The car sends a traffic light as numbers, and nobody has matched the colour
-number to a colour yet. So the signal head is drawn with all three lamps dark
-and the code next to it. Nothing is guessed.
+The car sends a traffic light as numbers. Two colour codes have been matched
+on the test car, by its owner watching the light and the panel together on
+2026-11-28:
 
-The panel keeps a record that makes the match easy. Follow one light through a
-change and it reads, for example, `3 for 21 s > 2 for 4 s > 1 for 33 s`. The
-short phase is yellow; the code before it is green and the one after it red.
-A photo of the panel after one change is enough to finish this. The record is
-kept by the app's background part, so it should carry on while another screen
-is shown; that has not been checked on a car.
+| Colour code | Colour |
+|---|---|
+| 0 | red |
+| 2 | green |
+| 1, 3 | not matched |
+
+The signal head lights the red or the green lamp for those two. For any other
+code all three lamps stay dark and the code is shown as a number. Nothing is
+guessed: yellow has not been seen yet. Code 3 was seen once, for 3 s between
+two red phases.
+
+The panel keeps a record of how long each colour lasted, for example
+`green 6 s > red 22 s` or `red 3 s > code 3 for 3 s > red 41 s`. A photo of the
+panel after a light went from green through yellow to red would settle the
+yellow code. The record is kept by the app's background part, so it should
+carry on while another screen is shown; that has not been checked on a car.
 
 Where the light stands is not drawn: its three position numbers are not
 decoded.
+
+### Lane lines
+
+The camera sends four lines, each as a curve with a status and its own
+existence probability. Not all of them are lanes. On the test car, standing at
+a junction, it also reported lines 20 to 30 degrees off the car's direction,
+and version 0.4.0 drew them straight across the picture. From 0.4.1 a line is
+drawn only if it keeps to all of these:
+
+| What | Limit |
+|---|---|
+| The camera's own existence probability | at least 50 % |
+| Direction against the car's | within 0.2 rad, about 11 degrees |
+| Bend | no tighter than a 33 m radius, tightening by at most 0.002 per m² |
+| Distance to the side, at the car | within 12 m |
+| Length the camera vouches for | at least 3 m |
+
+A line that fails one is left out, and the Road card says why (`Left out:
+31 deg off`). A line the camera marks as predicted (carried on from memory,
+not seen at this moment) is drawn fainter.
+
+Each line has a near and a far curve piece. Whether the far piece's length is
+its own or is counted from the start of the line is not known. It is taken as
+counted from the start, so a line is never drawn further than the camera
+vouches for; it may end sooner than the camera sees.
+
+These limits are a judgement from two photos of the picture, not from recorded
+values, and they have not run on a car.
 
 ### Parking sensors
 
@@ -78,6 +119,8 @@ On the test car the sensors reported in normal traffic, not only when parking.
   front axle.
 - Lane lines are drawn 8 m back from where the camera's description starts, so
   the part beside your own car is an extension, not a measurement.
+- Which reported lines are lanes, and how far the far curve piece reaches
+  (see "Lane lines").
 - Traffic light: number 63 or colour 15 (the catalog's defaults) mean "no
   light".
 - Parking sensors: the numbers are centimetres, 250 and above mean "nothing in
@@ -87,7 +130,7 @@ On the test car the sensors reported in normal traffic, not only when parking.
 
 ### Not in the picture
 
-- Traffic-light colour and place (codes only, see above).
+- Where a traffic light stands, and its yellow phase (see above).
 - The older services' raw numbers (legacy lanes, legacy signs, own motion).
   They are on the list pages.
 - Blind-spot warnings: the car does not send them to the head unit.
@@ -212,6 +255,11 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.4.1** After the first run of the scene on the car. Traffic light: code 0
+  lights the red lamp and code 2 the green one, as matched on the car. Lane
+  lines: a line is drawn only if it could be a lane the car drives along; the
+  others are left out and named. A far curve piece is no longer drawn beyond
+  its stated length.
 - **0.4.0** Parking sensors drawn. Traffic light shown with all its codes, a
   signal head in the picture and a record of how long each colour code lasted.
   Speed-limit class of the older sign signal. "No data" for the traffic light

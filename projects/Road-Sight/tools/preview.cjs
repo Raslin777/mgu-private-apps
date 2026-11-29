@@ -12,7 +12,7 @@ const { readLight, lightTrail } = require('../apps/road_sight/scene');
 // ---- an invented moment on a three-lane road ----
 const line = (y, angle, curve, len) => ({ laneBoundaryInvalidFlags: 0, statusMeasurement: 'ELEMENT_MEASURED', existenceProbability: 0.98,
     modelQualifier: 'LANE_BOUNDARY_MODEL_AVAILABLE', pointSegment1: { x: 0, y: y }, baseSegment1: { angle: angle, curvature: curve },
-    parametersSegment1: { curvatureChange: 0.000004, validLength: len }, parametersSegment2: { curvatureChange: 0, validLength: 18 }, id: 1, accuracyLevel: 2 });
+    parametersSegment1: { curvatureChange: 0.000004, validLength: 21 }, parametersSegment2: { curvatureChange: 0.000002, validLength: len }, id: 1, accuracyLevel: 2 });
 const mark = (type, colour) => ({ width: 0.15, typeInfo: { type: type, existenceProbability: 0.9 }, color: colour });
 // [x ahead, y left, class, movement, lane, speed, heading, brake, indicator]
 const USERS = [

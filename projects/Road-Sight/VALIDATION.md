@@ -1,15 +1,15 @@
 # Validation
 
-Version 0.4.0, 2026-11-28.
+Version 0.4.1, 2026-11-28.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 22 of 22 pass |
+| `node --test tests/*.test.cjs` | 23 of 23 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 15 services, 44 subscriptions, 17 pages drawn, scene drawn |
-| `python tools/build.py` | `dist/road_sight@0.4.0.tgz` built, SDK-free |
-| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 690 of 3.3 million colour values differ, each by 1 step of 255 |
+| `python tools/build.py` | `dist/road_sight@0.4.1.tgz` built, SDK-free |
+| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 662 of 3.3 million colour values differ, each by 1 step of 255 |
 
 The 0.3.0 note called the recorder result "identical, pixel for pixel". That
 check allowed a small tolerance and so said more than it showed. The line
@@ -38,14 +38,21 @@ What the tests cover:
   values older than the limits are dropped and the last sign is kept for a
   while.
 - Lane geometry: a line follows its two curve pieces and they join without a
-  jump in position or direction.
+  jump in position or direction; the far piece ends where its length says,
+  counted from the start of the line.
+- Lane rules: a line too far off the car's direction, too uncertain, too
+  curved, too far aside or too short is left out and named on the Road card;
+  a line just inside the limits is still drawn; an empty place in the list is
+  not counted as a line; a far piece with a wild bend is dropped while the
+  near piece stays; a predicted line is drawn in a see-through colour.
 - Parking sensors: the 16 sectors are read in left-to-right order; 250 and
   above count as no reading; a value is used however old it is (the car only
   sends on change); the drawing appears only while a sector reports something.
 - Traffic light: the catalog's default values count as no light; the record of
   colour codes keeps how long each lasted, notes a gap when the event stops,
   leaves out the time before the first and after the last light and stays
-  short; the same dark lamps are drawn whatever the code.
+  short; code 0 lights the red lamp and code 2 the green one, in the picture
+  and on the card, and codes 1 and 3 light nothing and stay numbers.
 - The older sign signal's speed-limit class is shown as a raw code and left
   out at its default value.
 - Drawing: every shape gets finite coordinates and a valid colour, also when
@@ -83,14 +90,39 @@ of several service pages):
   left sectors 121 and 163, the other six 253.
 - The display covers about the top 30 px of the drawing area.
 
+Version 0.4.0 ran on the same car on the evening of 2026-11-28 (two photos of
+the scene page, both with the car standing at a junction):
+
+- The scene page draws on the head unit: road users as boxes with their
+  distance, a braking car ahead with lit brake lamps and "Car, braking", a
+  crossing car drawn sideways with its speed, the last sign, the parking
+  sensors' quiet line, and data 53 to 88 ms old.
+- Traffic light, first photo: light 60, colour code 0, status 0, arrow 1,
+  quality 6, position 109 / 122 / 48, record `2 for 10 s > none 4 s >
+  2 for 6 s > 0 for 22 s`. Second photo: light 4, colour code 0, status 0,
+  arrow 0, quality 6, position 82 / 125 / 61, record `none 30 s > 0 for 3 s >
+  3 for 3 s > 0 for 41 s`, with two red lights in view.
+- **The owner matched two colour codes** by watching light and panel together:
+  0 is red, 2 is green.
+- **Lane lines were wrong.** In the first photo, standing 11 m behind a car,
+  two white lines run across the picture about 20 and 30 degrees off the car's
+  direction. In the second, one double yellow line runs about 4 degrees off,
+  which may be right. The owner reports lines "all over the place" in general.
+- The older sign signal read speed-limit class 9 while the instrument cluster
+  showed a 45 limit, and class 8 in the other photo.
+- The stray piece of title in the head unit's header is still there.
+
 ## Not verified
 
-- **The scene page has not run on a car or a head unit**, in any version.
-- What the traffic-light colour codes mean, what the position codes are, and
-  that the service is silent exactly when no light is followed.
+- **Version 0.4.1 has not run on a car.** Its lane-line rules come from the
+  two photos above, not from recorded values.
+- What traffic-light colour codes 1 and 3 mean, what the status, arrow and
+  position codes are, and that the service is silent exactly when no light is
+  followed.
 - Parking sensors: that the numbers are centimetres, that 253 means nothing in
   range, and which sector is the outermost.
-- What the speed-limit class codes mean.
+- What the speed-limit class codes mean. Class 9 beside a 45 limit is one
+  observation, not a table.
 - The member names of `ObjectPosition`, `ObjectRecognition` and
   `ObjectSensorSpecificFrontCamera` come from the interface catalog; their
   pages were not among the photos.

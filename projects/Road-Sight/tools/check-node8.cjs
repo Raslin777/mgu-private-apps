@@ -48,10 +48,10 @@ async function run() {
     const drive = await simulatedDrive(), road = drive.snapshot, model = scene.build(road), picture = stubCanvas();
     assert.strictEqual(model.lanes.length, 4); assert.strictEqual(model.objects.length, 7); assert.strictEqual(model.lead.dist, 27.5);
     assert.strictEqual(model.parking.nearest.value, 121); assert.strictEqual(model.light.colour, 2); assert.strictEqual(model.limit.cls, 8);
-    assert.strictEqual(scene.trailText(drive.trail), '2 for 60 s');
+    assert.strictEqual(scene.trailText(drive.trail), 'green 60 s');
     view.draw(picture, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 0, trail: drive.trail });
     assert.ok(picture.texts.some(t => t.text === 'Car, braking'));
-    ['PARKING SENSORS', 'rear 121 at L1', 'Light 3, colour code 2', 'Codes so far: 2 for 60 s']
+    ['PARKING SENSORS', 'rear 121 at L1', 'Light 3: green', 'So far: green 60 s', 'Lane 3.5 m wide, 4 lines drawn']
         .forEach(expected => assert.ok(picture.texts.some(t => t.text === expected), expected));
     assert.ok(picture.calls.filter(c => c[0] === 'quad').length > 60);
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +

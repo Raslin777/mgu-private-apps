@@ -50,7 +50,10 @@ test('a lane line follows its two curve pieces without a jump', () => {
     assert.ok(Math.abs(scene.laneY(line, 20.87 - 1e-6) - scene.laneY(line, 20.87 + 1e-6)) < 1e-5, 'the pieces join');
     const slope = x => (scene.laneY(line, x + 1e-4) - scene.laneY(line, x - 1e-4)) / 2e-4;
     assert.ok(Math.abs(slope(20.8) - slope(20.94)) < 1e-3, 'and keep their direction where they join');
-    assert.ok(Math.abs(line.end - 50.87) < 1e-9); assert.ok(line.start < 0, 'drawn from a little behind the car');
+    assert.equal(line.end, 30, 'the far piece ends where its length says, counted from the start of the line');
+    assert.ok(line.start < 0, 'drawn from a little behind the car');
+    lane.laneBoundaryFront[0].parametersSegment2.validLength = 12;
+    assert.equal(scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })).lanes[0].end, 20.87, 'a far piece that ends before the near one adds nothing');
 });
 
 test('lane lines the camera does not have are left out', () => {
@@ -62,6 +65,59 @@ test('lane lines the camera does not have are left out', () => {
     lane.laneRecognitionFront.widthEgoLane = 0;
     const m = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane }));
     assert.equal(m.lanes.length, 0); assert.equal(m.laneWidth, null); assert.equal(m.live, false);
+    assert.deepEqual(m.lanesOut, [], 'an empty place in the list is not a line that was left out');
+    lane.laneBoundaryFront[1].existenceProbability = 1; lane.laneBoundaryFront[1].statusMeasurement = 'SIGNAL_UNFILLED';
+    assert.equal(scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })).lanes.length, 0);
+});
+
+test('a line that could not be a lane line is left out and named; a predicted one is drawn fainter', () => {
+    // what 0.4.0 drew on the car at a junction: two lines 31 and 19 degrees off the car's direction
+    const lane = copy(SAMPLES['LaneBoundaries|LaneBoundaries']);
+    const good = lane.laneBoundaryFront[0], make = change => { const b = copy(good); change(b); return b; };
+    lane.laneBoundaryFront = [
+        good,
+        make(b => { b.pointSegment1.y = -2.9; b.baseSegment1.angle = 0.54; }),
+        make(b => { b.pointSegment1.y = -16; b.baseSegment1.angle = -0.34; }),
+        make(b => { b.existenceProbability = 0.3; }),
+        make(b => { b.baseSegment1.curvature = 0.05; }),
+        make(b => { b.parametersSegment1.curvatureChange = -0.01; }),
+        make(b => { b.pointSegment1.y = 15; }),
+        make(b => { b.parametersSegment1.validLength = 2; b.parametersSegment2.validLength = 0.5; })];
+    const m = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane }));
+    assert.equal(m.lanes.length, 1); assert.equal(m.lanes[0].y0, 1.75); assert.equal(m.live, true);
+    assert.deepEqual(m.lanesOut, ['31 deg off', '19 deg off', 'unsure (30%)', 'too curved', 'too curved', 'too far aside', 'too short']);
+    const cv = stubCanvas();
+    scene.drawScene(cv, m, 0);
+    assert.ok(texts(cv).indexOf('Lane 3.5 m wide, 1 line drawn') >= 0, JSON.stringify(texts(cv)));
+    assert.ok(texts(cv).indexOf('Left out: 31 deg off, 19 deg off, unsure (30%) and 4 more') >= 0, JSON.stringify(texts(cv)));
+    assert.ok(!texts(cv).some(t => /^visibility/.test(t)), 'the left-out lines take the place of the visibility line');
+    // only lines that are left out: the camera is still sending, so the scene is not "waiting"
+    lane.laneBoundaryFront = [make(b => { b.baseSegment1.angle = 0.54; })];
+    const none = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })), bare = stubCanvas();
+    scene.drawScene(bare, none, 0);
+    assert.deepEqual([none.lanes.length, none.live], [0, true]);
+    assert.ok(texts(bare).indexOf('No lane lines drawn') >= 0); assert.ok(texts(bare).indexOf('Left out: 31 deg off') >= 0);
+    assert.equal(texts(bare).indexOf('waiting for camera data'), -1);
+    // just inside the limits: still a lane line
+    lane.laneBoundaryFront = [make(b => { b.baseSegment1.angle = 0.19; b.baseSegment1.curvature = -0.029; b.existenceProbability = 0.5; b.pointSegment1.y = -11.9; })];
+    assert.equal(scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })).lanes.length, 1);
+    // a far piece with a wild bend is dropped, the near piece stays
+    lane.laneBoundaryFront = [make(b => { b.parametersSegment1.validLength = 20; b.parametersSegment2 = { curvatureChange: 0.4, validLength: 60 }; })];
+    const near = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })).lanes[0];
+    assert.equal(near.end, 20);
+    // carried on from memory: drawn, with a see-through colour
+    const colours = status => {
+        lane.laneBoundaryFront = [make(b => { b.statusMeasurement = status; })];
+        const built = scene.build(snapshot({ 'LaneBoundaries|LaneBoundaries': lane })), canvas = stubCanvas();
+        scene.drawScene(canvas, built, 0);
+        return { predicted: built.lanes[0].predicted, faint: canvas.colours.filter((c, i) => canvas.calls[i][0] === 'line' && /^#e9eff888$/i.test(c)).length };
+    };
+    assert.deepEqual(colours('ELEMENT_MEASURED'), { predicted: false, faint: 0 });
+    assert.equal(colours('ELEMENT_MEASURED_PARTLY_OCCLUDED').predicted, false);
+    for (const status of ['ELEMENT_PREDICTED', 'ELEMENT_PREDICTED_PARTLY_OCCLUDED', 4, 5]) {
+        const seen = colours(status);
+        assert.equal(seen.predicted, true, String(status)); assert.ok(seen.faint > 3, 'faint line pieces for ' + status);
+    }
 });
 
 test('a road user is placed by the corner or edge its position refers to', () => {
@@ -138,9 +194,9 @@ test('drawing: every shape has real coordinates, nearer things are lower and lar
     scene.drawScene(cv, whole, 0);
     const shown = texts(cv);
     for (const expected of ['SCENE', 'live from the front camera', '28 m', '28', 'Car, braking', '28 mph', 'limit 45 mph', 'road works', '45',
-        'Light 3, colour code 2', 'status 0, arrow 0, quality 10, at 252 / 124 / 86', 'Codes so far: 2 for 60 s', 'code 2',
+        'Light 3: green', 'code 2, status 0, arrow 0, quality 10, at 252 / 124 / 86', 'So far: green 60 s', 'green',
         'PARKING SENSORS', 'rear 121 at L1', 'Older signal: speed-limit class 8, unit code 1 (not decoded)',
-        'Lane 3.5 m wide, 4 lines seen', 'visibility regular, weather clear'])
+        'Lane 3.5 m wide, 4 lines drawn', 'visibility regular, weather clear'])
         assert.ok(shown.indexOf(expected) >= 0, expected + ' in ' + JSON.stringify(shown));
     assert.ok(shown.some(t => /^7 road users tracked, data \d+ ms old$/.test(t)));
     assert.ok(shown.some(t => /Older signal: value 28, lights on/.test(t)));
@@ -178,8 +234,8 @@ test('a waiting scene says so, and a wrapped value is still found', () => {
     scene.drawScene(cv, scene.build([]), 0);
     assert.ok(texts(cv).indexOf('waiting for camera data') >= 0);
     assert.ok(texts(cv).indexOf('Nothing seen') >= 0); assert.ok(texts(cv).indexOf('None seen yet') >= 0); assert.ok(texts(cv).indexOf('No light tracked') >= 0);
-    assert.ok(texts(cv).indexOf('Codes are not matched to colours yet') >= 0);
-    assert.ok(!texts(cv).some(t => /parking|speed-limit|^code /i.test(t)), 'nothing is said about what has not been heard from');
+    assert.ok(texts(cv).indexOf('Matched on the car: code 0 red, code 2 green') >= 0); assert.ok(texts(cv).indexOf('No lane lines drawn') >= 0);
+    assert.ok(!texts(cv).some(t => /parking|speed-limit|^code |^Left out/i.test(t)), 'nothing is said about what has not been heard from');
     const wrapped = scene.build(snapshot({ 'Weather|RecognitionWeather': { value: { statusWeatherCamera: 'SNOW' } },
         'LaneBoundaries|LaneBoundaries': { payload: SAMPLES['LaneBoundaries|LaneBoundaries'] } }));
     assert.equal(wrapped.weather, 'snow'); assert.equal(wrapped.lanes.length, 4);
@@ -231,11 +287,12 @@ test('traffic light: the codes are shown as sent, and how long each lasted is re
     feed(3, 20); feed(2, 4); feed(1, 30);
     const seconds = () => trail.list().map(r => [r.code, Math.round(r.ms / 1000)]);
     assert.deepEqual(seconds(), [[3, 20], [2, 4], [1, 30]]);
-    assert.equal(scene.trailText(trail.list()), '3 for 20 s > 2 for 4 s > 1 for 30 s');
+    assert.equal(scene.trailText(trail.list()), 'code 3 for 20 s > green 4 s > code 1 for 30 s', 'a matched code is named, the others stay codes');
     t += 10000;                 // the event stops for ten seconds, then the same code comes again
     feed(1, 5);
     assert.deepEqual(seconds(), [[3, 20], [2, 4], [1, 30], [null, 10], [1, 5]]);
-    assert.equal(scene.trailText(trail.list()), '2 for 4 s > 1 for 30 s > none 10 s > 1 for 5 s', 'the last four');
+    assert.equal(scene.trailText(trail.list()), 'green 4 s > code 1 for 30 s > none 10 s > code 1 for 5 s', 'the last four');
+    assert.equal(scene.trailText([{ code: 2, ms: 6000 }, { code: 0, ms: 22000 }]), 'green 6 s > red 22 s', 'as seen on the car');
     feed(15, 3, 63);            // the defaults again: the light is gone, and the time after it is not listed
     assert.equal(trail.list().length, 5);
     trail.note(null, t);        // a value that could not be read counts as no light
@@ -247,19 +304,30 @@ test('traffic light: the codes are shown as sent, and how long each lasted is re
     tracked.trail = [{ code: 3, ms: 20000 }, { code: 2, ms: 4000 }];
     const cv = stubCanvas();
     scene.drawScene(cv, tracked, 0);
-    for (const expected of ['Light 3, colour code 2', 'status 0, arrow 0, quality 10, at 252 / 124 / 86', 'Codes so far: 3 for 20 s > 2 for 4 s', 'code 2'])
+    for (const expected of ['Light 3: green', 'code 2, status 0, arrow 0, quality 10, at 252 / 124 / 86', 'So far: code 3 for 20 s > green 4 s', 'green'])
         assert.ok(texts(cv).indexOf(expected) >= 0, expected + ' in ' + JSON.stringify(texts(cv)));
     const gone = scene.build(snapshot({ [KEY]: value(63, 15) }));
     gone.trail = tracked.trail;
     const off = stubCanvas();
     scene.drawScene(off, gone, 0);
-    for (const expected of ['No light tracked', 'Codes so far: 3 for 20 s > 2 for 4 s', 'Codes are not matched to colours yet'])
+    for (const expected of ['No light tracked', 'So far: code 3 for 20 s > green 4 s', 'Matched on the car: code 0 red, code 2 green'])
         assert.ok(texts(off).indexOf(expected) >= 0, expected);
-    assert.ok(!texts(off).some(t => /^code /.test(t)), 'no signal in the picture without a light');
-    // no code has been matched to a colour, so the same lamps are drawn whatever the code
-    const other = scene.build(snapshot({ [KEY]: value(3, 1) })), lamps = stubCanvas();
-    scene.drawScene(lamps, other, 0);
-    assert.equal(lamps.calls.filter(c => c[0] === 'circle').length, 6, 'three dark lamps in the picture and three on the card');
+    assert.ok(!texts(off).some(t => /^code |^green$|^red$/.test(t)), 'no signal in the picture without a light');
+    // codes 0 and 2 were matched on the car; a lamp is lit for those and for no other code
+    const lamps = colour => {
+        const canvas = stubCanvas();
+        scene.drawScene(canvas, scene.build(snapshot({ [KEY]: value(3, colour) })), 0);
+        const lit = canvas.colours.filter((c, i) => canvas.calls[i][0] === 'circle');
+        assert.equal(lit.length, 6, 'three lamps in the picture and three on the card');
+        return { red: lit.filter(c => c === '#ff3b30').length, yellow: lit.filter(c => c === '#ffa200').length,
+            green: lit.filter(c => c === '#2fbf9b').length, texts: texts(canvas) };
+    };
+    const red = lamps(0), green = lamps(2), one = lamps(1), three = lamps(3);
+    assert.deepEqual([red.red, red.yellow, red.green], [2, 0, 0]); assert.ok(red.texts.indexOf('Light 3: red') >= 0); assert.ok(red.texts.indexOf('red') >= 0);
+    assert.deepEqual([green.red, green.yellow, green.green], [0, 0, 2]);
+    for (const dark of [one, three]) assert.deepEqual([dark.red, dark.yellow, dark.green], [0, 0, 0], 'a code that is not matched lights nothing');
+    assert.ok(one.texts.indexOf('Light 3: colour not matched') >= 0); assert.ok(one.texts.indexOf('code 1') >= 0);
+    assert.ok(three.texts.some(t => /^code 3, status 0/.test(t)));
 });
 
 test('the older sign signal shows its speed-limit class as a raw code', () => {
