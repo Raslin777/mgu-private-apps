@@ -24,7 +24,8 @@ catalog = {'schema': 2, 'components': [{
                  'size': asset.stat().st_size, 'sha256': digest}
 }]}
 target = dist / 'catalog.json'
-target.write_text(json.dumps(catalog, indent=2) + '\n', encoding='utf-8')
+# Unix line endings on every system: "sha256sum -c" rejects a checksum file with Windows ones.
+target.write_text(json.dumps(catalog, indent=2) + '\n', encoding='utf-8', newline='\n')
 (dist / 'SHA256SUMS.txt').write_text(digest + '  ' + asset.name + '\n' +
-    hashlib.sha256(target.read_bytes()).hexdigest() + '  catalog.json\n', encoding='utf-8')
+    hashlib.sha256(target.read_bytes()).hexdigest() + '  catalog.json\n', encoding='utf-8', newline='\n')
 print(target)
