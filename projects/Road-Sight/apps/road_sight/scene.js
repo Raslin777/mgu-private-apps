@@ -51,8 +51,9 @@ const OBJECT_TYPE = ['PEDESTRIAN', 'CYCLIST', 'BIKE_MOTORBIKE_MOPED', 'CAR_WITH_
     'OTHER_VEHICLE_CUSTOMARY_ROAD_USER_ACCORDING_TO_SCENE_CATALOGUE', 'UNKNOWN'];
 const KIND = { PEDESTRIAN: 'pedestrian', CYCLIST: 'cyclist', BIKE_MOTORBIKE_MOPED: 'bike', CAR_WITH_OR_WITHOUT_TRAILER: 'car', TRUCK_BUS_VAN: 'truck' };
 //                length, width, height when the camera gives none
-const SIZE = { pedestrian: [0.6, 0.6, 1.75], cyclist: [1.8, 0.6, 1.7], bike: [2.1, 0.8, 1.5], car: [4.5, 1.85, 1.5], truck: [9, 2.5, 3.3], other: [3, 1.6, 1.5] };
-const LABEL = { pedestrian: 'Pedestrian', cyclist: 'Cyclist', bike: 'Motorbike', car: 'Car', truck: 'Truck or bus', other: 'Road user' };
+const SIZE = { pedestrian: [0.6, 0.6, 1.75], cyclist: [1.8, 0.6, 1.7], bike: [2.1, 0.8, 1.5], car: [4.5, 1.85, 1.5], van: [5.4, 2, 2.3], truck: [9, 2.5, 3.3],
+    bus: [12, 2.55, 3.1], other: [3, 1.6, 1.5] };
+const LABEL = { pedestrian: 'Pedestrian', cyclist: 'Cyclist', bike: 'Motorbike', car: 'Car', van: 'Van', truck: 'Truck or bus', bus: 'Bus', other: 'Road user' };
 const MOVEMENT = { 0: 'STATIONARY_OR_PARKING_OBJECT_UNKNOWN', 1: 'STOPPED_OBJECT_MOVEMENT_DIRECTION_WAS_ONCOMING',
     2: 'STOPPED_OBJECT_MOVEMENT_DIRECTION_WAS_SAME_AS_EGOVEHICLE', 3: 'STOPPED_OBJECT_MOVEMENT_DIRECTION_WAS_CROSSING',
     4: 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 5: 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE',
@@ -102,7 +103,8 @@ function invalid(flags, bit) { return typeof flags === 'number' && isFinite(flag
 function given(value, flags, bit) { return invalid(flags, bit) ? null : num(value); }
 // The state of a line of the own lane, shown by its colour the way the instrument cluster tints
 // its two lane "rails". The rule is this app's own: the distance from the car's side to the line.
-const HALF_CAR = 0.95;   // half the width of the test car's body, metres
+// The car's width is the one BMW's scene service gives; without it, the test car's body (ownCar).
+const CAR = { len: 5, wid: 1.9 };   // metres, used until the car says otherwise
 const NEAR_LINE = 0.3;   // the car's side closer than this to the line: amber
 const ON_LINE = 0.05;    // closer than this, or over it: red
 // What a line must keep to before it is drawn as a lane line: one the car drives along is within
@@ -118,7 +120,8 @@ const LINE = {
 // A line is two joined curve pieces: offset, heading and curvature at its start, and how fast the
 // curvature changes in each piece. Returns the line, { out: why } for one the camera reports but
 // that is not drawn, or null for an empty place in the list. Both carry `raw`, the numbers as sent.
-function boundary(b, props, slot) {
+// `half` is half the car's width.
+function boundary(b, props, slot, half) {
     if (!b || typeof b !== 'object') return null;
     const start = b.pointSegment1 || {}, base = b.baseSegment1 || {}, one = b.parametersSegment1 || {}, two = b.parametersSegment2 || {};
     const y0 = given(start.y, start.commonPoint2DInvalidFlags, 1);
@@ -149,7 +152,7 @@ function boundary(b, props, slot) {
     // the camera is carrying the line on from memory instead of seeing it
     const predicted = /PREDICTED/.test(name(b.statusMeasurement, STATUS));
     // How far the car's side is from a line of its own lane; below zero the car is over the line.
-    const gap = slot === 0 ? y0 - HALF_CAR : slot === 1 ? -y0 - HALF_CAR : null;
+    const gap = slot === 0 ? y0 - half : slot === 1 ? -y0 - half : null;
     // The sideways offset is the number BMW's own software relies on, so a line without an angle
     // is still drawn, straight ahead.
     return { x0: x0, y0: y0, a: (deg || 0) * DEG, c: deg === null ? 0 : c, k1: deg === null ? 0 : k1, k2: deg === null ? 0 : k2, l1: l1,
@@ -165,11 +168,11 @@ function laneY(b, x) {
     const y = b.y0 + b.a * l + b.c * l * l / 2 + b.k1 * l * l * l / 6, heading = b.a + b.c * l + b.k1 * l * l / 2, curve = b.c + b.k1 * l;
     return y + heading * t + curve * t * t / 2 + b.k2 * t * t * t / 6;
 }
-function lanes(snapshot) {
+function lanes(snapshot, half) {
     const v = fresh(latest(snapshot, 'LaneBoundaries', 'LaneBoundaries'), FRESH_MS, 'laneBoundaryFront');
     if (!v) return { lines: [], out: [], raw: [], width: null, visibility: '', routing: '' };
     const props = list(v.laneBoundaryPropertiesFront), road = v.laneRecognitionFront || {};
-    const read = list(v.laneBoundaryFront).slice(0, 8).map((b, i) => boundary(b, props[i], i)).filter(Boolean);
+    const read = list(v.laneBoundaryFront).slice(0, 8).map((b, i) => boundary(b, props[i], i, half)).filter(Boolean);
     const lines = read.filter(l => !l.out), width = given(road.widthEgoLane, road.laneRecognitionInvalidFlags, 0);
     return { lines: lines, out: read.filter(l => l.out).map(l => l.out), raw: read.map(l => l.raw),
         width: width !== null && width > 1.5 && width < 7 ? width : null,
@@ -232,6 +235,11 @@ const ACC_STATE = ['OFF', 'ACTIVE', 'OVERRULED', 'TAKE_OVER_REQUEST', 'STANDBY']
 const FOLLOW = ['NOT_FOLLOWING', 'FOLLOWING', 'REQUEST_START_DRIVING', 'OVERRULED', 'TAKE_OVER_REQUEST'];
 const HIGHLIGHT = ['NONE', 'FOLLOWING', 'WARNING'];
 const SCENE_CLASS = { 0: 'MOTORBIKE', 1: 'MOPED', 2: 'CYCLIST', 3: 'CAR_WITHOUT_TRAILER', 4: 'CAR_WITH_TRAILER', 5: 'VAN', 6: 'TRUCK', 7: 'TRUCK_WITH_TRAILER', 8: 'BUS', 255: 'UNKNOWN' };
+const HANDS_OFF = ['NOT_AVAILABLE', 'AVAILABLE', 'ACTIVE'];
+// What BMW's class of a road user is drawn as, and what it is called.
+const SCENE_LOOK = { MOTORBIKE: ['bike', 'Motorbike'], MOPED: ['bike', 'Moped'], CYCLIST: ['cyclist', 'Cyclist'], CAR_WITHOUT_TRAILER: ['car', 'Car'],
+    CAR_WITH_TRAILER: ['car', 'Car with trailer'], VAN: ['van', 'Van'], TRUCK: ['truck', 'Truck'], TRUCK_WITH_TRAILER: ['truck', 'Truck with trailer'], BUS: ['bus', 'Bus'] };
+function lookOf(kind) { return Object.prototype.hasOwnProperty.call(SCENE_LOOK, kind) ? SCENE_LOOK[kind] : ['other', 'Road user']; }
 const SCENE_MS = 2000;
 function bmwScene(snapshot) {
     const v = fresh(latest(snapshot, 'SichtAbsicht', 'cyclicSceneUpdate'), SCENE_MS, 'egoVehicle');
@@ -241,15 +249,84 @@ function bmwScene(snapshot) {
     const lanes = list(v.lanes).map(l => (l && typeof l === 'object' ? { id: num(l.laneId), on: flag(l.available), y: num(l.centerY), wide: num(l.width) } : null))
         .filter(l => l && l.on && l.y !== null && l.wide !== null && l.wide > 1.5 && l.wide < 7 && Math.abs(l.y) < 30).slice(0, 8)
         .map(l => ({ id: l.id, y: l.y - egoY, wide: l.wide }));
+    // speed: along the road, over the ground (the name says "absolute"), taken as metres per second
     const objects = list(v.detectedObjects).map(o => (o && typeof o === 'object' ? { id: num(o.objectId), kind: name(o.classification, SCENE_CLASS), lane: num(o.laneId),
-        x: num(o.positionX), y: num(o.positionY), len: within(o.length, 0.2, 30, 0), wid: within(o.width, 0.2, 5, 0), mark: name(o.highlighting, HIGHLIGHT) } : null))
+        x: num(o.positionX), y: num(o.positionY), len: within(o.length, 0.2, 30, 0), wid: within(o.width, 0.2, 5, 0), hgt: within(o.height, 0.3, 5, 0),
+        speed: within(o.absoluteVelocityX, -100, 100, null), mark: name(o.highlighting, HIGHLIGHT) } : null))
         .filter(o => o && o.x !== null && o.y !== null && o.x > -BACK && o.x < 200 && Math.abs(o.y) < 40 && (o.len > 0 || o.wid > 0)).slice(0, MAX_LIST)
         .map(o => Object.assign(o, { y: o.y - egoY }));
     const manoeuvre = name(lsa.lsaManeuver, MANEUVER), following = name(acc.followingState, FOLLOW);
-    return { display: name(v.displayState, DISPLAY), egoY: egoY, egoLane: num(ego.laneId), lanes: lanes, objects: objects,
+    // the catalog spells this member with zeros in place of two of its letters
+    const hands = name(ego.hands0ff0ption60State !== undefined ? ego.hands0ff0ption60State : ego.handsOffOption60State, HANDS_OFF);
+    return { display: name(v.displayState, DISPLAY), egoY: egoY, egoLane: num(ego.laneId), speed: within(ego.absoluteVelocityX, -100, 100, null),
+        lanes: lanes, objects: objects,
         left: name(lsa.laneMarkingDisplayLeft, MARKING), right: name(lsa.laneMarkingDisplayRight, MARKING),
+        leftLane: num(lsa.laneMarkingLaneIdLeft), rightLane: num(lsa.laneMarkingLaneIdRight),
         change: /LEFT/.test(manoeuvre) ? 'left' : /RIGHT/.test(manoeuvre) ? 'right' : '', searching: /SEARCH/.test(manoeuvre),
+        hands: HANDS_OFF.indexOf(hands) >= 0 ? hands : '',
         acc: name(acc.accState, ACC_STATE), following: following, wanted: num(acc.desiredDistance), actual: num(acc.actualDistance) };
+}
+// The own car's length and width, as BMW's scene service gives them for its own view. A field:
+// sent on subscribing and when it changes, so it is used whatever its age. Not seen on a car, and
+// whether the width counts the mirrors is not known. Without it the test car's body is used.
+function ownCar(snapshot) {
+    const m = latest(snapshot, 'SichtAbsicht', 'configuration');
+    const v = m && (holder(m.value, 'egoVehicleLength') || holder(m.value, 'egoVehicleWidth'));
+    if (!v) return { len: CAR.len, wid: CAR.wid, sent: null };
+    return { len: within(v.egoVehicleLength, 3, 7, CAR.len), wid: within(v.egoVehicleWidth, 1.4, 2.6, CAR.wid), sent: [num(v.egoVehicleLength), num(v.egoVehicleWidth)] };
+}
+// BMW's scene lists the road users its Assisted Driving View shows, each with the lane it is in.
+// One the camera's own list has too stays the camera's box, which knows brake lights and
+// indicators; it takes BMW's highlight and, where the camera gives no speed, BMW's. One the camera
+// does not have is added as a vehicle of its own, so that traffic in the lanes beside the car is
+// drawn. Assumed, not confirmed: BMW's position is the middle of the road user, in metres, on a
+// road drawn straight (the bend of the own lane is added back). Its program has a setting that
+// squeezes distances, so the two lists are matched loosely: within 1.6 m sideways and 6 m, or a
+// third of the distance, along the road.
+function mergeUsers(users, bmw, curve) {
+    if (!bmw) return users;
+    const taken = [], out = users.slice();
+    bmw.objects.forEach(o => {
+        const y = o.y + curve(o.x);
+        let best = null, off = Infinity;
+        users.forEach((u, i) => {
+            const dx = Math.abs(u.x - o.x), dy = Math.abs(u.y - y);
+            if (taken[i] || dy > 1.6 || dx > Math.max(6, 0.35 * Math.abs(u.x)) || dx + dy >= off) return;
+            best = i; off = dx + dy;
+        });
+        if (best !== null) {
+            taken[best] = true;
+            users[best].mark = o.mark;
+            if (users[best].speed === null && o.speed !== null) users[best].speed = Math.abs(o.speed);
+            return;
+        }
+        const look = lookOf(o.kind), size = SIZE[look[0]], back = o.speed !== null && o.speed < -2;
+        out.push({ id: o.id, kind: look[0], label: look[1], x: o.x, y: y, dist: o.x, side: y, yaw: (back ? Math.PI : 0) + Math.atan(curve(o.x + 1) - curve(o.x)),
+            len: o.len || size[0], wid: o.wid || size[1], hgt: o.hgt || size[2], tube: o.lane !== null && o.lane === bmw.egoLane ? 'OBJECT_IN_EGO_LANE' : '',
+            state: o.speed === null ? '' : Math.abs(o.speed) > 0.5 ? 'moving' : 'stopped', oncoming: back, crossing: false,
+            speed: o.speed === null ? null : Math.abs(o.speed), brake: 0, flash: '', mark: o.mark, scene: true });
+    });
+    return out;
+}
+// BMW's word on how a line is shown replaces this app's own rule. It names the lane each of its
+// two lines belongs to: the left edge of one lane and the right edge of another, which need not
+// be the car's own lane. For the own lane, or with no lane named, the warning goes to the camera's
+// left or right line as before. For another lane it goes to the camera line nearest that lane's
+// edge; where the camera has no line there, the edge itself is drawn (drawEdges).
+function warn(bmw, lines) {
+    const out = [];
+    lines.forEach(l => { if (l.slot < 2) l.state = ''; });
+    [['left', bmw.left, bmw.leftLane, 1, 0], ['right', bmw.right, bmw.rightLane, -1, 1]].forEach(s => {
+        const kind = /DEPARTURE/.test(s[1]) ? 'departure' : /LANE_CHANGE/.test(s[1]) ? 'change' : '';
+        if (!kind) return;
+        const named = s[2], own = named === null || bmw.egoLane === null || named === bmw.egoLane;
+        const lane = named === null ? null : bmw.lanes.filter(l => l.id === named)[0] || null, edge = lane ? lane.y + s[3] * lane.wide / 2 : null;
+        let line = own ? lines.filter(l => l.slot === s[4])[0] || null : null;
+        if (!line && edge !== null) line = lines.filter(l => Math.abs(l.y0 - edge) < 1.2).sort((a, b) => Math.abs(a.y0 - edge) - Math.abs(b.y0 - edge))[0] || null;
+        if (line) line.state = kind;
+        out.push({ side: s[0], kind: kind, lane: named, own: own, slot: line ? line.slot : null, edge: line ? null : edge });
+    });
+    return out.sort((a, b) => (a.kind === 'departure' ? 0 : 1) - (b.kind === 'departure' ? 0 : 1));
 }
 
 /* ---------- road users ---------- */
@@ -426,18 +503,14 @@ function ageOf(snapshot, service, member) { const m = latest(snapshot, service, 
 
 // Everything the picture needs, as plain values.
 function build(snapshot) {
-    const road = lanes(snapshot), users = objects(snapshot), seen = signs(snapshot), bmw = bmwScene(snapshot);
-    // Where BMW's scene says how a line of the own lane is to be shown, that replaces this app's own rule.
-    if (bmw) road.lines.forEach(l => {
-        if (l.slot > 1) return;
-        const shown = l.slot ? bmw.right : bmw.left;
-        l.state = /DEPARTURE/.test(shown) ? 'departure' : /LANE_CHANGE/.test(shown) ? 'change' : '';
-    });
-    return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot), bmw: bmw,
+    const car = ownCar(snapshot), road = lanes(snapshot, car.wid / 2), seen = signs(snapshot), bmw = bmwScene(snapshot);
+    const camera = objects(snapshot), users = mergeUsers(camera, bmw, bend(road.lines));
+    return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot), bmw: bmw, car: car, warned: bmw ? warn(bmw, road.lines) : [],
         change: bmw && bmw.change ? { dir: bmw.change, kind: bmw.searching ? 'LOOKING_FOR_A_GAP' : 'LANE_CHANGE', sure: null, shown: true } : laneChange(snapshot),
         beside: beside(snapshot),
         laneWidth: road.width, visibility: road.visibility, routing: road.routing,
-        objects: users, lead: leadOf(users), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
+        // the lead is the camera's where it has one; a road user known from BMW's scene alone only stands in
+        objects: users, lead: leadOf(camera) || leadOf(users.filter(o => o.scene)), signs: seen.current, lastSign: seen.last, lastSignAge: seen.lastAge, unit: seen.unit,
         light: light(snapshot), trail: [], limit: limitClass(snapshot), parking: parking(snapshot),
         ahead: ahead(snapshot), weather: weather(snapshot), sky: sky(snapshot),
         laneAge: ageOf(snapshot, 'LaneBoundaries', 'LaneBoundaries'), objectAge: ageOf(snapshot, OBJECTS, 'ObjectPosition'),
@@ -454,7 +527,7 @@ const C = { skyTop: '#060b14', skyLow: '#16263b', ground: '#0a1017', road: '#151
     edge: '#7d8a9a', text: '#edf4ff', dim: '#a6b5c8', faint: '#6f8097', panel: '#090e15', card: '#121e2c', live: '#7fd9c1', warn: '#ffb62a',
     car: '#4f7fd6', lead: '#2fbf9b', oncoming: '#7f8da3', person: '#ffb62a', ego: '#cfd6e2', glass: '#2a3442', brake: '#ff3b30',
     brakeOff: '#6b1f1c', head: '#fff3c4', blink: '#ffa200', red: '#d6362c', sign: '#f4f6f8', ink: '#11161d', pole: '#5c6877', plate: '#060b14d8',
-    lampOff: '#39424f', sectorOff: '#26313f', against: '#2a1a1d', shoulder: '#0e1319' };
+    lampOff: '#39424f', sectorOff: '#26313f', against: '#2a1a1d', shoulder: '#0e1319', fromBmw: '#8a7fd6' };
 const LIT = { literal: true };
 
 // A point in metres (ahead, left, up) to canvas pixels; null when it is behind the viewpoint.
@@ -568,6 +641,21 @@ function drawMarks(cv, m) {
         quad(cv, [project(o.x + hl, y + hw, 0.01), project(o.x + hl, y - hw, 0.01), project(o.x - hl, y - hw, 0.01), project(o.x - hl, y + hw, 0.01)], colour);
     });
 }
+// A warning from BMW's scene for a lane edge where the camera has no line: the edge itself, in red,
+// bent like the own lane.
+function drawEdges(cv, m) {
+    const edges = list(m.warned).filter(w => w.edge !== null);
+    if (!edges.length) return;
+    const curve = bend(m.lanes), far = 60;
+    edges.forEach(w => {
+        let x = -BACK;
+        for (let guard = 0; guard < 200 && x < far; guard++) {
+            const next = Math.min(x + step(x), far), p = project(x, w.edge + curve(x), 0), q = project(next, w.edge + curve(next), 0);
+            if (p && q) cv.line(p[0], p[1], q[0], q[1], Math.max(1.3, Math.min(6, CAM.focal * 0.16 / ((p[2] + q[2]) / 2))), C.brake);
+            x = next;
+        }
+    });
+}
 // An arrow on the road ahead while the car reports a lane change.
 function drawChange(cv, change) {
     if (!change || !change.shown) return;
@@ -639,14 +727,21 @@ function drawLamps(cv, o, now) {
         if (blink && (o.flash === 'left' || o.flash === 'both')) lamp(cv, o, face, 0.84, 1, 0.46, 0.74, C.blink);
     });
 }
-function drawUser(cv, o, lead, now, tags) {
+// A road user known from BMW's scene alone has its own colour, so that a picture tells the two sources apart.
+function drawUser(cv, o, lead, now, tags, unit) {
     const person = o.kind === 'pedestrian' || o.kind === 'cyclist';
-    const k = drawBox(cv, o, 0, o.hgt, person ? C.person : lead ? C.lead : o.oncoming ? C.oncoming : C.car);
+    const k = drawBox(cv, o, 0, o.hgt, person ? C.person : lead ? C.lead : o.oncoming ? C.oncoming : o.scene ? C.fromBmw : C.car);
     if (!k) return;
     drawLamps(cv, o, now);
     const top = project(o.x, o.y, o.hgt + 0.5), wide = Math.abs(k.low[2][0] - k.low[3][0]) + Math.abs(k.low[0][0] - k.low[1][0]);
-    if (top && (lead || wide > 26) && top[0] > VIEW.x + 30 && top[0] < VIEW.x + VIEW.w - 30 && top[1] > VIEW.y + 44)
-        tags.push({ text: Math.round(o.dist) + ' m', x: top[0], y: top[1], lead: lead });
+    // The tag: how far ahead (not for one beside the car) and, while it moves, how fast. The speed is
+    // left off a road user too small in the picture for the longer tag (a car beyond about 50 m).
+    const text = [o.dist >= 1 ? Math.round(o.dist) + ' m' : '', o.state === 'moving' && o.speed !== null && (lead || wide > 70) ? speedText(o.speed, unit) : '']
+        .filter(Boolean).join(', ');
+    if (!text || !top || !(lead || wide > 26) || top[0] < VIEW.x + 30 || top[0] > VIEW.x + VIEW.w - 30 || top[1] < VIEW.y + 44) return;
+    // one beside the car would put its tag under the plates on the left: the tag moves right, onto the road user itself
+    const hidden = top[0] < VIEW.x + 210 && top[1] > 236;
+    tags.push({ text: text, x: hidden ? VIEW.x + 262 : top[0], y: top[1], lead: lead });
 }
 // Distance labels, each on a dark plate so it reads over lines and other cars; the nearest is drawn last.
 function drawTags(cv, tags) {
@@ -656,10 +751,12 @@ function drawTags(cv, tags) {
         label(cv, t.text, t.x, t.y, size, t.lead ? C.live : C.text, { align: 'center' });
     });
 }
-function drawEgo(cv) {
-    const body = { x: -1.9, y: 0, yaw: 0, len: 5, wid: 1.9, hgt: 0.85 };
+// The own car, as long and as wide as the car says it is. Its nose stays where it was drawn before.
+const EGO_NOSE = 0.6;
+function drawEgo(cv, car) {
+    const mid = EGO_NOSE - car.len / 2, body = { x: mid, y: 0, yaw: 0, len: car.len, wid: car.wid, hgt: 0.85 };
     drawBox(cv, body, 0.15, 0.85, C.ego);
-    drawBox(cv, { x: -2.2, y: 0, yaw: 0, len: 2.4, wid: 1.62 }, 0.85, 1.42, C.glass, shade(C.ego, 0.88));
+    drawBox(cv, { x: mid - 0.3, y: 0, yaw: 0, len: car.len * 0.48, wid: car.wid - 0.28 }, 0.85, 1.42, C.glass, shade(C.ego, 0.88));
     lamp(cv, body, -1, 0.05, 0.3, 0.55, 0.85, C.brakeOff); lamp(cv, body, -1, 0.7, 0.95, 0.55, 0.85, C.brakeOff);
 }
 
@@ -775,16 +872,22 @@ function drawPanel(cv, m) {
         label(cv, big, x, 122, 54, C.text, { font: 'num' });
         label(cv, 'm', x + w + 8, 122, 22, C.dim);
         const state = lead.brake === 2 ? 'braking hard' : lead.brake ? 'braking' : lead.state;
-        label(cv, fit(cv, LABEL[lead.kind] + (state ? ', ' + state : ''), 20, max - 190), x + 190, 98, 20, lead.brake ? C.warn : C.text);
-        const detail = [lead.state === 'moving' ? speedText(lead.speed, m.unit) : '', lead.flash ? 'indicator ' + (lead.flash === 'both' ? 'hazard' : lead.flash) : ''].filter(Boolean).join(', ');
-        if (detail) label(cv, fit(cv, detail, 16, max - 190), x + 190, 120, 16, C.dim);
+        label(cv, fit(cv, (lead.label || LABEL[lead.kind]) + (state ? ', ' + state : ''), 19, max - 190), x + 190, 90, 19, lead.brake ? C.warn : C.text);
+        // Its speed, and against the own speed from BMW's scene: whether the gap is closing, and
+        // the gap in seconds at the own speed. Both speeds are taken as metres per second.
+        const own = m.bmw ? m.bmw.speed : null, rel = own !== null && lead.speed !== null && !lead.oncoming ? own - lead.speed : null;
+        const pace = [lead.state === 'moving' ? speedText(lead.speed, m.unit) : '',
+            rel === null ? '' : Math.abs(rel) < 0.5 ? 'same speed' : (rel > 0 ? 'closing ' : 'pulling away ') + speedText(Math.abs(rel), m.unit)].filter(Boolean).join(', ');
+        const gap = own !== null && own > 2 && lead.dist > 0 && lead.dist / own < 20 ? lead.dist / own : null;
+        const more = [gap === null ? '' : 'gap ' + gap.toFixed(1) + ' s', lead.flash ? 'indicator ' + (lead.flash === 'both' ? 'hazard' : lead.flash) : ''].filter(Boolean).join(', ');
+        [pace, more].filter(Boolean).forEach((t, i) => label(cv, fit(cv, t, 15, max - 190), x + 190, 108 + i * 17, 15, C.dim));
     } else label(cv, 'Nothing seen', x, 104, 24, C.dim);
     // the cruise control's state from BMW's scene takes the place of the older raw signal
     if (m.bmw && m.bmw.acc && m.bmw.acc !== 'OFF')
         label(cv, fit(cv, 'Cruise control ' + pretty(m.bmw.acc) + ', ' + pretty(m.bmw.following) +
-            (m.bmw.wanted !== null ? ', set ' + two(m.bmw.wanted) : '') + (m.bmw.actual !== null ? ', now ' + two(m.bmw.actual) : ''), 14, max), x, 142, 14, C.dim);
+            (m.bmw.wanted !== null ? ', set ' + two(m.bmw.wanted) : '') + (m.bmw.actual !== null ? ', now ' + two(m.bmw.actual) : ''), 13, max), x, 144, 13, C.dim);
     else if (m.ahead && m.ahead.seen)
-        label(cv, fit(cv, 'Older signal: value ' + (m.ahead.gap === null ? '--' : m.ahead.gap) + (m.ahead.lamp ? ', ' + m.ahead.lamp : '') + ' (unit not known)', 14, max), x, 142, 14, C.faint);
+        label(cv, fit(cv, 'Older signal: value ' + (m.ahead.gap === null ? '--' : m.ahead.gap) + (m.ahead.lamp ? ', ' + m.ahead.lamp : '') + ' (unit not known)', 13, max), x, 144, 13, C.faint);
 
     card(cv, 158, 120, 'SIGNS');
     if (m.signs.length) m.signs.slice(0, 3).forEach((s, i) => {
@@ -837,6 +940,10 @@ function drawWeather(cv, w, now) {
             if (w.kind === 'rain') cv.line(x, y, x - 5, y + 16, 1.2, '#9fc4e866'); else cv.circle(x, y, 2, '#e9eff8aa');
         }
     }
+}
+// The weather plate, drawn after the road users so that one beside the car does not cover it.
+function drawWeatherPlate(cv, w) {
+    if (!w) return;
     const px = VIEW.x + 16, py = 244, cx = px + 26, cy = py + 25;
     cv.roundRect(px, py, 176, 50, 10, C.plate);
     const cloud = () => { cv.circle(cx - 7, cy - 2, 7, C.dim); cv.circle(cx + 2, cy - 6, 9, C.dim); cv.circle(cx + 10, cy - 1, 6, C.dim); cv.roundRect(cx - 13, cy - 2, 28, 8, 4, C.dim); };
@@ -852,6 +959,19 @@ function drawWeather(cv, w, now) {
     label(cv, kind + (w.strength && w.kind !== 'clear' ? ', strength ' + w.strength : ''), px + 56, py + (w.sight ? 22 : 31), 16, C.text);
     if (w.sight) label(cv, w.sight, px + 56, py + 40, 13, C.dim);
 }
+// Hands-off driving, as BMW's scene reports it: not available, available or active. A steering
+// wheel on a small plate, grey, white or green. Not seen on a car.
+const HANDS = { NOT_AVAILABLE: ['not available', C.lampOff], AVAILABLE: ['available', C.text], ACTIVE: ['active', C.lead] };
+function drawHands(cv, state) {
+    const look = HANDS[state];
+    if (!look) return;
+    const px = VIEW.x + 16, py = 74, cx = px + 27, cy = py + 25, colour = look[1];
+    cv.roundRect(px, py, 176, 50, 10, C.plate);
+    cv.circle(cx, cy, 17, colour); cv.circle(cx, cy, 12.5, C.skyTop); cv.circle(cx, cy, 4.5, colour);
+    cv.line(cx - 13, cy, cx - 4, cy, 3.5, colour); cv.line(cx + 4, cy, cx + 13, cy, 3.5, colour); cv.line(cx, cy + 4, cx, cy + 13, 3.5, colour);
+    label(cv, 'Hands-off', px + 56, py + 22, 16, C.text);
+    label(cv, look[0], px + 56, py + 40, 13, state === 'ACTIVE' ? C.lead : C.dim);
+}
 // The lane numbers as the car sends them, in the sky above the road: the two lines of the own lane
 // and the road model's own lane. They are there so that a photo of the picture carries the values.
 function two(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 100) / 100) : '--'; }
@@ -860,9 +980,14 @@ function rawText(m) {
     if (own.length) rows.push('lines as sent: ' + own.map(r => SLOT[r.slot] + ' ' + two(r.y) + ' m, ' + two(r.deg) + ' deg, ' + Math.round(r.len) + ' m long').join(' | '));
     // BMW's finished scene takes the place of its raw inputs: the road model and the lanes beside
     if (m.bmw) {
-        rows.push('BMW scene: ' + (pretty(m.bmw.display) || '--') + ', car at y ' + two(m.bmw.egoY) + ' in lane ' + code(m.bmw.egoLane) + ', ' + m.bmw.objects.length +
-            ' road users, lines ' + (pretty(m.bmw.left) || '--') + ' / ' + (pretty(m.bmw.right) || '--'));
-        rows.push('BMW lanes (id: centre / width): ' + (m.bmw.lanes.map(l => code(l.id) + ': ' + two(l.y) + ' / ' + two(l.wide)).join(', ') || 'none'));
+        const b = m.bmw, one = v => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10) / 10) : '--');
+        rows.push('BMW scene: ' + (pretty(b.display) || '--') + ', car at y ' + two(b.egoY) + ' in lane ' + code(b.egoLane) + ', speed ' + one(b.speed) +
+            (m.car && m.car.sent ? ', size ' + two(m.car.sent[0]) + ' x ' + two(m.car.sent[1]) : ''));
+        rows.push('BMW lines: left ' + (pretty(b.left) || '--') + ' (lane ' + code(b.leftLane) + '), right ' + (pretty(b.right) || '--') + ' (lane ' + code(b.rightLane) + ')');
+        rows.push('BMW lanes (id: centre / width): ' + (b.lanes.map(l => code(l.id) + ': ' + two(l.y) + ' / ' + two(l.wide)).join(', ') || 'none'));
+        // the first two road users as sent, measured from the car: enough to check units and the zero point from a photo
+        rows.push('BMW road users, ' + b.objects.length + (b.objects.length ? ' (lane: x / y, speed): ' + b.objects.slice(0, 2).map(o =>
+            lookOf(o.kind)[0] + ' ' + code(o.lane) + ': ' + one(o.x) + ' / ' + one(o.y) + ', ' + one(o.speed)).join(' | ') : ''));
         return rows;
     }
     if (m.model) rows.push('road model, own lane: y ' + two(m.model.y) + ', angle ' + two(m.model.angle) + ', width ' + two(m.model.width) + ', ' + Math.round(m.model.len) + ' long');
@@ -872,13 +997,22 @@ function rawText(m) {
     if (third) rows.push(third);
     return rows;
 }
+// The first three rows stand in the sky. BMW's lanes and road users, which would run into the
+// distance tags of far road users there, stand on a plate in the bottom right corner of the picture.
 function drawRaw(cv, m) {
-    rawText(m).forEach((t, i) => label(cv, fit(cv, t, 13, 640), 340, 50 + i * 16, 13, C.faint));
+    const rows = rawText(m).map(t => fit(cv, t, 13, 640)), low = rows.slice(3);
+    rows.slice(0, 3).forEach((t, i) => label(cv, t, 340, 50 + i * 16, 13, C.faint));
+    if (!low.length) return;
+    const wide = Math.max.apply(null, low.map(t => width(cv, t, 13))) + 18, x = VIEW.x + VIEW.w - 10 - wide, y = 514 - low.length * 16 - 6;
+    cv.roundRect(x, y, wide, low.length * 16 + 6, 6, C.plate);
+    low.forEach((t, i) => label(cv, t, x + 9, y + 16 + i * 16, 13, C.dim));
 }
 // One line on the Road card: what matters most about the lane right now.
 function laneNote(m) {
-    const warned = m.lanes.filter(l => l.state === 'departure' || l.state === 'change')[0];
-    if (warned) return { text: (warned.state === 'departure' ? 'Lane departure warning, ' : 'Lane change warning, ') + SLOT[warned.slot] + ' line', colour: C.brake };
+    // BMW's warning is named whether or not the camera has the line, with the lane when it is not the own one
+    const warned = list(m.warned)[0];
+    if (warned) return { text: (warned.kind === 'departure' ? 'Lane departure warning, ' : 'Lane change warning, ') +
+        (warned.slot !== null ? SLOT[warned.slot] : warned.side) + ' line' + (warned.own ? '' : ' of lane ' + code(warned.lane)), colour: C.brake };
     if (m.change && m.change.shown) return { text: (m.bmw && m.bmw.searching ? 'Looking for a gap to the ' : 'Lane change to the ') + m.change.dir, colour: C.live };
     const own = m.lanes.filter(l => l.state).sort((a, b) => a.gap - b.gap)[0];
     if (own) return { text: own.state === 'on' ? 'On the ' + SLOT[own.slot] + ' line' : Math.max(0, own.gap).toFixed(1) + ' m to the ' + SLOT[own.slot] + ' line',
@@ -897,18 +1031,21 @@ function drawScene(cv, m, now) {
     drawGround(cv);
     drawRoad(cv, m);
     m.lanes.forEach(b => drawLine(cv, b));
+    drawEdges(cv, m);
     drawMarks(cv, m);
     drawChange(cv, m.change);
+    const car = m.car || CAR, mid = EGO_NOSE - car.len / 2;
     const things = m.signs.filter(s => s.x !== null).map(s => ({ depth: s.x, sign: s }))
-        .concat(m.objects.map(o => ({ depth: o.x, user: o })));
+        .concat(m.objects.filter(o => o.x > -BACK).map(o => ({ depth: o.x, user: o }))).sort((a, b) => b.depth - a.depth);
     const tags = [];
-    things.sort((a, b) => b.depth - a.depth).forEach(t => {
-        if (t.sign) drawSign(cv, t.sign);
-        else if (t.user.x > -BACK) drawUser(cv, t.user, t.user === m.lead, now || 0, tags);
-    });
+    const paint = t => { if (t.sign) drawSign(cv, t.sign); else drawUser(cv, t.user, t.user === m.lead, now || 0, tags, m.unit); };
+    things.filter(t => t.depth >= mid).forEach(paint);
     drawWeather(cv, m.sky, now);
-    drawEgo(cv);
+    drawEgo(cv, car);
+    things.filter(t => t.depth < mid).forEach(paint);   // level with the car's rear half or behind it: nearer to the viewpoint than the car
     drawTags(cv, tags);
+    drawWeatherPlate(cv, m.sky);
+    drawHands(cv, m.bmw ? m.bmw.hands : '');
     drawParking(cv, m.parking);
     drawLight(cv, m.light);
     drawPanel(cv, m);

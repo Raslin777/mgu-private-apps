@@ -1,16 +1,16 @@
 # Validation
 
-Version 0.5.0, 2026-11-29.
+Version 0.5.1, 2026-11-29.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 27 of 27 pass |
+| `node --test tests/*.test.cjs` | 32 of 32 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 16 services, 49 subscriptions, 18 pages drawn, scene drawn |
-| `python tools/build.py` | `dist/road_sight@0.5.0.tgz` built, SDK-free |
-| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 693 of 3.3 million colour values differ, each by 1 step of 255 |
-| Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line | a straight lane 21 m long, both lines drawn |
+| `python tools/build.py` | `dist/road_sight@0.5.1.tgz` built, SDK-free |
+| Scene drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 710 of 3.3 million colour values differ, each by 1 step of 255 |
+| Scene drawn with the one lane line read off the test car (offset 1.45, angle 0.4478, curvature -0.0006, 20.87 m) and a matching right line (0.4.2; not repeated for 0.5.1) | a straight lane 21 m long, both lines drawn |
 
 The 0.3.0 note called the recorder result "identical, pixel for pixel". That
 check allowed a small tolerance and so said more than it showed. The line
@@ -58,6 +58,27 @@ What the tests cover:
   warns about gets a mark; its cruise control line replaces the older signal;
   its lanes bend with the camera's lines; a scene older than 2 s, an empty one
   and a broken one are not used and do not break the drawing.
+- BMW's road users: one the camera has too is not added again, also when
+  BMW's distance is up to a third short, and takes BMW's highlight; one the
+  camera lacks becomes a vehicle with BMW's class, size and speed, in its own
+  colour; two of BMW's do not take the same camera road user; a speed against
+  the car's direction turns it round; an unknown class is drawn as a plain
+  road user; one beside the car is drawn after the car; without the camera
+  the one in the own lane is the lead; the added ones follow the lane's bend.
+- Speeds: the label over a moving road user carries its speed, in km/h or in
+  mph once a sign was seen; against the own speed the card says closing,
+  pulling away or same speed and gives the gap in seconds; no gap while the
+  car hardly moves; nothing is compared without the own speed; a road user
+  without a camera speed takes BMW's.
+- The car's size: length and width from the service's field are used however
+  old, set the drawn car and the distance to a line; values no car has are
+  not used but shown as sent.
+- Line warnings: a warning for another lane goes to the camera line at that
+  lane's edge; without a camera line there the edge is drawn in red; the own
+  lane, or no lane named, uses the camera's left or right line; a lane BMW
+  names but does not list is named on the card and nothing is drawn.
+- Hands-off: each of the three states, as a name or a number, draws the wheel
+  in its colour with its word; anything else draws no plate.
 - The four lines keep the car's order, and the numbers of the own lane's two
   lines and of the road model's own lane are shown as sent.
 - Lane rules: a line too far off the car's direction, too uncertain, too
@@ -201,12 +222,22 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Versions 0.4.2 and 0.5.0 have not run on a car.**
+- **Versions 0.4.2, 0.5.0 and 0.5.1 have not run on a car.**
 - **BMW's scene (`SichtAbsicht`) has never reached an app of this project.**
   Whether the head unit grants it, how often it is sent, its units, where its
   zero point is and whether its lists hold empty entries are all assumed.
 - The lane-change event and the lanes-beside event have not been seen on the
   car either; their "invalid" flags are read by the rule found for lane lines.
+- BMW's road users: that a position is the road user's middle in metres, that
+  its road is drawn straight, and how far its distances are squeezed. If the
+  matching with the camera's list fails, a road user shows twice.
+- BMW's speeds: that they are metres per second over the ground. Closing
+  speed and gap depend on it.
+- The car's length and width field: never seen, and whether the width counts
+  the mirrors.
+- That the lane id beside each of BMW's two lines means "the left edge of this
+  lane" and "the right edge of this lane". Read from the names only.
+- The hands-off state: never seen, and whether this car has the function.
 - The colours for BMW's two line warnings (both red) are this app's choice.
 - Weather other than "clear" has not been seen on a car, and the scale of its
   strength number is not known.

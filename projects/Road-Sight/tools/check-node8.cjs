@@ -46,7 +46,7 @@ async function run() {
     collector.stop();
     // the scene with a simulated road
     const drive = await simulatedDrive(), road = drive.snapshot, model = scene.build(road), picture = stubCanvas();
-    assert.strictEqual(model.lanes.length, 4); assert.strictEqual(model.objects.length, 7); assert.strictEqual(model.lead.dist, 27.5);
+    assert.strictEqual(model.lanes.length, 4); assert.strictEqual(model.objects.length, 8); assert.strictEqual(model.lead.dist, 27.5);
     assert.strictEqual(model.parking.nearest.value, 121); assert.strictEqual(model.light.colour, 2); assert.strictEqual(model.limit.cls, 8);
     assert.strictEqual(scene.trailText(drive.trail), 'green 60 s');
     view.draw(picture, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 0, trail: drive.trail });

@@ -13,7 +13,7 @@ Versions and download links were checked against GitHub Releases on **November 2
 | Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
 | HUD Blindspot | 0.1.6 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.6) |
-| Road Sight (KAFAS viewer) | 0.5.0 | Live picture of what the car sees: lanes, road users with brake lights, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors and the head unit's own scene for the Assisted Driving View. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.5.0) |
+| Road Sight (KAFAS viewer) | 0.5.1 | Live picture of what the car sees: lanes, road users with their speed and brake lights, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors and the head unit's own scene for the Assisted Driving View. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.5.1) |
 
 These are the **published downloads**, not unreleased local builds. Look for
 **Road Sight** in the Store when looking for the KAFAS app.
@@ -123,7 +123,7 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### Road Sight (KAFAS viewer)
 
-The published **0.5.0** app listens to **49 notifications across 16 services**:
+The published **0.5.1** app listens to **49 notifications across 16 services**:
 the 15 the test car (a 2020 G12 750i) offers, and the head unit's own scene for
 the Assisted Driving View, which has not been tried on a car. It opens on a
 scene page that draws lanes, road users, signs, the traffic light, the weather
@@ -133,8 +133,8 @@ latest reported values. It does not start by itself and does not write to the
 monitored car-side services.
 
 The release includes the app package, catalog and checksums. Versions 0.1.0,
-0.4.0 and 0.4.1 ran on the test car; 0.4.2 and 0.5.0 have not. Preview images
-use invented values. See the [guide, service list and validation](projects/Road-Sight/README.md).
+0.4.0 and 0.4.1 ran on the test car; 0.4.2, 0.5.0 and 0.5.1 have not. Preview
+images use invented values. See the [guide, service list and validation](projects/Road-Sight/README.md).
 
 ## Build and repository layout
 

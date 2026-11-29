@@ -8,9 +8,10 @@ It only listens.
 **Status:** versions 0.1.0, 0.4.0 and 0.4.1 ran on one car (a 2020 G12 750i).
 The scene page drew road users, brake lights, signs, the traffic light and the
 parking sensors there. Its lane lines were wrong in 0.4.0 and 0.4.1 (the angle
-was read as radians; the car sends degrees), corrected in 0.4.2. **0.4.2 and
-0.5.0 have not run on a car yet.** 0.5.0 adds BMW's own scene for the Assisted
-Driving View, which no app of this project has received yet.
+was read as radians; the car sends degrees), corrected in 0.4.2. **0.4.2,
+0.5.0 and 0.5.1 have not run on a car yet.** 0.5.0 and 0.5.1 read BMW's own
+scene for the Assisted Driving View, which no app of this project has received
+yet.
 
 ## The scene page
 
@@ -25,18 +26,24 @@ latest values, seen from behind and above your own car.
 | Drawn | Taken from | What is used |
 |---|---|---|
 | Lane lines and the road between them | `LaneBoundaries` | each line's offset, angle and curve; solid, dashed or double; white or yellow |
-| Small print above the road | `LaneBoundaries`, `DAADataServer` | the lane numbers as the car sends them, for checking the picture |
+| Small print above the road and in the bottom right corner | `LaneBoundaries`, `DAADataServer`, `SichtAbsicht` | the numbers as the car sends them, for checking the picture |
 | Other road users as boxes | `ObjectRecognitionFrontCamera2` | position, size, class (car, truck, motorbike, cyclist, pedestrian), heading |
+| Road users only BMW's scene has, as violet boxes | `SichtAbsicht` | class, lane, position, size and speed; this is how traffic beside your car gets into the picture |
+| A label over each road user | both | how far ahead it is and, while it moves, how fast |
 | Their brake lights and indicators | `ObjectRecognitionFrontCamera2` | brake light and flashing status per road user |
 | Signs on posts | `SignRecognitionFrontCamera` | place, shape, type, the number on a speed limit |
 | A signal head in the top right corner | `TrafficLightRecognitionFrontCameraLegacy` | shown while the camera follows a light; red or green lit, other codes as a number |
 | Weather: a small plate on the left, and haze, rain, snow or glare over the road | `Weather` | the kind, the range of sight and a strength number |
+| Hands-off driving: a steering wheel on a plate, top left | `SichtAbsicht` | grey for not available, white for available, green for active |
+| Your own car | `SichtAbsicht` | its length and width, when the car gives them |
 | Parking sensors, bottom left | `ParkDistanceInformation` | 8 sectors at each bumper, shown while one reports something |
 
 The road user ahead in your own lane is drawn in green with its distance. The
 panel on the right shows:
 
-- **Ahead in your lane:** distance, class, braking or moving, speed.
+- **Ahead in your lane:** distance, class, braking or moving, speed. With your
+  own speed from BMW's scene also whether you are closing on it or it is
+  pulling away, and the gap in seconds.
 - **Signs:** the signs in view, or the last one seen and how long ago. Below
   them the older signal's speed-limit class as a raw code.
 - **Traffic light:** the light's number and colour, then its colour code,
@@ -133,9 +140,10 @@ instrument cluster tints its two lane "rails":
 | red | BMW's scene reports a lane departure or lane change warning on it |
 | amber, then red | without BMW's scene: the car's side is within 0.3 m of the line, then on it |
 
-The amber and red rule is this app's own (distance from the car's side, taken
-as 0.95 m from its middle, to the line). It is used only when BMW's scene is
-not there.
+The amber and red rule is this app's own: the distance from the car's side to
+the line. The side is half the car's width from its middle: the width BMW's
+scene service gives, or 1.9 m without it. The rule is used only when BMW's
+scene is not there.
 
 A lane change the car reports is shown as an arrow on the road and named on the
 Road card. A lane beside your own is drawn where the car says one exists, tinted
@@ -153,16 +161,54 @@ offered as a service an app can subscribe to
 | In the scene | What Road Sight does with it |
 |---|---|
 | The lanes: id, available, centre, width | drawn as the road surface, your own lane lighter, bent like the camera's lines of your lane |
-| How each line of your lane is shown: not visible, visible, reduced, lane change warning, lane departure warning | the two warnings turn that line red and are named on the Road card |
+| How each of its two lines is shown (not visible, visible, reduced, lane change warning, lane departure warning) and which lane each belongs to | the two warnings turn that line red and are named on the Road card (see below) |
 | A lane-change manoeuvre: left, right, or looking for a gap | the arrow on the road, and its name |
-| The road users BMW shows: class, lane, position, size, and a highlight (followed, warning) | a flat mark on the road under each: green for the one followed, red for a warning |
+| The road users BMW shows: class, lane, position, size, speed, and a highlight (followed, warning) | a flat mark on the road under each (green for the one followed, red for a warning), and a vehicle of its own for each one the camera does not have (see below) |
+| Your own speed | set against the speed of the road user ahead: closing, pulling away or same speed, and the gap in seconds |
+| Hands-off driving: not available, available, active | the steering-wheel plate |
 | Cruise control: state, following state, set and actual distance | one line on the "Ahead" card |
+| The car's length and width (the service's `configuration` field) | the size your car is drawn in, and the distance from its side to a line |
 
 **None of this has been seen on a car.** Whether the head unit gives an app
 this service, its units and its zero point are assumptions. When the scene does
 not arrive, the picture is drawn from the camera as before. The small print
-above the road shows what the scene sends (`BMW scene: ...`, `BMW lanes ...`),
-so one photo tells whether it arrives and what it looks like.
+shows what the scene sends, so one photo tells whether it arrives and what it
+looks like: `BMW scene: ...` and `BMW lines: ...` above the road, `BMW lanes
+...` and `BMW road users ...` in the bottom right corner.
+
+**Road users, from 0.5.1.** BMW's list and the camera's list are merged. A
+road user both have stays the camera's box, which knows brake lights and
+indicators, and takes BMW's highlight. One only BMW has is drawn as a vehicle
+of its own, in violet: a car, van, truck, bus or motorbike in the size BMW
+gives. That is how a vehicle beside your car, which the front camera cannot
+see, gets into the picture. Assumed for this:
+
+- BMW's position is the middle of the road user, in metres.
+- BMW's road is drawn straight, so the bend of your lane is added back.
+- BMW's program has a setting that squeezes distances. The two lists are
+  therefore matched loosely: within 1.6 m sideways, and within 6 m or a third
+  of the distance along the road.
+
+If these are wrong on a car, the same road user shows twice, once blue and once
+violet. The row `BMW road users ...` gives the first two as sent, to compare
+with the camera's distances.
+
+**Speeds, from 0.5.1.** The label over a moving road user gives its speed after
+its distance (`28 m, 28 mph`), in the unit of the signs once a sign was seen.
+The speed is left off a road user too small in the picture for the longer
+label (a car beyond about 50 m). Closing speed and gap use your own speed from
+BMW's scene; both speeds are taken as metres per second.
+
+**Line warnings, from 0.5.1.** BMW's scene names the lane each of its two
+lines belongs to. For your own lane, or with no lane named, the warning goes to
+the camera's left or right line of your lane. For another lane it goes to the
+camera line nearest that lane's edge. Where the camera has no line there, the
+edge of BMW's lane is drawn in red instead, and the Road card names the lane
+(`Lane change warning, left line of lane 1`).
+
+Not used from the scene: its time stamp, the cruise control's distance steps,
+your own lights, and a counter whose meaning is not known. They are on the
+service's list page, with its three other fields.
 
 BMW's lanes have no curve in them: a centre and a width each. Bending them with
 the camera's lines is this app's addition.
@@ -218,6 +264,9 @@ On the test car the sensors reported in normal traffic, not only when parking.
 - The road-user lists of the separate events line up entry by entry.
 - Where the car's own zero point is. The own car is drawn with it near the
   front axle.
+- BMW's scene: speeds are metres per second over the ground, a road user's
+  position is its middle, and a speed against your direction means oncoming.
+  Whether the car's width counts the mirrors is not known.
 - Lane lines are drawn 8 m back from where the camera's description starts, so
   the part beside your own car is an extension, not a measurement.
 - That a lane line's angle is in degrees, what its "invalid" flags mean, and
@@ -360,6 +409,12 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.5.1** More from BMW's scene. Its road users that the camera does not
+  have are drawn as vehicles (traffic beside the car). Speeds on the labels
+  over road users; closing speed and gap in seconds for the one ahead. The
+  car's own length and width. A line warning goes to the lane BMW names, and
+  is drawn even where the camera has no line. A steering-wheel plate for
+  hands-off driving. Two of the small-print rows moved to the bottom right.
 - **0.5.0** Weather shown: a plate with the kind, strength and range of sight,
   and haze, rain, snow or glare over the road. Reads BMW's finished scene for the Assisted Driving View
   (`SichtAbsicht`): its lanes, lane-line warnings, lane-change manoeuvre, road

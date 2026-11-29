@@ -56,16 +56,20 @@ const SAMPLES = {
         laneLeft: besideLane(0.97, 'KLANETYPEEGODIRECTIONLANE'), laneLeftNext: besideLane(0.9, 'KLANETYPEONCOMINGDIRECTIONLANE'),
         laneRight: besideLane(0.96, 'KLANETYPEEGODIRECTIONLANE'), laneRightNext: besideLane(0.04, 'KLANETYPEUNKNOWN'),
         laneEgo: besideLane(0.99, 'KLANETYPEEGODIRECTIONLANE') },
-    // BMW's finished scene for the Assisted Driving View (values invented): three lanes, the car followed and two more
+    // the own car's size as BMW's scene service gives it (values invented)
+    'SichtAbsicht|configuration': { egoVehicleLength: 5.26, egoVehicleWidth: 1.9, extensions: [] },
+    // BMW's finished scene for the Assisted Driving View (values invented): three lanes, the car followed, two more
+    // the camera has too, and a van beside the car that the camera cannot see
     'SichtAbsicht|cyclicSceneUpdate': { scene: { sourceTimeStamp: { seconds: 4821, nanoSeconds: 0 }, displayState: 'DISPLAY',
         egoVehicle: { positionY: 0.02, absoluteVelocityX: 13.4, laneId: 2,
             accState: { accState: 'ACTIVE', desiredDistanceSteps: 'TWO_STEPS', desiredDistance: 30, actualDistance: 27.5, followingState: 'FOLLOWING' },
             lsaState: { lsaManeuver: 'NO_MANEUVER', laneMarkingDisplayLeft: 'VISIBLE', laneMarkingLaneIdLeft: 2, laneMarkingDisplayRight: 'VISIBLE', laneMarkingLaneIdRight: 2, lsaDropCounter: 0 },
-            hands0ff0ption60State: 'NOT_AVAILABLE', lightStatus: { highBeam: false, lowBeam: true, fogLightFront: false, fogLightRear: false, positionLight: true } },
+            hands0ff0ption60State: 'AVAILABLE', lightStatus: { highBeam: false, lowBeam: true, fogLightFront: false, fogLightRear: false, positionLight: true } },
         detectedObjects: [
             { objectId: 70, classification: 'CAR_WITHOUT_TRAILER', laneId: 2, positionX: 29.7, positionY: 0.12, absoluteVelocityX: 12.6, length: 4.5, width: 1.85, height: 1.5, highlighting: 'FOLLOWING' },
             { objectId: 71, classification: 'TRUCK', laneId: 1, positionX: 52.5, positionY: 3.72, absoluteVelocityX: 14.8, length: 9, width: 2.5, height: 3.4, highlighting: 'NONE' },
-            { objectId: 72, classification: 'CAR_WITHOUT_TRAILER', laneId: 3, positionX: 16.2, positionY: -3.58, absoluteVelocityX: 13.9, length: 4.5, width: 1.85, height: 1.5, highlighting: 'NONE' }],
+            { objectId: 72, classification: 'CAR_WITHOUT_TRAILER', laneId: 3, positionX: 16.2, positionY: -3.58, absoluteVelocityX: 13.9, length: 4.5, width: 1.85, height: 1.5, highlighting: 'NONE' },
+            { objectId: 73, classification: 'VAN', laneId: 1, positionX: -3.5, positionY: 3.57, absoluteVelocityX: 14.2, length: 5.4, width: 2, height: 2.3, highlighting: 'NONE' }],
         lanes: [{ laneId: 1, available: true, centerY: 3.52, width: 3.5 }, { laneId: 2, available: true, centerY: 0.02, width: 3.5 },
             { laneId: 3, available: true, centerY: -3.48, width: 3.5 }, { laneId: 4, available: false, centerY: 0, width: 0 }],
         extensions: [] } },
