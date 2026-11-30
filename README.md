@@ -3,6 +3,9 @@
 Apps and supporting tools for BMW iDrive 7 (MGU), installed through **MGU Store**.
 Versions and download links were checked against GitHub Releases on **November 28, 2026**.
 
+**You are welcome to reuse this code** in your own projects. Please credit me if
+you do: see [Use this code](#use-this-code).
+
 ## Apps
 
 | App | Published version | What it does | Source and setup | Download |
@@ -45,6 +48,30 @@ repository **Contents: Read-only** access for installation.
 All current app packages target **iDrive 7**. Several are offline-tested
 prototypes; consult each project's validation and compatibility notes for
 its actual vehicle-testing status.
+
+## Use this code
+
+You are welcome to use my code and notes from this repository in your own
+projects: copy them, change them, build on them. Much of this was worked out
+with AI assistance and a lot of tokens: reading firmware, finding which
+services a car sends, working out what their values mean. Reuse that instead
+of paying for the same work again.
+
+**Please credit me if you use my work.** A line such as "Based on work by
+Raslin777, https://github.com/Raslin777/mgu-private-apps" in your README, your
+app's About text or the file you took is enough.
+
+- This covers what I wrote. Parts that come from other people keep their own
+  licences and credits, and you need to keep those too. The `NOTICE.md`
+  files list them: among others the MIT app kit by cauliflowermossgrape,
+  which the apps here are built with, and Robert Nisipeanu's cluster
+  renderer client (MPL-2.0).
+- Road Sight and HUD Blindspot carry an MIT licence file. Keeping its
+  copyright line in your copy is that licence's one condition, and it is the
+  credit asked for here.
+- It comes as it is, without warranty. These are hobby apps for a car and
+  several have not run on one: read a project's validation notes before you
+  rely on anything in it.
 
 ## App notes
 
