@@ -6,7 +6,8 @@ const scene = require('../apps/road_sight/scene');
 const view = require('../apps/road_sight/view');
 const drive = require('../apps/road_sight/drive');
 const { Steady, pathAt, measureLanes, TIME } = require('../apps/road_sight/steady');
-const { MapAsk, ATTRIBUTE, ROAD, summary, GAP_MS, REST_MS } = require('../apps/road_sight/mapask');
+const { MapAsk, ATTRIBUTE, ROAD, AGAINST, summary, GAP_MS, REST_MS, RETRY_MS } = require('../apps/road_sight/mapask');
+const { lanesOf, idOf } = require('../apps/road_sight/ahead');
 const { Collector } = require('../apps/road_sight/collector');
 const services = require('../apps/road_sight/services');
 const { simulatedDrive } = require('../tools/preview.cjs');
@@ -269,7 +270,7 @@ test('the drive view: a calm road, vehicles as shapes, and only what matters on 
         asked: { asked: 2, answered: 1, failed: 1, state: 'answered', note: '1 link, numbers 17 22, 14 shape points' } });
     const all = texts(details);
     ['SCENE', 'AHEAD IN YOUR LANE', 'Car, braking'].forEach(t => assert.ok(all.indexOf(t) >= 0, t));
-    assert.ok(all.some(t => /^navigation: urban with dividing \| Harbour Road \| next Mill Lane, 300 ft$/.test(t)), JSON.stringify(all.filter(t => /navigation/.test(t))));
+    assert.ok(all.some(t => /^navigation: urban both directions \| Harbour Road \| next Mill Lane, 300 ft$/.test(t)), JSON.stringify(all.filter(t => /navigation/.test(t))));
     assert.ok(all.some(t => /^map: 3 links ahead, 310800 long, 1 beside \| asked 2,.*14 shape points\)$/.test(t)), JSON.stringify(all.filter(t => /^map/.test(t))));
     assert.deepEqual(scene.navText({ nav: null, map: null, asked: { asked: 2, answered: 1, note: '1 link, numbers 17 22' }, camera: [{ sureSent: 87 }], frame: '' }),
         ['map: no path sent | asked 2, answered 1 (1 link, numbers 17 22)', 'camera certainty of the first road user, as sent: 87']);
@@ -285,7 +286,7 @@ test('the drive view: a calm road, vehicles as shapes, and only what matters on 
 
 test('the navigation\'s road type, road name and next junction are read; a motorway is known as one', async () => {
     const data = await simulatedDrive(), m = scene.build(data.snapshot);
-    assert.deepEqual([m.nav.street, m.nav.road, m.nav.next, m.nav.noOncoming, m.nav.fast, m.nav.onRoad, m.nav.guiding], ['URBAN_WITH_DIVIDING', 'Harbour Road', 'Mill Lane, 300 ft', true, false, true, false]);
+    assert.deepEqual([m.nav.street, m.nav.road, m.nav.next, m.nav.noOncoming, m.nav.fast, m.nav.onRoad, m.nav.guiding], ['URBAN_BOTH_DIRECTIONS', 'Harbour Road', 'Mill Lane, 300 ft', false, false, true, false]);
     assert.deepEqual(m.map, { links: 3, side: 1, length: 310800 });
     assert.equal(m.pieces, null);
     assert.equal(typeof m.stamps.camera, 'number'); assert.equal(m.camera.length, 7, 'the camera\'s own list, without BMW\'s');
@@ -301,7 +302,7 @@ test('the navigation\'s road type, road name and next junction are read; a motor
     assert.deepEqual(pieces, { pieces: 2, lines: 3, own: 4, points: 2, first: '1.5 / 0.25', last: '40 / 1' });
 });
 
-test('the map question: asked for a new path only, never twice at once, given up when unanswered, and never written to the log', async () => {
+test('the map question: each link asked about once and both ways, never twice at once, given up when unanswered, and never written to the log', async () => {
     let now = 100000;
     const calls = [], logged = [], answers = [];
     const signals = { async proxy(iface) { return { iface: iface, shutdown() {} }; }, async onAvailable(p, fn) { fn(true); }, async on() {},
@@ -309,40 +310,68 @@ test('the map question: asked for a new path only, never twice at once, given up
     const collector = new Collector(signals, services, { info(t) { logged.push(t); }, warn(t) { logged.push(t); } }, { now: () => now });
     const settings = { on: true };
     const ask = new MapAsk(signals, collector, { info() {}, warn() {} }, { now: () => now, enabled: () => settings.on });
+    const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
     assert.equal(ask.tick(), false); assert.equal(ask.status().state, 'map service not there');
     await collector.start();
     assert.equal(ask.tick(), false); assert.equal(ask.status().state, 'waiting for the path');
     const link = id => ({ linkDescriptor: { tileDescriptor: { productId: 1, tileId: 99, updateRegionId: 2 }, linkId: id }, nextLinks: [], isPositiveDirection: true, length: 5000 });
     const path = ids => collector.note('MapData', 'mpp', { mainPathLinks: ids.map(link), sidePathLinks: [] });
-    path([1, 2, 3, 4, 5, 6, 7, 8]);
+    const lanes = n => [{ direction: 'DIRECTION_BOTH', scope: 'LINK_SCOPE', value: { intValue: n } }];
+    const part = (id, map) => ({ linkDescriptor: link(id).linkDescriptor, range: { start: 0, end: 5000 }, attributeMap: map });
+    const about = call => call.params.linkFilter.map(f => f.linkDescriptor.linkId), ways = call => call.params.linkFilter.map(f => f.isPositiveDirection);
+    path([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     now += GAP_MS;
     assert.equal(ask.tick(), true);
     // first every attribute of the one link the car is on, to learn which number brings what
     assert.equal(calls.length, 1); assert.equal(calls[0].method, 'getDataAttributesForLinks'); assert.match(calls[0].iface, /mapdata\.MapData$/);
-    assert.equal(calls[0].params.linkFilter.length, 1); assert.equal(calls[0].params.linkFilter[0].linkDescriptor.linkId, 1);
-    assert.deepEqual(calls[0].params.linkFilter[0], { linkDescriptor: link(1).linkDescriptor, hasRange: false, range: { start: 0, end: 0 }, isPositiveDirection: true });
+    assert.deepEqual(calls[0].params.linkFilter, [{ linkDescriptor: link(1).linkDescriptor, hasRange: false, range: { start: 0, end: 0 }, isPositiveDirection: true }]);
     assert.deepEqual(calls[0].params.attributeFilter.map(a => a.attributeId), Object.keys(ATTRIBUTE).map(Number));
     assert.equal(ATTRIBUTE[22], 'ShapePoints'); assert.equal(ATTRIBUTE[17], 'NumberOfLanes');
     now += GAP_MS; assert.equal(ask.tick(), false, 'never a second question while one is open');
-    const answer = { linksAttributes: [{ linkDescriptor: link(1).linkDescriptor, range: { start: 0, end: 5000 },
-        attributeMap: { 17: [{ value: { intValue: 3 } }], 22: [{ value: { coordinateListValue: [{}, {}, {}] } }] } }] };
-    answers[0].ok(answer); await Promise.resolve(); await Promise.resolve();
-    assert.deepEqual([ask.status().asked, ask.status().answered, ask.status().note], [1, 1, '1 link, numbers 17 22, 3 shape points']);
+    const answer = { linksAttributes: [part(1, { 17: lanes(3), 22: [{ value: { coordinateListValue: [{}, {}, {}] } }] })] };
+    answers[0].ok(answer); await settle();
+    assert.deepEqual([ask.status().asked, ask.status().answered, ask.status().note, ask.status().links], [1, 1, '1 link, numbers 17 22, 3 shape points', 1]);
     assert.deepEqual(collector.valueOf('MapData', 'getDataAttributesForLinks'), answer, 'the answer is kept and listed like any other value');
-    now += GAP_MS; assert.equal(ask.tick(), false, 'the same path is not asked about again');
-    // the car has driven on: the road's attributes of the links ahead, six at most
-    path([2, 3, 4, 5, 6, 7, 8, 9]);
-    now += 1000; assert.equal(ask.tick(), true);
-    assert.equal(calls[1].params.linkFilter.length, 6); assert.deepEqual(calls[1].params.attributeFilter.map(a => a.attributeId), ROAD);
-    answers[1].ok({ linksAttributes: [] }); await Promise.resolve(); await Promise.resolve();
-    assert.equal(ask.status().note, 'empty');
-    path([3, 4, 5, 6, 7, 8, 9, 10]);
-    now += 1000; assert.equal(ask.tick(), false, 'and not more often than every few seconds');
+    assert.deepEqual(ask.book.numbers, [17, 22], 'the numbers the first question brought back are remembered for the Map page');
+    // then the links ahead the car's way: the ones not known yet, eight links of the path at most
+    assert.equal(ask.tick(), true);
+    assert.deepEqual(about(calls[1]), [2, 3, 4, 5, 6, 7, 8]); assert.ok(ways(calls[1]).every(w => w === true));
+    assert.deepEqual(calls[1].params.attributeFilter.map(a => a.attributeId), ROAD);
+    assert.ok(ROAD.indexOf(22) >= 0 && ROAD.indexOf(17) >= 0 && ROAD.indexOf(31) >= 0, 'shape, lanes and direction of travel');
+    answers[1].ok({ linksAttributes: [2, 3, 4, 5, 6, 7, 8].map(id => part(id, { 17: lanes(2) })) }); await settle();
+    // then the same links the other way: the lanes against
+    now += 1000; assert.equal(ask.tick(), false, 'not more often than every few seconds');
     now += GAP_MS; assert.equal(ask.tick(), true);
+    assert.deepEqual(about(calls[2]), [1, 2, 3, 4, 5, 6, 7, 8]); assert.ok(ways(calls[2]).every(w => w === false), 'asked against the direction the car drives');
+    assert.deepEqual(calls[2].params.attributeFilter.map(a => a.attributeId), AGAINST);
+    // an answer that does not name its links is taken in the order asked
+    answers[2].ok({ linksAttributes: [1, 2, 3, 4, 5, 6, 7, 8].map(id => ({ attributeMap: { 17: lanes(id === 1 ? 1 : 2) } })) }); await settle();
+    now += GAP_MS; assert.equal(ask.tick(), false, 'everything wanted about this path is known: nothing is asked');
+    assert.equal(ask.status().state, 'answered'); assert.equal(ask.status().links, 8);
+    // what the answers mean: three lanes one way and one the other shows that the counts are given per direction
+    const book = ask.book, of = id => book.get(idOf(link(id).linkDescriptor));
+    assert.deepEqual(lanesOf(of(1), true, false), { mine: 3, against: 1, how: 'differ', own: 3, other: 1 });
+    assert.equal(book.proven, true);
+    assert.deepEqual(lanesOf(of(2), true, false), { mine: null, against: null, how: 'unclear', own: 2, other: 2 }, 'two and two could be each way or in all');
+    assert.deepEqual(lanesOf(of(2), true, true), { mine: 2, against: 2, how: 'each way', own: 2, other: 2 });
+    assert.deepEqual(lanesOf(of(1), false, false), { mine: 1, against: 3, how: 'differ', own: 1, other: 3 }, 'driven the other way, the counts change places');
+    // the car has driven on: only the link that has newly come into the path is asked about
+    path([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    now += GAP_MS; assert.equal(ask.tick(), true);
+    assert.deepEqual(about(calls[3]), [9]); assert.deepEqual(ways(calls[3]), [true]);
+    answers[3].ok({ linksAttributes: [] }); await settle();
+    assert.equal(ask.status().note, 'empty');
+    now += GAP_MS; assert.equal(ask.tick(), true);
+    assert.deepEqual(about(calls[4]), [9]); assert.deepEqual(ways(calls[4]), [false]);
+    answers[4].ok({ LinkRequestError: 'LINK_ID_INVALID', linksAttributes: [] }); await settle();
+    assert.equal(ask.status().note, 'refused: LINK_ID_INVALID');
+    now += GAP_MS; assert.equal(ask.tick(), false, 'a link that brought nothing is left alone for a while');
+    now += RETRY_MS; assert.equal(ask.tick(), true);
+    assert.deepEqual(about(calls[5]), [9]);
     // three unanswered questions: a rest; three rests: given up
     for (let round = 0; round < 3; round++) {
         for (let i = 0; i < 3; i++) {
-            answers[answers.length - 1].fail(new Error('timeout')); await Promise.resolve(); await Promise.resolve();
+            answers[answers.length - 1].fail(new Error('timeout')); await settle();
             now += GAP_MS;
             if (i < 2) assert.equal(ask.tick(), true, 'round ' + round + ' question ' + i);
         }
@@ -358,7 +387,7 @@ test('the map question: asked for a new path only, never twice at once, given up
     // where the car is never goes to the log: not as a first value, not by "Log all"
     collector.logAll();
     const text = logged.join('\n');
-    assert.match(text, /first MapData\.mpp: \(location data, not logged\)/); assert.match(text, /MapData\.getDataAttributesForLinks x2: \(location data, not logged\)/);
+    assert.match(text, /first MapData\.mpp: \(location data, not logged\)/); assert.match(text, /MapData\.getDataAttributesForLinks x5: \(location data, not logged\)/);
     assert.ok(!/linkId|tileId|coordinateListValue/.test(text), 'no map link or coordinate in the log');
     assert.equal(summary({ LinkRequestError: 'LINK_ID_INVALID', linksAttributes: [] }), 'refused: LINK_ID_INVALID'); assert.equal(summary({}), 'empty');
     collector.stop();

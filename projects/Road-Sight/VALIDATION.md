@@ -1,14 +1,15 @@
 # Validation
 
-Version 0.6.1, 2026-11-29.
+Version 0.7.0, 2026-11-29.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 55 of 55 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 20 services, 58 subscriptions, 23 pages drawn, details view and drive view drawn, the drive view also with the rounded models |
-| `python tools/build.py` | `dist/road_sight@0.6.1.tgz` built, SDK-free |
+| `node --test tests/*.test.cjs` | 63 of 63 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 20 services, 58 subscriptions, 24 pages drawn, details view and drive view drawn, the drive view also with the rounded models and with the map's road |
+| `python tools/build.py` | `dist/road_sight@0.7.0.tgz` built, SDK-free |
+| The map's road ahead (0.7.0), with answers invented from the interface catalog | the app asks its three questions (everything of the current link, the links ahead, all of them the other way) and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link, three lanes one way and two against. The drive view then draws the two lanes against and the road's line to 240 m; the Map page lists it. **No real answer of the map service has been seen**: the form of these answers is what the catalog and the service's program suggest |
 | Drive view drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 546 of 3.3 million colour values differ, each by 1 step of 255 (details view, 0.5.1: 710) |
 | The rounded models (0.6.1) recorded with the app kit's recorder | the kit's recorder takes the triangle command (its number is the kit's own, 10) and plays it back without error. Played back in JavaScript every triangle is one flat colour with a seam round it: this is why the app uses the rounded models only where the renderer draws. Recording a frame with them takes about 1 ms on the build PC, 0.2 ms with the light models |
 | Time to draw one frame on the build PC, software drawing | drive view 6 to 7 ms, details view 11 to 14 ms, reading the values and the memory 0.06 ms. A comparison only: the head unit is slower and draws differently |
@@ -55,6 +56,33 @@ What the tests cover:
   without, and the own car's roof is light and its rear window dark.
 - Who draws: four quick calls of the loop in a row switch to the rounded
   models and to 30 pictures a second, three slow ones switch back.
+- The map's answers: read whether the map of numbers arrives as an object,
+  a list of pairs or a Map; marks, counts, directions of travel and road
+  types as names or as numbers; shape points marked not valid left out.
+- Lane counts: marked per direction; answered differently each way (which
+  also proves that counts are per direction); read as each way once that is
+  proven or set; left unclear otherwise; all the car's way on a one-way road.
+- The unit of the lengths from the shape and from the path's total; the
+  links' lines joined whatever order their points are stored in; a line
+  that ends where a link has no points or does not join; equal links taken
+  as one stretch, and how long this road's lanes hold.
+- The place on the path: from the navigation's offset before the first link
+  change, counted from the change after; unknown without a speed and when
+  the count overruns the link; a speed in km/h noticed after a few links.
+- The map's lanes in the picture: one lane against on a two-lane road; a
+  missing lane the car's way plus two against where the road's edge is
+  seen; nothing where no edge is seen, with what was added kept for two
+  seconds; a second lane against beyond one the car sees; the car believed
+  where it sees more lanes than the map has; a divider on a divided road;
+  the map's lanes dropped when a vehicle drives the wrong way in one.
+- The road beyond the camera: follows the map's line after 600 ms of
+  agreement and grows into the distance; not used where the line bends and
+  the camera sees a straight road, without a place on the path, or with
+  too little line left; ends where the road turns away.
+- The map question: each link once and both ways, the links found by name
+  or by order, a link that brought nothing left alone for half a minute.
+- The Map page: its states in words, the lanes and stretches, the values as
+  sent, nothing cut off, and no coordinate or link number on it.
 - The drive view: its texts, more than 200 shapes, nothing under the strip
   the display covers, the whole own car in the picture; the details view
   still shows the panel and the numbers.
@@ -274,6 +302,23 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
+- **Everything of 0.7.0 that comes from the map.** No answer of the map
+  service has been seen, on this car or any other. Not known: whether the
+  service runs on the test car and lets an app call it; whether a link can
+  be asked about against its direction of travel, and what comes back for a
+  one-way link; how a lane count is marked and what a count marked for both
+  directions means (the app waits for proof before it draws one); the unit
+  of the lengths and of the ranges on a link; the order of a link's shape
+  points (the app does not depend on it where two links join); how lane
+  types, lane connections and the driving side are written; whether the
+  path's first link is the one the car is on, and how soon after a junction
+  a new path arrives; whether the navigation's "offset" is a share of the
+  link and along which direction; how exact the map's line is.
+- The rules that place the map's lanes (yellow or double line: no more lanes
+  your way on that side; road edge: the road ends there) are this app's
+  own and fit roads marked the American way. Elsewhere they will add less.
+- Every time and distance of the new parts (600 ms of agreement, 0.2 rad of
+  tolerance, 240 m of road, 40 m of overrun) is an estimate.
 - **The rounded models (0.6.1) have not been seen on a head unit.** That its
   renderer blends the corner colours of a triangle is read from the
   renderer's source. Whether the test car has the renderer installed is not
@@ -295,8 +340,8 @@ does show an Assisted Driving View:**
   packages; the car's own software version is not known.
 - **The question to the map service:** whether an app may call it, whether
   the attribute numbers are the ones read from the program's name table
-  (ShapePoints 22, NumberOfLanes 17, Curvature 10 and so on), and what an
-  answer looks like. Nothing is drawn from it.
+  (ShapePoints 22, NumberOfLanes 17, TravelDirection 31 and so on), and
+  what an answer looks like.
 - `RoadOutputAssistedDrivingView`: whether this car sends it. The head unit
   has no program for it, and it probably belongs to newer cars.
 - The camera's certainty per road user (`ObjectProbability`): taken as per

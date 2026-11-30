@@ -9,6 +9,8 @@ const { Collector } = require('../apps/road_sight/collector');
 const { draw, pages } = require('../apps/road_sight/view');
 const { readLight, lightTrail, build } = require('../apps/road_sight/scene');
 const { Steady } = require('../apps/road_sight/steady');
+const { MapAsk } = require('../apps/road_sight/mapask');
+const { Book, Place, read, pathOf } = require('../apps/road_sight/ahead');
 
 // ---- an invented moment on a three-lane road ----
 // A line the way the test car sends one: the angle in degrees, one curve piece, and "invalid" flags
@@ -31,8 +33,8 @@ const USERS = [
     [27.5, 0.1, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 12.6, 0.01, 'REGULAR_BRAKING', 'NO_FLASHING'],
     [48, 3.7, 'TRUCK_BUS_VAN', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_NEXT_LANE_LEFT', 14.8, 0.02, 'NO_BRAKING', 'NO_FLASHING'],
     [14, -3.6, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_NEXT_LANE_RIGHT', 13.9, 0.0, 'NO_BRAKING', 'FLASHING_LEFT'],
-    [62, 8.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 13.3, 3.13, 'NO_BRAKING', 'NO_FLASHING'],
-    [36, 9.1, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 12.1, 3.14, 'NO_BRAKING', 'NO_FLASHING'],
+    [62, 7.1, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 13.3, 3.13, 'NO_BRAKING', 'NO_FLASHING'],
+    [36, 10.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 12.1, 3.14, 'NO_BRAKING', 'NO_FLASHING'],
     [22, -7.2, 'PEDESTRIAN', 'STATIONARY_OR_PARKING_OBJECT_UNKNOWN', 'INITIALIZATION_UNKNOWN', 0.1, 0, 'NO_BRAKING', 'NO_FLASHING'],
     [80, 0.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 15.2, 0.03, 'NO_BRAKING', 'NO_FLASHING']
 ];
@@ -105,7 +107,7 @@ const SAMPLES = {
         triggerPresentClassLimitSpeed: 0, displaySpeedNPIDistance: 253, controlSLIWarning: 0 },
     // the navigation's word on the road, and the map's path ahead (names and numbers invented)
     'CurrentLinkInfo|currentLinkInfo': { valid: true, link: { tileDescriptor: { productId: 1, tileId: 545554321, updateRegionId: 12 }, linkId: 4711 },
-        adasStreetType: 'URBAN_WITH_DIVIDING', functionalRoadClass: 'SECOND_CLASS_ROAD', vssGantryPresence: 'UNKNOWN', gantryId: 0, offset: 0.4, vehicleOrientation: true },
+        adasStreetType: 'URBAN_BOTH_DIRECTIONS', functionalRoadClass: 'SECOND_CLASS_ROAD', vssGantryPresence: 'UNKNOWN', gantryId: 0, offset: 0.4, vehicleOrientation: true },
     'Guidance|currentRoad': { elements: [{ text: 'Harbour Road' }] },
     'Guidance|nextIntersection': { intersection: { elements: [{ text: 'Mill Lane' }] }, serviceIcons: [], distance: { distance: '300', unit: 'FEET', rawDistance: 91.4 } },
     'Guidance|guidanceState': 'INACTIVE',
@@ -118,6 +120,36 @@ const SAMPLES = {
     'ParkDistanceInformation|RearDistanceNotificationPDC2': { gapBarrierSector1PDCRSLH: 121, gapBarrierSector2PDCRSLH: 163, gapBarrierSector3PDCRSLH: 253,
         gapBarrierSector4PDCRSLH: 253, gapBarrierSector1PDCRSRH: 253, gapBarrierSector2PDCRSRH: 253, gapBarrierSector3PDCRSRH: 253, gapBarrierSector4PDCRSRH: 253 }
 };
+// ---- an invented map of the road ahead ----
+// What the navigation's map service might answer about the three links of the path above. The road
+// runs north from an invented point in the open sea, bends gently to the right as the camera's
+// lines do, and more sharply 180 to 330 m along the path. Three lanes the car's way and two
+// against on the first two links, two and two on the third, which also has a traffic light.
+const MAP_LINKS = { 4711: { from: 0, to: 184, mine: 3, against: 2 }, 4712: { from: 184, to: 705, mine: 3, against: 2, turned: true }, 4719: { from: 705, to: 3108, mine: 2, against: 2, light: true } };
+function mapPoint(s) {
+    // the place of the path at a distance along it: walked in small steps, turning as the road does
+    let x = 0, y = 0, heading = Math.PI / 2;
+    for (let d = 0; d < s; d += 1) { heading += (d >= 180 && d < 330 ? -0.004 : d < 180 ? -0.0009 : 0) * 1; x += Math.cos(heading); y += Math.sin(heading); }
+    return { coordinatesValid: true, heightValid: false, longitude: 0.01 + x / (111320 * Math.cos(0.01 * Math.PI / 180)), latitude: 0.01 + y / 110540, height: { unit: 'METER', displayLength: 0, rawLengthMeter: 0 } };
+}
+function mapAnswer(params) {
+    const value = (mark, v) => ({ scope: 'LINK_SCOPE', direction: mark, range: { start: 0, end: 0 }, source: 'CORE_MAP', liveLayerProductId: 0, value: v });
+    const wanted = params.attributeFilter.map(a => a.attributeId);
+    return { linksAttributes: params.linkFilter.map(f => {
+        const link = MAP_LINKS[f.linkDescriptor.linkId], mine = f.isPositiveDirection, all = {}, step = link.to - link.from > 1000 ? 60 : 15, points = [];
+        for (let s = link.from; s < link.to; s += step) points.push(mapPoint(s));
+        points.push(mapPoint(link.to));
+        all[17] = [value(mine ? 'DIRECTION_POSITIVE' : 'DIRECTION_NEGATIVE', { intValue: mine ? link.mine : link.against })];
+        all[31] = [value('DIRECTION_BOTH', { travelDirectionValue: 'BOTH_DIRECTIONS' })];
+        all[28] = [value('DIRECTION_BOTH', { adasStreetTypeValue: 'URBAN_BOTH_DIRECTIONS' })];
+        all[22] = [value('DIRECTION_BOTH', { coordinateListValue: link.turned ? points.reverse() : points })];
+        all[12] = [value('DIRECTION_BOTH', { intValue: 1 })];
+        if (link.light) all[30] = [value('DIRECTION_POSITIVE', { trafficLightValue: { trafficLightType: 'INTERSECTION', trafficLightLocations: ['OVERHEAD'] } })];
+        const map = {};
+        wanted.forEach(id => { if (all[id]) map[id] = all[id]; });
+        return { linkDescriptor: f.linkDescriptor, attributeMap: map, range: { start: 0, end: (link.to - link.from) * 100 } };
+    }) };
+}
 const PERIOD = { LaneBoundaries: 60, Lanes: 60, DAADataServer: 100, SichtAbsicht: 100, ObjectRecognitionFrontCamera2: 60, SignRecognitionFrontCamera: 100, TrafficLightRecognitionFrontCameraLegacy: 60,
     GapVehicleAhead: 60, Weather: 200, TrafficSignRecognition: 500, ParkDistanceInformation: 1000, CurrentLinkInfo: 2000, Guidance: 2000, MapData: 2000 };
 
@@ -125,19 +157,30 @@ const PERIOD = { LaneBoundaries: 60, Lanes: 60, DAADataServer: 100, SichtAbsicht
 // what it holds at the end, and how long each traffic-light colour code lasted.
 async function simulatedDrive(only) {
     let now = 0;
-    const handlers = {}, quiet = { info() {}, warn() {} }, trail = lightTrail();
+    const handlers = {}, quiet = { info() {}, warn() {} }, trail = lightTrail(), book = new Book();
     const signals = { async proxy(iface) { return { iface: iface }; },
         async onAvailable(p, fn) { fn(!!PERIOD[p.iface.split('.').pop()]); },
-        async on(p, name, fn) { handlers[p.iface.split('.').pop() + '|' + name] = fn; } };
+        async on(p, name, fn) { handlers[p.iface.split('.').pop() + '|' + name] = fn; },
+        call(p, method, params) { return Promise.resolve(mapAnswer(params)); } };
     const collector = new Collector(signals, services, quiet, { now: () => now, logFirst: () => false,
         onValue: (service, member, value, at) => { if (member === 'RecognitionTrafficLightCamera') trail.note(readLight(value), at); } });
     await collector.start();
-    for (now = 0; now <= 60000; now += 20) Object.keys(SAMPLES).forEach(key => {
-        if (only && only.indexOf(key.split('|')[0]) < 0) return;
-        if (now % PERIOD[key.split('|')[0]] === 0 && handlers[key]) handlers[key](SAMPLES[key]);
-    });
+    // the app's own question to the map service, asked once a second as in the app and answered from the invented map
+    const ask = new MapAsk(signals, collector, quiet, { now: () => now, book: book });
+    for (now = 0; now <= 60000; now += 20) {
+        Object.keys(SAMPLES).forEach(key => {
+            if (only && only.indexOf(key.split('|')[0]) < 0) return;
+            if (now % PERIOD[key.split('|')[0]] === 0 && handlers[key]) handlers[key](SAMPLES[key]);
+        });
+        if (now % 1000 === 0 && ask.tick()) { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); }
+    }
     now = 60040;
-    return { snapshot: collector.snapshot(), trail: trail.list() };
+    // the road ahead at this one moment: the car is where the navigation's offset puts it on the first link
+    const path = pathOf(collector.valueOf('MapData', 'mpp')), place = new Place();
+    place.path(path); place.current(collector.valueOf('CurrentLinkInfo', 'currentLinkInfo'));
+    place.move(13.4, now - 40); place.move(13.4, now);
+    const ahead = read(book, place, path, now, { asked: ask.status(), offered: path.length ? true : null, stamp: collector.countOf('MapData', 'mpp') });
+    return { snapshot: collector.snapshot(), trail: trail.list(), ahead: ahead, book: book };
 }
 async function simulated(only) { return (await simulatedDrive(only)).snapshot; }
 async function main() {
@@ -148,20 +191,24 @@ async function main() {
     const list = pages(snap, false);
     // `details` false draws the scene's drive view, from a memory that has seen this one moment; `smooth` with the
     // rounded models, as the head unit's own renderer draws them
-    const shot = (name, snapshot, page, details, smooth) => {
-        const cv = new Canvas(1600, 520), steady = new Steady();
-        // the memory has seen this moment for half a second before the frame that is drawn
-        if (page === 0) [4538, 4604, 4670, 4736, 4802, 4868, 4934].forEach(at => steady.update(build(snapshot), at));
+    const shot = (name, snapshot, page, details, smooth, map) => {
+        const cv = new Canvas(1600, 520), steady = new Steady(), ahead = snapshot === snap && map !== false ? drive.ahead : null;
+        // the memory has seen this moment for a second and a half before the frame that is drawn: the map's
+        // line is believed only after it has agreed with the camera for a while, and the road then grows into the distance
+        // (each of these frames counts as a new message from the car, or the road users would be taken as lost)
+        if (page === 0) for (let at = 3482, i = 1; at < 5000; at += 66, i++) steady.update(Object.assign(build(snapshot), { ahead: ahead, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
         draw(cv, { snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 5000, trail: snapshot === snap ? drive.trail : [],
-            steady: steady, details: details !== false, smooth: smooth === true });
+            steady: steady, details: details !== false, smooth: smooth === true, ahead: ahead, asked: ahead ? ahead.asked : null });
         fs.writeFileSync(path.join(dir, name + '.png'), cv.png());
     };
     const find = name => list.findIndex(p => p.kind === 'service' && p.iface.split('.').pop() === name);
     shot('scene', snap, 0, false, true);
     shot('scene-light', snap, 0, false, false);
+    shot('scene-no-map', snap, 0, false, true, false);
     shot('details', snap, 0);
     shot('scene-waiting', await simulated([]), 0, false);
-    shot('overview', snap, 1);
+    shot('map', snap, list.findIndex(p => p.kind === 'map'));
+    shot('overview', snap, list.findIndex(p => p.kind === 'overview'));
     shot('signs', snap, find('SignRecognitionFrontCamera'));
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }

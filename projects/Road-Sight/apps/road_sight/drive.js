@@ -11,11 +11,12 @@ const mesh = require('./mesh');
 
 const W = 1600, H = 520, TOP = 30;   // the display covers the top 30 px
 const FAR = 115, BEHIND = -13;       // metres of road drawn ahead of and behind the car's zero point
+const FAR_MOST = 260, LANE_FADE = 30;   // with the map's line the road is drawn further; a lane from the map fades out over this length where it ends
 // The viewpoint: behind and above the own car, looking down the road.
 const CAM = { back: 21, up: 5.4, pitch: 0.24, focal: 1400, cx: 800, horizon: 44, near: 2.5 };
 const COS = Math.cos(CAM.pitch), SIN = Math.sin(CAM.pitch), CY = CAM.horizon + CAM.focal * Math.tan(CAM.pitch);
 const EGO_NOSE = 0.6;
-const P = { top: '#05070a', haze: '#151b22', ground: '#0b0e12', road: '#1e242c', own: '#262d37', against: '#231a1d', shoulder: '#14181d',
+const P = { top: '#05070a', haze: '#151b22', ground: '#0b0e12', road: '#1e242c', own: '#262d37', against: '#231a1d', shoulder: '#14181d', median: '#10151a',
     line: '#d9dfe6', yellow: '#e4b93d', kerb: '#7f8995', warn: '#ff4b3e', amber: '#ffb62a',
     body: '#8f98a3', person: '#cfd5dc', cargo: '#a9b1bb', under: '#090b0e', glass: '#1b222b', ego: '#e3e8ee', egoGlass: '#18202a',
     brake: '#ff3a2f', brakeOff: '#7c211d', head: '#fff1c9', blink: '#ffab1f', follow: '#35c49a', accent: '#4a93ff',
@@ -44,8 +45,9 @@ function mix(a, b, t) {
 function shade(hex, k) { return k >= 1 ? mix(hex, '#ffffff', k - 1) : mix('#000000', hex, k); }
 // How much of a thing at this distance is lost in the haze, 0 to 1. `sight` is how far the camera says it
 // can see, when that is less than the road drawn: fog and heavy rain close the picture in.
-let sight = FAR;
-function haze(x) { const from = Math.min(38, sight * 0.3), t = clamp((x - from) / (Math.min(110, sight) - from), 0, 1); return t * t * (3 - 2 * t) * 0.94; }
+// `depth` is how far the road is drawn: FAR as the camera sees it, further where the map's line carries it on.
+let sight = FAR, depth = FAR;
+function haze(x) { const from = Math.min(38, sight * 0.3), t = clamp((x - from) / (Math.min(depth - 5, sight) - from), 0, 1); return t * t * (3 - 2 * t) * 0.94; }
 function quad(cv, p, colour) {
     let area = 0;
     for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4]; if (!a || !b) return; area += a[0] * b[1] - b[0] * a[1]; }
@@ -64,22 +66,30 @@ function drawSky(cv) {
     cv.gradientRect(0, CAM.horizon, W, 110, [[0, P.haze], [1, P.ground]]);
     cv.fillRect(0, CAM.horizon + 110, W, H - CAM.horizon - 110, P.ground);
 }
-// A strip of road surface between two sideways positions, each a function of the distance ahead.
-function band(cv, ya, yb, colour) {
+// A strip of road surface between two sideways positions, each a function of the distance ahead, up to `end` metres.
+function band(cv, ya, yb, colour, end) {
+    const last = Math.min(depth, end || depth);
     let prev = null, x = BEHIND;
     for (let guard = 0; guard < 200; guard++) {
         const pa = project(x, ya(x), 0), pb = project(x, yb(x), 0), cur = pa && pb ? [pa, pb] : null;
         if (prev && cur) quad(cv, [prev[0], [cur[0][0], cur[0][1] - 1], [cur[1][0], cur[1][1] - 1], prev[1]], colour(x));
         prev = cur;
-        if (x >= FAR) break;
-        x = Math.min(x + step(x), FAR);
+        if (x >= last) break;
+        x = Math.min(x + step(x), last);
     }
 }
+// Where a lane from the map ends, in metres ahead (never so near that it would flicker at the car); 0: it runs on.
+function endOf(l) { return typeof l.to === 'number' ? Math.max(l.to, 45) : 0; }
 function drawLanes(cv, road) {
     road.lanes.forEach(l => {
-        // a lane the car reports, or (darker, and without lines) road that must be there because a vehicle drives on it
-        const tone = l.kind === 'oncoming' ? P.against : l.kind === 'shoulder' || l.guess ? P.shoulder : l.own ? P.own : P.road, there = mix(P.ground, tone, l.alpha);
-        band(cv, x => l.y + l.wide / 2 + pathAt(road, x), x => l.y - l.wide / 2 + pathAt(road, x), x => mix(there, P.haze, haze(x)));
+        // a lane the car reports; one the map adds (a shade darker); a divider; or (darker, and without lines) road
+        // that must be there because a vehicle drives on it
+        const tone = l.kind === 'oncoming' ? P.against : l.kind === 'median' ? P.median : l.kind === 'shoulder' || l.guess ? P.shoulder : l.own ? P.own : P.road;
+        const there = mix(P.ground, tone, l.alpha * (l.map ? 0.88 : 1)), end = endOf(l);
+        band(cv, x => l.y + l.wide / 2 + pathAt(road, x), x => l.y - l.wide / 2 + pathAt(road, x),
+            x => mix(end ? mix(there, P.ground, (x - (end - LANE_FADE)) / LANE_FADE) : there, P.haze, haze(x)), end);
+        // a divider has a kerb on each side
+        if (l.kind === 'median') [1, -1].forEach(d => solid(cv, road, l.y + d * l.wide / 2, mix(P.road, P.kerb, l.alpha * 0.8), end || depth));
     });
 }
 // One piece of a line on the road, 15 cm wide, from x1 to x2; a thin stroke where it is too far to have a width.
@@ -91,22 +101,26 @@ function piece(cv, road, y, x1, x2, colour) {
     if (Math.abs(a[0] - b[0]) < 1.7) cv.line((a[0] + b[0]) / 2, a[1], (c[0] + d[0]) / 2, c[1], 1.5, tone);
     else quad(cv, [a, b, c, d], tone);
 }
+// An unbroken line along the road at a sideways position, up to `last` metres ahead.
+function solid(cv, road, y, tone, last) {
+    let x = BEHIND;
+    for (let guard = 0; guard < 200 && x < last; guard++) { const next = Math.min(x + step(x), last); piece(cv, road, y, x, next, tone); x = next; }
+}
 // The lines between the lanes. Dashes move towards the car as it drives.
 function drawEdges(cv, road, travel) {
     road.edges.forEach(e => {
-        const warn = e.state === 'near' ? P.amber : e.state ? P.warn : '';
+        const warn = e.state === 'near' ? P.amber : e.state ? P.warn : '', last = Math.min(depth, endOf(e) || depth);
         const tone = mix(P.road, warn || (e.colour === 'YELLOW' ? P.yellow : /EDGE|CURB/.test(e.type) ? P.kerb : P.line), e.alpha);
         (/DOUBLE|MULTIPLE/.test(e.type) ? [-0.13, 0.13] : [0]).forEach(shift => {
             if (e.type === 'DASHED' || e.type === 'DOTTED') {
                 const period = e.type === 'DOTTED' ? 4 : 12, on = e.type === 'DOTTED' ? 1.2 : 4, slide = ((travel || 0) % period + period) % period;
-                for (let d = Math.floor(BEHIND / period) * period - slide; d < FAR; d += period) {
-                    const from = Math.max(d, BEHIND), to = Math.min(d + on, FAR);
+                for (let d = Math.floor(BEHIND / period) * period - slide; d < last; d += period) {
+                    const from = Math.max(d, BEHIND), to = Math.min(d + on, last);
                     if (to - from > 0.3) piece(cv, road, e.y + shift, from, to, tone);
                 }
                 return;
             }
-            let x = BEHIND;
-            for (let guard = 0; guard < 200 && x < FAR; guard++) { const next = Math.min(x + step(x), FAR); piece(cv, road, e.y + shift, x, next, tone); x = next; }
+            solid(cv, road, e.y + shift, tone, last);
         });
     });
 }
@@ -243,7 +257,7 @@ function fadeOf(there, far) {
 }
 // One road user as a rounded model, lit smoothly: for the head unit's own renderer (see mesh.js).
 function smoothUser(cv, u, now, following) {
-    if (u.x < BEHIND + 1 || u.x > FAR) return;
+    if (u.x < BEHIND + 1 || u.x > depth) return;
     const there = clamp(u.alpha, 0, 1), far = haze(u.x), mid = project(u.x, u.y, 0), side = project(u.x, u.y + u.wid, 0);
     if (!mid || !side) return;
     const mark = u.mark === 'WARNING' ? P.warn : u.mark === 'FOLLOWING' || (u.lead && following) ? P.follow : '';
@@ -263,7 +277,7 @@ function smoothEgo(cv, car, change, now) {
     mesh.drawModel(cv, mesh.modelOf('car', true), o, project, EYE, mesh.paints(RGB.ego, RGB.egoGlass, o, Math.floor((now || 0) / 350) % 2 === 0), [0, 0, 0, 0]);
 }
 function drawUser(cv, u, now, following) {
-    if (u.x < BEHIND + 1 || u.x > FAR) return;
+    if (u.x < BEHIND + 1 || u.x > depth) return;
     const there = clamp(u.alpha, 0, 1), far = haze(u.x), tint = c => mix(mix(P.road, c, there), P.haze, far);
     const mid = project(u.x, u.y, 0);
     if (!mid) return;
@@ -322,7 +336,7 @@ function drawWeather(cv, w, now) {
 }
 function drawSign(cv, sign) {
     const foot = project(sign.x, sign.y, 0), top = project(sign.x, sign.y, sign.z);
-    if (!foot || !top || sign.x > FAR) return;
+    if (!foot || !top || sign.x > depth) return;
     const r = Math.max(9, Math.min(30, CAM.focal * 0.7 / top[2]));
     cv.line(foot[0], foot[1], top[0], top[1], Math.max(1.5, r * 0.13), P.pole);
     base.signIcon(cv, top[0], top[1], r, sign);
@@ -371,7 +385,8 @@ function drawLeadTag(cv, m, view) {
 // flat-sided ones, which the head unit can also draw by itself.
 function drawDrive(cv, m, view, now, smooth) {
     const road = view.road;
-    sight = m.sky && m.sky.reach ? clamp(m.sky.reach, 30, FAR) : m.sky && m.sky.kind === 'fog' ? 70 : FAR;
+    depth = clamp(view.depth || FAR, FAR, FAR_MOST);
+    sight = m.sky && m.sky.reach ? clamp(m.sky.reach, 30, depth) : m.sky && m.sky.kind === 'fog' ? 70 : depth;
     drawSky(cv);
     drawLanes(cv, road);
     drawEdges(cv, road, view.travel);

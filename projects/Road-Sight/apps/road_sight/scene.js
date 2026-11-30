@@ -511,11 +511,7 @@ function sky(snapshot) {
 // it is a motorway, where there are no pedestrians and no traffic lights. The road's name and the
 // next junction come from the route guidance service. Fields: sent on subscribing and on a change,
 // so they are used whatever their age. None of this has been seen on a car.
-const STREET = { 1: 'RAIL', 2: 'TRAFFIC_CALMED_ZONE_BOTH_DIRECTIONS', 3: 'TRAFFIC_CALMED_ZONE_ONEWAY', 4: 'RESIDENTAL_AREA_BOTH_DIRECTIONS',
-    5: 'RESIDENTAL_AREA_ONEWAY', 6: 'URBAN_BOTH_DIRECTIONS', 7: 'URBAN_ONEWAY', 8: 'URBAN_WITH_DIVIDING', 9: 'CITY_MOTORWAY',
-    10: 'CITY_MOTORWAY_WITH_DIVIDING', 11: 'HIGHWAY', 12: 'HIGHWAY_WITH_DIVIDING', 13: 'FEDERAL_HIGHWAY', 14: 'FEDERAL_HIGHWAY_WITH_DIVIDING',
-    15: 'FEDERAL_HIGHWAY_ENTRY', 16: 'FEDERAL_HIGHWAY_EXIT', 17: 'FEDERAL_HIGHWAY_ENTRY_AND_EXIT', 18: 'MOTORWAY', 19: 'MOTORWAY_ENTRY',
-    20: 'MOTORWAY_EXIT', 21: 'MOTORWAY_ENTRY_AND_EXIT', 22: 'FERRY', 23: 'RACE_COURSE' };
+const { STREET, lanesText } = require('./ahead');
 const DISTANCE_UNIT = { 1: 'km', 2: 'mi', 3: 'mi', 4: 'm', 5: 'yd', 6: 'ft', KM: 'km', MILE_UK: 'mi', MILE_US: 'mi', METER: 'm', YARD: 'yd', FEET: 'ft' };
 const GUIDING = ['INACTIVE', 'CALCULATING_ROUTE', 'ACTIVE'];
 // A name the navigation gives as a list of pieces (texts, spaces, icons): the texts, joined.
@@ -1070,6 +1066,14 @@ function navText(m) {
     if (n) rows.push('navigation: ' + [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean).join(' | '));
     if (m.map || a) rows.push('map: ' + [m.map ? m.map.links + ' links ahead, ' + Math.round(m.map.length) + ' long, ' + m.map.side + ' beside' : 'no path sent',
         a ? 'asked ' + a.asked + ', answered ' + a.answered + (a.note ? ' (' + a.note + ')' : a.state ? ' (' + a.state + ')' : '') : ''].filter(Boolean).join(' | '));
+    // what the map says of this stretch (m.road, from ahead.js), and what the drive view draws from it (m.mapped, from steady.js)
+    const r = m.road, here = r && r.here, d = m.mapped;
+    if (here && here.known) rows.push('map lanes: ' + [lanesText(here), here.to !== null && here.to !== undefined ? 'for ' + Math.round(here.to) + ' m' : '',
+        r.place && r.place.into !== null ? Math.round(r.place.into) + ' m into the stretch' : 'place not known'].filter(Boolean).join(' | '));
+    if (r && d) {
+        const drawn = [d.mine ? d.mine + (d.mine === 1 ? ' lane' : ' lanes') + ' your way' : '', d.against ? d.against + ' against' : '', d.divider ? 'a divider' : '', d.line ? 'the line of the road' : ''].filter(Boolean);
+        rows.push('drawn from the map: ' + (drawn.length ? drawn.join(', ') : 'nothing') + (!d.mine && !d.against && !d.divider && d.why ? ' (' + d.why + ')' : '') + (!d.line && d.lineWhy ? ' | no line: ' + d.lineWhy : ''));
+    }
     if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +
         (m.pieces.points ? ', first centre line ' + m.pieces.points + ' points from ' + m.pieces.first + ' to ' + m.pieces.last : ''));
     const first = list(m.camera)[0];

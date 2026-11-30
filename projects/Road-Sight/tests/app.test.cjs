@@ -127,7 +127,7 @@ test('flatten names every value, summarises lists and prints bytes as hex', () =
     assert.equal(oneLine({ a: Buffer.from([1, 255]) }, 80), '{"a":"hex:01ff"}');
 });
 
-test('pages: scene first, then overview, one page per service; live-only filters; long values split into parts', async () => {
+test('pages: scene first, then the map\'s road ahead, the overview, one page per service; live-only filters; long values split into parts', async () => {
     const signals = fakeSignals();
     const collector = new Collector(signals, services, quiet, { logFirst: () => false });
     await collector.start();
@@ -136,13 +136,14 @@ test('pages: scene first, then overview, one page per service; live-only filters
     signals.handlers[s.iface + '|' + s.events[0]](big);
     const snap = collector.snapshot();
     const all = view.pages(snap, false), live = view.pages(snap, true);
-    assert.equal(all[0].kind, 'scene'); assert.equal(all[1].kind, 'overview');
+    assert.deepEqual(all.slice(0, 3).map(p => p.kind), ['scene', 'map', 'overview']);
     const overview = all.filter(p => p.kind === 'overview').length;
-    assert.equal(all.length, 1 + overview + services.length); assert.equal(live.length, 1 + overview + 1);
+    assert.equal(all.length, 2 + overview + services.length); assert.equal(live.length, 2 + overview + 1);
     const cv = stubCanvas();
     const kinds = [];
     for (let page = 0; page < all.length; page++) kinds.push(view.draw(cv, { snapshot: snap, liveOnly: false, page, scroll: 0, now: 0 }).kind);
-    assert.deepEqual(kinds.slice(0, 2), ['scene', 'overview']);
+    assert.deepEqual(kinds.slice(0, 3), ['scene', 'map', 'overview']);
+    assert.ok(texts(cv).indexOf('Waiting for the navigation\'s map service.') >= 0, 'the Map page without anything from the map says so');
     for (const svc of services) assert.ok(texts(cv).some(t => t === svc.name.slice(0, 40) || t === svc.name.slice(0, 44)), svc.name);
     const part = stubCanvas();
     const at = view.draw(part, { snapshot: snap, liveOnly: true, page: 99, scroll: 1, now: 0 });
@@ -228,8 +229,12 @@ test('main: background collects without a screen; buttons page, filter and log; 
     assert.ok(title().some(t => /^So far: green /.test(t)), 'which shows the colours seen so far');
     buttons.BTN_SCENE(); frame(); assert.equal(settings.get('details'), false); assert.ok(title().indexOf('SCENE') < 0, 'and back');
     buttons.BTN_SCENE(); frame();
+    // Next from the scene: the map's road ahead. The map service is there in this test but has sent nothing.
+    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('MAP') >= 0, 'Next goes to the Map page');
+    assert.ok(title().indexOf('The map service is there but has sent no path yet.') >= 0, JSON.stringify(title()));
+    assert.deepEqual([bg.road(clock).state, bg.road(clock).offered, bg.road(clock).here], ['no path', true, null]);
     const before = frames.length;
-    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'Next goes to the overview');
+    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'and on to the overview');
     clock += 150; frame(); assert.equal(frames.length, before + 1, 'a list page is not redrawn that often');
     clock += 400; frame(); assert.equal(frames.length, before + 2);
     // the overview takes as many pages as the services need; the first service's page comes after them
@@ -237,7 +242,7 @@ test('main: background collects without a screen; buttons page, filter and log; 
     for (let i = 0; i < overviews; i++) buttons.BTN_NEXT();
     frame(); assert.ok(title().indexOf(services[0].name) >= 0);
     buttons.BTN_MORE(); frame();
-    for (let i = 0; i <= overviews; i++) buttons.BTN_PREV();
+    for (let i = 0; i <= overviews + 1; i++) buttons.BTN_PREV();   // back over the overview and the Map page
     frame(); assert.ok(title().indexOf('SCENE') >= 0);
     buttons.BTN_PREV(); frame(); assert.ok(title().indexOf(services[services.length - 1].name.slice(0, 44)) >= 0, 'Previous wraps to the last page');
     buttons.BTN_LIVE(); assert.equal(settings.get('liveOnly'), true); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
@@ -248,6 +253,8 @@ test('main: background collects without a screen; buttons page, filter and log; 
     // the map question: asked once a second from the background, never without a path from the map service
     assert.equal(timers.length, 1); assert.equal(timers[0].ms, 1000);
     timers[0].fn(); assert.equal(bg.asked().asked, 0); assert.equal(bg.asked().state, 'waiting for the path');
+    assert.equal(settings.get('mapEachWay'), false, 'how a lane count for both directions is read is not decided before the map has shown it');
+    assert.equal(settings.get('mapRoad'), true, 'drawing from the map is on unless switched off');
     settings.set('mapAsk', false); timers[0].fn(); assert.equal(bg.asked().state, 'switched off');
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);

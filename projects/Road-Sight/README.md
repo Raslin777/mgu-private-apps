@@ -14,8 +14,8 @@ on that car on 2026-11-29** (the owner's report, without photos): BMW's own
 scene for the Assisted Driving View arrives, the road users taken from it and
 the hands-off plate showed, object types, weather and distances were right,
 and the lines looked much better. The picture was restless: it "constantly
-readjusted". **0.6.0, which is built to cure that, and 0.6.1 have not run on a
-car.**
+readjusted". **0.6.0, which is built to cure that, 0.6.1 and 0.7.0 have not run
+on a car.**
 
 ## The scene page
 
@@ -27,7 +27,10 @@ them, and the app remembers which one you left it in.
 ![Drive view](preview/scene.png)
 
 Drawn by `tools/preview.cjs` with the app's own drawing code and **invented
-values**. This is not a capture from a car.
+values**. This is not a capture from a car. The two lanes against on the left
+and the road beyond the camera's reach come from invented answers of the
+navigation's map: see
+[Lanes and the road ahead](#lanes-and-the-road-ahead-from-070).
 
 The app opens on this view: a calm picture of the road, seen from behind and
 above your own car. The lanes are a plain surface that fades into the distance,
@@ -412,21 +415,28 @@ services is not known, and each is optional.
 |---|---|---|
 | `CurrentLinkInfo` (`0xFB23`) | the type of the road you are on: one-way or two-way, divided or not, urban, motorway, slip road | the rules of the drive view (above) |
 | `Guidance` (`0xFB1A`), five fields | the road's name, the next junction and its distance, whether you are on a mapped road, whether route guidance runs, the lane arrows before a turn | name and junction on the drive view; the rest on its list page |
-| `MapData` (`0xFB16`), field `mpp` | the most probable path: the road you are expected to take, as a chain of map links | counted in the small print; asked about (below) |
+| `MapData` (`0xFB16`), field `mpp` | the most probable path: the road you are expected to take, as a chain of map links | asked about, and drawn from (below) |
 | `RoadOutputAssistedDrivingView` (`0x31AE`) | the road as connected lane pieces, which the assistance computer of newer cars sends | counted and shown as sent; nothing is drawn from it before it has been seen |
 
 **The one question the app asks.** Everything else it only listens to. The
 head unit runs a program, `mapdataservice`, whose package describes it as an
 API for apps "to access MPP Structure and attributes". The path arrives by
-itself; the road's shape, lane count and curvature have to be asked for, link
-by link (`getDataAttributesForLinks`). The app asks:
+itself; the road's shape and lane counts have to be asked for, link by link
+(`getDataAttributesForLinks`). A link is one stretch of road between two
+junctions. The app asks one question at a time, at most one in three seconds:
 
-- when the path has a new first link, at most once in five seconds, never two
-  questions at once;
-- first for every attribute of the one link you are on, then for the road's
-  attributes (shape points, lane count, curvature, lane and street type,
-  traffic lights, roundabout, ramp, direction) of the six links ahead;
-- and gives up after nine unanswered questions.
+1. once, for every attribute of the link you are on, to learn which number
+   brings what;
+2. for the road's attributes of the links ahead (shape points, lane count,
+   direction of travel, road type, lane types, traffic lights, roundabout,
+   ramp), in the direction you drive them;
+3. for the lane count of the same links in the other direction: the lanes
+   against.
+
+Each link is asked about once and the answers are kept, so a car that drives
+on only asks about the link that has newly come into the path. The first
+eight links of the path are wanted. A link that brought nothing is asked about
+again after half a minute. After nine unanswered questions the app gives up.
 
 That call reads from the navigation's map. It changes nothing, and it goes to
 the head unit's own program, not to the car. The service's other method,
@@ -434,15 +444,97 @@ the head unit's own program, not to the car. The service's other method,
 and is never called. To switch the question off: Settings, "Ask the map service
 for the road ahead".
 
-The answer is listed on the `MapData` page like any other value, and the
-details view's small print says how the asking went. **Nothing is drawn from it
-yet.** The attribute numbers are read from the name table inside the program
-(firmware 21-07); that the interface uses the same numbers is assumed. One
-photo of the `MapData` page shows which number brings what, and in which form
-the shape points come.
+The answers are listed on the `MapData` page like any other value, and the
+details view's small print says how the asking went. The attribute numbers are
+read from the name table inside the program (firmware 21-07); that the
+interface uses the same numbers is assumed.
 
-**Location data.** These values say where the car is. They are shown on
-screen, and never written to the log: not as a first value, not by "Log all".
+### Lanes and the road ahead, from 0.7.0
+
+The camera sees its own lane and the ones beside it, some 60 m ahead. The map
+knows how many lanes the road has in each direction and how it runs on. From
+0.7.0 the drive view puts the two together. **None of this has run on a car**,
+so each part is used only where it has checked out.
+
+- **Lanes against.** Where the map says the road has lanes in the other
+  direction, they are drawn beyond the lanes your way, whether or not a
+  vehicle is on them.
+- **Lanes your way that the car does not report.** They are added on the side
+  where the road is still open. A side counts as closed where the car reports
+  a lane against or a hard shoulder there, or where the line at the edge of
+  its last lane is yellow or double (towards the traffic against) or a road
+  edge (away from it). Without such a sign nothing is added: the app does not
+  guess which side the missing lane is on.
+- **A divider** where the map says the road has one, in place of lanes
+  against.
+- **The road beyond the camera's reach.** From where the camera's lines end,
+  the road follows the map's line, up to 240 m ahead, so a bend shows before
+  the camera sees it.
+
+The car is believed over the map:
+
+- Where the car sees more lanes your way than the map has, or the road closed
+  on both sides, no lane your way is added.
+- A vehicle that drives your way in a lane the map calls "against" (or the
+  other way round) for a second takes the map's lanes away for ten seconds.
+- The map's line is drawn only after it has turned as the camera's lines do,
+  over the camera's own reach, for more than half a second. Where the two
+  disagree, the road ends where the camera's does, as before.
+- A lane from the map is drawn a shade darker, ends where the map's count
+  changes, and no vehicle is pulled into it.
+
+What the app has to work out, and how it checks itself:
+
+- **What a lane count means.** Every value is marked for the link's positive
+  direction, its negative one, or both. A count marked for one direction is
+  taken as that. A count marked "both" could mean "this many each way" or
+  "this many in all", and those give different pictures. Such a count is
+  **not drawn** until a link has answered differently for its two directions,
+  which shows that counts are given per direction asked. The app then notes
+  that in its settings ("Read a map lane count marked for both directions as
+  each way"), where it can also be set by hand. On a one-way road or one with
+  a divider the question does not arise: every lane is your way.
+- **The unit of the lengths.** The interface gives whole numbers without a
+  unit. The app reads the unit off the shape points (a link's length against
+  the length of its line), else off the path's total, which the service keeps
+  at 3 km or more.
+- **Where on the path the car is.** The path names links, not a place on
+  them. The app counts the distance driven since the path's first link last
+  changed, at the speed BMW's scene reports. Before the first change it takes
+  the navigation's "offset" of the current link as a share of that link. When
+  the count runs 40 m past the link's end, or no speed arrives, the place
+  counts as unknown: lanes are still drawn, the map's line is not. Each link
+  driven end to end shows how the count compares with the map's length; a
+  speed sent in km/h would show there and is allowed for.
+- **Which side the traffic against is on.** The left, until the car reports a
+  lane against on the right.
+
+Not used yet: the map's lane types and lane connections (which lane leads
+where at a junction). How they are written is not known; the Map page shows
+them as sent. For the same reason a change in the number of lanes your way
+further ahead is not drawn: the map says that it comes, not on which side.
+
+To switch the drawing off: Settings, "Draw lanes and the road ahead from the
+map". The asking and the Map page go on.
+
+![The same moment without the map](preview/scene-no-map.png)
+
+### The Map page
+
+![Map page](preview/map.png)
+
+"Next" from the scene. It says in words whether the map service answers, how
+long the path is and where on it the car is taken to be, the lanes each way on
+this road, and the stretches ahead. Below that are the values of this stretch
+as they were sent, with their marks: the rows to read when a picture looks
+wrong, and the ones that show how lane types and connections are written.
+**One photo of this page from a car settles most of what is assumed above.**
+The page shows no coordinates and no link numbers.
+
+**Location data.** These values say where the car is. The list pages of the
+navigation's services show them on screen as sent; the Map page and the
+picture show neither coordinates nor link numbers. None of it is ever written
+to the log: not as a first value, not by "Log all".
 
 Not available to an app, checked in every version of the head unit's packages
 in the ISTA data on the build PC: the newer map feeds the catalog lists
@@ -453,6 +545,8 @@ app can listen to.
 
 ## The list pages
 
+- **Map:** the page after the scene: the road ahead as the navigation's map
+  has it (above).
 - **Overview:** one row per service with status, how many of its events have
   arrived, total count, rate, time since the last one, and what the test car
   did with it.
@@ -476,7 +570,7 @@ Also drawn with invented values.
 | Button | Does |
 |---|---|
 | Scene | back to the picture; pressed there, changes between the drive view and the details view |
-| Previous / Next | move through the pages |
+| Previous / Next | move through the pages: the scene, the Map page, the overview, one page per service |
 | Overview | the list of services |
 | Live only | hide services that have sent nothing |
 | More lines | next part of a long service page |
@@ -580,6 +674,10 @@ SDK. Install the `.tgz` through MGU Store.
   ms to make, ... a second, drawn by ...").
 - The rounded models need the head unit's graphics renderer. Without it the
   road users are the flat-sided ones.
+- Lanes and the road ahead from the map rest on a service that has not been
+  seen answering on a car, and on readings of its values that are assumed.
+  Where a reading is wrong the picture shows lanes that are not there: the
+  drawing can be switched off in the settings.
 - The drive view smooths, delays and leaves out. It shows what is probably
   there, a moment late, and can leave out something real that the car
   reported only briefly. The details view shows everything at once.
@@ -588,6 +686,12 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.7.0** Lanes and the road ahead from the navigation's map: the lanes
+  against, the lanes your way that the car does not report, a divider, and
+  the road's line beyond the camera's reach, each used only where it checks
+  out against what the car sees. The map service is asked about each link
+  once, in both directions. A Map page says in words what the map answers
+  and shows the values as sent.
 - **0.6.1** Rounded, smoothly lit models for the road users and your own car,
   with soft shadows, where the head unit's graphics renderer draws the page;
   the scene is redrawn about 30 times a second there. Without the renderer the

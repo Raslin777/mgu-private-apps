@@ -1,8 +1,8 @@
 {
  "id": "road_sight",
  "title": "Road Sight",
- "description": "Draws the road as the car sees it: lanes, road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, and lists every value. Read-only.",
- "version": "0.6.1",
+ "description": "Draws the road as the car sees it: lanes, road users, signs and traffic lights from the front camera, the parking sensors, the head unit's own driving-view scene and the navigation's map of the road ahead, and lists every value. Read-only.",
+ "version": "0.7.0",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -239,6 +239,18 @@
    "label": "Ask the map service for the road ahead",
    "type": "bool",
    "default": true
+  },
+  {
+   "key": "mapRoad",
+   "label": "Draw lanes and the road ahead from the map",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "mapEachWay",
+   "label": "Read a map lane count marked for both directions as each way",
+   "type": "bool",
+   "default": false
   }
  ]
 }

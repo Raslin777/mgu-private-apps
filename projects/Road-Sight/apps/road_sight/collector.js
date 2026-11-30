@@ -29,6 +29,9 @@ class Collector {
         const svc = this._service(name), m = svc && svc.members.filter(x => x.name === member)[0];
         return m && m.count ? m.value : undefined;
     }
+    // How many values a member has received so far; and whether a service's provider is there (null: not known yet).
+    countOf(name, member) { const svc = this._service(name), m = svc && svc.members.filter(x => x.name === member)[0]; return m ? m.count : 0; }
+    offered(name) { const svc = this._service(name); return svc ? svc.available : null; }
     // Records an answer (or why there was none) under a member of kind 'asked'.
     note(name, member, value, error) {
         const svc = this._service(name), m = svc && svc.members.filter(x => x.name === member)[0];
