@@ -6,6 +6,9 @@ Versions and download links were checked against GitHub Releases on **November 2
 **You are welcome to reuse this code** in your own projects. Please credit me if
 you do: see [Use this code](#use-this-code).
 
+What we learned about the car's firmware along the way is written up under
+[Firmware findings](#firmware-findings).
+
 ## Apps
 
 | App | Published version | What it does | Source and setup | Download |
@@ -48,6 +51,48 @@ repository **Contents: Read-only** access for installation.
 All current app packages target **iDrive 7**. Several are offline-tested
 prototypes; consult each project's validation and compatibility notes for
 its actual vehicle-testing status.
+
+## Firmware findings
+
+To build these apps we read the car's interface catalog and firmware, and wrote
+down what we found. It is in
+[docs/firmware-findings](docs/firmware-findings/README.md): five documents for
+a 2020 750i (G12) with the MGU head unit, every statement tagged with its
+source. **Most of it comes from files only. What was seen on the car is
+marked, and none of the writes described was sent to a car.** No BMW file is
+included: these are our notes about them.
+
+- **What the car really sends about the road.** On one drive a read-only app
+  subscribed to 29 driver-assistance services, and 14 sent data: lane lines,
+  tracked objects, a road model, signs, the traffic light, weather, the
+  parking sensors. The newer services use metres and radians (a lane line's
+  angle is in degrees); the "Legacy" ones send raw numbers. The files were a
+  poor guide: the best-supported service was not offered, and six with no
+  file evidence sent data.
+- **Who draws the Assisted Driving View.** The assistance computer sends its
+  model to the head unit (`DAADataServer`). A head-unit program,
+  `SAbController`, filters it into a scene (`SichtAbsicht`, `0xFB09`), the HMI
+  builds a 3D scene from that, and the instrument cluster renders it. The
+  cluster's own lane "rails" are a fixed model that never gets lane geometry.
+- **The road ahead from the navigation's map.** The head unit runs a map
+  service for apps (`MapData`, `0xFB16`): the path ahead as a chain of links,
+  and per link the lane count with a mark for the direction, the direction of
+  travel, the road type and the shape points. Not seen answering on a car yet.
+- **What the body computer's gateway serves.** Its routing table lists the
+  SOME/IP members it handles: 371 members of 67 services, 99 of them writes it
+  accepts. Twelve services that act on the car (locking, horn and welcome
+  light, alarm, roof, ride height, parking brake, vehicle state and others)
+  are traced as far as the files go.
+- **Blind-spot warning.** Followed through the body computer's code: the
+  mirror lamp state can be read with one diagnostic identifier (`D347`) and is
+  sent on a CAN frame the gateway forwards to no bus. No SOME/IP service
+  brings it to the head unit on this car.
+- **Ride height.** The SOME/IP write exists, but the 7 Series suspension unit
+  does not list its message as an input. A diagnostic job is the one route the
+  files support. The exact bytes for the reads and the write are given.
+
+Several of the traced services act on the car physically. Read the
+[safety note](docs/firmware-findings/README.md#safety) before trying any.
 
 ## Use this code
 
