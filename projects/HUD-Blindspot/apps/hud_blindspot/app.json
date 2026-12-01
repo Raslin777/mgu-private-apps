@@ -1,8 +1,8 @@
 {
  "id": "hud_blindspot",
  "title": "HUD Blindspot",
- "description": "Small translucent left and right blind-spot warnings on the HUD. Supplemental, read-only, not car-tested.",
- "version": "0.1.6",
+ "description": "Small translucent left and right blind-spot warnings on the HUD, and the traffic light's red or green beside the left one. Supplemental, read-only, not car-tested.",
+ "version": "0.1.7",
  "vendor": "Raslin777",
  "loggingId": "HDBS",
  "iconGlyph": "BS",
@@ -149,6 +149,13 @@
     "assistedDrivingViewLcaInput"
    ]
   },
+  "de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy": {
+   "_instances": "1",
+   "_optional": "Read-only traffic light notifications for the red or green signal on the HUD",
+   "_broadcasts": [
+    "RecognitionTrafficLightCamera"
+   ]
+  },
   "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
    "_instances": "SystemFunctionsInternalTasuInst1",
    "_optional": "Read-only D347 mirror status read (Auto fallback and its own mode)",
@@ -192,6 +199,12 @@
    "label": "Enable HUD blind-spot indicators",
    "type": "bool",
    "default": false
+  },
+  {
+   "key": "trafficLight",
+   "label": "Show traffic light (red or green) on the HUD",
+   "type": "bool",
+   "default": true
   },
   {
    "key": "source",

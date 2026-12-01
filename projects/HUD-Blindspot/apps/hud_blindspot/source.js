@@ -7,6 +7,9 @@ class WarningSource {
         this.signals = signals; this.state = state; this.log = log; this.change = change;
         this.iface = opts.iface || IFACE; this.event = opts.event || FIELD;
         this.withMirror = opts.mirror !== false; this.update = opts.update || (raw => this.state.update(raw));
+        // what the log calls this source, and what of a sample is logged when it changes
+        this.label = opts.label || 'blind-spot';
+        this.describe = opts.describe || (sample => sample && { qualifier: sample.qualifier, left: sample.left, right: sample.right });
         this.p = null; this.stopped = false; this.last = ''; this.lastMirror = ''; this.generation = 0; this.providerAvailable = null;
         this.stage = 'starting'; this.error = '';
     }
@@ -22,9 +25,8 @@ class WarningSource {
             await this.signals.on(p, this.event, live(raw => {
                 if (this.providerAvailable === false) return;
                 this.update(raw);
-                const key = JSON.stringify(this.state.sample && {
-                    qualifier: this.state.sample.qualifier, left: this.state.sample.left, right: this.state.sample.right });
-                if (key !== this.last) { this.last = key; this.log.info('blind-spot ' + this.iface + ': ' + key); }
+                const key = JSON.stringify(this.describe(this.state.sample));
+                if (key !== this.last) { this.last = key; this.log.info(this.label + ' ' + this.iface + ': ' + key); }
             }), this.log);
             this.stage = 'subscribed';
             // Failure to subscribe to the optional raw mirror event must not take
@@ -39,7 +41,7 @@ class WarningSource {
         } catch (e) {
             this.stage = stageOf(e); this.error = String(e && e.message || e).slice(0, 70);
             this.state.availability(false); this.change();
-            this.log.warn('blind-spot subscription ' + this.iface + ': ' + String(e.message || e));
+            this.log.warn(this.label + ' subscription ' + this.iface + ': ' + String(e.message || e));
             if (p && p.shutdown) await Promise.resolve(p.shutdown()).catch(() => {});
             this.p = null;
         }

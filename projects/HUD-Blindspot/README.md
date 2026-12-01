@@ -1,4 +1,4 @@
-# HUD Blindspot 0.1.6
+# HUD Blindspot 0.1.7
 
 A faint amber outline on each side of the **windshield HUD**, filling when the
 car reports a blind-spot/lane-change warning on that side. The default icons
@@ -8,8 +8,11 @@ opacity (about 14% at the default 65%). Active icons use the full selected
 opacity. A blinking/acute warning alternates filled and outlined at 2 Hz.
 Both sides can activate together. Outlines are position markers, not an
 all-clear or an assurance that the warning system is available.
-The app draws only these two indicators: no speed, MPH/km/h, gauges, labels
-or other readouts. Settings and diagnostic text stay on the center screen.
+From 0.1.7 a small traffic light can stand right beside the left indicator:
+its red or its green lamp lit, while the car's front camera follows a light
+of that colour. It has its own switch in Settings (see "The traffic light").
+The app draws nothing else: no speed, MPH/km/h, gauges, labels or other
+readouts. Settings and diagnostic text stay on the center screen.
 
 **Offline-tested prototype, not car-tested.** Signal availability, warning
 timing, physical visibility and agreement with the mirror LEDs need checking
@@ -23,7 +26,7 @@ factory mirror warnings or checking before changing lanes.
    instructions. This app uses the existing renderer; it does not install a
    second RAMSES participant or patch firmware.
 2. Add `Raslin777/mgu-private-apps` as a **Releases** source, refresh, and
-   install **HUD Blindspot 0.1.6**. Alternatively use the release's `catalog.json`.
+   install **HUD Blindspot 0.1.7**. Alternatively use the release's `catalog.json`.
    The catalog and package declare the renderer dependency.
 3. Open **HUD Blindspot**, then press **Enable**. It is disabled on first
    install. **Disable** removes this app's HUD layers and closes its renderer
@@ -46,7 +49,9 @@ Movement is clamped inside a conservative viewport and each icon's half of
 the HUD. Repeated presses at an edge do not accumulate invisible movement.
 The ID7 viewport is based on the same scene assumptions as the original
 placement; the actually visible area varies by vehicle. Nothing is added to
-the HUD except the two indicators, including while adjusting positions.
+the HUD except the two indicators and, where switched on, the traffic light,
+including while adjusting positions. The traffic light moves with the left
+indicator.
 
 Once enabled the background component watches warnings even when its center-
 screen page is closed, and is marked for platform autostart. Actual lifecycle
@@ -57,6 +62,45 @@ UDS reads; SOME/IP-only mode sends no UDS requests. There is no fake live-data m
 This package targets **iDrive 7 only**. The upstream renderer also supports
 iDrive 8, but this app's RHMI package and the owner's checked signal schema
 are ID7; this is not an ID8 release.
+
+## The traffic light (0.1.7, December 1, 2026)
+
+**Settings > Show traffic light (red or green) on the HUD.** On by default;
+off removes it and leaves the two indicators as they are.
+
+- **What it shows.** The outline of a signal head, the size of an indicator,
+  with the top lamp red or the bottom lamp green. It stands right beside the
+  left indicator, towards the middle of the HUD, at the same height and the
+  same opacity setting, and moves with that indicator in **Position**. Where
+  the left indicator has been moved up to the middle of the HUD, the traffic
+  light stands on its other side.
+- **When it shows.** Only while the camera follows a light and reports red or
+  green. With no light, another colour, or no fresh data there is nothing in
+  its place: no outline and no placeholder. **An empty place does not mean
+  there is no red light.** The camera follows one light at a time; which one
+  it picks where several are in view (another lane's, a turn arrow's) is not
+  known.
+- **Where the data comes from.** The front camera's own traffic light event
+  (`TrafficLightRecognitionFrontCameraLegacy`, `RecognitionTrafficLightCamera`),
+  a read-only notification. The car sends the colour as a code. Two codes
+  were matched on the owner's car on 2026-11-28, by watching the light and
+  the code together in the Road Sight app: **0 is red, 2 is green.** Light
+  number 63 or colour 15 mean "no light". Any other code shows nothing:
+  yellow has not been matched, and nothing is guessed.
+- **Timing.** A colour is shown once it has been sent for 0.3 s without a
+  break, so a flicker between two codes shows nothing rather than a blinking
+  light. Without a new message for 1.5 s the light goes.
+- **If the renderer refuses the extra layer,** the traffic light is left out
+  and the two indicators carry on. The center-screen page says so.
+
+The center-screen page has a line for it: `Traffic light on HUD: green (code
+2)`, or why nothing is shown (`No light followed`, `Colour code 3 not
+matched`, `Signal unavailable`, `off in Settings`).
+
+**Not car-tested.** The event and the two codes were seen on the car in Road
+Sight; this app's own subscription to it, the icon on the glass, its
+brightness and its place have not been. The HUD's colours are not known to
+match the preview.
 
 ## Source selection update (0.1.3)
 

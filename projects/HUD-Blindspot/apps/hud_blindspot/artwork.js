@@ -25,6 +25,33 @@ function icon(side, active, size) {
     }
     return out;
 }
+// The traffic light: the outline of a signal head with three lamps, the red one (top) or the green
+// one (bottom) lit, the others thin rings. On a fully transparent square, like the indicators.
+const LAMP = { red: [255, 64, 52], green: [56, 226, 128] };
+function lightIcon(colour, size) {
+    const n = size || 64, out = Buffer.alloc(n * n * 4), lit = colour === 'red' ? 0 : colour === 'green' ? 2 : -1;
+    const tint = LAMP[colour] || [0, 0, 0], shell = [214, 224, 238];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        let r = 0, g = 0, b = 0, a = 0;
+        for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) {
+            const px = (x + (sx + 0.5) / 2) / n, py = (y + (sy + 0.5) / 2) / n;
+            // the housing: a rounded box, drawn as its rim only (black does not show on a HUD)
+            const qx = Math.abs(px - 0.5) - (0.25 - 0.16), qy = Math.abs(py - 0.5) - (0.47 - 0.16);
+            const box = Math.sqrt(Math.pow(Math.max(qx, 0), 2) + Math.pow(Math.max(qy, 0), 2)) + Math.min(Math.max(qx, qy), 0) - 0.16;
+            let c = null, alpha = 0;
+            if (Math.abs(box + 0.02) < 0.02) { c = shell; alpha = 0.7; }
+            for (let i = 0; i < 3; i++) {
+                const d = Math.sqrt(Math.pow(px - 0.5, 2) + Math.pow(py - (0.2 + i * 0.3), 2));
+                if (i === lit && d < 0.135) { c = tint; alpha = 1; }
+                else if (i !== lit && Math.abs(d - 0.105) < 0.013) { c = shell; alpha = 0.4; }
+            }
+            if (c) { r += c[0] * alpha; g += c[1] * alpha; b += c[2] * alpha; a += alpha; }
+        }
+        const i = (y * n + x) * 4;
+        if (a > 0) { out[i] = Math.round(r / a); out[i + 1] = Math.round(g / a); out[i + 2] = Math.round(b / a); out[i + 3] = Math.round(255 * a / 4); }
+    }
+    return out;
+}
 function layout(targets, settings) {
     const match = /(?:^|[,;\s])hud:(\d+)x(\d+)(?:$|[,;\s])/.exec(String(targets || ''));
     if (!match) return null;
@@ -53,8 +80,15 @@ function layout(targets, settings) {
         points[side] = { x: px, y: py };
         offsets[side] = { x: (px - baseX) / w * 100, y: (py - y) / h * 100 };
     }
+    // The traffic light stands right beside the left indicator, towards the middle of the HUD, at its height, and
+    // moves with it. Where there is no room on that side (the indicator moved up to the middle), on its other side.
+    // Its square starts almost at the indicator's: the signal head fills only the middle half of it.
+    const gap = Math.round(size * 0.05), half = Math.floor(w / 2) - size - 4;
+    let light = points.left.x + size + gap;
+    if (light > half) light = points.left.x - gap - size;
+    light = Math.round(clamp(light, marginX, half));
     return { width: w, height: h, size: size, y: y, left: points.left.x, right: points.right.x,
-        leftY: points.left.y, rightY: points.right.y, offsets: offsets,
+        leftY: points.left.y, rightY: points.right.y, light: light, lightY: points.left.y, offsets: offsets,
         opacity: settings.opacity === '45' ? 0.45 : settings.opacity === '85' ? 0.85 : 0.65 };
 }
-module.exports = { icon, layout };
+module.exports = { icon, lightIcon, layout };

@@ -4,6 +4,12 @@ function draw(cv, model) {
     cv.text('HUD BLINDSPOT', 44, 44, 30, '#edf4ff', { font: 'bold' });
     cv.text(model.enabled ? 'Enabled' : 'Disabled', 1260, 44, 27, model.enabled ? '#7fd9c1' : '#97a6ba');
     cv.text('Size: ' + model.size + '     Opacity: ' + model.opacity + '%     Height: ' + model.height + '%', 44, 91, 25, '#a6b5c8');
+    // the traffic light on the HUD: off, what is shown, or why nothing is
+    const tl = model.light || {};
+    const lightText = model.trafficLight === false ? 'off in Settings' : tl.refused ? tl.refused : tl.colour ? tl.colour + ' (code ' + tl.code + ')' :
+        (tl.reason || 'Waiting for data');
+    cv.text(('Traffic light on HUD: ' + lightText).slice(0, 60), 820, 91, 23, tl.colour === 'red' && model.trafficLight !== false ? '#ff5a4d' :
+        tl.colour === 'green' && model.trafficLight !== false ? '#38e280' : '#a6b5c8');
     cv.roundRect(44, 118, 1510, 200, 16, '#121e2c');
     const s = model.warning;
     const label = side => !s.valid ? 'Unavailable' : !s.active ? 'Standby' : s[side] >= 2 ?

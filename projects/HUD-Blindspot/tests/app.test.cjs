@@ -8,6 +8,7 @@ const EventEmitter = require('node:events');
 const app = path.join(__dirname, '..', 'apps', 'hud_blindspot');
 const spec = JSON.parse(fs.readFileSync(path.join(app, 'app.json')));
 const { FIELD, MIRROR_EVENT, VIEW_IFACE, VIEW_EVENT } = require('../apps/hud_blindspot/warnings');
+const Light = require('../apps/hud_blindspot/light');
 const quiet = { info() {}, warn() {} };
 
 test('boot/background operation works with no RHMI screen; enable persists and shutdown releases all resources', async () => {
@@ -43,6 +44,18 @@ test('boot/background operation works with no RHMI screen; enable persists and s
     settings.set('enabled', true); timer();
     assert.equal(clients.length, 1); assert.equal(clients[0].layers.size, 2);
     assert.equal(bg.model().warning.left, 1);
+    // The traffic light: nothing on the HUD until a red or green light has held for a moment; then a third layer,
+    // which its setting takes away again without touching the two indicators.
+    assert.equal(bg.model().light.colour, ''); assert.equal(bg.model().trafficLight, true);
+    handlers[Light.EVENT]({ trafficLightID: 12, trafficLightColor: 0 }); timer();
+    assert.equal(clients[0].layers.size, 2);
+    await new Promise(resolve => setTimeout(resolve, Light.HOLD_MS + 30));
+    handlers[Light.EVENT]({ trafficLightID: 12, trafficLightColor: 0 }); timer();
+    assert.equal(bg.model().light.colour, 'red'); assert.equal(clients[0].layers.size, 3);
+    settings.set('trafficLight', false); assert.equal(clients[0].layers.size, 2); assert.equal(bg.model().trafficLight, false);
+    settings.set('trafficLight', true); assert.equal(clients[0].layers.size, 3);
+    handlers[Light.EVENT]({ trafficLightID: 63, trafficLightColor: 15 }); timer();
+    assert.equal(bg.model().light.colour, ''); assert.equal([...clients[0].layers.values()].filter(l => l.visible).length, 2);
     // Foreground is only controls/display; it does not own the warning timer.
     let draws = 0; const opened = [], labels = {};
     await implementation.start({ background: bg, settings, log: quiet,
@@ -107,7 +120,14 @@ test('declared fields, event outputs, enum values and access modes match the loc
                 NO_WARNING_RIGHT: 0, WARNING_RIGHT: 1 }]]) {
             assert.deepEqual(schema.datatypes[warning.members.find(m => m.name === member).dataRef].items, expected);
         }
-        assert.equal(Object.keys(spec.signals).length, 7);
+        // the traffic light: one event, with the defaults that mean "no light"
+        const lights = schema.interfaces[Light.IFACE];
+        assert.equal(lights.serviceId, 0xd536); assert.equal(schema.instanceIDs[Light.IFACE]['1'], 1);
+        const outputs2 = lights.events[Light.EVENT].outputs;
+        assert.equal(outputs2.find(v => v.name === 'trafficLightID').defaultValue, 63);
+        assert.equal(outputs2.find(v => v.name === 'trafficLightColor').defaultValue, 15);
+        assert.deepEqual(Object.keys(lights.methods), []); assert.deepEqual(Object.keys(lights.fields), []);
+        assert.equal(Object.keys(spec.signals).length, 8);
     });
 
 test('manifest has saved controls, background start and only the read adapter can call the diagnostic method', () => {
@@ -115,6 +135,11 @@ test('manifest has saved controls, background start and only the read adapter ca
     assert.equal(spec.screens.filter(s => s.kind === 'canvas').length, 1);
     assert.equal(spec.settings.find(s => s.key === 'source').default, 'auto');
     assert.ok(Object.values(spec.signals).every(signal => signal._optional));
+    // the traffic light: a switch of its own, and a notification only
+    const lightSetting = spec.settings.find(s => s.key === 'trafficLight');
+    assert.equal(lightSetting.type, 'bool'); assert.equal(lightSetting.default, true); assert.equal(lightSetting.hidden, undefined);
+    assert.deepEqual(spec.signals[Light.IFACE], { _instances: '1', _optional: spec.signals[Light.IFACE]._optional, _broadcasts: [Light.EVENT] });
+    assert.equal(Object.keys(spec.signals).length, 8);
     for (const file of fs.readdirSync(app).filter(f => /\.js$/.test(f) && f !== 'cluster_render_client.js')) {
         const code = fs.readFileSync(path.join(app, file), 'utf8');
         assert.ok(!/signals\.set\(|child_process|execSync/.test(code), file);

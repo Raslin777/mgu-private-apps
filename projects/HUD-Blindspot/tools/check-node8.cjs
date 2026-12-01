@@ -25,6 +25,14 @@ assisted.updateView({ statusLaneChangeWarning: { qualifierLaneChangeWarning: 9,
 assert.equal(selectSomeip(state.snapshot(), assisted.snapshot()).source, 'SOME/IP Assisted View');
 assert.equal(assisted.snapshot().right, 2);
 assert.equal(icon('left', false).length, 64 * 64 * 4);
+const { lightIcon } = require(path.join(app, 'artwork'));
+assert.equal(lightIcon('red').length, 64 * 64 * 4); assert.equal(layout('hud:800x480', {}).light, 186);
+const { LightState } = require(path.join(app, 'light'));
+let lightNow = 0;
+const lightState = new LightState(() => lightNow);
+lightState.update({ trafficLightID: 4, trafficLightColor: 2 }); assert.equal(lightState.snapshot().colour, '');
+lightNow = 400; lightState.update({ trafficLightID: 4, trafficLightColor: 2 }); assert.equal(lightState.snapshot().colour, 'green');
+lightNow = 2000; assert.equal(lightState.snapshot().colour, '');
 assert.equal(layout('map:1088x480,hud:800x480', {}).width, 800);
 const position = require(path.join(app, 'position'));
 const saved = position.change({}, 'left', 1, -1, false);
@@ -51,6 +59,6 @@ async function readCheck() {
     assert.equal(selectSource(reader.snapshot(), { valid: false }, 'uds').source, 'UDS D347');
     assert.equal(decodeD347([0x62, 0xd3, 0x47, 0x0d, 0]).valid, false);
     await Promise.resolve(); reader.stop();
-    console.log('Node ' + process.version + ': all app modules compile; positions, D347 reader/decoder, warning expiry and artwork execute');
+    console.log('Node ' + process.version + ': all app modules compile; positions, D347 reader/decoder, warning expiry, the traffic light and artwork execute');
 }
 readCheck().catch(error => { console.error(error); process.exitCode = 1; });

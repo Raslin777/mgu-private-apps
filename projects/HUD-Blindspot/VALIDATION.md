@@ -1,3 +1,32 @@
+# HUD Blindspot 0.1.7 validation — December 1, 2026
+
+0.1.7 adds the traffic light beside the left indicator (README, "The traffic
+light"). The blind-spot sources, the D347 reader and the two indicators are
+unchanged. Built and tested offline; **nothing was run on the car.**
+
+- 51 tests, 49 pass, 2 skipped (the two that need local BMW files; with the
+  owner's interface catalog given, the manifest test passes too). Node 8.16.2
+  check passes. `dist/hud_blindspot@0.1.7.tgz` builds SDK-free.
+- New tests, the reader: codes 0 and 2 are red and green and no other code is
+  a colour; the interface's defaults (light 63, colour 15), missing numbers
+  and text are never a colour; a colour shows only after 0.3 s without a
+  break, a flicker shows nothing, a break in the messages or the service
+  going takes it away, and a clock that jumps back never shows an old colour.
+- New tests, the HUD: no third layer without a red or green light, and none
+  as an outline; with one, a layer of the indicator's size and height right
+  beside the left indicator, without exclusivity or contention; nothing is
+  sent again while nothing changes; the setting removes the layer and leaves
+  the indicators; it moves with the left indicator; a refused traffic light
+  layer does not take the indicators away; Disable removes everything.
+- The manifest declares the traffic light's interface as an optional
+  notification with no method and no field, and one new setting, on by
+  default.
+
+Seen on the car, in Road Sight, not in this app: the event arrives, and codes
+0 and 2 are red and green (the owner's match, 2026-11-28). Not seen: this
+app's subscription to the event, the icon on the glass, and whether the
+renderer takes a third layer on the HUD.
+
 # HUD Blindspot 0.1.6 validation — November 28, 2026
 
 0.1.6 changes only how the D347 mirror status reader copes with a shared

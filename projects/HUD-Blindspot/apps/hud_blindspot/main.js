@@ -8,17 +8,19 @@ const { draw } = require('./view');
 const Position = require('./position');
 const { MirrorReader, selectSource, useDiagnostics } = require('./uds');
 const { Probe, describe, verdict } = require('./probe');
+const Light = require('./light');
 mgu.run({
     async background(ctx) {
         // The primary source is a field (held while its provider is there); the
         // Assisted View source is an event (expires).
         const warning = new WarningState(undefined, Infinity), assisted = new WarningState();
+        const light = new Light.LightState();   // the traffic light the camera follows: an event, read-only
         const overlay = new Overlay(() => new ClusterRender('hud_blindspot'), ctx.log);
         let stopped = false, reader;
         const values = () => ({ enabled: ctx.settings.get('enabled'), size: ctx.settings.get('size'),
             opacity: ctx.settings.get('opacity'), height: ctx.settings.get('height'),
             positions: ctx.settings.get('positions'), positionTarget: ctx.settings.get('positionTarget'),
-            source: ctx.settings.get('source') || 'auto' });
+            source: ctx.settings.get('source') || 'auto', trafficLight: ctx.settings.get('trafficLight') !== false });
         const someip = () => selectSomeip(warning.snapshot(), assisted.snapshot());
         const selected = () => selectSource(reader.snapshot(), someip(), values().source);
         const tick = () => {
@@ -26,13 +28,16 @@ mgu.run({
             try {
                 const settings = values();
                 reader.tick(settings.enabled === true && useDiagnostics(settings.source, someip()));
-                overlay.update(selected(), settings, Date.now());
+                overlay.update(selected(), settings, Date.now(), light.snapshot());
             }
             catch (e) { overlay.close(); ctx.log.warn('HUD overlay: ' + String(e.message || e)); }
         };
         const source = new WarningSource(ctx.signals, warning, ctx.log, tick);
         const viewSource = new WarningSource(ctx.signals, assisted, ctx.log, tick,
             { iface: VIEW_IFACE, event: VIEW_EVENT, mirror: false, update: raw => assisted.updateView(raw) });
+        const lightSource = new WarningSource(ctx.signals, light, ctx.log, tick, { iface: Light.IFACE, event: Light.EVENT, mirror: false,
+            update: raw => light.update(raw), label: 'traffic light',
+            describe: sample => sample && { light: sample.present ? (sample.colour || 'code ' + sample.code) : 'none' } });
         reader = new MirrorReader(ctx.signals, ctx.log, tick);
         const probe = new Probe(ctx.signals, ctx.log);
         // The lines of the check page: where each subscription stops, and what that means.
@@ -44,13 +49,13 @@ mgu.run({
         };
         ctx.settings.onChange(tick);
         const timer = setInterval(tick, 100);
-        const stop = () => { if (stopped) return; stopped = true; clearInterval(timer); overlay.close(); source.stop(); viewSource.stop(); reader.stop(); probe.stop(); };
+        const stop = () => { if (stopped) return; stopped = true; clearInterval(timer); overlay.close(); source.stop(); viewSource.stop(); lightSource.stop(); reader.stop(); probe.stop(); };
         ctx.app.on('shutdown', stop); process.once('exit', stop);
-        await Promise.all([source.start(), viewSource.start(), reader.start()]); tick();
+        await Promise.all([source.start(), viewSource.start(), reader.start(), lightSource.start()]); tick();
         // The reachability checks run afterwards and must never hold up the warning sources.
         probe.start().then(() => ctx.log.info('blind-spot check: ' + check().join(' || ')), () => {});
         return { model: () => Object.assign(values(), { warning: selected(), someip: warning.snapshot(),
-                assisted: assisted.snapshot(),
+                assisted: assisted.snapshot(), light: Object.assign(light.snapshot(), { refused: overlay.lightRefused }),
                 diagnostic: { reason: reader.reason, trace: reader.trace, stats: reader.stats, link: reader.available },
                 overlay: { link: overlay.link, target: overlay.target }, check: check() }),
             check: check,

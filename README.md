@@ -18,7 +18,7 @@ What we learned about the car's firmware along the way is written up under
 | Better Lighting | 0.1.0 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
-| HUD Blindspot | 0.1.6 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.6) |
+| HUD Blindspot | 0.1.7 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.7) |
 | Road Sight (KAFAS viewer) | 0.8.2 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.8.2) |
 
 These are the **published downloads**, not unreleased local builds. Look for
@@ -187,7 +187,14 @@ for the exact behavior and remaining limits.
 
 ### HUD Blindspot
 
-Version **0.1.6** makes the mirror status read (D347) sturdier on a diagnostic
+Version **0.1.7** adds the traffic light: a small signal head right beside the
+left indicator, with its red or its green lamp lit while the car's front
+camera follows a light of that colour, and nothing in its place otherwise. It
+has its own switch in Settings. The colour comes from the camera's read-only
+traffic light event; of its colour codes, red and green were matched on the
+owner's car, and any other code shows nothing. Not run on a car.
+
+Version 0.1.6 made the mirror status read (D347) sturdier on a diagnostic
 channel it shares with other apps: a reply with extra bytes is used, one
 refusal no longer stops the reads, another app's transport errors no longer
 end a read, and a value survives one lost read.
@@ -200,8 +207,9 @@ A new **Check** page shows, for each connection, whether it is receiving,
 offered but silent, not offered by any unit, refused, or missing its definition,
 with a plain conclusion. Not yet run on a car.
 
-The HUD contains only two small amber indicators: faint outlines while
-enabled, filled on an active warning. Size, opacity, height and independent
+The HUD contains only two small amber indicators (faint outlines while
+enabled, filled on an active warning) and, where switched on, the traffic
+light beside the left one. Size, opacity, height and independent
 left/right positions are saved. Data status and raw replies stay on the
 centre screen. Physical mirror-LED agreement and signal timing remain
 unverified. See [source and validation](projects/HUD-Blindspot/README.md).
