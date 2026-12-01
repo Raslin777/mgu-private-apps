@@ -48,7 +48,7 @@ async function run() {
     collector.stop();
     // the scene with a simulated road
     const drive = await simulatedDrive(), road = drive.snapshot, model = scene.build(road), picture = stubCanvas();
-    assert.strictEqual(model.lanes.length, 4); assert.strictEqual(model.objects.length, 8); assert.strictEqual(model.lead.dist, 27.5);
+    assert.strictEqual(model.lanes.length, 4); assert.strictEqual(model.objects.length, 8); assert.ok(Math.abs(model.lead.dist - 21.15) < 0.02 && model.lead.sent === 27.5);
     assert.strictEqual(model.parking.nearest.value, 121); assert.strictEqual(model.light.colour, 2); assert.strictEqual(model.limit.cls, 8);
     assert.strictEqual(scene.trailText(drive.trail), 'green 60 s');
     view.draw(picture, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 0, trail: drive.trail });
@@ -60,7 +60,7 @@ async function run() {
     const steady = new Steady(), calm = stubCanvas();
     [4868, 4934].forEach(at => steady.update(scene.build(road), at));
     view.draw(calm, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: steady, details: false });
-    ['28 m  braking', 'Harbour Road', '45'].forEach(expected => assert.ok(calm.texts.some(t => t.text === expected), expected));
+    ['70 ft  braking', 'Harbour Road', '45'].forEach(expected => assert.ok(calm.texts.some(t => t.text === expected), expected));
     assert.ok(calm.calls.filter(c => c[0] === 'quad').length > 200);
     // the same with the rounded models, as asked for where the head unit's renderer draws
     const round = stubCanvas();

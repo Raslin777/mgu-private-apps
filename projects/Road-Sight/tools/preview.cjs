@@ -66,7 +66,7 @@ const SAMPLES = {
     // its view), and a van beside the car that the camera cannot see
     'SichtAbsicht|cyclicSceneUpdate': { scene: { sourceTimeStamp: { seconds: 4821, nanoSeconds: 0 }, displayState: 'DISPLAY',
         egoVehicle: { positionY: 0.02, absoluteVelocityX: 13.4, laneId: 2,
-            accState: { accState: 'ACTIVE', desiredDistanceSteps: 'TWO_STEPS', desiredDistance: 30, actualDistance: 27.5, followingState: 'FOLLOWING' },
+            accState: { accState: 'ACTIVE', desiredDistanceSteps: 'TWO_STEPS', desiredDistance: 30, actualDistance: 21.2, followingState: 'FOLLOWING' },
             lsaState: { lsaManeuver: 'NO_MANEUVER', laneMarkingDisplayLeft: 'VISIBLE', laneMarkingLaneIdLeft: 2, laneMarkingDisplayRight: 'VISIBLE', laneMarkingLaneIdRight: 2, lsaDropCounter: 0 },
             hands0ff0ption60State: 'AVAILABLE', lightStatus: { highBeam: false, lowBeam: true, fogLightFront: false, fogLightRear: false, positionLight: true } },
         detectedObjects: [
@@ -85,7 +85,7 @@ const SAMPLES = {
         objectDimensionInfo: pad(USERS.map(u => ({ objectDimensionInfoInvalidFlags: 1, length: 0, width: /TRUCK/.test(u[2]) ? 2.5 : /PEDES/.test(u[2]) ? 0.6 : 1.85, heigth: /TRUCK/.test(u[2]) ? 3.4 : /PEDES/.test(u[2]) ? 1.75 : 1.5 })), { length: 0, width: 0, heigth: 0 }) }),
     'ObjectRecognitionFrontCamera2|ObjectRecognition': Object.assign({}, head, { extendedQualifier: 'NORMAL_OPERATION_MODE',
         objectRecognitionInfo: pad(USERS.map((u, i) => ({ statusMeasurement: 'ELEMENT_MEASURED', statusMovement: u[3], classificationType: u[2],
-            modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: 70 + i, referencePoint: u[6] > 1 ? 'MIDDLE_FRONT' : 'MIDDLE_REAR' })),
+            modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: 70 + i })),
         { statusMeasurement: 'SIGNAL_UNFILLED', statusMovement: 'SIGNAL_UNFILLED', classificationType: 'SIGNAL_UNFILLED', objectID: 255 }) }),
     'ObjectRecognitionFrontCamera2|ObjectMovement': Object.assign({}, head, {
         objectMovementInfo: pad(USERS.map(u => ({ objectMovementInfoInvalidFlags: 0, speedAbsoluteX: u[5] * Math.cos(u[6]), speedAbsoluteY: u[5] * Math.sin(u[6]),

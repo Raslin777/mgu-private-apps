@@ -457,9 +457,11 @@ function drawLeadTag(cv, m, view) {
     if (!lead || lead.alpha < 0.6 || lead.dist < 1) return;
     const top = project(lead.x, lead.y, lead.hgt + 0.7);
     if (!top || top[1] < TOP + 28 || top[0] < 60 || top[0] > W - 60) return;
-    const dist = view.whole ? view.whole('lead distance', lead.dist, 1) : Math.round(lead.dist);
+    // the gap to it, in feet where the car counts in miles; a number that does not flip between two neighbours
+    const feet = m.unit === 'mph', value = feet ? lead.dist * 3.28084 : lead.dist, step = feet && value > 60 ? 5 : 1;
+    const dist = view.whole ? view.whole('lead distance', value, step) : Math.round(value / step) * step;
     const braking = lead.brake === 2 ? 'braking hard' : lead.brake ? 'braking' : '';
-    pill(cv, dist + ' m' + (braking ? '  ' + braking : ''), top[0], top[1], 19, lead.brake ? P.amber : P.text);
+    pill(cv, dist + (feet ? ' ft' : ' m') + (braking ? '  ' + braking : ''), top[0], top[1], 19, lead.brake ? P.amber : P.text);
 }
 
 // The whole drive view. `m` is what scene.build() returned, `view` what Steady.update() made of it.

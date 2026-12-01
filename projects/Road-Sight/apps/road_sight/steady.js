@@ -48,11 +48,21 @@ const GATE = { along: 4, alongShare: 0.2, across: 2, jumps: 3 };   // a step fur
 // measured from the road's line, and stands where BMW's squeezing could have put it: no more
 // than `along` metres beyond the camera's, and nearer by no more than `along` metres plus,
 // beyond the first `near` metres, what a squeezing down to `squeeze` of the distance would make.
-// And in the car's own lane, beyond the patch right in front of the car that the camera cannot
-// see (`near` metres), nothing of BMW's is put in front of a road user the camera reports
-// there: the camera would have seen it. (Only in the own lane: beside it the camera can miss a
-// vehicle, and hiding real traffic would be the worse mistake.)
-const PAIR = { across: 1.6, along: 6, squeeze: 0.3, keepAcross: 2.4, keepAlong: 9, keepSqueeze: 0.2, votes: 2, lost: 8, near: 10 };
+// A pair only hands BMW's highlight and speed to the camera's road user.
+//
+// What is drawn of BMW's list, from 0.8.2: ahead of the car, nothing, while the camera's list is
+// alive. 0.8.0 drew a road user only BMW has wherever it did not fit one of the camera's by the
+// rule above, and ghost cars stayed (the owner's report on 2026-12-01: they come out of the own
+// car or split off another car, move more slowly, and show more the faster the car goes). That is
+// what one vehicle in two lists looks like when the two do not agree on its distance, and no
+// rule about how far they may disagree has held on the car. So the two lists are no longer mixed
+// where both can see: ahead, the camera's is the only one. BMW's is drawn where the camera cannot
+// see, beside and behind the car (up to `beside` metres ahead in BMW's own count, and not in the
+// car's own lane in front of the car's middle), and everywhere while the camera's list is silent
+// (`quiet` ms without it). One more place: in the car's own lane ahead, once the camera has had
+// no road user there for `ownQuiet` ms. With nothing of the camera's in that lane there is
+// nothing to draw twice, and the car the cruise control follows by radar is then still shown.
+const PAIR = { across: 1.6, along: 6, squeeze: 0.3, keepAcross: 2.4, keepAlong: 9, keepSqueeze: 0.2, votes: 2, lost: 8, near: 10, beside: 5, quiet: 3000, ownQuiet: 2000 };
 const LANE = { narrow: 2.2, wide: 5.5, match: 1.2, usual: 3.5, most: 7 };
 const SHAPE = { car: [[3.2, 6], [1.5, 2.2], [1.1, 2.1]], van: [[4, 7.5], [1.7, 2.4], [1.7, 3]], truck: [[5, 20], [2, 2.6], [2.2, 4.2]],
     bus: [[8, 19], [2.2, 2.6], [2.6, 4.2]], bike: [[1.4, 2.6], [0.5, 1.1], [1, 1.9]], cyclist: [[1.2, 2.2], [0.4, 0.9], [1.2, 2]],
@@ -156,7 +166,6 @@ class Steady {
     constructor(options) {
         const opts = options || {};
         this.car = opts.car || { len: 5, wid: 1.9 };
-        this.squeeze = [];   // BMW's distances against the camera's, per 10 m: a fact about the car, kept when the picture starts afresh
         this.reset(0);
     }
     reset(now) {
@@ -168,6 +177,8 @@ class Steady {
         this.lanes = []; this.edges = []; this.usual = LANE.usual;
         this.stamps = {}; this.travel = 0; this.leadKey = ''; this.leadWant = ''; this.leadSince = 0;
         this.light = { since: 0, seen: 0, value: null }; this.shown = {};
+        this.cameraSeen = 0;   // when the camera's list of road users last spoke
+        this.ownSeen = 0;      // when the camera last had a road user ahead in the car's own lane
     }
     // Whether a source has sent something new since the frame before. Without a counter every frame counts as new.
     _fresh(name, stamp) {
@@ -192,6 +203,8 @@ class Steady {
         this._lanes(m, now, dt, cold);
         const road = { a: this.road.a, c: this.road.c, k: this.road.k, reach: this.road.reach, far: this.road.far };
         const newCamera = this._fresh('camera', stamps.camera), newScene = this._fresh('scene', stamps.scene);
+        // the camera's list is alive while it names a road user, or while its messages are fresh (an empty road is still the camera's word)
+        if ((m.camera && m.camera.length) || (typeof m.objectAge === 'number' && m.objectAge < 1500)) this.cameraSeen = now;
         this._follow('camera', m.camera || [], now, dt, newCamera, cold, nav);
         this._follow('scene', m.bmw ? m.bmw.objects.map(o => this._fromScene(o, m.bmw, road)) : [], now, dt, newScene, cold, nav);
         this._pair(road);
@@ -514,16 +527,16 @@ class Steady {
             if (s.pair) {
                 const c = tracks[s.pair];
                 if (!c) { s.pair = ''; s.apart = 0; }
-                else if (fits(c, s, PAIR.keepAcross, PAIR.keepAlong, PAIR.keepSqueeze)) { s.apart = 0; this._learn(c, s); }
+                else if (fits(c, s, PAIR.keepAcross, PAIR.keepAlong, PAIR.keepSqueeze)) s.apart = 0;
                 else if (++s.apart > PAIR.lost) { delete taken[s.pair]; s.pair = ''; s.apart = 0; }
             }
             if (!s.pair) open.push(k);
         });
-        // every way one of BMW's could be one of the camera's, the best fit first: by BMW's distance as the camera would measure it
+        // every way one of BMW's could be one of the camera's, the best fit first
         const options = [];
         open.forEach(k => cameras.forEach(ck => {
             const s = tracks[k], c = tracks[ck];
-            if (!taken[ck] && fits(c, s, PAIR.across, PAIR.along, PAIR.squeeze)) options.push({ s: k, c: ck, d: Math.abs(c.x - this._true(s.x)) + Math.abs(flat(c) - flat(s)) });
+            if (!taken[ck] && fits(c, s, PAIR.across, PAIR.along, PAIR.squeeze)) options.push({ s: k, c: ck, d: Math.abs(c.x - s.x) + Math.abs(flat(c) - flat(s)) });
         }));
         options.sort((p, q) => p.d - q.d);
         const got = {}, used = {};
@@ -535,28 +548,6 @@ class Steady {
             if (s.votes >= PAIR.votes) { s.pair = best; taken[best] = true; s.want = ''; s.votes = 0; s.apart = 0; }
         });
     }
-    // How BMW's distances compare with the camera's, read off every road user that is in both
-    // lists: one factor for each 10 m of BMW's distance. 1 where BMW does not squeeze.
-    _learn(c, s) {
-        if (!(s.x > 8 && c.x > 8) || this.last - c.seen > 200 || this.last - s.seen > 200) return;
-        const i = Math.min(9, Math.floor(s.x / 10)), r = clamp(c.x / s.x, 0.7, 4), old = this.squeeze[i];
-        this.squeeze[i] = old === undefined ? r : old + (r - old) * 0.03;
-    }
-    // A distance of BMW's as the camera would measure it, by those factors. Used for a road user only BMW has.
-    _true(x) {
-        if (!(x > 8)) return x;
-        const known = [];
-        for (let i = 0; i < 10; i++) if (this.squeeze[i] !== undefined) known.push([i * 10 + 5, this.squeeze[i]]);
-        if (!known.length) return x;
-        const last = known[known.length - 1];
-        if (x <= known[0][0]) return x * (1 + (known[0][1] - 1) * clamp((x - 8) / Math.max(1, known[0][0] - 8), 0, 1));
-        if (x >= last[0]) return x * last[1];
-        for (let i = 1; i < known.length; i++) {
-            const p = known[i - 1], q = known[i];
-            if (x <= q[0]) return x * (p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]));
-        }
-        return x;
-    }
     // What is drawn: each followed road user, in its lane and pointing along it where that is the
     // likely truth, without the ones that cannot be.
     _users(road, now, nav) {
@@ -564,18 +555,20 @@ class Steady {
         keys.forEach(k => { const t = tracks[k]; if (t.source === 'scene' && t.pair && tracks[t.pair]) partner[t.pair] = t; });
         const flat = t => t.y - pathAt(road, t.x), seen = keys.map(k => tracks[k]).filter(t => t.source === 'camera' && t.shown);
         const mine = this.lanes.filter(l => !l.guess && Math.abs(l.y) < l.wide / 2)[0], half = mine ? mine.wide / 2 : this.usual / 2;   // half the own lane's width
-        const out = [];
+        const out = [], alive = this.cameraSeen > 0 && now - this.cameraSeen < PAIR.quiet, middle = 0.6 - this.car.len / 2;
+        if (seen.some(c => c.x > middle && Math.abs(flat(c)) < half)) this.ownSeen = now;
+        const ownEmpty = now - this.ownSeen > PAIR.ownQuiet;
         let twins = 0, alone = 0, left = 0;
         keys.forEach(k => {
             const t = tracks[k];
             if (t.source === 'scene' && t.pair && tracks[t.pair]) { twins++; return; }   // its camera twin is drawn instead
-            let x = t.x, at = t.y, dist = t.dist;
+            const x = t.x, at = t.y, dist = t.dist;
             if (t.source === 'scene') {
-                // in the own lane, beyond the patch the camera cannot see, nothing of BMW's stands in front of a road user the camera reports there
-                if (t.x > PAIR.near && Math.abs(flat(t)) < half && seen.some(c => c.x > t.x && Math.abs(flat(c)) < half && Math.abs(flat(c) - flat(t)) <= PAIR.across)) { left++; return; }
+                // ahead of the car the camera's list is the only one drawn while it is alive: one of BMW's there is a
+                // second picture of a vehicle the camera has, or one the camera would have seen
+                const ownAhead = Math.abs(flat(t)) < half && t.x > middle;
+                if (alive && (ownAhead ? !ownEmpty : t.x > PAIR.beside)) { left++; return; }
                 alone++;
-                // only BMW has it: its distance is set right by what the pairs have shown of BMW's squeezing
-                x = this._true(t.x); at = flat(t) + pathAt(road, x); dist = this._true(t.dist);
             }
             if (t.alpha <= 0) return;
             const twin = partner[k] || null, kind = t.kind, person = isPerson(kind);
@@ -601,9 +594,8 @@ class Steady {
                 brake: t.brake, flash: t.flash, tube: tube, mark: t.mark || (twin ? twin.mark : ''),
                 alpha: t.alpha, age: now - t.first, lane: lane ? this.lanes.indexOf(lane) : -1, track: t });
         });
-        // for the small print: how BMW's list was used, and BMW's distances against the camera's
-        const factors = [1, 3, 5, 7].filter(i => this.squeeze[i] !== undefined).map(i => 'x' + (Math.round(this.squeeze[i] * 10) / 10) + ' at ' + (i * 10 + 5) + ' m');
-        this.twins = twins + alone + left ? twins + ' the camera has too, ' + alone + ' only BMW has, ' + left + ' left out' + (factors.length ? ' | BMW\'s distances against the camera\'s: ' + factors.join(', ') : '') : '';
+        // for the small print: how BMW's list was used
+        this.twins = twins + alone + left ? twins + ' the camera has too, ' + alone + ' drawn from BMW alone, ' + left + ' ahead not drawn' : '';
         // what cannot be: a road user inside the own car, or two in one place (the camera's and the older one stay)
         const car = this.car, mid = 0.6 - car.len / 2;
         const rank = u => (u.source === 'camera' ? 0 : 1) * 1e9 - u.age;

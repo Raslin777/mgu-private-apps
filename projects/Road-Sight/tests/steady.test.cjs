@@ -123,37 +123,53 @@ test('the camera\'s road user and BMW\'s are paired once, and the pair is kept',
     const beside = run(s, at, 8, () => ({ camera: [car(70, 27.5, 0.1)], bmw: Object.assign(lanesAt([0, 3.5]), { objects: [sceneCar(9, 29.7, 0.12), sceneCar(11, -3.5, 3.5, { look: 'van', label: 'Van', len: 5.4 })] }) }));
     assert.deepEqual(beside[7].users.map(u => u.key).sort(), ['camera:70', 'scene:11']);
     assert.equal(beside[7].users.filter(u => u.key === 'scene:11')[0].kind, 'van');
-    // the camera loses its car: BMW's own takes its place
+    // the camera loses its car: BMW's own takes its place, but only once the camera has had nothing in the own lane for a while
+    // (a car the camera drops for a moment must not come back as a second one at BMW's distance)
     at += 8 * STEP;
-    const alone = run(s, at, 30, () => ({ camera: [], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 29.7, 0.12)] }) }));
-    assert.deepEqual(alone[29].users.map(u => u.key), ['scene:9']);
+    const alone = run(s, at, 60, () => ({ camera: [], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 29.7, 0.12)] }) }));
+    assert.deepEqual(alone[24].users.map(u => u.key), [], 'not yet after a second and a half');
+    assert.deepEqual(alone[59].users.map(u => u.key), ['scene:9']);
 });
 
-test('BMW\'s list is not a second set of cars: a squeezed twin, one put in front of the camera\'s car and one read into the wrong lane are not drawn; one beside the car is', () => {
+test('BMW\'s list is not a second set of cars: ahead of the car only the camera\'s list is drawn; what only BMW can see, beside the car, is drawn from BMW\'s', () => {
     // the car ahead pulls away: the camera has it at its true distance, BMW's scene ever nearer (squeezed for its own view)
     const s = warm();
     const frames = run(s, T0, 60, i => ({ camera: [car(70, 20 + i, 0)], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 20 + i * 0.45, 0.1, { mark: 'FOLLOWING' })] }) }));
     frames.slice(4).forEach((f, i) => assert.deepEqual(f.users.map(u => u.key), ['camera:70'], 'one car all the way, frame ' + (i + 4)));
     assert.equal(frames[59].users[0].mark, 'FOLLOWING', 'which keeps BMW\'s highlight');
     assert.ok(s.tracks['camera:70'].x > 70 && s.tracks['scene:9'].x < 48, 'although BMW has it ' + Math.round(s.tracks['camera:70'].x - s.tracks['scene:9'].x) + ' m nearer');
-    // how much BMW squeezes is read off the pair, and named in the small print
-    assert.match(frames[59].twins, /^1 the camera has too, 0 only BMW has, 0 left out \| BMW's distances against the camera's: x1\.[3-7] at 35 m$/, frames[59].twins);
-    // the camera loses the car: BMW's own is drawn about where the camera would have it, not at BMW's 46 m
-    const lone = run(s, T0 + 60 * STEP, 30, () => ({ camera: [], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 46.55, 0.1)] }) })).pop().users;
-    assert.deepEqual(lone.map(u => u.key), ['scene:9']); assert.ok(lone[0].x > 66 && lone[0].x < 86 && lone[0].dist > 66, 'at ' + lone[0].x);
+    assert.equal(frames[59].twins, '1 the camera has too, 0 drawn from BMW alone, 0 ahead not drawn');
+    // the camera loses the car for good: after a while BMW's own is drawn, where BMW has it
+    const lone = run(s, T0 + 60 * STEP, 60, () => ({ camera: [], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 46.55, 0.1)] }) })).pop().users;
+    assert.deepEqual(lone.map(u => u.key), ['scene:9']); assert.ok(Math.abs(lone[0].x - 46.55) < 0.5, 'at ' + lone[0].x);
     // BMW carries on a car it has lost, between the car and the one the camera sees: the camera would have seen it, so it is not drawn
     const ghost = run(warm(), T0, 20, () => ({ camera: [car(70, 60, 0)], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 58, 0.1), sceneCar(12, 25, -0.2)] }) })).pop();
-    assert.deepEqual(ghost.users.map(u => u.key), ['camera:70']); assert.match(ghost.twins, /^1 the camera has too, 0 only BMW has, 1 left out/);
+    assert.deepEqual(ghost.users.map(u => u.key), ['camera:70']); assert.equal(ghost.twins, '1 the camera has too, 0 drawn from BMW alone, 1 ahead not drawn');
+    // As reported from the car on 2026-12-01: a second car right in front of the own car, coming out of it and moving more slowly than
+    // the real one. That is BMW's picture of the car ahead, at a distance that fits the camera's by no rule (here a third of it, and
+    // nearer than 10 m, where 0.8.0 still drew BMW's). Whatever BMW's distance, it is one car: the camera's.
+    const near = run(warm(), T0, 60, i => ({ camera: [car(70, 18 + i * 0.5, 0)], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 6 + i * 0.16, 0.1)] }) }));
+    near.forEach((f, i) => assert.deepEqual(f.users.map(u => u.key).filter(k => k !== 'camera:70'), [], 'no second car, frame ' + i));
+    assert.deepEqual(near[59].users.map(u => u.key), ['camera:70']);
+    // ... and the same beside the own lane: a car ahead in the next lane that BMW has at half the camera's distance
+    const split = run(warm(), T0, 40, i => ({ camera: [car(70, 60, 0), car(71, 40 + i * 0.3, 3.5)], bmw: Object.assign(lanesAt([3.5, 0]), { objects: [sceneCar(9, 58, 0.1), sceneCar(14, 20 + i * 0.15, 3.5, { lane: 1 })] }) })).pop();
+    assert.deepEqual(split.users.map(u => u.key).sort(), ['camera:70', 'camera:71']);
     // on a bend the same holds: sideways is measured from the road's line, on which BMW's distance puts its car at another place
     const bent = [0, 1].map(slot => ({ slot: slot, y0: slot ? -1.75 : 1.75, a: 0, c: 0.002, k1: 0, end: 80, type: 'DASHED', colour: 'WHITE' }));
     const curve = run(warm(), T0, 30, () => ({ lanes: bent, camera: [car(70, 70, 0.002 * 70 * 70 / 2)], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 40, 0)] }) })).pop();
     assert.deepEqual(curve.users.map(u => u.key), ['camera:70'], '4.9 m to the left at 70 m and 1.6 m at 40 m are the same lane');
-    // what only BMW can see is drawn from its list: a van beside the car, and a car far ahead in a lane where the camera has nothing
+    // what only BMW can see is drawn from its list: a van beside the car. A car ahead that only BMW has is not, in whatever lane
     const more = run(warm(), T0, 20, () => ({ camera: [car(70, 60, 0)], bmw: Object.assign(lanesAt([3.5, 0]), { objects: [sceneCar(9, 58, 0.1), sceneCar(11, 4, 3.5, { lane: 1, look: 'van' }), sceneCar(13, 45, 3.6, { lane: 1 })] }) })).pop();
-    assert.deepEqual(more.users.map(u => u.key).sort(), ['camera:70', 'scene:11', 'scene:13']);
-    // beside the own lane, one only BMW has stays drawn even with a car the camera reports further ahead in that lane: the camera can miss one there
-    const next = run(warm(), T0, 20, () => ({ camera: [car(70, 60, 0), car(71, 70, 3.5)], bmw: Object.assign(lanesAt([3.5, 0]), { objects: [sceneCar(9, 58, 0.1), sceneCar(13, 20, 3.6, { lane: 1 }), sceneCar(14, 66, 3.5, { lane: 1 })] }) })).pop();
-    assert.deepEqual(next.users.map(u => u.key).sort(), ['camera:70', 'camera:71', 'scene:13']);
+    assert.deepEqual(more.users.map(u => u.key).sort(), ['camera:70', 'scene:11']);
+    assert.equal(more.twins, '1 the camera has too, 1 drawn from BMW alone, 1 ahead not drawn');
+    // one behind the car in its own lane is drawn too: the camera looks ahead
+    const behind = run(warm(), T0, 20, () => ({ camera: [car(70, 60, 0)], bmw: Object.assign(lanesAt([0]), { objects: [sceneCar(9, 58, 0.1), sceneCar(15, -7.5, 0)] }) })).pop();
+    assert.deepEqual(behind.users.map(u => u.key).sort(), ['camera:70', 'scene:15']);
+    // while the camera's list is silent altogether (its service gone), BMW's list is all there is, and is drawn
+    const silent = new Steady();
+    run(silent, 1000, 16, () => ({}));
+    const only = run(silent, T0, 20, () => ({ bmw: Object.assign(lanesAt([3.5, 0]), { objects: [sceneCar(9, 58, 0.1), sceneCar(13, 45, 3.6, { lane: 1 })] }) })).pop();
+    assert.deepEqual(only.users.map(u => u.key).sort(), ['scene:13', 'scene:9']);
     assert.equal(more.users.filter(u => u.key === 'scene:11')[0].tube, 'OBJECT_IN_ANOTHER_LANE', 'BMW\'s word on its lane goes with it');
     // a road user the car itself places in the next lane is not drawn into the own lane, however near the line it drives
     const edge = run(warm(), T0, 20, () => ({ lanes: [0, 1].map(slot => ({ slot: slot, y0: slot ? -1.75 : 1.75, a: 0, c: 0, k1: 0, end: 60, type: 'DASHED', colour: 'WHITE' })),
@@ -292,7 +308,7 @@ test('the drive view: a calm road, vehicles as shapes, and only what matters on 
     const at = view.draw(cv, { snapshot: data.snapshot, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: data.trail, steady: steady, details: false });
     assert.equal(at.kind, 'scene');
     const shown = texts(cv);
-    ['28 m  braking', 'Harbour Road', 'Mill Lane, 300 ft', '45', 'PARKING SENSORS'].forEach(t => assert.ok(shown.indexOf(t) >= 0, t + ' in ' + JSON.stringify(shown)));
+    ['70 ft  braking', 'Harbour Road', 'Mill Lane, 300 ft', '45', 'PARKING SENSORS'].forEach(t => assert.ok(shown.indexOf(t) >= 0, t + ' in ' + JSON.stringify(shown)));
     ['SCENE', 'AHEAD IN YOUR LANE', 'TRAFFIC LIGHT'].forEach(t => assert.ok(shown.indexOf(t) < 0, 'the panel and the small print are on the details view: ' + t));
     assert.ok(!shown.some(t => /lines as sent|BMW scene/.test(t)));
     assert.ok(cv.calls.filter(c => c[0] === 'quad').length > 200, 'road, lines and shaped vehicles');

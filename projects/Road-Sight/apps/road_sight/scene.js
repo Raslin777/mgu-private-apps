@@ -105,6 +105,14 @@ function given(value, flags, bit) { return invalid(flags, bit) ? null : num(valu
 // its two lane "rails". The rule is this app's own: the distance from the car's side to the line.
 // The car's width is the one BMW's scene service gives; without it, the test car's body (ownCar).
 const CAR = { len: 5, wid: 1.9 };   // metres, used until the car says otherwise
+// Where the camera's list of road users counts from. The number it sends is not the gap to the road
+// user. Read off three photos that show the app's number and the vehicle itself through the
+// windscreen (2026-11-28 and 2026-12-01): 11 was sent with about 4 m between the bumpers, 14 with
+// about 6 m, and a car crossing some 30 m off was sent as 30, which rules out feet. That fits
+// metres counted from the middle of the own car's rear axle (BMW's usual zero point) to the middle
+// of the road user: on the test car 4.1 m from the axle to the nose, plus half the other vehicle.
+// Good to about a metre and a half; no number of the list itself has been photographed.
+const AXLE = { nose: 4.1, share: 0.78 };   // rear axle to the nose: on the test car (G12), and as a share of a length the car sends
 const NEAR_LINE = 0.3;   // the car's side closer than this to the line: amber
 const ON_LINE = 0.05;    // closer than this, or over it: red
 // What a line must keep to before it is drawn as a lane line: one the car drives along is within
@@ -361,7 +369,7 @@ function warn(bmw, lines) {
 
 /* ---------- road users ---------- */
 function within(v, low, high, fallback) { const n = num(v); return n !== null && n > low && n < high ? n : fallback; }
-function objects(snapshot) {
+function objects(snapshot, car) {
     const event = (member, key) => fresh(latest(snapshot, OBJECTS, member), FRESH_MS, key) || {};
     const pos = event('ObjectPosition', 'objectPositionInfo');
     const places = list(pos.objectPositionInfo);
@@ -375,6 +383,8 @@ function objects(snapshot) {
     const probs = list(event('ObjectProbability', 'objectProbabilityInfo').objectProbabilityInfo);
     let count = num(pos.numberOfObjects);
     count = Math.min(count === null ? places.length : count, places.length, MAX_LIST);
+    // the list counts from the rear axle; this app from EGO_NOSE behind the car's nose
+    const shift = (car && car.sent ? AXLE.share * car.len : AXLE.nose) - EGO_NOSE;
     const out = [];
     for (let i = 0; i < count; i++) {
         const p = places[i] || {}, px = num(p.positionX), py = num(p.positionY);
@@ -386,12 +396,16 @@ function objects(snapshot) {
         const oncoming = /ONCOM/.test(movement), moving = /^MOVING/.test(movement);
         const len = within(d.length, 0.3, 30, dflt[0]), wid = within(d.width, 0.2, 4, dflt[1]), hgt = within(d.heigth, 0.3, 5, dflt[2]);
         const yaw = within(m.yawAngle, -7, 7, oncoming ? Math.PI : 0);
-        const at = REFERENCE_AT[name(r.referencePoint, REFERENCE)] || [0, 0];
+        // the point of the road user its position refers to: a member of the position entry in the older form of this list, which the
+        // test car does not send (its form has none: the position is then taken as the road user's middle)
+        const at = REFERENCE_AT[name(p.referencePoint !== undefined ? p.referencePoint : r.referencePoint, REFERENCE)] || [0, 0];
         const cos = Math.cos(yaw), sin = Math.sin(yaw), fx = at[0] * len / 2, fy = at[1] * wid / 2;
         const vx = num(m.speedAbsoluteX), vy = num(m.speedAbsoluteY);
         const flash = name(cam.statusFlashlight, FLASH), brake = name(cam.statusBrakingLight, BRAKE);
         const sent = num((probs[i] || {}).existenceProbability), sure = sent === null || sent === 255 || sent < 0 ? null : sent > 1 ? Math.min(sent, 100) / 100 : sent;
-        out.push({ id: num(r.objectID), kind: kind, x: px - (fx * cos - fy * sin), y: py - (fx * sin + fy * cos), dist: px, side: py,
+        // its middle in this app's frame, and the gap: from the car's nose to the nearest part of it
+        const x = px - (fx * cos - fy * sin) - shift, reach = (Math.abs(cos) * len + Math.abs(sin) * wid) / 2;
+        out.push({ id: num(r.objectID), kind: kind, x: x, y: py - (fx * sin + fy * cos), dist: x - EGO_NOSE - reach, sent: px, side: py,
             yaw: yaw, len: len, wid: wid, hgt: hgt, tube: name(r.drivingTubeMapping, TUBE),
             state: moving ? 'moving' : /^STOPPED/.test(movement) ? 'stopped' : /^STATIONARY/.test(movement) ? 'parked' : '',
             oncoming: oncoming, crossing: /CROSSING/.test(movement),
@@ -404,7 +418,7 @@ function objects(snapshot) {
 }
 // The road user ahead in the car's own lane, nearest first.
 function leadOf(items) {
-    const ahead = items.filter(o => o.dist > 0);
+    const ahead = items.filter(o => o.x > EGO_NOSE);
     let own = ahead.filter(o => o.tube === 'OBJECT_IN_EGO_LANE');
     if (!own.length && !ahead.some(o => /LANE/.test(o.tube))) own = ahead.filter(o => Math.abs(o.side) < 1.3 && !o.oncoming);
     return own.sort((a, b) => a.dist - b.dist)[0] || null;
@@ -655,7 +669,7 @@ function ageOf(snapshot, service, member) { const m = latest(snapshot, service, 
 // Everything the picture needs, as plain values.
 function build(snapshot) {
     const car = ownCar(snapshot), road = lanes(snapshot, car.wid / 2), seen = signs(snapshot), bmw = bmwScene(snapshot);
-    const camera = objects(snapshot), users = mergeUsers(camera, bmw, bend(road.lines));
+    const camera = objects(snapshot, car), users = mergeUsers(camera, bmw, bend(road.lines));
     return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot), bmw: bmw, car: car, warned: bmw ? warn(bmw, road.lines) : [],
         change: bmw && bmw.change ? { dir: bmw.change, kind: bmw.searching ? 'LOOKING_FOR_A_GAP' : 'LANE_CHANGE', sure: null, shown: true } : laneChange(snapshot),
         beside: beside(snapshot),
@@ -891,7 +905,7 @@ function drawUser(cv, o, lead, now, tags, unit) {
     const top = project(o.x, o.y, o.hgt + 0.5), wide = Math.abs(k.low[2][0] - k.low[3][0]) + Math.abs(k.low[0][0] - k.low[1][0]);
     // The tag: how far ahead (not for one beside the car) and, while it moves, how fast. The speed is
     // left off a road user too small in the picture for the longer tag (a car beyond about 50 m).
-    const text = [o.dist >= 1 ? Math.round(o.dist) + ' m' : '', o.state === 'moving' && o.speed !== null && (lead || wide > 70) ? speedText(o.speed, unit) : '']
+    const text = [o.dist >= 1 ? lengthText(o.dist, unit) : '', o.state === 'moving' && o.speed !== null && (lead || wide > 70) ? speedText(o.speed, unit) : '']
         .filter(Boolean).join(', ');
     if (!text || !top || !(lead || wide > 26) || top[0] < VIEW.x + 30 || top[0] > VIEW.x + VIEW.w - 30 || top[1] < VIEW.y + 44) return;
     // one beside the car would put its tag under the plates on the left: the tag moves right, onto the road user itself
@@ -951,6 +965,9 @@ function speedText(metresPerSecond, unit) {
     if (metresPerSecond === null) return '';
     return unit === 'mph' ? Math.round(metresPerSecond * 2.23694) + ' mph' : Math.round(metresPerSecond * 3.6) + ' km/h';
 }
+// A distance for the driver: in feet where the car counts in miles, to the nearest foot or metre.
+function lengthParts(metres, unit) { return unit === 'mph' ? [Math.round(Math.max(0, metres) * 3.28084), 'ft'] : [Math.round(Math.max(0, metres)), 'm']; }
+function lengthText(metres, unit) { return lengthParts(metres, unit).join(' '); }
 function ageText(ms) {
     if (ms === null || ms === undefined || !isFinite(ms)) return '';
     return ms < 1000 ? Math.round(ms) + ' ms' : ms < 60000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min';
@@ -1023,9 +1040,9 @@ function drawPanel(cv, m) {
     const x = PANEL.x + 16, max = PANEL.w - 32, lead = m.lead;
     card(cv, 40, 110, 'AHEAD IN YOUR LANE');
     if (lead) {
-        const big = String(Math.round(lead.dist)), w = width(cv, big, 54, { font: 'num' });
+        const far = lengthParts(lead.dist, m.unit), big = String(far[0]), w = width(cv, big, 54, { font: 'num' });
         label(cv, big, x, 122, 54, C.text, { font: 'num' });
-        label(cv, 'm', x + w + 8, 122, 22, C.dim);
+        label(cv, far[1], x + w + 8, 122, 22, C.dim);
         const state = lead.brake === 2 ? 'braking hard' : lead.brake ? 'braking' : lead.state;
         label(cv, fit(cv, (lead.label || LABEL[lead.kind]) + (state ? ', ' + state : ''), 19, max - 190), x + 190, 90, 19, lead.brake ? C.warn : C.text);
         // Its speed, and against the own speed from BMW's scene: whether the gap is closing, and
@@ -1137,6 +1154,10 @@ function rawText(m) {
     const side = (where, l) => where + ' ' + two(l && l.sure) + (l && l.kind ? ' ' + l.kind : '');
     const four = b => [side('2nd left', b.leftNext), side('left', b.left), side('right', b.right), side('2nd right', b.rightNext)].join(' | ');
     const besideRows = m.beside ? ['lanes beside: ' + four(m.beside)].concat(m.beside.ahead ? ['further ahead: ' + four(m.beside.ahead)] : []) : [];
+    // the road user ahead: the camera's number as sent (rear axle to its middle), its length, and the gap made of the two;
+    // beside them the cruise control's own distance and the older signal, to check the gap from one photo
+    if (m.lead && typeof m.lead.sent === 'number') rows.push('ahead as sent: ' + two(m.lead.sent) + ', long ' + two(m.lead.len) + ' | gap ' + two(Math.max(0, m.lead.dist)) + ' m' +
+        (m.bmw && m.bmw.actual !== null ? ' | cruise control ' + two(m.bmw.actual) : '') + (m.ahead && m.ahead.seen && m.ahead.gap !== null ? ' | older signal ' + m.ahead.gap : ''));
     // BMW's finished scene takes the place of its raw inputs: the road model
     if (m.bmw) {
         const b = m.bmw, one = v => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10) / 10) : '--');
@@ -1249,4 +1270,4 @@ function drawScene(cv, m, now) {
 }
 
 module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText, rawText, navText, navigation, laneRow, rowText,
-    signIcon, isLimit, signal, colourOf, drawParking, speedText, lookOf, FRESH_MS, SIGN_HOLD_MS };
+    signIcon, isLimit, signal, colourOf, drawParking, speedText, lengthText, lookOf, FRESH_MS, SIGN_HOLD_MS, AXLE };

@@ -19,7 +19,7 @@ What we learned about the car's firmware along the way is written up under
 | Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
 | HUD Blindspot | 0.1.6 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.6) |
-| Road Sight (KAFAS viewer) | 0.8.1 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.8.1) |
+| Road Sight (KAFAS viewer) | 0.8.2 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.8.2) |
 
 These are the **published downloads**, not unreleased local builds. Look for
 **Road Sight** in the Store when looking for the KAFAS app.
@@ -66,7 +66,9 @@ included: these are our notes about them.
   subscribed to 29 driver-assistance services, and 14 sent data: lane lines,
   tracked objects, a road model, signs, the traffic light, weather, the
   parking sensors. The newer services use metres and radians (a lane line's
-  angle is in degrees); the "Legacy" ones send raw numbers. The files were a
+  angle is in degrees); the "Legacy" ones send raw numbers. A road user's
+  distance is not the gap to it: judged from photos, the camera counts from
+  the car's rear axle to the middle of the road user. The files were a
   poor guide: the best-supported service was not offered, and six with no
   file evidence sent data.
 - **Who draws the Assisted Driving View.** The assistance computer sends its
@@ -206,7 +208,7 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### Road Sight (KAFAS viewer)
 
-The published **0.8.1** app listens to **61 notifications across 22 services**:
+The published **0.8.2** app listens to **61 notifications across 22 services**:
 the 15 the test car (a 2020 G12 750i) offered on its first drive, the head unit's
 own scene for the Assisted Driving View and two services of the navigation,
 which that car also sends, the route guidance, whose lane row reached the app
@@ -230,19 +232,23 @@ each moment as the car sent it, with every number. An overview reports service
 availability, event counts, rates and ages, and one page per service lists the
 latest reported values.
 
-0.8.1 follows the first photo of 0.8.0 on the car, taken beside the instrument
-cluster: the lane row arrived, and its arrows were on the road in the two
-lanes the cluster showed. The cluster also showed a second row for the lanes
-further on, and both arrows in white. 0.8.1 shows every row, draws the route's
-arrows white in every lane, and puts road under a stopped vehicle beside the
-lanes. 0.8.0 had corrected the map question (the nine things the service hands
-to an app) and added rules against ghost cars from the head unit's own list of
-road users; whether those rules cured the ghost cars has not been reported.
+0.8.2 follows the owner's reports of 2026-12-01: a road user shown as 10 m
+away was about that many feet away, and ghost cars still appeared, coming out
+of the own car or splitting off another car. Three photos that show the app's
+number and the vehicle itself say why the number was too large: the camera
+counts from the car's rear axle to the middle of the road user. The app now
+shows the gap, in feet where the car counts in miles, and draws every road
+user that much nearer. Against the ghost cars, which the rules of 0.8.0 did
+not cure, only the camera's list of road users is drawn ahead of the car; the
+head unit's own list is drawn beside and behind it, where the camera cannot
+see. 0.8.1 had shown the navigation's lane row the way the instrument cluster
+does, with every row.
 
 The release includes the app package, catalog and checksums. Versions 0.1.0,
 0.4.0, 0.4.1, 0.5.1, 0.7.0 and 0.8.0 ran on the test car; 0.4.2, 0.5.0, 0.6.0,
-0.6.1 and 0.8.1 have not. No value of a map answer or of the navigation's lane
-row has been photographed on a car. Preview images use invented values. See
+0.6.1 and 0.8.2 have not, and for 0.8.1 it is not known. The gap rests on
+photos, not on a measurement. No value of a map answer or of the navigation's
+lane row has been photographed on a car. Preview images use invented values. See
 the [guide, service list and validation](projects/Road-Sight/README.md).
 
 ## Build and repository layout

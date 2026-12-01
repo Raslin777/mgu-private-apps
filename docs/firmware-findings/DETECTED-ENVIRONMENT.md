@@ -444,6 +444,41 @@ gets nine attributes from `MapData`, and a lane count is not one of them.**
   event: it also carries `distanceToDestination` and `length`. The values
   themselves have not been photographed. [car]
 
+**Where the camera's list of road users counts from, judged on 2026-12-01
+from three photos** (the owner reported that a car shown as 10 m away is about
+that many feet away). [car: photos]
+
+- `ObjectRecognitionFrontCamera2`, event `ObjectPosition`: `positionX` is a
+  Float. The form this car sends (`ObjectPositionInfo2`: flags, `positionX`,
+  `positionY`) has no member naming the point of the road user the position
+  refers to; the older form (`ObjectPositionInfo`) has `referencePoint` in the
+  position entry. Road Sight had looked for it in the recognition entry, where
+  no form has it. [catalog]
+- Three photos show the app's number and the vehicle itself through the
+  windscreen. Standing behind an SUV: 11 sent, about 4 m between the bumpers
+  (its tail 400 of 2000 pixels wide). Standing behind a high van: 14 sent,
+  about 5 to 6 m (325 of 1849 pixels). A car crossing ahead: 30 sent, and
+  small in the picture, 30 m away or more. Distances judged from the vehicles'
+  width, taking the phone's lens as about 70 degrees wide and the phone 2.7 m
+  behind the nose: good to about a metre and a half.
+- So: not feet (the crossing car would be 9 m away), and not the gap. Metres
+  from the middle of the rear axle to the middle of the road user fit all
+  three (G12: 4.1 m from the axle to the nose; plus half the other vehicle).
+  Not settled: whether the zero is exactly the rear axle, and what length the
+  camera gives a vehicle seen from behind.
+- Beside the 11, the same photo has the older signal
+  (`GapVehicleAhead.gapVehicleDrivingAhead`, a UInt8) at 37. Not explained:
+  37 tenths of a metre would be the gap; 37 steps of 0.3 m would be 11 m.
+- BMW's scene (`SichtAbsicht`) also carries the cruise control's own
+  distances: `egoVehicle.accState.desiredDistance` and `actualDistance`
+  (Float). Units and zero not seen.
+- Road Sight 0.8.2 (published 2026-12-01, not run on the car) shows the gap made this way, in feet
+  where the car counts in miles, prints the number as sent beside it in the
+  details view, and ahead of the car draws only the camera's list: the ghost
+  cars the owner still saw with 0.8.0 (out of the own car, or split off
+  another car, slower, more at speed) are one vehicle in two lists that do
+  not agree on its distance.
+
 **Lanes ahead from `MapData`, read from the catalog and the program on
 2026-11-29 (asked: can the lanes each way be had in advance).** ~~Nothing tried
 on the car.~~ Superseded where it speaks of lane counts: see the correction

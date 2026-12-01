@@ -1,6 +1,6 @@
 # Validation
 
-Version 0.8.1, 2026-12-01.
+Version 0.8.2, 2026-12-01.
 
 ## Checked offline
 
@@ -8,10 +8,11 @@ Version 0.8.1, 2026-12-01.
 |---|---|
 | `node --test tests/*.test.cjs` | 69 of 69 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 26 pages drawn, details view and drive view drawn, the drive view also with the rounded models and with the map's road |
-| `python tools/build.py` | `dist/road_sight@0.8.1.tgz` built, SDK-free |
+| `python tools/build.py` | `dist/road_sight@0.8.2.tgz` built, SDK-free |
 | The map's road ahead (0.8.0), with answers invented from the interface catalog | the app asks one question for the three links of the invented path, all nine numbers, and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link (counted since the link began), traffic both ways, a divided stretch with a traffic light 631 m ahead. The drive view then draws the road's line to 240 m; the Map page lists the nine values as sent. **No value of a real answer has been seen**: on the car 0.7.0 showed that numbers 1 to 7 and 9 come back, not what they hold |
 | The numbers an app can ask the map service for | read from the program: `mapdataservice` (21-07) takes the number an app sends, subtracts one, and looks it up in a table of nine entries (anything else becomes 0, "invalid"); the table and its reverse, which turns the program's own numbers back into the app's, agree in every entry |
-| Ghost cars (0.8.0), with invented data | a car that pulls away from 20 m to 79 m while BMW's list has it at 20 m to 47 m stays one car in every frame; one BMW keeps between the own car and the car the camera reports is not drawn; a van beside the car and a car in the next lane that only BMW has are drawn; after the camera loses the far car, BMW's is drawn at about the camera's distance, not at BMW's |
+| Ghost cars (0.8.2), with invented data | a car that pulls away from 20 m to 79 m while BMW's list has it at 20 m to 47 m stays one car in every frame; so does one BMW has at a third of the camera's distance, within 10 m of the car (the case 0.8.0 still drew twice), and one in the next lane at half the camera's distance; one BMW keeps between the own car and the car the camera reports is not drawn; a van beside the car and a car behind it that only BMW has are drawn; a car ahead in the next lane that only BMW has is not; after the camera loses the car ahead, BMW's is drawn only after two seconds, where BMW has it; with the camera's list silent BMW's is drawn whole |
+| Distances (0.8.2), with invented data | a road user sent as 27.5 with a length of 4.5 is drawn 3.5 m nearer and labelled 21 m, or 69 ft where the signs count in mph; one whose tail is named as the reference point 23.4 m; sideways on, half its width counts; the time gap is made of the gap |
 | The navigation's lane row (0.8.0), with an invented row | four lanes the car's way, the car in the second from the left, the right two to take: the drive view draws the fourth lane, which the invented car does not report, and an arrow in each lane; the details view names the row as sent. **No value of the row has been seen on a car** |
 | Drive view drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 546 of 3.3 million colour values differ, each by 1 step of 255 (details view, 0.5.1: 710) |
 | The rounded models (0.6.1) recorded with the app kit's recorder | the kit's recorder takes the triangle command (its number is the kit's own, 10) and plays it back without error. Played back in JavaScript every triangle is one flat colour with a seam round it: this is why the app uses the rounded models only where the renderer draws. Recording a frame with them takes about 1 ms on the build PC, 0.2 ms with the light models |
@@ -215,6 +216,41 @@ factor.
 
 ## Seen on a car
 
+**The owner's reports of 2026-12-01, after 0.8.1 was published** (in words;
+with 0.8.0 or 0.8.1, not said):
+
+- "When you flag a car like 10 m away it's actually feet."
+- Ghost cars still occur. The ghost "looks to come from my own car, spawns
+  from other cars and seems to be travelling at a slower speed", or "mine
+  will be going at a faster speed and split into 2".
+
+**Three earlier photos read again for the distance on 2026-12-01.** Each has
+the app's number and the vehicle itself, through the windscreen, in one
+picture. The vehicle's distance is judged from its width in the picture,
+taking the phone's lens as about 70 degrees wide and the phone as 2.7 m
+behind the car's nose. Good to about a metre and a half.
+
+| Photo | App's number | In the photo | Gap judged |
+|---|---|---|---|
+| 2026-11-28, 9:23 pm, 0.4.0, standing behind an SUV at a junction | 11 (the panel also has `Older signal: value 37`) | the SUV's tail is 400 of the picture's 2000 pixels wide | about 4 m |
+| 2026-12-01, 8:55 am, 0.8.0, standing behind a high van | 14 | the van's tail is 325 of 1849 pixels wide | about 5 to 6 m |
+| 2026-11-28, 8:57 pm, 0.4.0, a car crossing ahead, the own car standing | 30 (`Car, moving, 35 mph`) | the crossing car is about 150 of 2000 pixels long, blurred by its speed | 30 m or more |
+
+- Feet are ruled out by the third photo: at 30 ft the crossing car would be a
+  third of the picture wide.
+- The number is not the gap either: 11 and 14 with 4 and 5 to 6 m between
+  the bumpers.
+- Metres from the middle of the rear axle to the middle of the road user fit
+  all three: 4.1 m to the nose, plus 2.7 m for half an SUV, makes 11 of a 4 m
+  gap; plus 3 to 3.5 m for half a van, 14 of a 6.5 m gap.
+- Not settled: whether the zero is exactly the rear axle, and what length the
+  camera gives a vehicle it sees from behind. The older signal's 37 beside
+  the camera's 11 is not explained (37 tenths of a metre would be the gap;
+  37 steps of 0.3 m would be the camera's own 11 m).
+
+0.8.2 shows the gap made this way and prints the number as sent beside it in
+the details view.
+
 **Version 0.8.0 ran on the same car on 2026-12-01.** One photo, standing in a
 queue behind a van, of the drive view and of the instrument cluster beside
 it; the status bar showed the destination flag. Read off the photo at full
@@ -375,9 +411,13 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Version 0.8.1 has not run on a car.** Its plate for the lane row is drawn
-  from the row as 0.8.0 read it, plus the rows after the first, which no
-  version has shown on the car yet.
+- **Version 0.8.2 has not run on a car.** Whether the gap it shows is right,
+  and whether drawing only the camera's list ahead cures the ghost cars, has
+  not been seen. The gap rests on three photos; the cause of the ghost cars
+  on the owner's description of them, not on a recording.
+- **Version 0.8.1:** whether it ran on the car is not known. Its plate for
+  the lane row is drawn from the row as 0.8.0 read it, plus the rows after
+  the first, which no photo has shown yet.
 - **What the map's answers hold.** The car showed that numbers 1 to 7 and 9
   come back. Not seen: how any of the nine values is written (the kind of
   street, the direction of travel, the shape points and the rest are read as

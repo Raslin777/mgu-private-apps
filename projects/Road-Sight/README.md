@@ -25,8 +25,13 @@ photo, standing in a queue): the navigation's lane row reaches the app, and
 its arrows were on the road in the two lanes the instrument cluster showed.
 The cluster also showed a second row for the lanes further on, which the app
 did not; one of the two arrows was too faint; and a stopped car beside the
-lanes stood on bare ground. **0.8.1 answers those three and has not run on a
-car.**
+lanes stood on bare ground. 0.8.1 answers those three. **The owner then
+reported, on 2026-12-01** (with 0.8.0 or 0.8.1, not said): a road user the
+app shows as 10 m away is about that many feet away; and ghost cars are still
+there, coming out of the own car or splitting off another car, moving more
+slowly, and more so the faster the car goes. **0.8.2 answers both** (see
+[Distances](#distances-from-082) and [Ghost cars](#ghost-cars-from-080))
+**and has not run on a car.**
 
 ## The scene page
 
@@ -442,6 +447,53 @@ camera cannot see, gets into the picture. Assumed for this:
 - BMW's position is the middle of the road user, in metres.
 - BMW's road is drawn straight, so the bend of your lane is added back.
 
+### Distances, from 0.8.2
+
+Up to 0.8.1 the number over the road user ahead was the camera's number as
+sent, labelled metres. The owner's report from the car (2026-12-01): a car
+shown as 10 m away is about that many feet away.
+
+**What the photos show.** Three earlier photos have the app's number and the
+vehicle itself, through the windscreen, in one picture:
+
+| Photo | App's number | The vehicle in the photo |
+|---|---|---|
+| 2026-11-28, standing behind an SUV at a junction | 11 | its tail takes a fifth of the picture's width: about 4 m between the bumpers |
+| 2026-12-01, standing behind a van | 14 | about 5 to 6 m between the bumpers |
+| 2026-11-28, a car crossing ahead at a junction | 30 | small in the picture: 30 m away or more |
+
+So the number is not feet: the crossing car would have been 9 m away and a
+third of the picture wide. And it is not the gap. It fits **metres counted
+from the middle of the car's rear axle to the middle of the road user**: on
+the test car 4.1 m from the axle to the nose (a wheelbase of 3.21 m and about
+0.9 m of front overhang), plus half the other vehicle's length. The gaps are
+judged from the photos by the size of the vehicles and an assumed lens, good
+to about a metre and a half. No number of the camera's list itself has been
+photographed. The interface catalog fits: the form of the list this car sends
+has no member that names the point of the road user its position refers to.
+
+**What 0.8.2 does.**
+
+- **The number shown is the gap:** from the car's nose to the nearest part of
+  the road user. That is the number sent, less the 4.1 m, less half the road
+  user's extent along the road.
+- **The picture uses the same zero.** Every road user from the camera's list
+  stands 3.5 m nearer the own car than before.
+- **Feet where the car counts in miles.** Where the car's sign recognition
+  gives its unit as mph, distances over road users are in feet (`70 ft`);
+  otherwise in metres.
+  Above 60 ft the number over the car ahead moves in steps of 5.
+- The time gap (`gap 1.6 s`) is made of the gap, no longer of the number sent.
+- The details view's small print has the number as sent beside the gap, with
+  the cruise control's own distance and the older "vehicle ahead" signal:
+  `ahead as sent: 27.5, long 4.5 | gap 21.14 m | cruise control 21.2 | older
+  signal 28`. **One photo of the details view while standing behind a car at a
+  distance you know settles the zero point.**
+
+Not changed: BMW's own scene. Where its distances count from is not known,
+and its road users are now drawn only beside and behind the car (see below).
+The scale marks at the left edge of the details view stay in metres.
+
 ### Ghost cars, from 0.8.0
 
 On the test car 0.7.0 showed cars that were not there, in the car's own lane:
@@ -482,18 +534,42 @@ What 0.8.0 does, in both views:
   lane and fits as a distance from that lane's middle, it is read that way,
   so that one BMW has in the next lane is not drawn in yours.
 
-The details view's small print shows how BMW's list was used and what the
-pairs have shown, in two rows: `BMW road users: 2 the camera has too, 1 only
-BMW has, 1 left out` and `BMW's distances against the camera's: x1.0 at 15 m,
-x1.4 at 35 m`. **A photo of the details view with a car far ahead settles
-whether BMW squeezes on this car, and by how much.**
+**0.8.0 did not cure it.** The owner's report from the car on 2026-12-01: the
+ghost car comes out of the own car, or splits off another car, and moves more
+slowly than the real one; and the faster the own car goes, the more a car
+splits in two. That is what one vehicle in two lists looks like when the two
+do not agree on its distance, by more than the rules above allowed, and most
+of all where 0.8.0 still drew BMW's road users: within 10 m of the car. (The
+camera's own numbers also count from another point than this app had assumed;
+see [Distances](#distances-from-082).) How BMW's distances relate to the
+camera's on this car has still not been photographed, so no rule about how
+far the two may disagree is trusted any more.
 
-If the ghosts have another cause, these rules will not cure them. What they
-can cost: a vehicle that really is in your lane in front of the car the camera
-reports, and that the camera does not report itself, is not drawn.
+**What 0.8.2 does instead: ahead of the car, only the camera's list is
+drawn.** The two lists are no longer mixed where both can see. This replaces
+the second and third rule above.
+
+- **Beside and behind the car, where the camera cannot see, BMW's list is
+  drawn:** a road user only BMW has, up to 5 m ahead in BMW's own count, and
+  not in your own lane in front of the car's middle.
+- **In your own lane ahead, BMW's is drawn only once the camera has had no
+  road user there for two seconds.** With nothing of the camera's in the lane
+  there is nothing to draw twice, and the car the cruise control follows by
+  radar is still shown when the camera loses it.
+- **While the camera's list is silent altogether** (three seconds without
+  it), BMW's list is drawn whole.
+- A pair of the two lists now only hands BMW's highlight and BMW's speed to
+  the camera's road user. The factors for BMW's distances are gone.
+
+The details view's small print counts how BMW's list was used: `BMW road
+users: 2 the camera has too, 1 drawn from BMW alone, 1 ahead not drawn`.
+
+What it can cost: a vehicle ahead that only BMW's list has is not drawn. That
+is one the radar sees and the camera does not, in another lane, or in your
+lane in front of the one the camera reports.
 
 **Speeds, from 0.5.1.** The label over a moving road user gives its speed after
-its distance (`28 m, 28 mph`), in the unit of the signs once a sign was seen.
+its distance (`69 ft, 28 mph`), in the units of the signs once a sign was seen.
 The speed is left off a road user too small in the picture for the longer
 label (a car beyond about 50 m). Closing speed and gap use your own speed from
 BMW's scene; both speeds are taken as metres per second.
@@ -561,8 +637,10 @@ On the test car the sensors reported in normal traffic, not only when parking.
   (see "Lane lines").
 - x points ahead of the car and y to its left.
 - The road-user lists of the separate events line up entry by entry.
-- Where the car's own zero point is. The own car is drawn with it near the
-  front axle.
+- Where the camera's list counts from: the middle of the rear axle, to the
+  middle of the road user. Judged from three photos, good to about a metre
+  and a half (see "Distances, from 0.8.2"). For the lane lines and for BMW's
+  scene the zero point is not known; they are drawn as before.
 - BMW's scene: speeds are metres per second over the ground, a road user's
   position is its middle, and a speed against your direction means oncoming.
   Whether the car's width counts the mirrors is not known.
@@ -865,9 +943,14 @@ SDK. Install the `.tgz` through MGU Store.
 - The road's line and the divider from the map rest on values whose form has
   not been seen on a car. Where a reading is wrong the far road is drawn
   wrongly or not at all: the drawing can be switched off in the settings.
-- The rules against ghost cars rest on a reading of BMW's program, not on a
-  recording. They can leave out a real vehicle in your lane that only BMW's
-  list has.
+- **Distances** over road users rest on three photos, not on a measurement:
+  the gap shown can be off by a metre or two, most for long vehicles, whose
+  length the camera has to guess from behind.
+- **Ahead of the car only the camera's list is drawn.** A vehicle ahead that
+  only BMW's list has (seen by the radar, not by the camera) is missing from
+  the picture, except in your own lane once the camera has had nothing there
+  for two seconds. Whether this cures the ghost cars has not been seen on a
+  car.
 - The drive view smooths, delays and leaves out. It shows what is probably
   there, a moment late, and can leave out something real that the car
   reported only briefly. The details view shows everything at once.
@@ -876,6 +959,12 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.8.2** After the owner's reports of 2026-12-01. The distance over a road
+  user is the gap to it, not the camera's number as sent: three photos show
+  that number counts from the rear axle to the middle of the road user. The
+  picture uses the same zero. Feet where the car counts in miles. Against
+  ghost cars, which 0.8.0 did not cure: ahead of the car only the camera's
+  list of road users is drawn; BMW's list is drawn beside and behind the car.
 - **0.8.1** After the first photo of 0.8.0 on the car. The navigation's lane
   row is shown as a plate, the way the instrument cluster shows it, with every
   row: the lanes of the road you are on and, above them, the lanes further

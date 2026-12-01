@@ -48,6 +48,11 @@ followed through the firmware.
    left. One exception cost two app versions: a lane line's angle is in
    degrees. The "Legacy" services send raw numbers without a unit. Of the
    traffic light's colour codes, 0 is red and 2 is green (matched on the car).
+   A road user's distance in the camera's list is not the gap to it. Three
+   photos that show the number and the vehicle itself (11 with about 4 m
+   between the bumpers, 14 with 5 to 6 m, 30 for a car 30 m off or more) fit
+   metres counted from the middle of the car's rear axle to the middle of the
+   road user, and rule out feet `[car]`.
 4. **An app gets named values, not bytes.** The head unit hands each event
    over as named members with enum values as names.
 5. **Who draws the Assisted Driving View.** The assistance computer sends its
