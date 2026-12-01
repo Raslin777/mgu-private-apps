@@ -1,8 +1,8 @@
 {
  "id": "road_sight",
  "title": "Road Sight",
- "description": "Draws the road as the car sees it: lanes, road users, signs and traffic lights from the front camera, the parking sensors, the head unit's own driving-view scene and the navigation's map of the road ahead, and lists every value. Read-only.",
- "version": "0.7.0",
+ "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its line ahead from the navigation's map, and lists every value. Read-only.",
+ "version": "0.8.0",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -213,6 +213,19 @@
    "_methods": [
     "getDataAttributesForLinks"
    ]
+  },
+  "de.bmw.infotainment.LaneGuiding": {
+   "_instances": "1",
+   "_optional": "Navigation: LaneGuiding",
+   "extendedLaneGuiding": "s",
+   "laneGuiding": "s"
+  },
+  "de.bmw.infotainment.FeedbackLaneGuiding": {
+   "_instances": "1",
+   "_optional": "Navigation: FeedbackLaneGuiding",
+   "_broadcasts": [
+    "correctionDataLaneGuiding"
+   ]
   }
  },
  "settings": [
@@ -242,15 +255,15 @@
   },
   {
    "key": "mapRoad",
-   "label": "Draw lanes and the road ahead from the map",
+   "label": "Draw the road's line ahead and a divider from the map",
    "type": "bool",
    "default": true
   },
   {
-   "key": "mapEachWay",
-   "label": "Read a map lane count marked for both directions as each way",
+   "key": "navLanes",
+   "label": "Draw the lanes and arrows of the navigation's lane row",
    "type": "bool",
-   "default": false
+   "default": true
   }
  ]
 }

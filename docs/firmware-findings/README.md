@@ -13,8 +13,8 @@ followed through the firmware.
   table and body program, the instrument cluster's firmware, and BMW's
   diagnostic database. Every statement carries a tag for its source.
 - **What was seen on the car is tagged `[car]`:** which services sent data to
-  a read-only app on drives on 2026-11-28 and 2026-11-29, and values read off
-  photos of that app's pages. Everything else is from files. A file shows what
+  a read-only app on drives on 2026-11-28, 2026-11-29 and 2026-11-30, and
+  values read off photos of that app's pages. Everything else is from files. A file shows what
   the software supports, not what a given car does.
 - **None of the writes described here was sent to a car.**
 - **No BMW file is in this repository.** These are our notes about them.
@@ -59,26 +59,45 @@ followed through the firmware.
 6. **The cluster's own lane picture is a fixed model.** Its two lane "rails"
    take a colour, an opacity and a shift for a lane change. They never get
    lane geometry.
-7. **The navigation's map will answer an app.** The head unit runs a map
-   service for apps (`MapData`, `0xFB16`): the path ahead as a chain of links,
-   and for each link the lane count with a mark for the direction, the
-   direction of travel, the road type and the shape points. Whether it answers
-   on a car has not been seen yet.
+7. **The navigation's map answers an app, with nine things per link and no
+   lane count.** The head unit runs a map service for apps (`MapData`,
+   `0xFB16`): the path ahead as a chain of links, and for each link the kind
+   of street, the road class, the direction of travel, two average speeds,
+   the speed limit, the shape points, dangerous curves and traffic lights. On
+   the car the path arrives (52 links, 3.2 km) and every question is answered
+   `[car]`. **Corrected on 2026-12-01:** an earlier version of these notes
+   said an app gets the lane count per link. That was wrong. The numbers had
+   been taken from a list of 35 attribute names in the program, which is its
+   own, internal list. The function that reads an app's request puts the
+   number through a table of nine entries first, and the car agreed: asked
+   for 1 to 35, it answered with 1 to 7 and 9. The lesson: what an interface
+   accepts is decided by the code that reads the request, and that code has
+   to be read before a number is used.
+   [DETECTED-ENVIRONMENT](DETECTED-ENVIRONMENT.md)
 8. **Some map feeds in the catalog have no program behind them.** The lane
    position and map-link services of newer software are in the interface
    catalog, but no version of the head unit's packages holds a program that
    provides them. A first search that looked only at library names got this
    wrong for `MapData`; the lesson was to search every package version before
    calling something not available.
-9. **The body computer's gateway lists what it serves.** Its routing table
+9. **Lanes: two on each side from the car, more from the navigation's lane
+   row.** The car's lane detection (`Lanes`, event `LanesDetection`, sent 33
+   times a second) says whether a lane exists to the left, beyond that one,
+   to the right and beyond that one, and of what kind: the car's way,
+   against, hard shoulder. The row of lanes with arrows that the head-up
+   display shows before a turn is a field of the route guidance service
+   (`Guidance.currentLaneGuiding`): each lane with its arrows, the lanes to
+   take, the lines between, and the lane the car is in. Neither has been
+   photographed on the car yet.
+10. **The body computer's gateway lists what it serves.** Its routing table
    holds the SOME/IP members it handles: 371 members of 67 services, 99 of
    them writes it accepts. See below.
-10. **Blind spot.** Followed through the body computer's code: the mirror lamp
+11. **Blind spot.** Followed through the body computer's code: the mirror lamp
     state can be read with one diagnostic identifier (`D347`), and the body
     program also sends it on a CAN frame that the gateway forwards to no bus.
     No SOME/IP service brings it to the head unit on this car.
     [BLIND-SPOT-ROUTES](BLIND-SPOT-ROUTES.md)
-11. **Ride height.** The SOME/IP write exists and the gateway accepts it, but
+12. **Ride height.** The SOME/IP write exists and the gateway accepts it, but
     the 7 Series suspension unit does not list the resulting message among its
     inputs: it belongs to the unit the SUVs use. A diagnostic job is the one
     route the files support. [RIDE-HEIGHT](RIDE-HEIGHT.md)

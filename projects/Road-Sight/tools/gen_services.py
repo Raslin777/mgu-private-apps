@@ -18,7 +18,8 @@ CATALOG = Path(SOURCE)
 # What one test car (2020 G12 750i, 2026-11-28) did with each service while driving:
 # these sent data,
 SENT_ON_TEST_CAR = {0xD024, 0xD537, 0xD004, 0xD029, 0xD00A, 0xD534, 0x3540, 0xD536, 0xF139, 0xD539, 0x3539, 0x3532, 0xD028, 0xD027,
-                    0xFB09}  # BMW's scene: its road users and the hands-off plate showed with 0.5.1 on 2026-11-29 (owner's report)
+                    0xFB09,  # BMW's scene: its road users and the hands-off plate showed with 0.5.1 on 2026-11-29 (owner's report)
+                    0xFB16, 0xFB23}  # the map's path and answers, and the current link: on the Map page of 0.7.0, 2026-11-30
 # and this one was offered by a unit but stayed silent.
 OFFERED_ON_TEST_CAR = {0xD009}
 # Services that car never offered are left out (lists up to version 0.2.0 had them).
@@ -41,7 +42,11 @@ GROUPS = [
     # junction, and the map's most probable path. Location data: the app never writes these to the log.
     ('Navigation', ['de.bmw.infotainment.navigation.currentlinkinfo.CurrentLinkInfo',
                     'de.bmw.infotainment.navigation.guiding.Guidance',
-                    'de.bmw.infotainment.navigation.mapdata.MapData']),
+                    'de.bmw.infotainment.navigation.mapdata.MapData',
+                    # Two older signals about the lane row: the short form the head unit sends to the instrument
+                    # cluster, and a unit's word to the navigation on the number of lanes and the car's lane.
+                    # Shown as sent; whether this car gives either to an app is not known.
+                    'de.bmw.infotainment.LaneGuiding', 'de.bmw.infotainment.FeedbackLaneGuiding']),
 ]
 ONLY_EVENTS = {'de.bmw.infotainment.navigation.guiding.Guidance': []}
 # Of a service with many fields only these are subscribed.

@@ -2,7 +2,7 @@
 const { flatten } = require('./flatten');
 const scene = require('./scene');
 const drive = require('./drive');
-const { lanesText } = require('./ahead');
+const { roadText } = require('./ahead');
 // The display covers the top 30 px of the canvas, so nothing is drawn above TOP.
 const W = 1600, TOP = 36, ROWS = 18, DETAIL_ROWS = 20, COLS = 2;
 const C = { bg: '#090e15', panel: '#121e2c', text: '#edf4ff', dim: '#a6b5c8', faint: '#6f8097', live: '#7fd9c1', warn: '#ffb62a', bad: '#ff7a6b' };
@@ -69,43 +69,42 @@ function drawMap(cv, road, model) {
         : !road || (road.state === 'no path' && road.offered === null) ? ['Waiting for the navigation\'s map service.', C.dim]
             : road.offered === false ? ['The navigation\'s map service is not offered on this car.', C.bad]
                 : road.state === 'no path' ? ['The map service is there but has sent no path yet.', C.warn]
-                    : road.state === 'not asked yet' ? ['The path is there. No answer about it yet' + (a && a.state ? ': ' + a.state : '') + '.', C.warn]
+                    : road.state === 'not asked yet' ? [a && a.answered && !a.links ? 'The path is there. The map has answered, with nothing in it so far.'
+                        : 'The path is there. No answer about it yet' + (a && a.state && !/^answered/.test(a.state) ? ': ' + a.state : '') + '.', C.warn]
                         : ['The map answers.', C.live];
     cv.text('MAP', 44, TOP + 24, 26, C.text, { font: 'bold' });
     cv.text(state[0], 130, TOP + 24, 21, state[1]);
-    if (a) cv.text('asked ' + a.asked + ', answered ' + a.answered + ', failed ' + a.failed + (a.links ? ', ' + a.links + ' stretches kept' : ''), 1040, TOP + 24, 17, C.dim);
+    if (a) cv.text('asked ' + a.asked + ', answered ' + a.answered + ', failed ' + a.failed + ', ' + (a.links || 0) + ' stretches known', 1040, TOP + 24, 17, C.dim);
     const line = (y, title, text, colour) => { cv.text(title, 44, y, 17, C.faint); cv.text(scene.fit(cv, text, 18, 1340), 210, y, 18, colour || C.text); };
-    if (!road || road.state === 'no path') cv.text('Nothing to show: the lanes and the road ahead come from the map service\'s answers.', 44, TOP + 60, 18, C.dim);
+    if (!road || road.state === 'no path') cv.text('Nothing to show: the kind of road and its line ahead come from the map service\'s answers.', 44, TOP + 60, 18, C.dim);
     else {
         line(TOP + 54, 'Path ahead', road.links + (road.links === 1 ? ' stretch' : ' stretches') + ', ' + metres(road.total) + '   (lengths read as ' + road.unit + ', ' +
             (road.byShape ? 'checked against the road\'s shape' : 'judged by the path\'s total') + ')', C.dim);
         line(TOP + 78, 'Place on it', (place && place.into !== null ? metres(place.into) + ' into a stretch of ' + metres(place.len) + ', ' : '') + (place ? place.how : 'not known yet') +
             (place && place.offset !== null ? '   |   offset as sent: ' + Math.round(place.offset * 1000) / 1000 : '') +
             (place && place.ratio !== null ? '   |   counted against the map: ' + Math.round(place.ratio * 100) / 100 : ''), C.dim);
-        line(TOP + 102, 'This road', lanesText(here) + (here && here.street ? '   |   ' + scene.pretty(here.street) : '') + (here && here.to !== null ? '   |   holds for ' + metres(here.to) : ''),
-            here && typeof here.mine === 'number' ? C.live : C.text);
-        line(TOP + 126, 'Both marks', 'a lane count marked for both directions is read as each way: ' +
-            (road.proven ? 'yes, the map has shown it' : road.eachWay ? 'yes, set in the settings' : 'not yet, so such a count is not drawn'), C.dim);
-        const x = [44, 190, 320, 450, 570, 800, 950, 1310];
-        ['AHEAD', 'LENGTH', 'YOUR WAY', 'AGAINST', 'HOW KNOWN', 'TRAFFIC', 'ROAD', 'ALSO'].forEach((h, i) => cv.text(h, x[i], TOP + 156, 15, C.faint));
-        road.stretches.slice(0, 6).forEach((s, i) => {
-            const y = TOP + 178 + i * 21, count = n => (typeof n === 'number' ? String(n) : '--'), colour = typeof s.mine === 'number' ? C.text : C.dim;
-            const raw = [s.own, s.other].filter(n => n !== null && n >= 0).join(' / ');
+        line(TOP + 102, 'This road', roadText(here) + (here && here.street ? '   |   ' + scene.pretty(here.street) : '') +
+            (here && here.limit !== null && here.limit !== undefined ? '   |   speed limit as sent: ' + here.limit : '') + (here && here.to !== null ? '   |   holds for ' + metres(here.to) : ''),
+            here && here.known ? C.live : C.text);
+        line(TOP + 126, 'Lanes', 'the map service gives an app no lane count (nine things only, listed below): the lanes are drawn from what the car sees', C.dim);
+        const x = [44, 190, 330, 560, 1000, 1180];
+        ['AHEAD', 'LENGTH', 'TRAFFIC', 'ROAD', 'LIMIT AS SENT', 'ALSO'].forEach((h, i) => cv.text(h, x[i], TOP + 156, 15, C.faint));
+        road.stretches.slice(0, 4).forEach((s, i) => {
+            const y = TOP + 178 + i * 21;
             cv.text(i === 0 ? 'now' : s.from === null ? 'then' : 'in ' + metres(s.from), x[0], y, 17, C.dim);
             cv.text(metres(s.len), x[1], y, 17, C.dim);
-            cv.text(count(s.mine), x[2], y, 17, colour); cv.text(count(s.against), x[3], y, 17, colour);
-            cv.text(!s.known ? 'not asked yet' : s.how === 'unclear' ? 'unclear: sent ' + raw : s.how || 'no lane count', x[4], y, 17, s.how && s.how !== 'unclear' ? C.live : C.dim);
-            cv.text(s.oneway ? 'one way' : s.travel === 'both' ? 'both ways' : '--', x[5], y, 17, C.dim);
-            cv.text(scene.fit(cv, s.street ? scene.pretty(s.street) : '--', 17, 340), x[6], y, 17, C.dim);
-            cv.text([s.divided ? 'divider' : '', s.light ? 'traffic light' : '', s.round ? 'roundabout' : '', s.ramp ? 'ramp' : '', s.known && !s.shape ? 'no shape' : ''].filter(Boolean).join(', ') || '--', x[7], y, 17, C.dim);
+            cv.text(!s.known ? 'not asked yet' : s.oneway ? 'one way' : s.travel === 'both' ? 'both ways' : '--', x[2], y, 17, s.known ? C.text : C.dim);
+            cv.text(scene.fit(cv, s.street ? scene.pretty(s.street) : '--', 17, 420), x[3], y, 17, C.dim);
+            cv.text(s.limit !== null && s.limit !== undefined ? String(s.limit) : '--', x[4], y, 17, C.dim);
+            cv.text([s.divided ? 'divider' : '', s.lights ? (s.lights === 1 ? 'traffic light' : s.lights + ' traffic lights') : '', s.curve ? 'dangerous curve' : '', s.known && !s.shape ? 'no shape' : ''].filter(Boolean).join(', ') || '--', x[5], y, 17, C.dim);
         });
-        cv.text('AS SENT FOR THIS STRETCH', 44, TOP + 312, 15, C.faint);
-        road.sent.slice(0, 6).forEach((row, i) => {
-            const y = TOP + 333 + i * 19;
-            cv.text(row[0], 44, y, 16, C.dim); cv.text(scene.fit(cv, row[1], 16, 1290), 270, y, 16, C.text);
+        cv.text('AS SENT FOR THIS STRETCH', 44, TOP + 268, 15, C.faint);
+        road.sent.slice(0, 9).forEach((row, i) => {
+            const y = TOP + 288 + i * 18;
+            cv.text(row[0], 44, y, 16, C.dim); cv.text(scene.fit(cv, row[1], 16, 1250), 310, y, 16, row[1] === 'nothing' ? C.faint : C.text);
         });
-        if (!road.sent.length) cv.text('nothing yet', 44, TOP + 333, 16, C.dim);
-        if (road.numbers && road.numbers.length) cv.text(scene.fit(cv, 'numbers the first question brought back: ' + road.numbers.join(' '), 16, 1500), 44, TOP + 449, 16, C.dim);
+        if (!road.sent.length) cv.text('nothing yet', 44, TOP + 288, 16, C.dim);
+        if (road.numbers && road.numbers.length) cv.text(scene.fit(cv, 'numbers the map has sent so far: ' + road.numbers.join(' '), 16, 900), 640, TOP + 268, 15, C.faint);
     }
     cv.text('Read-only: the answers of the navigation\'s map, as understood and as sent. No position is on this page, and none is ever logged.', 44, 508, 17, C.faint);
 }
@@ -140,10 +139,15 @@ function draw(cv, model) {
         picture.asked = model.asked || null; picture.frame = model.frame || '';
         // the road ahead as the map has it: named in the small print, and drawn from unless that is switched off
         picture.road = model.ahead || null; picture.ahead = model.mapRoad === false ? null : model.ahead || null;
+        // the navigation's lane row is named in the small print either way; drawn from unless that is switched off
+        const row = picture.nav ? picture.nav.row : null;
+        if (model.navLanes === false && picture.nav) picture.nav = Object.assign({}, picture.nav, { row: null });
         // The drive view is drawn from what the memory between frames makes of the picture; the
         // details view shows each moment as the car sent it, with every number.
         const memory = model.steady || null, seen = memory ? memory.update(picture, model.now) : null;
-        picture.mapped = seen ? seen.mapped : null;
+        picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
+        if (row && picture.nav && !picture.nav.row) picture.nav = Object.assign({}, picture.nav, { row: row });
+        picture.guided = model.navLanes === false ? (row ? { used: false, why: 'switched off in the settings' } : null) : seen ? seen.guided : null;
         if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), model.now, model.smooth === true);
         else scene.drawScene(cv, picture, model.now);
     }

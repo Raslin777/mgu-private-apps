@@ -28,15 +28,9 @@ mgu.run({
             } });
         // The one question the app asks: the map's attributes of the links ahead (mapask.js). Off by a setting.
         const ask = new MapAsk(ctx.signals, collector, ctx.log, { enabled: () => ctx.settings.get('mapAsk') !== false, book: book });
-        let noted = false, failed = false;
+        let failed = false;
         const asking = setInterval(() => {
-            // a lane count marked for both directions is read as "each way" once the map has shown that it
-            // answers per direction; that is kept in the settings (once), where the owner can also set it
-            if (book.proven && !noted) {
-                noted = true;
-                try { if (ctx.settings.get('mapEachWay') !== true) ctx.settings.set('mapEachWay', true); } catch (e) { ctx.log.warn('road-sight map setting: ' + String(e && e.message || e)); }
-            }
-            try { book.eachWay = book.proven || ctx.settings.get('mapEachWay') === true; ask.tick(); } catch (e) { ctx.log.warn('road-sight map: ' + String(e && e.message || e)); }
+            try { ask.tick(); } catch (e) { ctx.log.warn('road-sight map: ' + String(e && e.message || e)); }
         }, ASK_MS);
         let stopped = false;
         const stop = () => { if (stopped) return; stopped = true; clearInterval(asking); ask.stop(); collector.stop(); };
@@ -95,7 +89,9 @@ mgu.run({
                 trail: background.trail ? background.trail() : [], steady: steady, details: details(), smooth: renderer,
                 asked: background.asked ? background.asked() : null, frame: frame,
                 // the map's road ahead; drawing from it and asking for it can each be switched off
-                ahead: background.road ? background.road(now) : null, mapRoad: ctx.settings.get('mapRoad') !== false, mapAsk: ctx.settings.get('mapAsk') !== false });
+                ahead: background.road ? background.road(now) : null, mapRoad: ctx.settings.get('mapRoad') !== false, mapAsk: ctx.settings.get('mapAsk') !== false,
+                // the lanes and arrows of the navigation's lane row, which shows while route guidance runs
+                navLanes: ctx.settings.get('navLanes') !== false });
             view.page = at.index;
             shown = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details() + '/' + renderer; shownAt = now;
             // how long a picture takes to make and how many there are a second, for the details view's small print

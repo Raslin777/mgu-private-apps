@@ -281,7 +281,7 @@ module.exports = [
   "group": "Navigation",
   "id": 64291,
   "instance": "Main_Instance",
-  "evidence": "N",
+  "evidence": "S",
   "events": [],
   "fields": [
    "currentLinkInfo"
@@ -313,7 +313,7 @@ module.exports = [
   "group": "Navigation",
   "id": 64278,
   "instance": "Main_Instance",
-  "evidence": "N",
+  "evidence": "S",
   "events": [],
   "fields": [
    "mpp"
@@ -321,6 +321,35 @@ module.exports = [
   "methods": [
    "getDataAttributesForLinks"
   ],
+  "private": true
+ },
+ {
+  "iface": "de.bmw.infotainment.LaneGuiding",
+  "name": "LaneGuiding",
+  "group": "Navigation",
+  "id": 45173,
+  "instance": "1",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "extendedLaneGuiding",
+   "laneGuiding"
+  ],
+  "methods": [],
+  "private": true
+ },
+ {
+  "iface": "de.bmw.infotainment.FeedbackLaneGuiding",
+  "name": "FeedbackLaneGuiding",
+  "group": "Navigation",
+  "id": 45083,
+  "instance": "1",
+  "evidence": "N",
+  "events": [
+   "correctionDataLaneGuiding"
+  ],
+  "fields": [],
+  "methods": [],
   "private": true
  }
 ];

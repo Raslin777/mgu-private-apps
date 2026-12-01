@@ -304,7 +304,7 @@ tried on the car**, and the car's own software version is not known.
 | `navigation.foresight.MapApiLinksSD` | `0xB085` | **no library** | map links around the car: shape points, curvature, lane counts, traffic lights, the most probable path |
 | `navigation.externalize.adasng.CCP` | `0xB082` | **no library** | lane count, road class, ramp, roundabout, urban flags, speed limit |
 | `navigation.ADAS` | `0xB51D` | in the base navigation library | the "nav graph" (curve, slope and speed-limit profiles, junction and traffic-light offsets). Every field has a setter and no notifier: the head unit writes it out to the car. An app cannot listen to it |
-| `navigation.mapdata.MapData` | `0xFB16` | **provider: `/usr/bin/mapdataservice`** | field `mpp` (the most probable path as a chain of map links, with side paths) and method `getDataAttributesForLinks`: per link the shape points (WGS84), lane count, curvature, lane types, street type, traffic lights and about thirty attributes in all |
+| `navigation.mapdata.MapData` | `0xFB16` | **provider: `/usr/bin/mapdataservice`** | field `mpp` (the most probable path as a chain of map links, with side paths) and method `getDataAttributesForLinks`: per link nine attributes (street type, road class, direction of travel, two average speeds, speed limit, shape points, dangerous curve, traffic light). **No lane count**: see the correction of 2026-11-30 below |
 
 **Corrected the same day, after a deeper look.** The first version of this
 section said the map's road shape and lane count ahead are not available to
@@ -330,9 +330,10 @@ were then searched, each stored file unpacked in memory. [hu-fw]
   22 ShapePoints, 23 SlopePercent, 24 SpecialSpeed, 25 SpeedLimit,
   26 SpeedLimitSource, 27 SpeedLimitUnit, 28 StreetType, 29 TollGate,
   30 TrafficLight, 31 TravelDirection, 32 Tunnel, 33 Urban,
-  34 VariableSpeedSign, 35 WarningSign. That the service's interface
+  34 VariableSpeedSign, 35 WarningSign. ~~That the service's interface
   (`AttributeId`, a plain number in the catalog) uses these same numbers is
-  assumed; no function was disassembled.
+  assumed; no function was disassembled.~~ **Wrong: these are the program's
+  own numbers, not the interface's. See the correction of 2026-11-30 below.**
 - The method is a question an app has to ask (a read). The other method,
   `configureMpp`, changes the service's settings and should not be called.
 - **What stays not available:** `foresight.LanePosition`,
@@ -356,9 +357,86 @@ Road Sight 0.6.0 subscribes to `CurrentLinkInfo`, five fields of `Guidance`,
 attributes of the links ahead (shown as sent; nothing drawn from them yet).
 Whether an app is granted any of this is not known.
 
+**Corrected on 2026-11-30, after Road Sight 0.7.0 ran on the car: an app
+gets nine attributes from `MapData`, and a lane count is not one of them.**
+[car] [hu-fw]
+
+- **On the car** (one photo of the app's Map page, numbers re-read at full
+  resolution): the service is offered and sends `mpp` (52 links, 3.2 km, the
+  lengths fit centimetres); 712 calls of `getDataAttributesForLinks` were
+  answered and none failed; asked for the numbers 1 to 35 on the current
+  link, the answer held 1 2 3 4 5 6 7 9; asked for 12, 15, 16, 17, 19, 20, 22,
+  28, 30, 31 on the links ahead, the answers held nothing.
+- **In the program** (`mapdataservice`, 21-07, x86-64): the handler of the
+  call (`0xcaac0`) converts each `AttributeFilter` with the function at
+  `0xcce90`: `id - 1`, and if that is above 8 the result is 0 ("Invalid"),
+  else a look-up in a table of nine 32-bit numbers at `0x2de180`:
+  **28, 14, 31, 4, 5, 25, 22, 11, 30**. The function after it (`0xcceb0`) is
+  the reverse, for the answer: the program's number minus 4, a table of 28
+  entries at `0x2de100` that holds 4, 5, 8, 2, 7, 6, 1, 9, 3 at the places of
+  4, 5, 11, 14, 22, 25, 28, 30, 31 and 0 elsewhere. The two agree.
+- **So the interface's `AttributeId` is:** 1 StreetType, 2
+  FunctionalRoadClass, 3 TravelDirection, 4 AverageSpeedMap, 5
+  AverageSpeedWithTraffic, 6 SpeedLimit, 7 ShapePoints, 8 DangerousCurve, 9
+  TrafficLight. This fits the value union of the interface member for member
+  (`adasStreetTypeValue`, `frcValue`, `travelDirectionValue`, numbers,
+  `coordinateListValue`, `curveSpeedVariations`, `trafficLightValue`), which
+  has no member for lanes, and it fits the car: 8 (dangerous curve) was the
+  one number missing on a straight stretch.
+- **The lesson:** a name table in a program is that program's own list. What
+  an interface accepts is decided by the function that reads the request; it
+  has to be found and read before a number is used.
+- NumberOfLanes, LaneType and LaneConnectivity are things the program gets
+  from the navigation's internal interface (below) and does not pass on to
+  apps in this version. No app-side route to them is known.
+- **The speed in BMW's scene is metres a second:** the distance Road Sight
+  counted from `egoVehicle.absoluteVelocityX` between link changes came to
+  0.93 of the map's link lengths (median of the last five links). [car]
+- **`CurrentLinkInfo.offset` is not the car's place on the link:** it stood at
+  163.894 while the car was 75 m (by that count) into a link of 164 m. It
+  looks like the point where the link was entered, in metres, sent when the
+  link changes. Not confirmed. [car]
+- **Where the lanes can come from instead:** `environmentalmodel.Lanes`
+  (`0xD004`), event `LanesDetection`, which the car sends 33 times a second:
+  existence probability and type (hard shoulder, car-pool, oncoming
+  direction, ego direction) for the lane to the left, the one beyond it, the
+  right, the one beyond it, the own lane, and the same again as "foresight".
+  Two lanes on each side is all the car reports. Its values have not been
+  photographed. [catalog] [car: that it is sent]
+- **And from the navigation's lane row** (the owner's observation from the
+  head-up display, 2026-12-01: before an exit it shows a row of lanes with
+  arrows and marks the car's lane). In the catalog: [catalog]
+  - `navigation.guiding.Guidance` (`0xFB1A`), field `currentLaneGuiding`
+    (getter 25, notifier `0x8013`, event group 19): `rows[]`, each with
+    `lanes[]` (`directionToFollow`, `otherDirections`, `directionsToFollow`
+    from NONE 0, STRAIGHT_ON 1, LEFT 2, SLIGHT_LEFT 3, HARD_LEFT 4, RIGHT 5,
+    SLIGHT_RIGHT 6, HARD_RIGHT 7, UTURN_RIGHT 8, UTURN_LEFT 9; `isHighlighted`;
+    `additionalLaneInfo` NONE, ELLIPSIS, BUS, HOV, SCOOTER, BIKE, TOLL_ETC,
+    TOLL_CASH, TOLL_ETC_CASH, BLOCKED), `laneMarkers[]` (SOLID 1, DASHED 2),
+    `recommendedCarPositionLaneIndex`, `bargraphProgress`; and beside the rows
+    `carPositionLaneIndex`. A lane count and the car's lane, but only while
+    route guidance shows the row.
+  - `infotainment.LaneGuiding` (`0xB075`), fields `laneGuiding`
+    (`currentGuidingHighlightedLanes`, `currentGuidingBestLanes`,
+    `currentLane`, `laneShift`, distances, `statusLaneGuiding`) and
+    `extendedLaneGuiding`: the same row in a short form. The head unit's own
+    service table lists it at the head unit's address, port 30506.
+  - `infotainment.FeedbackLaneGuiding` (`0xB01B`), event
+    `correctionDataLaneGuiding`: `currentNumberOfLanes`, `nextNumberOfLanes`,
+    `currentLane`, best and highlighted lanes, distances, and `useXPadData`
+    (INVALID, DATA_VALID_USEABLE, DATA_VALID_NO_CONTRADICTION, DATA_VALID,
+    ONLY_CURRENT_LANE_VALID): by its names, a unit of the car telling the
+    navigation how many lanes there are and which one the car is in. Not in
+    the head unit's service tables read so far; who sends it, and whether
+    without route guidance, is not known. If it does, it is a lane count on
+    every road.
+  Road Sight 0.8.0 draws the lanes and arrows from `currentLaneGuiding` and
+  lists the other two as sent. None of the three has been seen on the car.
+
 **Lanes ahead from `MapData`, read from the catalog and the program on
-2026-11-29 (asked: can the lanes each way be had in advance).** Nothing tried
-on the car. [catalog] [hu-fw]
+2026-11-29 (asked: can the lanes each way be had in advance).** ~~Nothing tried
+on the car.~~ Superseded where it speaks of lane counts: see the correction
+above. [catalog] [hu-fw]
 
 - Every value in an answer carries a `direction` (`DIRECTION_POSITIVE` 1,
   `DIRECTION_NEGATIVE` 2, `DIRECTION_BOTH` 3), a `scope` (link, point, range)
@@ -391,7 +469,22 @@ on the car. [catalog] [hu-fw]
   `offset` (Float, unit not stated) and `vehicleOrientation` (Bool): the car's
   place on its link, if the offset can be understood.
 
-**Road Sight 0.7.0 (published 2026-11-29, not run on a car)** uses
+**Road Sight 0.7.0 ran on the car on 2026-11-30** and drew nothing from the
+map, for the reason above. The owner also reported ghost cars in the own lane
+(one coming out of the own car and moving slowly ahead, one splitting off from
+the car in front and dropping back). Likely cause, from the names of
+`SAbController`'s settings, not from a recording: BMW's scene squeezes
+distances for its view (`xCompressionEnabled`, `xCompressionLogFactor`,
+`xCompressionCurve`, `viewingDistanceCompressionCurve`,
+`xDisplayDistanceOffsetAcc`) and carries lost road users on
+(`predictLostObjects`), so its road users are not where the camera has them.
+The program reads its settings from `/usr/share/SAbModel.txt`, which is not in
+the 21-07 package; the model itself is `/usr/lib/libSAbModel.so.1.2` (no
+readable text). **Road Sight 0.8.0** (published 2026-12-01, not run on a car) asks
+for the nine numbers, takes the lanes from `LanesDetection`, and matches BMW's
+road users to the camera's by lane and by where squeezing could have put them.
+
+**Road Sight 0.7.0 (published 2026-11-29)** used
 this: it asks each of the first eight links of the path once in the car's
 direction and once against it, keeps the answers, and draws the lanes against,
 missing lanes the car's way, a divider and the road's line beyond the camera.

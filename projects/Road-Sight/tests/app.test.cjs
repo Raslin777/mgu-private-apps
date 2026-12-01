@@ -47,11 +47,12 @@ test('manifest declares exactly the generated services, read-only', () => {
     }
     assert.ok(services.length >= 8);
     for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions', 'Driving view', 'Navigation'].indexOf(s.group) >= 0, s.group);
-    // every service was seen on the test car, except the road pieces of newer cars and the navigation's three, which have not been tried there yet
-    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['RoadOutputAssistedDrivingView', 'CurrentLinkInfo', 'Guidance', 'MapData']);
+    // every service was seen on the test car, except the road pieces of newer cars, the route guidance (not photographed) and the two older lane signals
+    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['RoadOutputAssistedDrivingView', 'Guidance', 'LaneGuiding', 'FeedbackLaneGuiding']);
+    assert.deepEqual(['MapData', 'CurrentLinkInfo'].map(n => services.find(s => s.name === n).evidence), ['S', 'S'], 'both showed on the Map page of 0.7.0');
     assert.equal(services.find(s => s.name === 'SichtAbsicht').evidence, 'S');
     // the navigation's values say where the car is: they are marked, and the collector keeps them out of the log
-    assert.deepEqual(services.filter(s => s.private).map(s => s.group), ['Navigation', 'Navigation', 'Navigation']);
+    assert.deepEqual(services.filter(s => s.private).map(s => s.group), ['Navigation', 'Navigation', 'Navigation', 'Navigation', 'Navigation']);
     // of the route guidance service only five fields are asked for, and none of its events
     const guidance = services.find(s => s.name === 'Guidance');
     assert.deepEqual(guidance.fields, ['currentLaneGuiding', 'currentRoad', 'guidanceState', 'isOnGuidableRoad', 'nextIntersection']);
@@ -253,8 +254,8 @@ test('main: background collects without a screen; buttons page, filter and log; 
     // the map question: asked once a second from the background, never without a path from the map service
     assert.equal(timers.length, 1); assert.equal(timers[0].ms, 1000);
     timers[0].fn(); assert.equal(bg.asked().asked, 0); assert.equal(bg.asked().state, 'waiting for the path');
-    assert.equal(settings.get('mapEachWay'), false, 'how a lane count for both directions is read is not decided before the map has shown it');
     assert.equal(settings.get('mapRoad'), true, 'drawing from the map is on unless switched off');
+    assert.equal(settings.get('navLanes'), true, 'so is drawing the navigation\'s lane row');
     settings.set('mapAsk', false); timers[0].fn(); assert.equal(bg.asked().state, 'switched off');
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);

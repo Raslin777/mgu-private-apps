@@ -70,13 +70,13 @@ async function run() {
     const ask = new MapAsk({ call() { throw new Error('must not be called'); } }, new Collector(signals, services, log), log);
     assert.strictEqual(ask.tick(), false);
     // the road ahead from the (invented) map: read, drawn into the drive view after the memory has checked it, and listed on the Map page
-    assert.strictEqual(drive.ahead.state, 'answered'); assert.strictEqual(drive.ahead.here.mine, 3); assert.strictEqual(drive.ahead.here.against, 2);
+    assert.strictEqual(drive.ahead.state, 'answered'); assert.strictEqual(drive.ahead.here.street, 'URBAN_BOTH_DIRECTIONS'); assert.strictEqual(drive.ahead.here.oneway, false);
     const mapped = new Steady(), far = stubCanvas(), page = stubCanvas();
     for (let at = 3482, i = 1; at < 5000; at += 66, i++) mapped.update(Object.assign(scene.build(road), { ahead: drive.ahead, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
     view.draw(far, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: mapped, details: false, ahead: drive.ahead });
-    assert.ok(far.calls.filter(c => c[0] === 'quad').length > calm.calls.filter(c => c[0] === 'quad').length + 40);
+    assert.ok(far.calls.filter(c => c[0] === 'quad').length > calm.calls.filter(c => c[0] === 'quad').length);
     view.draw(page, { snapshot: road, liveOnly: false, page: 1, scroll: 0, now: 5000, ahead: drive.ahead });
-    ['MAP', 'The map answers.', '17 NumberOfLanes'].forEach(expected => assert.ok(page.texts.some(t => t.text === expected), expected));
+    ['MAP', 'The map answers.', '7 ShapePoints', '14 points (marked both)'].forEach(expected => assert.ok(page.texts.some(t => t.text === expected), expected));
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
         ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length +
         ', with the map\'s road ' + far.calls.length);

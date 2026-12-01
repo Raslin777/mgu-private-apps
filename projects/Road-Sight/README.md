@@ -14,8 +14,13 @@ on that car on 2026-11-29** (the owner's report, without photos): BMW's own
 scene for the Assisted Driving View arrives, the road users taken from it and
 the hands-off plate showed, object types, weather and distances were right,
 and the lines looked much better. The picture was restless: it "constantly
-readjusted". **0.6.0, which is built to cure that, 0.6.1 and 0.7.0 have not run
-on a car.**
+readjusted". **0.7.0 ran on that car on 2026-11-30** (one photo of its Map
+page, and the owner's report). The map service is there and answered all 712
+questions, with nothing in any answer: the app had asked for numbers the
+service does not hand to an app. Not all lanes were drawn. And "ghost" cars
+appeared in the car's own lane: one coming out of the own car and moving
+slowly ahead, another splitting off from the car in front and dropping back.
+**0.8.0 is built on that report and has not run on a car.**
 
 ## The scene page
 
@@ -27,10 +32,13 @@ them, and the app remembers which one you left it in.
 ![Drive view](preview/scene.png)
 
 Drawn by `tools/preview.cjs` with the app's own drawing code and **invented
-values**. This is not a capture from a car. The two lanes against on the left
-and the road beyond the camera's reach come from invented answers of the
-navigation's map: see
-[Lanes and the road ahead](#lanes-and-the-road-ahead-from-070).
+values**. This is not a capture from a car. The lane against beyond the yellow
+line is there because the (invented) car says a lane lies beyond its left
+neighbour. The fourth lane your way and the arrows on the road come from an
+invented lane row of the navigation: see
+[The navigation's lane row](#the-navigations-lane-row-from-080). The road
+beyond the camera's reach comes from invented answers of the navigation's
+map: see [What the map gives](#what-the-map-gives-from-080).
 
 The app opens on this view: a calm picture of the road, seen from behind and
 above your own car. The lanes are a plain surface that fades into the distance,
@@ -63,14 +71,17 @@ the car.
   when the camera is at least 90 % sure) and fades in; when it is lost it is
   carried on for 0.7 s and then fades out.
 - **The camera's road users and BMW's are paired once.** A pair is made after
-  the two have been close twice running and kept until they have been clearly
-  apart for a while. 0.5.1 matched them afresh in every frame; when the match
-  flipped, a car changed colour or showed twice.
+  the two have fitted twice running and kept until they have clearly not
+  fitted for a while. 0.5.1 matched them afresh in every frame; when the match
+  flipped, a car changed colour or showed twice. What "fitting" means changed
+  in 0.8.0: see [Ghost cars](#ghost-cars-from-080).
 - **Lanes share one bend.** Where BMW's scene is there, its lanes are the
   road: each is followed by where it is, smoothed, and appears or goes over a
   moment, so a lane change slides. The bend comes from the camera's lines of
   your lane, averaged and smoothed. Without BMW's scene the lanes come from the
   camera's lines; one line alone still gives your lane, as wide as it was.
+  From 0.8.0 the car's own word on the lanes beside adds up to two on each
+  side: see [Lanes](#lanes-from-080).
 - **A line takes its look from the camera line nearest to it** (solid, dashed,
   double, white or yellow) after the camera has reported that look five times.
   Without one, the outer lines are solid and the inner ones dashed.
@@ -89,7 +100,9 @@ the car.
 **Kept where they probably are:**
 
 - A vehicle in a lane is drawn inside that lane and pointing along it, unless
-  it is indicating or moving sideways.
+  it is indicating or moving sideways. From 0.8.0 one that the car itself
+  places in another lane is not drawn into your own lane, however close to the
+  line it is.
 - **The probable road.** A vehicle that moves outside every lane the car
   reports is on a road too. One lane's width of surface is put under it, darker
   and without lines, so that oncoming traffic does not float beside the road.
@@ -266,6 +279,99 @@ A lane change the car reports is shown as an arrow on the road and named on the
 Road card. A lane beside your own is drawn where the car says one exists, tinted
 when it carries oncoming traffic.
 
+### Lanes, from 0.8.0
+
+**The navigation's map service gives an app no lane count** (see
+[What the map gives](#what-the-map-gives-from-080)). The lanes in the picture
+come from the car itself and, while route guidance shows its lane row, from
+that row (below). What the car sends:
+
+| Source | What it knows | Reach |
+|---|---|---|
+| The camera's lines (`LaneBoundaries`) | four lines: the two of your lane and the next one on each side | your lane and its two neighbours |
+| BMW's scene (`SichtAbsicht`) | the lanes it shows, each with a centre and a width | three at most, as far as known |
+| The car's lane detection (`Lanes`, event `LanesDetection`) | whether a lane exists to the left, beyond that one, to the right, beyond that one, with how sure the car is and the kind of each: your way, against, hard shoulder, car-pool | two lanes on each side |
+| Vehicles | where traffic drives outside every known lane | a strip of road under each, a guess |
+
+Up to 0.7.0 only the nearer lane on each side was taken from the lane
+detection. From 0.8.0 the one beyond it is drawn too: next to the nearer one,
+at the usual width (no line of it is measured), tinted when it carries traffic
+against. A neighbour that BMW's scene leaves out but the lane detection is
+sure of is added the same way. Nothing is put beyond a hard shoulder.
+
+That makes five lanes at most from the car: yours and two on each side. **The
+car says nothing about a third lane on one side**, and nothing about the lanes
+further along the road than its sensors reach, except in the same message's
+"foresight" values, whose reach is not known: the details view shows them as
+sent (`further ahead: ...`) and nothing is drawn from them yet. More lanes
+than that come from the navigation's lane row, while there is one.
+
+The lane detection was sent 33 times a second on the test car. No value of it
+has been photographed: that 0.5 is the right threshold for "exists" is this
+app's choice. The details view's small print shows the four values as sent:
+`lanes beside: 2nd left ... | left ... | right ... | 2nd right ...`.
+
+### The navigation's lane row, from 0.8.0
+
+The owner pointed this out from the head-up display: before a turn or an exit
+the navigation shows a row of lanes with arrows, and marks the lane the car is
+in. That row is a field of the route guidance service
+(`Guidance.currentLaneGuiding`), which an app may listen to. Road Sight has
+listened to it since 0.6.0 and only listed it. It holds:
+
+| In the row | What Road Sight does with it |
+|---|---|
+| The lanes, each with the direction of the route in it, the other arrows painted on it, and whether it is a lane to take | **the number of lanes your way**, and an arrow on the road in each: white in a lane to take, faint in the others |
+| Which lane the car is in | how many of those lanes lie to your left and to your right |
+| The line between each two lanes: solid or dashed | shown as sent |
+| A mark on a lane: bus, car-pool, toll, blocked; or "more lanes than shown" | named in the small print; a "more lanes" mark on a side means the count there is open |
+| The lane recommended for the car | shown as sent |
+
+So while the row is shown, the picture has every lane your way, however many:
+the ones the car reports, and beyond them the ones only the row has. A lane
+from the row is drawn a shade darker and at the usual width (nothing of it is
+measured), and no vehicle is pulled into it.
+
+- **Which lane the car is in** comes from the navigation. Where it does not
+  say, the car's own data places it: by the side on which its part of the road
+  is seen to end (a yellow or double line or the road's edge, a lane against
+  or a hard shoulder, or the car being sure no lane lies beyond).
+- **The row is used only while it fits what the car reports:** not fewer lanes
+  on a side than the car sees there, and no more where the car sees the road
+  end. Otherwise nothing is drawn from it. The row may describe the road
+  further ahead, where lanes have been added or dropped.
+- **On a divided road** the row's last lane towards the traffic against is
+  where the divider is drawn.
+
+**The limits.** The row is there only while route guidance runs and the
+navigation shows it: before a turn or an exit, not on every road. It gives a
+count and arrows, not the shape of the lanes. The junction picture that the
+head-up display shows right before an exit is a finished drawing, not lane
+data, and is not used.
+
+**None of this has been seen on a car.** Assumed: the lanes are listed from
+the left to the right, and the car's lane is given as a place in that list,
+counted from 0. If the list ran the other way, the row would usually not fit
+what the car sees and so not be drawn. The details view shows the row as sent,
+in letters: `navigation lanes: S | [S] | sR+S* | sR* (car 1, best 2 as sent)`
+(S straight on, L and R left and right, s slight, h hard, U a U-turn; a star
+on a lane to take, brackets round the car's lane), and below it what was drawn
+from it or why not. **A photo of the details view while the head-up display
+shows its lane row settles it.**
+
+Two older signals about the same thing are subscribed and shown as sent, for
+the same photo: the short form of the row that the head unit sends to the
+instrument cluster (`LaneGuiding`), and a message with which a unit in the car
+tells the navigation how many lanes there are and which one the car is in
+(`FeedbackLaneGuiding`). Whether this car gives either to an app is not known.
+If the second one arrives without route guidance, it would give the lane count
+on every road.
+
+To switch it off: Settings, "Draw the lanes and arrows of the navigation's
+lane row".
+
+![The same moment without the lane row](preview/scene-no-row.png)
+
 ### BMW's own scene (Sicht/Absicht)
 
 **The Assisted Driving View in the instrument cluster is made by the head
@@ -286,29 +392,72 @@ offered as a service an app can subscribe to
 | Cruise control: state, following state, set and actual distance | one line on the "Ahead" card |
 | The car's length and width (the service's `configuration` field) | the size your car is drawn in, and the distance from its side to a line |
 
-**None of this has been seen on a car.** Whether the head unit gives an app
-this service, its units and its zero point are assumptions. When the scene does
-not arrive, the picture is drawn from the camera as before. The small print
-shows what the scene sends, so one photo tells whether it arrives and what it
-looks like: `BMW scene: ...` and `BMW lines: ...` above the road, `BMW lanes
-...` and `BMW road users ...` in the bottom right corner.
+The scene reaches an app (0.5.1 on the test car, the owner's report). No value
+of it has been photographed: its units and its zero point are assumptions.
+When the scene does not arrive, the picture is drawn from the camera as before.
+The small print shows what the scene sends, so one photo of the details view
+tells what it looks like: `BMW scene: ...` and `BMW lines: ...` above the
+road, `BMW lanes ...` and `BMW users ...` in the bottom right corner.
 
 **Road users, from 0.5.1.** BMW's list and the camera's list are merged. A
 road user both have stays the camera's box, which knows brake lights and
 indicators, and takes BMW's highlight. One only BMW has is drawn as a vehicle
-of its own, in violet: a car, van, truck, bus or motorbike in the size BMW
-gives. That is how a vehicle beside your car, which the front camera cannot
-see, gets into the picture. Assumed for this:
+of its own, in violet in the details view: a car, van, truck, bus or motorbike
+in the size BMW gives. That is how a vehicle beside your car, which the front
+camera cannot see, gets into the picture. Assumed for this:
 
 - BMW's position is the middle of the road user, in metres.
 - BMW's road is drawn straight, so the bend of your lane is added back.
-- BMW's program has a setting that squeezes distances. The two lists are
-  therefore matched loosely: within 1.6 m sideways, and within 6 m or a third
-  of the distance along the road.
 
-If these are wrong on a car, the same road user shows twice, once blue and once
-violet. The row `BMW road users ...` gives the first two as sent, to compare
-with the camera's distances.
+### Ghost cars, from 0.8.0
+
+On the test car 0.7.0 showed cars that were not there, in the car's own lane:
+one came out of the own car and moved slowly ahead, another split off from the
+car in front and dropped back towards the own car.
+
+**The likely cause, read from BMW's program, not seen in a recording:** BMW's
+scene is a picture for its own view, not a measurement. The program that makes
+it (`SAbController`) has settings that squeeze distances so that far road
+users fit the view (`xCompressionEnabled`, `xCompressionLogFactor`,
+`viewingDistanceCompressionCurve`), that carry a lost road user on by
+prediction (`predictLostObjects`), and that pull the one followed into the own
+lane. Put beside the camera's list as it is, the same vehicle stands twice:
+where the camera sees it, and nearer in the same lane, moving at another
+pace. Up to 0.7.0 the two were taken as one only while they were within a
+third (to keep a pair: half) of the distance of each other, so a far car's
+squeezed twin broke away as a second car.
+
+What 0.8.0 does, in both views:
+
+- **A road user of BMW's is the camera's one** when it is in the same lane
+  (within 1.6 m sideways, both measured from the road's line, so a bend does
+  not pull them apart) and stands where squeezing could have put it: no more
+  than 6 m beyond the camera's, and nearer by no more than 6 m plus, beyond
+  the first 10 m, what squeezing down to three tenths of the distance would
+  make. Where several fit, the best fit is paired first.
+- **In your own lane nothing of BMW's is put in front of a road user the
+  camera reports there**, beyond the 10 m right in front of the car that the
+  camera cannot see: the camera would have seen it. Only in your own lane:
+  beside it the camera can miss a vehicle, and hiding real traffic would be
+  the worse mistake.
+- **A road user only BMW has is drawn where the camera would measure it.**
+  Every pair shows how BMW's distance compares with the camera's; the app
+  keeps one factor for each 10 m of BMW's distance and applies it. Without a
+  pair yet, BMW's distance is used as sent.
+- **BMW's own word on the lane decides sideways.** BMW names the lane each of
+  its road users is in. Where its sideways number puts one well outside that
+  lane and fits as a distance from that lane's middle, it is read that way,
+  so that one BMW has in the next lane is not drawn in yours.
+
+The details view's small print shows how BMW's list was used and what the
+pairs have shown, in two rows: `BMW road users: 2 the camera has too, 1 only
+BMW has, 1 left out` and `BMW's distances against the camera's: x1.0 at 15 m,
+x1.4 at 35 m`. **A photo of the details view with a car far ahead settles
+whether BMW squeezes on this car, and by how much.**
+
+If the ghosts have another cause, these rules will not cure them. What they
+can cost: a vehicle that really is in your lane in front of the car the camera
+reports, and that the camera does not report itself, is not drawn.
 
 **Speeds, from 0.5.1.** The label over a moving road user gives its speed after
 its distance (`28 m, 28 mph`), in the unit of the signs once a sign was seen.
@@ -407,9 +556,10 @@ On the test car the sensors reported in normal traffic, not only when parking.
 
 ## The navigation and the map
 
-From 0.6.0 the app also reads what the navigation knows about the road. **None
-of it has been tried on a car**: whether the head unit gives an app these
-services is not known, and each is optional.
+From 0.6.0 the app also reads what the navigation knows about the road. Each
+service is optional. On the test car (0.7.0, 2026-11-30) `MapData` and
+`CurrentLinkInfo` reached the app; `Guidance` and the road pieces have not been
+photographed.
 
 | Service | What is read | What it is used for |
 |---|---|---|
@@ -421,22 +571,14 @@ services is not known, and each is optional.
 **The one question the app asks.** Everything else it only listens to. The
 head unit runs a program, `mapdataservice`, whose package describes it as an
 API for apps "to access MPP Structure and attributes". The path arrives by
-itself; the road's shape and lane counts have to be asked for, link by link
+itself; what the map holds for a link has to be asked for
 (`getDataAttributesForLinks`). A link is one stretch of road between two
-junctions. The app asks one question at a time, at most one in three seconds:
-
-1. once, for every attribute of the link you are on, to learn which number
-   brings what;
-2. for the road's attributes of the links ahead (shape points, lane count,
-   direction of travel, road type, lane types, traffic lights, roundabout,
-   ramp), in the direction you drive them;
-3. for the lane count of the same links in the other direction: the lanes
-   against.
-
-Each link is asked about once and the answers are kept, so a car that drives
-on only asks about the link that has newly come into the path. The first
-eight links of the path are wanted. A link that brought nothing is asked about
-again after half a minute. After nine unanswered questions the app gives up.
+junctions. The app asks about the first eight links of the path, four in one
+question, at most one question in three seconds, each link in the direction
+you drive it. Each link is asked about once and the answer is kept, so a car
+that drives on only asks about the links that have newly come into the path.
+A link that brought nothing is asked about again after half a minute. After
+nine unanswered questions the app gives up.
 
 That call reads from the navigation's map. It changes nothing, and it goes to
 the head unit's own program, not to the car. The service's other method,
@@ -445,77 +587,81 @@ and is never called. To switch the question off: Settings, "Ask the map service
 for the road ahead".
 
 The answers are listed on the `MapData` page like any other value, and the
-details view's small print says how the asking went. The attribute numbers are
-read from the name table inside the program (firmware 21-07); that the
-interface uses the same numbers is assumed.
+details view's small print says how the asking went.
 
-### Lanes and the road ahead, from 0.7.0
+### What the map gives, from 0.8.0
 
-The camera sees its own lane and the ones beside it, some 60 m ahead. The map
-knows how many lanes the road has in each direction and how it runs on. From
-0.7.0 the drive view puts the two together. **None of this has run on a car**,
-so each part is used only where it has checked out.
+**Nine things, and a lane count is not one of them.**
 
-- **Lanes against.** Where the map says the road has lanes in the other
-  direction, they are drawn beyond the lanes your way, whether or not a
-  vehicle is on them.
-- **Lanes your way that the car does not report.** They are added on the side
-  where the road is still open. A side counts as closed where the car reports
-  a lane against or a hard shoulder there, or where the line at the edge of
-  its last lane is yellow or double (towards the traffic against) or a road
-  edge (away from it). Without such a sign nothing is added: the app does not
-  guess which side the missing lane is on.
-- **A divider** where the map says the road has one, in place of lanes
-  against.
+| Number | What | Used for |
+|---|---|---|
+| 1 | the kind of street: one-way or two-way, divided or not, urban, motorway, slip road | no oncoming traffic on this stretch; a divider |
+| 2 | the road class | shown as sent |
+| 3 | the direction of travel: one way or both | no oncoming traffic on this stretch |
+| 4, 5 | the average speed, by the map and with traffic | shown as sent |
+| 6 | the speed limit | shown as sent (its unit is not known) |
+| 7 | the shape points | the road's line beyond the camera's reach |
+| 8 | a dangerous curve | named on the Map page |
+| 9 | a traffic light | named on the Map page |
+
+How that is known:
+
+- **From the program.** `mapdataservice` (firmware 21-07) puts the number an
+  app sends through a table of nine entries before it looks anything up, and
+  takes every other number as "invalid". Its own, longer list of some 35
+  attributes, which includes the number of lanes, lane types and lane
+  connections, is what it gets from the navigation inside the head unit; the
+  interface for apps passes on nine of them.
+- **From the test car, 2026-11-30.** 0.7.0 asked the link the car was on for
+  the numbers 1 to 35 and got 1 2 3 4 5 6 7 9. For the numbers it then asked
+  about on every link (12 to 31, taken from the longer list) it got nothing:
+  712 questions, 712 answers, no value. The path itself arrived: 52 links,
+  3.2 km.
+
+So versions 0.6.0 to 0.7.0 asked the wrong numbers, and what 0.7.0 promised
+from the map (the lanes against, missing lanes your way) cannot be had from
+this service. The lanes come from the car: see [Lanes](#lanes-from-080).
+
+What is drawn from the map:
+
 - **The road beyond the camera's reach.** From where the camera's lines end,
   the road follows the map's line, up to 240 m ahead, so a bend shows before
-  the camera sees it.
-
-The car is believed over the map:
-
-- Where the car sees more lanes your way than the map has, or the road closed
-  on both sides, no lane your way is added.
-- A vehicle that drives your way in a lane the map calls "against" (or the
-  other way round) for a second takes the map's lanes away for ten seconds.
-- The map's line is drawn only after it has turned as the camera's lines do,
-  over the camera's own reach, for more than half a second. Where the two
-  disagree, the road ends where the camera's does, as before.
-- A lane from the map is drawn a shade darker, ends where the map's count
-  changes, and no vehicle is pulled into it.
+  the camera sees it. The map's line is drawn only after it has turned as the
+  camera's lines do, over the camera's own reach, for more than half a
+  second. Where the two disagree, the road ends where the camera's does.
+- **A divider**, where the map says the two directions are kept apart and the
+  car's own data shows where your side of the road ends towards the traffic
+  against: a yellow or double line at the edge of its last lane there, or the
+  car being sure (under 0.2) that no lane lies beyond it. Without such a sign
+  nothing is drawn: there may be more lanes than the car reports.
 
 What the app has to work out, and how it checks itself:
 
-- **What a lane count means.** Every value is marked for the link's positive
-  direction, its negative one, or both. A count marked for one direction is
-  taken as that. A count marked "both" could mean "this many each way" or
-  "this many in all", and those give different pictures. Such a count is
-  **not drawn** until a link has answered differently for its two directions,
-  which shows that counts are given per direction asked. The app then notes
-  that in its settings ("Read a map lane count marked for both directions as
-  each way"), where it can also be set by hand. On a one-way road or one with
-  a divider the question does not arise: every lane is your way.
 - **The unit of the lengths.** The interface gives whole numbers without a
   unit. The app reads the unit off the shape points (a link's length against
   the length of its line), else off the path's total, which the service keeps
-  at 3 km or more.
+  at 3 km or more. On the test car the path's total fitted centimetres.
 - **Where on the path the car is.** The path names links, not a place on
   them. The app counts the distance driven since the path's first link last
-  changed, at the speed BMW's scene reports. Before the first change it takes
-  the navigation's "offset" of the current link as a share of that link. When
-  the count runs 40 m past the link's end, or no speed arrives, the place
-  counts as unknown: lanes are still drawn, the map's line is not. Each link
-  driven end to end shows how the count compares with the map's length; a
-  speed sent in km/h would show there and is allowed for.
+  changed, at the speed BMW's scene reports. On the test car that count came
+  to 0.93 of the map's lengths; after three links the app sets its count
+  right by that much. A speed sent in km/h would show the same way and is
+  allowed for. Until the first link change the place is not known, and the
+  map's line is not drawn. When the count runs 40 m past the link's end, or
+  no speed arrives, the place counts as unknown again.
+- **The navigation's "offset" is not that place.** On the test car it stood
+  at 163.894 while the car was 75 m into a stretch of 164 m. It looks like
+  the point where the link was entered, in metres. It is shown as sent and
+  not used.
 - **Which side the traffic against is on.** The left, until the car reports a
   lane against on the right.
 
-Not used yet: the map's lane types and lane connections (which lane leads
-where at a junction). How they are written is not known; the Map page shows
-them as sent. For the same reason a change in the number of lanes your way
-further ahead is not drawn: the map says that it comes, not on which side.
+**No value of an answer has been seen yet**: 0.7.0 showed only that numbers
+1 to 7 and 9 came back, not what they held. How each value is written is read
+from the interface catalog. The Map page shows all nine as sent.
 
-To switch the drawing off: Settings, "Draw lanes and the road ahead from the
-map". The asking and the Map page go on.
+To switch the drawing off: Settings, "Draw the road's line ahead and a divider
+from the map". The asking and the Map page go on.
 
 ![The same moment without the map](preview/scene-no-map.png)
 
@@ -524,12 +670,11 @@ map". The asking and the Map page go on.
 ![Map page](preview/map.png)
 
 "Next" from the scene. It says in words whether the map service answers, how
-long the path is and where on it the car is taken to be, the lanes each way on
-this road, and the stretches ahead. Below that are the values of this stretch
-as they were sent, with their marks: the rows to read when a picture looks
-wrong, and the ones that show how lane types and connections are written.
-**One photo of this page from a car settles most of what is assumed above.**
-The page shows no coordinates and no link numbers.
+long the path is and where on it the car is taken to be, the kind of road you
+are on, and the stretches ahead. Below that is everything the map sent about
+this stretch, number by number, with its marks. **One photo of this page from
+a car shows how the nine values are written**, which is the evidence still
+missing. The page shows no coordinates and no link numbers.
 
 **Location data.** These values say where the car is. The list pages of the
 navigation's services show them on screen as sent; the Map page and the
@@ -580,7 +725,7 @@ It does not start by itself; open it from the app menu.
 
 ## Services
 
-20 services, 58 subscriptions and one question. "On the test car" is what a 2020 G12 750i did
+22 services, 61 subscriptions and one question. "On the test car" is what a 2020 G12 750i did
 while driving on 2026-11-28, read from the app's own overview page.
 
 | Group | Service | Id | On the test car |
@@ -602,9 +747,11 @@ while driving on 2026-11-28, read from the app's own overview page.
 | Conditions | EgoMotionLegacy | `0xD027` | 33 a second |
 | Driving view | SichtAbsicht | `0xFB09` | arrives (0.5.1 on 2026-11-29, the owner's report; rate not read): the head unit's own finished scene for the Assisted Driving View |
 | Driving view | RoadOutputAssistedDrivingView | `0x31AE` | not tried yet: the road as lane pieces, probably of newer cars |
-| Navigation | CurrentLinkInfo | `0xFB23` | not tried yet: the type of the road you are on |
-| Navigation | Guidance | `0xFB1A` | not tried yet: road name, next junction, lane arrows (5 of its fields) |
-| Navigation | MapData | `0xFB16` | not tried yet: the map's path ahead, and the one question (see above) |
+| Navigation | CurrentLinkInfo | `0xFB23` | arrives (0.7.0 on 2026-11-30: its offset showed on the Map page) |
+| Navigation | Guidance | `0xFB1A` | not photographed: road name, next junction, the lane row (5 of its fields) |
+| Navigation | MapData | `0xFB16` | arrives, and answers the one question (0.7.0 on 2026-11-30: a path of 52 links, 712 answers) |
+| Navigation | LaneGuiding | `0xB075` | not tried yet: the lane row in the short form the head unit sends to the cluster |
+| Navigation | FeedbackLaneGuiding | `0xB01B` | not tried yet: a unit's word to the navigation on the number of lanes and the car's lane |
 
 The traffic-light service had 24,727 messages near the end of the drive,
 against 45,418 for `LaneBoundaries` at the same rate. So it was silent for
@@ -674,10 +821,19 @@ SDK. Install the `.tgz` through MGU Store.
   ms to make, ... a second, drawn by ...").
 - The rounded models need the head unit's graphics renderer. Without it the
   road users are the flat-sided ones.
-- Lanes and the road ahead from the map rest on a service that has not been
-  seen answering on a car, and on readings of its values that are assumed.
-  Where a reading is wrong the picture shows lanes that are not there: the
-  drawing can be switched off in the settings.
+- **Five lanes from the car:** yours and two on each side, which is all it
+  reports. More come from the navigation's lane row, which is there only
+  while route guidance shows it. The navigation's map service gives an app no
+  lane count.
+- The lane row has not been seen on a car: which way its lanes are listed and
+  how the car's lane is given are assumed. It is drawn only where it fits
+  what the car reports.
+- The road's line and the divider from the map rest on values whose form has
+  not been seen on a car. Where a reading is wrong the far road is drawn
+  wrongly or not at all: the drawing can be switched off in the settings.
+- The rules against ghost cars rest on a reading of BMW's program, not on a
+  recording. They can leave out a real vehicle in your lane that only BMW's
+  list has.
 - The drive view smooths, delays and leaves out. It shows what is probably
   there, a moment late, and can leave out something real that the car
   reported only briefly. The details view shows everything at once.
@@ -686,6 +842,21 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.8.0** After the first run of 0.7.0 on the car. The map question asks
+  for the nine things an app can have (0.6.0 to 0.7.0 asked for numbers the
+  service does not hand out and got nothing); a lane count is not among them,
+  so the map's lanes are gone and the map gives the kind of road, a divider
+  and the road's line. Lanes: the car's lane detection is used for two lanes
+  on each side, with their direction. Ghost cars: a road user of BMW's scene
+  is matched to the camera's by lane and by where BMW's squeezing of
+  distances could have put it, nothing of BMW's is drawn in your lane in
+  front of a car the camera reports, and one only BMW has is drawn at the
+  distance the camera would measure. The Map page lists all nine values as
+  sent. The setting for reading a lane count is gone. **The navigation's lane
+  row** (the row of arrows of the head-up display, while route guidance
+  runs): the lanes your way that the car does not report are drawn from it,
+  with its arrows on the road. Two older lane signals are listed as sent.
+  22 services.
 - **0.7.0** Lanes and the road ahead from the navigation's map: the lanes
   against, the lanes your way that the car does not report, a divider, and
   the road's line beyond the camera's reach, each used only where it checks

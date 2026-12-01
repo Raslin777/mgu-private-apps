@@ -1,15 +1,18 @@
 # Validation
 
-Version 0.7.0, 2026-11-29.
+Version 0.8.0, 2026-11-30.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 63 of 63 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 20 services, 58 subscriptions, 24 pages drawn, details view and drive view drawn, the drive view also with the rounded models and with the map's road |
-| `python tools/build.py` | `dist/road_sight@0.7.0.tgz` built, SDK-free |
-| The map's road ahead (0.7.0), with answers invented from the interface catalog | the app asks its three questions (everything of the current link, the links ahead, all of them the other way) and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link, three lanes one way and two against. The drive view then draws the two lanes against and the road's line to 240 m; the Map page lists it. **No real answer of the map service has been seen**: the form of these answers is what the catalog and the service's program suggest |
+| `node --test tests/*.test.cjs` | 68 of 68 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 26 pages drawn, details view and drive view drawn, the drive view also with the rounded models and with the map's road |
+| `python tools/build.py` | `dist/road_sight@0.8.0.tgz` built, SDK-free |
+| The map's road ahead (0.8.0), with answers invented from the interface catalog | the app asks one question for the three links of the invented path, all nine numbers, and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link (counted since the link began), traffic both ways, a divided stretch with a traffic light 631 m ahead. The drive view then draws the road's line to 240 m; the Map page lists the nine values as sent. **No value of a real answer has been seen**: on the car 0.7.0 showed that numbers 1 to 7 and 9 come back, not what they hold |
+| The numbers an app can ask the map service for | read from the program: `mapdataservice` (21-07) takes the number an app sends, subtracts one, and looks it up in a table of nine entries (anything else becomes 0, "invalid"); the table and its reverse, which turns the program's own numbers back into the app's, agree in every entry |
+| Ghost cars (0.8.0), with invented data | a car that pulls away from 20 m to 79 m while BMW's list has it at 20 m to 47 m stays one car in every frame; one BMW keeps between the own car and the car the camera reports is not drawn; a van beside the car and a car in the next lane that only BMW has are drawn; after the camera loses the far car, BMW's is drawn at about the camera's distance, not at BMW's |
+| The navigation's lane row (0.8.0), with an invented row | four lanes the car's way, the car in the second from the left, the right two to take: the drive view draws the fourth lane, which the invented car does not report, and an arrow in each lane; the details view names the row as sent. **No value of the row has been seen on a car** |
 | Drive view drawn through the app kit's command recorder and played back | the same picture as drawing it directly: 546 of 3.3 million colour values differ, each by 1 step of 255 (details view, 0.5.1: 710) |
 | The rounded models (0.6.1) recorded with the app kit's recorder | the kit's recorder takes the triangle command (its number is the kit's own, 10) and plays it back without error. Played back in JavaScript every triangle is one flat colour with a seam round it: this is why the app uses the rounded models only where the renderer draws. Recording a frame with them takes about 1 ms on the build PC, 0.2 ms with the light models |
 | Time to draw one frame on the build PC, software drawing | drive view 6 to 7 ms, details view 11 to 14 ms, reading the values and the memory 0.06 ms. A comparison only: the head unit is slower and draws differently |
@@ -56,33 +59,56 @@ What the tests cover:
   without, and the own car's roof is light and its rear window dark.
 - Who draws: four quick calls of the loop in a row switch to the rounded
   models and to 30 pictures a second, three slow ones switch back.
+- The nine numbers an app can ask the map for, with no lane count among them.
 - The map's answers: read whether the map of numbers arrives as an object,
-  a list of pairs or a Map; marks, counts, directions of travel and road
+  a list of pairs or a Map; marks, numbers, directions of travel and road
   types as names or as numbers; shape points marked not valid left out.
-- Lane counts: marked per direction; answered differently each way (which
-  also proves that counts are per direction); read as each way once that is
-  proven or set; left unclear otherwise; all the car's way on a one-way road.
+- The kind of road: one way or both, with a divider or not, from the kind of
+  street and the direction of travel; a later answer added to an earlier one;
+  a link that brought nothing known as tried, not as answered.
 - The unit of the lengths from the shape and from the path's total; the
   links' lines joined whatever order their points are stored in; a line
-  that ends where a link has no points or does not join; equal links taken
-  as one stretch, and how long this road's lanes hold.
-- The place on the path: from the navigation's offset before the first link
-  change, counted from the change after; unknown without a speed and when
-  the count overruns the link; a speed in km/h noticed after a few links.
-- The map's lanes in the picture: one lane against on a two-lane road; a
-  missing lane the car's way plus two against where the road's edge is
-  seen; nothing where no edge is seen, with what was added kept for two
-  seconds; a second lane against beyond one the car sees; the car believed
-  where it sees more lanes than the map has; a divider on a divided road;
-  the map's lanes dropped when a vehicle drives the wrong way in one.
+  that ends where a link has no points or does not join; links of one kind
+  taken as one stretch; all nine numbers of the current stretch listed as
+  sent.
+- The place on the path: counted from each link change; an offset like the
+  test car's (163.894) not used; unknown without a speed and when the count
+  overruns the link; a speed in km/h noticed after a few links; a count that
+  comes to 0.93 of the map's lengths set right after three links.
+- Lanes from the car: a lane its way and a lane against beyond it; two lanes
+  on each side; nothing beyond a hard shoulder; the lane beyond starting at a
+  measured line; BMW's lanes with the lane detection's added; a solid line
+  where the two directions meet.
+- The divider: drawn on a divided road at a yellow line, or where the car is
+  sure no lane lies beyond; not without the map, not on a two-way road, not
+  where nothing says where the road ends, not where the car reports a lane
+  against.
+- The navigation's lane row: read whether directions come as names, numbers,
+  one or a list; an "ellipsis" entry not counted as a lane; a place outside
+  the row taken as "not known"; no row while the navigation shows none. In the
+  picture: the lanes the car does not report added on each side by the car's
+  place in the row; nothing where the row has fewer lanes than the car sees
+  or more than the road has room for; the car placed by the road's end where
+  the navigation does not say; a divider after the row's last lane; an arrow
+  for each lane; switched off, the picture as before.
+- Ghost cars: a car pulling away whose twin in BMW's list is squeezed ever
+  nearer stays one car, and the squeezing is read off the pair; BMW's own is
+  then drawn at about the camera's distance; one BMW carries on in front of
+  the camera's car in the own lane is not drawn; the same on a bend; a van
+  beside the car and cars in the next lane that only BMW has are drawn; a
+  road user the car places in the next lane is not drawn into the own lane;
+  one BMW names the next lane for is read from that lane.
 - The road beyond the camera: follows the map's line after 600 ms of
   agreement and grows into the distance; not used where the line bends and
   the camera sees a straight road, without a place on the path, or with
   too little line left; ends where the road turns away.
-- The map question: each link once and both ways, the links found by name
-  or by order, a link that brought nothing left alone for half a minute.
-- The Map page: its states in words, the lanes and stretches, the values as
-  sent, nothing cut off, and no coordinate or link number on it.
+- The map question: the nine numbers and no other, each link once in the
+  direction driven, four links to a question, the links found by name or by
+  order, a link that brought nothing left alone for half a minute, answers
+  with nothing in them named as that.
+- The Map page: its states in words, the kind of road and the stretches, the
+  nine values as sent, nothing cut off, and no coordinate or link number on
+  it.
 - The drive view: its texts, more than 200 shapes, nothing under the strip
   the display covers, the whole own car in the picture; the details view
   still shows the panel and the numbers.
@@ -188,6 +214,30 @@ it, against 2 ms for a list page. The head unit is slower by an unknown
 factor.
 
 ## Seen on a car
+
+**Version 0.7.0 ran on the same car on 2026-11-30.** One photo of its Map
+page while standing in traffic, and the owner's report. Read off the photo at
+full resolution:
+
+- `asked 712, answered 712, failed 0, 80 stretches kept`: the map service is
+  there, an app may call it, and every question was answered.
+- `52 stretches, 3.2 km (lengths read as cm, judged by the path's total)`: the
+  path arrives; its lengths fit centimetres.
+- `75 m into a stretch of 164 m, counted since this stretch began | offset as
+  sent: 163.894 | counted against the map: 0.93`: the count from BMW's speed
+  works and comes to 0.93 of the map's lengths, so that speed is metres a
+  second; the navigation's offset is neither a share of the link nor the
+  car's place on it.
+- `numbers the first question brought back: 1 2 3 4 5 6 7 9`, and "nothing"
+  for the six numbers the page listed (12, 15, 16, 17, 28, 31): the app had
+  asked for numbers the service does not hand to an app. The values behind
+  1 to 9 were not on the page.
+
+The owner's report: not all lanes are drawn; and cars that are not there show
+in the own lane, one coming out of the own car and moving slowly ahead,
+another splitting off from the car in front and dropping back. No photo of
+the drive view or the details view. 0.8.0 answers both; see README, "Lanes"
+and "Ghost cars".
 
 **Version 0.5.1 ran on the same car on 2026-11-29.** The owner's report, in
 words, without photos: the road users from BMW's scene and the hands-off
@@ -302,23 +352,43 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Everything of 0.7.0 that comes from the map.** No answer of the map
-  service has been seen, on this car or any other. Not known: whether the
-  service runs on the test car and lets an app call it; whether a link can
-  be asked about against its direction of travel, and what comes back for a
-  one-way link; how a lane count is marked and what a count marked for both
-  directions means (the app waits for proof before it draws one); the unit
-  of the lengths and of the ranges on a link; the order of a link's shape
-  points (the app does not depend on it where two links join); how lane
-  types, lane connections and the driving side are written; whether the
-  path's first link is the one the car is on, and how soon after a junction
-  a new path arrives; whether the navigation's "offset" is a share of the
-  link and along which direction; how exact the map's line is.
-- The rules that place the map's lanes (yellow or double line: no more lanes
-  your way on that side; road edge: the road ends there) are this app's
-  own and fit roads marked the American way. Elsewhere they will add less.
-- Every time and distance of the new parts (600 ms of agreement, 0.2 rad of
-  tolerance, 240 m of road, 40 m of overrun) is an estimate.
+- **Version 0.8.0 has not run on a car.**
+- **What the map's answers hold.** The car showed that numbers 1 to 7 and 9
+  come back. Not seen: how any of the nine values is written (the kind of
+  street, the direction of travel, the shape points and the rest are read as
+  the interface catalog names them); the unit of the speed limit and of the
+  average speeds; the unit of the ranges on a link; the order of a link's
+  shape points (the app does not depend on it where two links join); how
+  exact the map's line is. That the table of nine numbers read from the
+  21-07 program is the one in the car's own software rests on the car's
+  answer fitting it.
+- **The cause of the ghost cars.** That BMW's scene squeezes distances and
+  carries lost road users on is read from the names of its program's
+  settings; whether those settings are switched on in this car, and by how
+  much, is not known. No recording or photo of a ghost exists. If the cause
+  is another one (for example in the camera's own list), 0.8.0 will not cure
+  it. The rule for the own lane can leave out a real vehicle that only BMW's
+  list has.
+- **The navigation's lane row** (`Guidance.currentLaneGuiding`): never seen
+  on a car. Assumed: that an app gets it; that its lanes are listed from the
+  left to the right; that the car's lane is a place in that list counted
+  from 0, and what is sent when it is not known; whether an "ellipsis" entry
+  is counted in that place; whether the row describes the road at the car or
+  at the turn ahead (the app draws from it only where it fits what the car
+  reports); that this car's navigation fills in the car's lane at all.
+  Whether `LaneGuiding` and `FeedbackLaneGuiding` reach an app is not known
+  either.
+- **The car's lane detection** (`Lanes`, `LanesDetection`): sent 33 times a
+  second on the car, never photographed. That an existence value of 0.5 and
+  above means "there is a lane", that the lane beyond a neighbour is as wide
+  as the usual lane, and what the "foresight" values refer to are assumed.
+- **The divider** is drawn on this app's own rule (a yellow or double line,
+  or the car sure that no lane lies beyond). It fits roads marked the
+  American way.
+- Every time and distance of the map's line (600 ms of agreement, 0.2 rad of
+  tolerance, 240 m of road, 40 m of overrun) and of the ghost rules (1.6 m
+  sideways, 6 m along, three tenths, 10 m in front of the car) is an
+  estimate.
 - **The rounded models (0.6.1) have not been seen on a head unit.** That its
   renderer blends the corner colours of a triangle is read from the
   renderer's source. Whether the test car has the renderer installed is not
@@ -334,26 +404,24 @@ does show an Assisted Driving View:**
 - BMW's scene (`SichtAbsicht`) arrives, by the owner's report. How often it
   is sent, its exact units and zero point and whether its lists hold empty
   entries are still assumed: no value of it has been photographed.
-- **The navigation services** (`CurrentLinkInfo`, `Guidance`, `MapData`):
-  whether the head unit grants an app any of them, and the form of every
-  value. The programs that provide them are in the head unit's 21-07
-  packages; the car's own software version is not known.
-- **The question to the map service:** whether an app may call it, whether
-  the attribute numbers are the ones read from the program's name table
-  (ShapePoints 22, NumberOfLanes 17, TravelDirection 31 and so on), and
-  what an answer looks like.
+- **The navigation services:** `MapData` and `CurrentLinkInfo` reach an app
+  (seen on 2026-11-30); `Guidance` has not been photographed. The form of
+  their values is still as the catalog names it. The programs that provide
+  them are in the head unit's 21-07 packages; the car's own software version
+  is not known.
 - `RoadOutputAssistedDrivingView`: whether this car sends it. The head unit
   has no program for it, and it probably belongs to newer cars.
 - The camera's certainty per road user (`ObjectProbability`): taken as per
   cent; its scale has not been seen.
 - The frame rate on the head unit, and what the drive view costs there.
-- That BMW's own speed is metres per second: the dashes of a dashed line
-  move at that speed.
+- That BMW's own speed is metres per second is now supported by the car: the
+  distance counted from it came to 0.93 of the map's lengths.
 - The lane-change event and the lanes-beside event have not been seen on the
   car either; their "invalid" flags are read by the rule found for lane lines.
 - BMW's road users: that a position is the road user's middle in metres, that
-  its road is drawn straight, and how far its distances are squeezed. If the
-  matching with the camera's list fails, a road user shows twice.
+  its road is drawn straight, in which frame its sideways number is given,
+  and how far its distances are squeezed. A photo of the details view shows
+  all of these (`BMW users ...`, `BMW road users: ...`).
 - BMW's speeds: that they are metres per second over the ground. Closing
   speed and gap depend on it.
 - The car's length and width field: never seen, and whether the width counts
