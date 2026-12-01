@@ -564,18 +564,27 @@ const MARKER = ['', 'SOLID', 'DASHED'];
 function laneRow(snapshot) {
     const m = latest(snapshot, 'Guidance', 'currentLaneGuiding'), v = m && holder(m.value, 'rows');
     if (!v) return null;
-    const row = list(v.rows).filter(r => r && typeof r === 'object' && list(r.lanes).length)[0];
-    if (!row) return null;   // the field is there and empty: no lane row is shown just now
+    const sent = list(v.rows).filter(r => r && typeof r === 'object' && list(r.lanes).length).slice(0, 3);
+    if (!sent.length) return null;   // the field is there and empty: no lane row is shown just now
     const turns = d => (Array.isArray(d) ? d : d === undefined || d === null ? [] : [d]).map(x => name(x, TURN)).filter(x => TURN.indexOf(x) > 0);
-    const all = list(row.lanes).slice(0, 14).map(l => {
-        const o = l && typeof l === 'object' ? l : {}, take = turns(o.directionsToFollow).concat(turns(o.directionToFollow)).filter((d, i, a) => a.indexOf(d) === i);
-        return { take: take, other: turns(o.otherDirections).filter(d => take.indexOf(d) < 0), on: flag(o.isHighlighted), info: name(o.additionalLaneInfo, LANE_INFO) };
-    });
-    const moreLeft = all.length > 1 && all[0].info === 'ELLIPSIS', moreRight = all.length > 1 && all[all.length - 1].info === 'ELLIPSIS';
-    const lanes = all.slice(moreLeft ? 1 : 0, all.length - (moreRight ? 1 : 0)), sentCar = num(v.carPositionLaneIndex), sentBest = num(row.recommendedCarPositionLaneIndex);
-    const place = n => (n === null ? null : n - (moreLeft ? 1 : 0)), inRow = n => (n !== null && n >= 0 && n < lanes.length && Math.round(n) === n ? n : null);
-    return { lanes: lanes, markers: list(row.laneMarkers).map(x => name(x, MARKER)), car: inRow(place(sentCar)), best: inRow(place(sentBest)),
-        moreLeft: moreLeft, moreRight: moreRight, sentCar: sentCar, sentBest: sentBest, rows: list(v.rows).length };
+    // one row: its lanes without the "more lanes" entries, the lines between them, and the stretch of the route it holds for, as sent
+    const one = row => {
+        const all = list(row.lanes).slice(0, 14).map(l => {
+            const o = l && typeof l === 'object' ? l : {}, take = turns(o.directionsToFollow).concat(turns(o.directionToFollow)).filter((d, i, a) => a.indexOf(d) === i);
+            return { take: take, other: turns(o.otherDirections).filter(d => take.indexOf(d) < 0), on: flag(o.isHighlighted), info: name(o.additionalLaneInfo, LANE_INFO) };
+        });
+        const moreLeft = all.length > 1 && all[0].info === 'ELLIPSIS', moreRight = all.length > 1 && all[all.length - 1].info === 'ELLIPSIS';
+        const lanes = all.slice(moreLeft ? 1 : 0, all.length - (moreRight ? 1 : 0)), sentBest = num(row.recommendedCarPositionLaneIndex);
+        const inRow = n => (n !== null && n - (moreLeft ? 1 : 0) >= 0 && n - (moreLeft ? 1 : 0) < lanes.length && Math.round(n) === n ? n - (moreLeft ? 1 : 0) : null);
+        return { lanes: lanes, markers: list(row.laneMarkers).map(x => name(x, MARKER)), best: inRow(sentBest), moreLeft: moreLeft, moreRight: moreRight, sentBest: sentBest,
+            len: num(row.length), toGo: num(row.distanceToDestination), inRow: inRow };
+    };
+    // The first row is the road the car is on: the car's lane is a place in it. The rows after it are the lanes further
+    // along the route (the instrument cluster stacks them above the first), kept as `next`.
+    const rows = sent.map(one), first = rows[0], sentCar = num(v.carPositionLaneIndex);
+    const out = Object.assign({}, first, { car: first.inRow(sentCar), sentCar: sentCar, rows: list(v.rows).length, next: rows.slice(1) });
+    rows.forEach(r => { delete r.inRow; }); delete out.inRow;
+    return out;
 }
 // The row in a few letters, for the small print: S straight on, L and R left and right (s slight, h hard), U a U-turn;
 // a star marks a lane to take, brackets the lane the car is in, dots more lanes than the row shows.
@@ -583,6 +592,12 @@ const TURN_LETTER = { STRAIGHT_ON: 'S', LEFT: 'L', SLIGHT_LEFT: 'sL', HARD_LEFT:
 function rowText(row) {
     const lane = (l, i) => { const t = l.take.concat(l.other).map(d => TURN_LETTER[d]).join('+') || '-', mark = t + (l.on ? '*' : '') + (l.info && l.info !== 'NONE' ? ' ' + pretty(l.info) : ''); return i === row.car ? '[' + mark + ']' : mark; };
     return (row.moreLeft ? '... ' : '') + row.lanes.map(lane).join(' | ') + (row.moreRight ? ' ...' : '');
+}
+// The same with the direction of the route in each lane kept apart from the other arrows: "S/R" is straight on for the
+// route, with a right arrow that is not the route's. For the rows further along, where it matters which arrows are grey.
+function nextText(row) {
+    const say = l => (l.take.map(d => TURN_LETTER[d]).join('+') || '-') + (l.other.length ? '/' + l.other.map(d => TURN_LETTER[d]).join('+') : '') + (l.on ? '*' : '');
+    return (row.moreLeft ? '... ' : '') + row.lanes.map(say).join(' | ') + (row.moreRight ? ' ...' : '');
 }
 // Two older signals about the same thing, shown as sent and not used. The head unit sends its lane row to the
 // instrument cluster in a short form (which lanes are shown, which are best, the car's lane); and the catalog has a
@@ -1144,7 +1159,7 @@ function rawText(m) {
 // What the navigation, the map service and the road pieces of newer cars sent, and how the question to the
 // map service went (m.asked, from mapask.js): one row each, only for what is there.
 function navText(m) {
-    const rows = [], n = m.nav, a = m.asked;
+    const rows = [], n = m.nav, a = m.asked, one = v => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10) / 10) : '--');
     if (n) rows.push('navigation: ' + [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean).join(' | '));
     if (m.map || a) rows.push('map: ' + [m.map ? m.map.links + ' links ahead, ' + Math.round(m.map.length) + ' long, ' + m.map.side + ' beside' : 'no path sent',
         a ? 'asked ' + a.asked + ', answered ' + a.answered + (a.note ? ' (' + a.note + ')' : a.state ? ' (' + a.state + ')' : '') : ''].filter(Boolean).join(' | '));
@@ -1160,6 +1175,8 @@ function navText(m) {
     if (n && n.row) {
         const g = m.guided;
         rows.push('navigation lanes: ' + rowText(n.row) + ' (car ' + code(n.row.sentCar) + ', best ' + code(n.row.sentBest) + ' as sent)');
+        // the rows further along the route, with the stretch each holds for as sent (length, and distance to the destination)
+        list(n.row.next).forEach((r, i) => rows.push('then: ' + nextText(r) + ' (length ' + one(r.len) + ', ' + one(r.toGo) + ' to go; this row ' + one(n.row.len) + ', ' + one(n.row.toGo) + ')'));
         if (g) rows.push(g.used ? 'lane row drawn: +' + g.added + (g.added === 1 ? ' lane' : ' lanes') + ' your way, car in lane ' + (g.car + 1) + ' of ' + n.row.lanes.length + ' from the left, ' + g.how
             : 'lane row not drawn: ' + g.why);
     }

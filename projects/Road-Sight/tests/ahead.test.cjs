@@ -318,6 +318,42 @@ test('the drive view with the lane row: one more lane and arrows on the road; sw
     assert.ok(quiet.indexOf('lane row not drawn: switched off in the settings') >= 0 && quiet.indexOf('navigation lanes: S | [S] | sR+S* | sR* (car 1, best 2 as sent)') >= 0, JSON.stringify(quiet.filter(t => /lane row|navigation/.test(t))));
 });
 
+test('the lane row on the screen: a plate as the cluster shows it, white arrows for the route in every lane of it, and road under a stopped vehicle', async () => {
+    const drive = require('../apps/road_sight/drive');
+    const flat = { a: 0, c: 0, k: 0, reach: 40, far: null, lanes: [], edges: [] };
+    const draw = (guide, more) => { const cv = stubCanvas(); drive.drawDrive(cv, Object.assign({ signs: [], live: true }, more), { road: flat, users: [], lead: null, light: null, travel: 0, depth: 115, guide: guide }, 0, false); return cv; };
+    const quadColours = cv => cv.colours.filter((c, i) => cv.calls[i][0] === 'quad');
+    // the arrows' own shapes: what is drawn with the arrows and not without them (the own car comes after them)
+    const arrows = guide => { const all = quadColours(draw(guide)), base = quadColours(draw([])); return all.slice(0, all.length - base.length); };
+    const lane = (y, take, other, on) => ({ y: y, wide: 3.5, alpha: 1, take: take, other: other, on: on, info: 'NONE' });
+    // two lanes straight on, one of them marked as recommended: both arrows are the same white (0.8.0 drew the other one faint)
+    const both = arrows([lane(3.5, ['STRAIGHT_ON'], [], false), lane(0, ['STRAIGHT_ON'], [], true)]);
+    assert.equal(both.length, 4, 'a stem and a head for each'); assert.equal(both.filter((c, i, a) => a.indexOf(c) === i).length, 1, JSON.stringify(both));
+    // an arrow that is not the route's is fainter
+    const mixed = arrows([lane(3.5, [], ['STRAIGHT_ON'], false), lane(0, ['STRAIGHT_ON'], [], true)]);
+    assert.equal(mixed.filter((c, i, a) => a.indexOf(c) === i).length, 2); assert.equal(mixed.indexOf(both[0]) >= 0, true);
+    // the plate: there with a lane row, with a box for every lane of every row; not there without one, or with the drawing switched off
+    const row = { lanes: [{ take: ['STRAIGHT_ON'], other: [], on: false, info: 'NONE' }, { take: ['STRAIGHT_ON'], other: [], on: true, info: 'NONE' }], markers: ['DASHED'], car: 1, moreLeft: false, moreRight: false,
+        next: [{ lanes: [{ take: ['STRAIGHT_ON'], other: [], on: false, info: 'NONE' }, { take: ['STRAIGHT_ON'], other: [], on: false, info: 'NONE' }, { take: [], other: ['RIGHT'], on: false, info: 'NONE' }], markers: ['DASHED', 'SOLID'], moreLeft: false, moreRight: false }] };
+    const plates = cv => cv.calls.filter(c => c[0] === 'roundRect').length, shapes = cv => cv.calls.length;
+    const none = draw([], {}), shown = draw([], { nav: { row: row } }), off = draw([], { nav: { row: row }, rowShown: false });
+    assert.equal(plates(shown), plates(none) + 1); assert.equal(plates(off), plates(none)); assert.equal(shapes(off), shapes(none));
+    assert.ok(shapes(shown) >= shapes(none) + 1 + 5 * 2, 'at least a stem and a head for each of the five lanes: ' + (shapes(shown) - shapes(none)));
+    const two = draw([], { nav: { row: Object.assign({}, row, { next: [] }) } });
+    assert.ok(shapes(two) < shapes(shown), 'one row is a smaller plate than two');
+    assert.deepEqual(texts(shown), texts(none), 'the plate has no words');
+    // the app's own page with the invented drive: the plate is on the drive view
+    const data = await simulatedDrive(), page = stubCanvas(), quiet = stubCanvas();
+    view.draw(page, { snapshot: data.snapshot, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: data.trail, details: false, steady: new Steady() });
+    view.draw(quiet, { snapshot: data.snapshot, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: data.trail, details: false, steady: new Steady(), navLanes: false });
+    assert.equal(plates(page), plates(quiet) + 1);
+    // a vehicle that stands outside every lane the car reports (a queue at a light) has road under it; one the car calls parked has not
+    const lines = [cameraLine(0, 1.75, 'DASHED'), cameraLine(1, -1.75, 'SOLID')];
+    const beside = state => ({ id: 5, kind: 'car', x: 20, y: 7, dist: 20, yaw: 0, len: 4.5, wid: 1.85, hgt: 1.5, tube: '', state: state, oncoming: false, crossing: false, speed: 0, brake: 0, flash: '', sure: null });
+    const guessed = state => run(new Steady(), 1000, 20, () => ({ lanes: lines, camera: [beside(state)] })).pop().road.lanes.filter(l => l.guess && l.alpha > 0).length;
+    assert.deepEqual([guessed('moving'), guessed('stopped'), guessed('parked')], [1, 1, 0]);
+});
+
 test('beyond the camera\'s reach the road follows the map\'s line, once the line has agreed with what the camera sees', () => {
     // a road that runs straight for 150 m and then bends to the left
     const bend = (from, turn) => { const pts = [[0, 0]]; let x = 0, y = 0, h = Math.PI / 2; for (let d = 0; d < 600; d += 5) { if (d >= from) h += turn * 5; x += 5 * Math.cos(h); y += 5 * Math.sin(h); pts.push([x, y]); } return lineOf([{ pts: pts, positive: true }]); };

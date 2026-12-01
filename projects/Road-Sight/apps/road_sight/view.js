@@ -147,6 +147,7 @@ function draw(cv, model) {
         const memory = model.steady || null, seen = memory ? memory.update(picture, model.now) : null;
         picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
         if (row && picture.nav && !picture.nav.row) picture.nav = Object.assign({}, picture.nav, { row: row });
+        picture.rowShown = model.navLanes !== false;
         picture.guided = model.navLanes === false ? (row ? { used: false, why: 'switched off in the settings' } : null) : seen ? seen.guided : null;
         if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), model.now, model.smooth === true);
         else scene.drawScene(cv, picture, model.now);

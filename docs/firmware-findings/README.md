@@ -13,8 +13,8 @@ followed through the firmware.
   table and body program, the instrument cluster's firmware, and BMW's
   diagnostic database. Every statement carries a tag for its source.
 - **What was seen on the car is tagged `[car]`:** which services sent data to
-  a read-only app on drives on 2026-11-28, 2026-11-29 and 2026-11-30, and
-  values read off photos of that app's pages. Everything else is from files. A file shows what
+  a read-only app on drives on 2026-11-28, 2026-11-29, 2026-11-30 and
+  2026-12-01, and values read off photos of that app's pages. Everything else is from files. A file shows what
   the software supports, not what a given car does.
 - **None of the writes described here was sent to a car.**
 - **No BMW file is in this repository.** These are our notes about them.
@@ -87,8 +87,9 @@ followed through the firmware.
    against, hard shoulder. The row of lanes with arrows that the head-up
    display shows before a turn is a field of the route guidance service
    (`Guidance.currentLaneGuiding`): each lane with its arrows, the lanes to
-   take, the lines between, and the lane the car is in. Neither has been
-   photographed on the car yet.
+   take, the lines between, and the lane the car is in. The lane row reaches
+   an app: its arrows were drawn on the test car on 2026-12-01 `[car]`. The
+   values of neither have been photographed.
 10. **The body computer's gateway lists what it serves.** Its routing table
    holds the SOME/IP members it handles: 371 members of 67 services, 99 of
    them writes it accepts. See below.

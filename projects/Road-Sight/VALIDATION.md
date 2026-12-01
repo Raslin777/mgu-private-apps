@@ -1,14 +1,14 @@
 # Validation
 
-Version 0.8.0, 2026-11-30.
+Version 0.8.1, 2026-12-01.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 68 of 68 pass |
+| `node --test tests/*.test.cjs` | 69 of 69 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 26 pages drawn, details view and drive view drawn, the drive view also with the rounded models and with the map's road |
-| `python tools/build.py` | `dist/road_sight@0.8.0.tgz` built, SDK-free |
+| `python tools/build.py` | `dist/road_sight@0.8.1.tgz` built, SDK-free |
 | The map's road ahead (0.8.0), with answers invented from the interface catalog | the app asks one question for the three links of the invented path, all nine numbers, and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link (counted since the link began), traffic both ways, a divided stretch with a traffic light 631 m ahead. The drive view then draws the road's line to 240 m; the Map page lists the nine values as sent. **No value of a real answer has been seen**: on the car 0.7.0 showed that numbers 1 to 7 and 9 come back, not what they hold |
 | The numbers an app can ask the map service for | read from the program: `mapdataservice` (21-07) takes the number an app sends, subtracts one, and looks it up in a table of nine entries (anything else becomes 0, "invalid"); the table and its reverse, which turns the program's own numbers back into the app's, agree in every entry |
 | Ghost cars (0.8.0), with invented data | a car that pulls away from 20 m to 79 m while BMW's list has it at 20 m to 47 m stays one car in every frame; one BMW keeps between the own car and the car the camera reports is not drawn; a van beside the car and a car in the next lane that only BMW has are drawn; after the camera loses the far car, BMW's is drawn at about the camera's distance, not at BMW's |
@@ -215,6 +215,29 @@ factor.
 
 ## Seen on a car
 
+**Version 0.8.0 ran on the same car on 2026-12-01.** One photo, standing in a
+queue behind a van, of the drive view and of the instrument cluster beside
+it; the status bar showed the destination flag. Read off the photo at full
+size:
+
+- The cluster's map showed the navigation's lane row in two rows: the lower
+  one with two lanes, both straight on, a dashed line between them; the upper
+  one with three, two straight on and a right-turn arrow in grey.
+- Road Sight's drive view had an arrow painted in two lanes: the car's own
+  (bright) and the one to its left (faint). So `Guidance.currentLaneGuiding`
+  reaches an app, its first row is the nearer one, and the row fitted the
+  lanes the car reported. The left arrow being faint while the cluster showed
+  both white means the lane's "highlighted" mark is not "this lane is the
+  route's": 0.8.1 goes by the route's direction alone.
+- The second row was not on Road Sight's screen at all (0.8.0 read the first
+  row only).
+- The car was drawn with a lane on its left holding a car, a strip beyond
+  each side, the car ahead at 14 m (a van in reality, drawn as a car), and
+  one more car far to the left standing on bare ground: stopped vehicles got
+  no road under them.
+- Not on the photo: the details view, so none of the row's values, and
+  nothing about ghost cars, which a still picture cannot show.
+
 **Version 0.7.0 ran on the same car on 2026-11-30.** One photo of its Map
 page while standing in traffic, and the owner's report. Read off the photo at
 full resolution:
@@ -352,7 +375,9 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Version 0.8.0 has not run on a car.**
+- **Version 0.8.1 has not run on a car.** Its plate for the lane row is drawn
+  from the row as 0.8.0 read it, plus the rows after the first, which no
+  version has shown on the car yet.
 - **What the map's answers hold.** The car showed that numbers 1 to 7 and 9
   come back. Not seen: how any of the nine values is written (the kind of
   street, the direction of travel, the shape points and the rest are read as
@@ -369,10 +394,12 @@ does show an Assisted Driving View:**
   is another one (for example in the camera's own list), 0.8.0 will not cure
   it. The rule for the own lane can leave out a real vehicle that only BMW's
   list has.
-- **The navigation's lane row** (`Guidance.currentLaneGuiding`): never seen
-  on a car. Assumed: that an app gets it; that its lanes are listed from the
-  left to the right; that the car's lane is a place in that list counted
-  from 0, and what is sent when it is not known; whether an "ellipsis" entry
+- **The navigation's lane row** (`Guidance.currentLaneGuiding`): an app gets
+  it, and one photo fits its lanes being listed from the left (2026-12-01).
+  Its values have not been photographed. Assumed: that the car's lane is a
+  place in that list counted from 0, and what is sent when it is not known;
+  that the rows after the first are in order along the route, and what their
+  length and distance fields count in; whether an "ellipsis" entry
   is counted in that place; whether the row describes the road at the car or
   at the turn ahead (the app draws from it only where it fits what the car
   reports); that this car's navigation fills in the car's lane at all.

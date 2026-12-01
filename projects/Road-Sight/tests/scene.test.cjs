@@ -785,6 +785,16 @@ test('the navigation\'s lane row: its lanes from left to right, the arrows, the 
     assert.ok(print.indexOf('navigation lanes: S | [S] | sR+S* | sR* (car 1, best 2 as sent)') >= 0, JSON.stringify(print));
     assert.ok(print.indexOf('lane row drawn: +1 lane your way, car in lane 2 of 4 from the left, as the navigation says') >= 0, JSON.stringify(print));
     assert.ok(scene.navText(Object.assign(m, { guided: { used: false, why: 'the row does not fit the lanes the car reports' } })).indexOf('lane row not drawn: the row does not fit the lanes the car reports') >= 0);
+    // the rows further along the route (the cluster stacks them above the first): kept in order, with the stretch each holds for as sent
+    r = row(copy(SAMPLES[ROW]));
+    assert.equal(r.next.length, 1); assert.deepEqual(r.next[0].lanes.map(l => [l.take, l.other, l.on]), [[[], ['STRAIGHT_ON'], false], [[], ['STRAIGHT_ON'], false], [['RIGHT'], [], true]]);
+    assert.deepEqual([r.len, r.toGo, r.next[0].len, r.next[0].toGo, r.next[0].markers], [420, 8650, 180, 8230, ['DASHED', 'SOLID']]);
+    assert.equal(r.next[0].car, undefined, 'the car\'s lane is a place in the first row only');
+    assert.ok(print.indexOf('then: -/S | -/S | R* (length 180, 8230 to go; this row 420, 8650)') >= 0, JSON.stringify(print.filter(t => /^then/.test(t))));
+    // as on the test car on 2026-12-01: two lanes straight on, and after them three with a right-turn lane that is not the route's
+    r = row({ rows: [{ lanes: [lane(), Object.assign(lane(), { isHighlighted: true })], laneMarkers: ['DASHED'] },
+        { lanes: [lane(), lane(), { directionToFollow: 'NONE', otherDirections: ['RIGHT'], isHighlighted: false, additionalLaneInfo: 'NONE', directionsToFollow: [] }], laneMarkers: ['DASHED', 'SOLID'] }], carPositionLaneIndex: 1 });
+    assert.equal(scene.rowText(r), 'S | [S*]'); assert.deepEqual(r.next.map(n => n.lanes.length), [3]); assert.deepEqual(r.next[0].lanes[2], { take: [], other: ['RIGHT'], on: false, info: 'NONE' });
     // the two older lane signals are shown as sent when they arrive, and used for nothing
     const old = scene.build(snapshot({ 'LaneGuiding|laneGuiding': { currentGuidingHighlightedLanes: 12, currentGuidingBestLanes: 8, currentLane: 3, nextGuidingHighlightedLanes: 0, laneShift: 0, statusLaneGuiding: 'LANEGUIDINGOKACTIVE' },
         'FeedbackLaneGuiding|correctionDataLaneGuiding': { currentNumberOfLanes: 5, currentLane: 3, nextNumberOfLanes: 4, useXPadData: 'DATA_VALID' } }));

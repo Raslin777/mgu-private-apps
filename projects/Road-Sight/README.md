@@ -20,7 +20,13 @@ questions, with nothing in any answer: the app had asked for numbers the
 service does not hand to an app. Not all lanes were drawn. And "ghost" cars
 appeared in the car's own lane: one coming out of the own car and moving
 slowly ahead, another splitting off from the car in front and dropping back.
-**0.8.0 is built on that report and has not run on a car.**
+0.8.0 was built on that report. **0.8.0 ran on that car on 2026-12-01** (one
+photo, standing in a queue): the navigation's lane row reaches the app, and
+its arrows were on the road in the two lanes the instrument cluster showed.
+The cluster also showed a second row for the lanes further on, which the app
+did not; one of the two arrows was too faint; and a stopped car beside the
+lanes stood on bare ground. **0.8.1 answers those three and has not run on a
+car.**
 
 ## The scene page
 
@@ -104,7 +110,8 @@ the car.
   places in another lane is not drawn into your own lane, however close to the
   line it is.
 - **The probable road.** A vehicle that moves outside every lane the car
-  reports is on a road too. One lane's width of surface is put under it, darker
+  reports, or has stopped there (a queue at a light; from 0.8.1), is on a road
+  too. One lane's width of surface is put under it, darker
   and without lines, so that oncoming traffic does not float beside the road.
   That lane is a guess, and nothing is pulled into it.
 
@@ -349,14 +356,40 @@ count and arrows, not the shape of the lanes. The junction picture that the
 head-up display shows right before an exit is a finished drawing, not lane
 data, and is not used.
 
-**None of this has been seen on a car.** Assumed: the lanes are listed from
-the left to the right, and the car's lane is given as a place in that list,
-counted from 0. If the list ran the other way, the row would usually not fit
-what the car sees and so not be drawn. The details view shows the row as sent,
+**Seen on the test car on 2026-12-01, with 0.8.0** (one photo of the drive
+view and of the instrument cluster, standing in a queue, the status bar
+showing the destination flag): the row reaches an app. The cluster showed two
+rows: the nearer one with two lanes straight on, and above it three lanes,
+two straight on and a right-turn lane in grey. Road Sight had an arrow in each
+of the two lanes of the nearer row, in the car's own lane and the one to its
+left, which fits the car standing in the right-hand one of them. So the
+nearer row comes first, and listing the lanes from the left fits. Not seen:
+the values themselves (no photo of the details view), and whether the car's
+lane came from the navigation or from where the car sees the road end.
+
+**The plate, from 0.8.1.** That photo also showed what the app lacked. The
+lane row is now drawn as a plate at the top left of the drive view, the way
+the cluster shows it: a box for each lane with its arrows, white for the
+route's direction and grey for the others, a lighter box for a recommended
+lane, a mark under the car's lane, a solid or dashed line between lanes. The
+row for the road you are on is at the bottom; the rows for further along the
+route are stacked above it, smaller. The plate shows the row as the
+navigation sends it, also when the lanes are not drawn from it because it
+does not fit what the car sees.
+
+The arrows on the road are white for the route's direction in every lane.
+0.8.0 also wanted the lane marked as recommended, which left one of two
+straight-on lanes faint while the cluster showed both white.
+
+Still assumed: that the car's lane is given as a place in the list, counted
+from 0. If the list ran from the right, the row would usually not fit what
+the car sees and so the lanes would not be drawn from it. The details view shows the row as sent,
 in letters: `navigation lanes: S | [S] | sR+S* | sR* (car 1, best 2 as sent)`
 (S straight on, L and R left and right, s slight, h hard, U a U-turn; a star
-on a lane to take, brackets round the car's lane), and below it what was drawn
-from it or why not. **A photo of the details view while the head-up display
+on a recommended lane, brackets round the car's lane), below it each further
+row (`then: -/S | -/S | R* (length ..., ... to go; ...)`, the route's
+direction before the stroke and the other arrows after it, with the stretch
+the row holds for as sent), and what was drawn from the row or why not. **A photo of the details view while the head-up display
 shows its lane row settles it.**
 
 Two older signals about the same thing are subscribed and shown as sent, for
@@ -558,8 +591,9 @@ On the test car the sensors reported in normal traffic, not only when parking.
 
 From 0.6.0 the app also reads what the navigation knows about the road. Each
 service is optional. On the test car (0.7.0, 2026-11-30) `MapData` and
-`CurrentLinkInfo` reached the app; `Guidance` and the road pieces have not been
-photographed.
+`CurrentLinkInfo` reached the app; with 0.8.0 (2026-12-01) so did the lane row
+of `Guidance`, whose arrows were on the road in one photo. The values of
+`Guidance` and the road pieces have not been photographed.
 
 | Service | What is read | What it is used for |
 |---|---|---|
@@ -748,7 +782,7 @@ while driving on 2026-11-28, read from the app's own overview page.
 | Driving view | SichtAbsicht | `0xFB09` | arrives (0.5.1 on 2026-11-29, the owner's report; rate not read): the head unit's own finished scene for the Assisted Driving View |
 | Driving view | RoadOutputAssistedDrivingView | `0x31AE` | not tried yet: the road as lane pieces, probably of newer cars |
 | Navigation | CurrentLinkInfo | `0xFB23` | arrives (0.7.0 on 2026-11-30: its offset showed on the Map page) |
-| Navigation | Guidance | `0xFB1A` | not photographed: road name, next junction, the lane row (5 of its fields) |
+| Navigation | Guidance | `0xFB1A` | the lane row arrives (2026-12-01, by its arrows on the drive view); no value photographed: road name, next junction, the lane row (5 of its fields) |
 | Navigation | MapData | `0xFB16` | arrives, and answers the one question (0.7.0 on 2026-11-30: a path of 52 links, 712 answers) |
 | Navigation | LaneGuiding | `0xB075` | not tried yet: the lane row in the short form the head unit sends to the cluster |
 | Navigation | FeedbackLaneGuiding | `0xB01B` | not tried yet: a unit's word to the navigation on the number of lanes and the car's lane |
@@ -825,9 +859,9 @@ SDK. Install the `.tgz` through MGU Store.
   reports. More come from the navigation's lane row, which is there only
   while route guidance shows it. The navigation's map service gives an app no
   lane count.
-- The lane row has not been seen on a car: which way its lanes are listed and
-  how the car's lane is given are assumed. It is drawn only where it fits
-  what the car reports.
+- The lane row's values have not been photographed. One photo fits its lanes
+  being listed from the left; how the car's lane is given is assumed. The
+  lanes are drawn from it only where it fits what the car reports.
 - The road's line and the divider from the map rest on values whose form has
   not been seen on a car. Where a reading is wrong the far road is drawn
   wrongly or not at all: the drawing can be switched off in the settings.
@@ -842,6 +876,11 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.8.1** After the first photo of 0.8.0 on the car. The navigation's lane
+  row is shown as a plate, the way the instrument cluster shows it, with every
+  row: the lanes of the road you are on and, above them, the lanes further
+  along the route. The arrows on the road are white for the route's direction
+  in every lane. A stopped vehicle outside the known lanes has road under it.
 - **0.8.0** After the first run of 0.7.0 on the car. The map question asks
   for the nine things an app can have (0.6.0 to 0.7.0 asked for numbers the
   service does not hand out and got nothing); a lane count is not among them,

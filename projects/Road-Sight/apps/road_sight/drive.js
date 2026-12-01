@@ -125,15 +125,17 @@ function drawEdges(cv, road, travel) {
     });
 }
 // The navigation's arrows for the lanes ahead, painted on the road in front of the car as the head-up display
-// shows them in its row: white in a lane to take, faint in the others. `guide` comes from the memory between
-// frames: one entry for each lane of the navigation's row that is drawn.
+// shows them in its row: white for the direction of the route in a lane, faint for an arrow that is not the
+// route's. (0.8.0 also wanted the lane marked as recommended, which left one of two straight-on lanes faint on
+// the test car while the instrument cluster showed both white.) `guide` comes from the memory between frames:
+// one entry for each lane of the navigation's row that is drawn.
 const TURN_ANGLE = { STRAIGHT_ON: 0, SLIGHT_LEFT: 0.8, LEFT: 1.57, HARD_LEFT: 2.3, UTURN_LEFT: 2.85, SLIGHT_RIGHT: -0.8, RIGHT: -1.57, HARD_RIGHT: -2.3, UTURN_RIGHT: -2.85 };
 function drawGuide(cv, road, guide) {
     // An arrow is laid out flat, one unit a metre across the lane, and stretched along the road: seen from behind the
     // car a road is much foreshortened, which is why painted arrows are long.
     const x0 = 9.5, long = 2.9;
     (guide || []).forEach(g => {
-        const dirs = g.take.map(d => [d, g.on]).concat(g.other.map(d => [d, false])).filter(d => TURN_ANGLE[d[0]] !== undefined);
+        const dirs = g.take.map(d => [d, true]).concat(g.other.map(d => [d, false])).filter(d => TURN_ANGLE[d[0]] !== undefined);
         if (!dirs.length) return;
         const at = (u, v) => project(x0 + u * long, g.y + pathAt(road, x0 + u * long) + v, 0.02);
         const tone = lit => mix(mix(P.road, P.line, g.alpha * (lit ? 0.95 : 0.3)), P.haze, haze(x0 + 3));
@@ -369,7 +371,58 @@ function drawSign(cv, sign) {
     cv.line(foot[0], foot[1], top[0], top[1], Math.max(1.5, r * 0.13), P.pole);
     base.signIcon(cv, top[0], top[1], r, sign);
 }
-// Top left: the speed limit last seen and the traffic light. Top right: hands-off driving and the
+// The navigation's lane row as a plate, the way the instrument cluster shows it: one box for each lane with its
+// arrows, white for the route's direction and grey for the others; a recommended lane has a lighter box; the car's
+// lane has a mark under it; between the lanes a solid or a dashed line. The row for the road the car is on is at the
+// bottom, the rows further along the route are stacked above it, smaller. Returns the plate's width.
+function arrowIn(cv, cx, top, w, h, dir, colour) {
+    const turn = TURN_ANGLE[dir], foot = top + h - 5, fork = top + h * 0.56, stroke = Math.max(2, w * 0.1);
+    if (turn === undefined) return;
+    if (turn === 0) {
+        const tip = top + 4, base = top + h * 0.42, half = w * 0.24;
+        cv.line(cx, foot, cx, base, stroke, colour);
+        quad(cv, [[cx, tip], [cx - half, base + 1], [cx, base - 1], [cx + half, base + 1]], colour);
+        return;
+    }
+    // on the screen "left" is to the left and "ahead" is up: an angle counted from straight on, left positive
+    const ux = -Math.sin(turn), uy = -Math.cos(turn), reach = h * 0.2, head = h * 0.3, half = w * 0.2;
+    const ex = cx + ux * reach, ey = fork + uy * reach;
+    cv.line(cx, foot, cx, fork, stroke, colour);
+    cv.line(cx, fork, ex, ey, stroke, colour);
+    quad(cv, [[ex + ux * head, ey + uy * head], [ex - uy * half, ey + ux * half], [ex - ux * 2, ey - uy * 2], [ex + uy * half, ey - ux * half]], colour);
+}
+function rowOf(cv, row, x, y, w, h, car, dim) {
+    const k = dim ? 0.7 : 1, white = mix(P.plate, P.text, 0.95 * k), grey = mix(P.plate, P.dim, 0.55 * k), edge = mix(P.plate, P.dim, 0.8 * k);
+    row.lanes.forEach((l, i) => {
+        const left = x + i * w;
+        if (l.on) cv.fillRect(left + 1, y, w - 2, h, mix(P.plate, P.dim, 0.3 * k));
+        // the arrows that are not the route's first, so that the route's lies on top
+        l.other.forEach(d => arrowIn(cv, left + w / 2, y, w, h, d, grey));
+        l.take.forEach(d => arrowIn(cv, left + w / 2, y, w, h, d, white));
+        if (!l.take.length && !l.other.length) cv.fillRect(left + w / 2 - 1, y + h * 0.3, 2, h * 0.4, grey);
+        if (i === car) quad(cv, [[left + w / 2, y + h + 2], [left + w / 2 + 6, y + h + 9], [left + w / 2, y + h + 7], [left + w / 2 - 6, y + h + 9]], P.accent);
+        // the line on the lane's right: between two lanes as the navigation says, at the row's end a solid one
+        const last = i === row.lanes.length - 1, dashed = !last && row.markers[i] === 'DASHED';
+        if (dashed) [0.08, 0.42, 0.76].forEach(f => cv.fillRect(left + w - 1, y + h * f, 2, h * 0.18, edge));
+        else cv.fillRect(left + w - 1, y, 2, h, edge);
+    });
+    cv.fillRect(x - 1, y, 2, h, edge);
+    const dots = (px) => [0, 5, 10].forEach(d => cv.fillRect(px + d, y + h - 6, 2, 2, grey));
+    if (row.moreLeft) dots(x - 17);
+    if (row.moreRight) dots(x + row.lanes.length * w + 5);
+}
+function drawRow(cv, row, x, top) {
+    if (!row || !row.lanes || !row.lanes.length) return 0;
+    const above = (row.next || []).filter(r => r.lanes && r.lanes.length).slice(0, 2), w = 34, h = 38, sw = 26, sh = 27, pad = 20;
+    const wide = Math.max.apply(null, [row.lanes.length * w].concat(above.map(r => r.lanes.length * sw))) + pad * 2;
+    const tall = h + 14 + above.length * (sh + 7) + 12;
+    cv.roundRect(x, top, wide, tall, 12, P.plate);
+    // the furthest row at the top
+    above.slice().reverse().forEach((r, i) => rowOf(cv, r, x + (wide - r.lanes.length * sw) / 2, top + 7 + i * (sh + 7), sw, sh, -1, true));
+    rowOf(cv, row, x + (wide - row.lanes.length * w) / 2, top + 7 + above.length * (sh + 7), w, h, row.car === null || row.car === undefined ? -1 : row.car, false);
+    return wide;
+}
+// Top left: the speed limit last seen and the traffic light, then the navigation's lane row. Top right: hands-off driving and the
 // weather. Bottom right: the road's name and the next junction, when the navigation gives them.
 function drawHud(cv, m, view) {
     let x = 34;
@@ -380,6 +433,7 @@ function drawHud(cv, m, view) {
         base.signal(cv, x + 11, 53, 28, view.light.colour);
         x += 62;
     }
+    if (m.rowShown !== false && m.nav && m.nav.row) x += drawRow(cv, m.nav.row, x, 46) + 12;
     let rx = W - 34;
     const hands = m.bmw ? m.bmw.hands : '';
     if (hands === 'AVAILABLE' || hands === 'ACTIVE') {

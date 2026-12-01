@@ -120,7 +120,13 @@ const SAMPLES = {
         { directionToFollow: 'NONE', otherDirections: ['STRAIGHT_ON'], isHighlighted: false, additionalLaneInfo: 'NONE', directionsToFollow: [] },
         { directionToFollow: 'SLIGHT_RIGHT', otherDirections: ['STRAIGHT_ON'], isHighlighted: true, additionalLaneInfo: 'NONE', directionsToFollow: ['SLIGHT_RIGHT'] },
         { directionToFollow: 'SLIGHT_RIGHT', otherDirections: [], isHighlighted: true, additionalLaneInfo: 'NONE', directionsToFollow: ['SLIGHT_RIGHT'] }],
-        laneMarkers: ['DASHED', 'DASHED', 'SOLID'], recommendedCarPositionLaneIndex: 2, bargraphProgress: 40 }], carPositionLaneIndex: 1 },
+        laneMarkers: ['DASHED', 'DASHED', 'SOLID'], recommendedCarPositionLaneIndex: 2, bargraphProgress: 40, length: 420, distanceToDestination: 8650 },
+        // further along the route: three lanes, the right one of them the exit
+        { lanes: [
+            { directionToFollow: 'NONE', otherDirections: ['STRAIGHT_ON'], isHighlighted: false, additionalLaneInfo: 'NONE', directionsToFollow: [] },
+            { directionToFollow: 'NONE', otherDirections: ['STRAIGHT_ON'], isHighlighted: false, additionalLaneInfo: 'NONE', directionsToFollow: [] },
+            { directionToFollow: 'RIGHT', otherDirections: [], isHighlighted: true, additionalLaneInfo: 'NONE', directionsToFollow: ['RIGHT'] }],
+            laneMarkers: ['DASHED', 'SOLID'], recommendedCarPositionLaneIndex: 2, bargraphProgress: 0, length: 180, distanceToDestination: 8230 }], carPositionLaneIndex: 1 },
     'Guidance|isOnGuidableRoad': true,
     'MapData|mpp': { mainPathLinks: [4711, 4712, 4719].map((id, i) => ({ linkDescriptor: { tileDescriptor: { productId: 1, tileId: 545554321, updateRegionId: 12 }, linkId: id },
         nextLinks: [], isPositiveDirection: true, length: [18400, 52100, 240300][i] })),

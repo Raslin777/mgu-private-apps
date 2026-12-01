@@ -263,7 +263,8 @@ class Steady {
         const top = Math.max.apply(null, seen.map(l => l.y + l.wide / 2)), low = Math.min.apply(null, seen.map(l => l.y - l.wide / 2)), w = this.usual, out = [];
         Object.keys(this.tracks).forEach(k => {
             const t = this.tracks[k];
-            if (!t.shown || isPerson(t.kind) || t.state !== 'moving' || t.crossing || t.x < 3 || t.x > 90) return;
+            // moving, or stopped after moving (a queue at a light); not one the car calls parked
+            if (!t.shown || isPerson(t.kind) || !(t.state === 'moving' || t.state === 'stopped') || t.crossing || t.x < 3 || t.x > 90) return;
             const y = t.y - pathAt(this.road, t.x), side = y > top ? 1 : y < low ? -1 : 0;   // where it is on the road drawn straight
             if (!side || (side > 0 ? y - top : low - y) > 3 * w) return;   // inside the known lanes, or so far out that it is another road
             const centre = side > 0 ? Math.max(y, top + w / 2) : Math.min(y, low - w / 2);

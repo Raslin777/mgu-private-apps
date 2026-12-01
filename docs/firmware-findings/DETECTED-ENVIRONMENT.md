@@ -431,7 +431,18 @@ gets nine attributes from `MapData`, and a lane count is not one of them.**
     without route guidance, is not known. If it does, it is a lane count on
     every road.
   Road Sight 0.8.0 draws the lanes and arrows from `currentLaneGuiding` and
-  lists the other two as sent. None of the three has been seen on the car.
+  lists the other two as sent.
+- **`currentLaneGuiding` reaches an app: seen on the car on 2026-12-01**
+  (one photo, Road Sight 0.8.0 beside the instrument cluster, standing in a
+  queue, the status bar showing the destination flag). The cluster showed two
+  rows: two lanes straight on, and above them three lanes with a right-turn
+  arrow in grey. Road Sight had an arrow in each of the two lanes of the
+  nearer row. So `rows[0]` is the road the car is on and the further rows
+  follow; the lanes listed from the left fits; a lane's `isHighlighted` is
+  narrower than "the route goes through this lane" (one of two straight-on
+  lanes had it, the cluster drew both white). Each row is a ranged guidance
+  event: it also carries `distanceToDestination` and `length`. The values
+  themselves have not been photographed. [car]
 
 **Lanes ahead from `MapData`, read from the catalog and the program on
 2026-11-29 (asked: can the lanes each way be had in advance).** ~~Nothing tried
@@ -480,7 +491,7 @@ distances for its view (`xCompressionEnabled`, `xCompressionLogFactor`,
 (`predictLostObjects`), so its road users are not where the camera has them.
 The program reads its settings from `/usr/share/SAbModel.txt`, which is not in
 the 21-07 package; the model itself is `/usr/lib/libSAbModel.so.1.2` (no
-readable text). **Road Sight 0.8.0** (published 2026-12-01, not run on a car) asks
+readable text). **Road Sight 0.8.0** (published 2026-12-01, ran on the car that day) asks
 for the nine numbers, takes the lanes from `LanesDetection`, and matches BMW's
 road users to the camera's by lane and by where squeezing could have put them.
 

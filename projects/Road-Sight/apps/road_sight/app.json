@@ -2,7 +2,7 @@
  "id": "road_sight",
  "title": "Road Sight",
  "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its line ahead from the navigation's map, and lists every value. Read-only.",
- "version": "0.8.0",
+ "version": "0.8.1",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
