@@ -157,12 +157,12 @@ const ask = (key, opts) => new Promise(resolve => net.fetchSquare(key, 20424, op
 test('the question to the map server: only to that server, packed answers unpacked, refusals and broken answers told apart', async () => {
     const seen = [], packed = zlib.gzipSync(Buffer.from(JSON.stringify(town())));
     let reply = () => ({ status: 200, headers: { 'content-encoding': 'gzip' }, body: [packed.slice(0, 100), packed.slice(100)] });
-    const opts = { request: fakeRequest((s, b) => reply(s, b), seen), leasePath: null, version: '0.9.1' };
+    const opts = { request: fakeRequest((s, b) => reply(s, b), seen), leasePath: null, version: '0.9.2' };
     const good = await ask(KEY, opts);
     assert.equal(good.error, null); assert.equal(good.tile.ways.length, 8); assert.equal(good.info.wire, packed.length);
     const sent = seen[0];
     assert.deepEqual([sent.settings.host, sent.settings.port, sent.settings.method, sent.settings.path], [net.HOST, 443, 'POST', '/api/interpreter']);
-    assert.equal(net.HOST, 'overpass-api.de'); assert.equal(sent.settings.headers['user-agent'], 'RoadSight/0.9.1 (iDrive app)'); assert.equal(sent.settings.lookup, undefined);
+    assert.equal(net.HOST, 'overpass-api.de'); assert.equal(sent.settings.headers['user-agent'], 'RoadSight/0.9.2 (iDrive app)'); assert.equal(sent.settings.lookup, undefined);
     assert.equal(decodeURIComponent(sent.body.replace(/^data=/, '')), osm.query(KEY), 'the question names the square and nothing else');
     assert.ok(!/cookie|authorization|referer/i.test(Object.keys(sent.settings.headers).join(' ')));
     // not packed
@@ -336,8 +336,169 @@ test('the map in the running app: nothing is fetched until it is allowed and ask
     maps.remove(); assert.match(maps.status(road).note, /Press again/); assert.equal(maps.status(road).squares, 122);
     maps.remove(); assert.equal(maps.status(road).squares, 0); assert.deepEqual(maps.look(road), { row: null, things: [], lanes: null });
     clock += 60000; maps.remove(); clock += 60000; maps.remove(); assert.match(maps.status(road).note, /Press again/, 'two presses far apart are two first presses');
-    // a path without its line (the map service has not sent the road's shape): nothing to do, said plainly
+    // a path without the road's course (the map service has not sent its shape), and no position of the car's own: nothing to do, said plainly
     settings.mapOnline = true; maps.press({ line: null, origin: null, key: '', s: null }); assert.match(maps.status(null).note, /not known yet/);
+    assert.ok(!/\bline\b/.test(maps.status(null).note), 'and without the word the owner read as paint on the road');
+});
+
+// ---- from 0.9.2: the car's own position, and the road ahead worked out from the map itself ----
+// the town again, with what lies beyond the main road's end at 800 m: it goes on eastwards as a smaller road, and
+// a road of its own class leaves to the north-east; further on that smaller road ends in a T
+function widerTown() {
+    const t = town();
+    t.elements.push(way(11, { highway: 'residential' }, [[800, 0], [900, 0], [1000, 0]]), way(12, { highway: 'primary', lanes: '2' }, [[800, 0], [900, 45], [1000, 130]]),
+        way(13, { highway: 'residential' }, [[1000, -80], [1000, 0], [1000, 80]]), way(14, { highway: 'tertiary', junction: 'roundabout' }, [[1000, 130], [1010, 140], [1000, 150], [990, 140], [1000, 130]]));
+    return t;
+}
+const spot = (x, y, heading, at) => { const p = place(x, y); return { lon: p.lon, lat: p.lat, at: at === undefined ? 1 : at, heading: heading === undefined ? 0 : heading, speed: null }; };
+
+test('the road ahead from the map alone: the road the car is on by its place and direction, followed as it goes on', () => {
+    const tile = osm.open(osm.slim(widerTown(), KEY, 1)), o = place(0, 0), roads = new mm.Roads([tile], [o.lon, o.lat]);
+    const at = (x, y) => { const p = place(x, y); return roads.lay([[p.lon, p.lat]])[0]; };
+    const tip = f => f.line.pts[f.line.pts.length - 1].map(Math.round);
+    // eastwards on the main road, 4 m to its right: 30 m of it behind the car, and on over every cut of the map's roads
+    let f = mm.follow(roads, at(50, -4), 0, null);
+    assert.deepEqual([f.on, Math.round(f.s), Math.round(f.aside)], [{ id: 1, forward: true }, 30, 4]);
+    // at the main road's end the road of its own class is taken, though a smaller one leaves straighter; it ends at the roundabout
+    assert.deepEqual([tip(f), f.end], [[1000, 130], 'a roundabout'], 'followed to ' + tip(f));
+    assert.ok(Math.abs(f.line.len - (30 + 750 + Math.hypot(100, 45) + Math.hypot(100, 85))) < 1, String(f.line.len));
+    // the same road laid onto the map is what a path of the navigation's would give: its lanes, and what joins and stands along it
+    const found = mm.match(roads, f.line);
+    assert.deepEqual(found.stretches.filter(s => s.way).map(s => [s.way.id, s.forward, s.lanes.n]), [[1, true, 2], [2, true, 3], [4, true, 1], [7, true, 1], [12, true, 1]]);
+    const things = found.things.map(t => t.kind + (t.side ? ' ' + t.side : '') + ' ' + Math.round((t.s - f.s + 50) / 10) * 10);
+    for (const want of ['road right 200', 'light 400', 'road left 400', 'yield 600', 'stop 690', 'road right 700']) assert.ok(things.indexOf(want) >= 0, want + ' in ' + things.join(' | '));
+    // westwards beside it: the other carriageway, which is one way that way, and never the main road against its traffic
+    f = mm.follow(roads, at(50, 6), Math.PI, null);
+    assert.deepEqual([f.on, tip(f)], [{ id: 8, forward: true }, [0, 8]]);
+    // on the side road towards the main road: it ends there in a T, and which way the car turns is not known
+    f = mm.follow(roads, at(203, -60), Math.PI / 2, null);
+    assert.deepEqual([f.on, tip(f), f.end], [{ id: 5, forward: false }, [200, 0], 'the road ends in a turn']);
+    // against a one-way road, across every road, or away from all of them: no road
+    assert.equal(mm.follow(roads, at(50, 8), 0.02, null).on.id, 1, 'eastwards on the westward carriageway: the main road beside it is the car\'s');
+    assert.equal(mm.follow(roads, at(600, 30), Math.PI / 2, null), null, 'driving across the road, on none');
+    assert.equal(mm.follow(roads, at(50, 300), 0, null), null);
+    // where two roads fit, the one followed a moment ago is kept: just past the fork at 800 m, pointing between its two roads
+    assert.equal(mm.follow(roads, at(806, 1), 0.18, null).on.id, 11, 'the road that fits the place and the direction best');
+    assert.equal(mm.follow(roads, at(806, 1), 0.18, { id: 12, forward: true }).on.id, 12, 'unless the car was on the other a moment ago');
+    // a direction that fits no road here (43 degrees off both roads of a crossing): none is guessed
+    assert.equal(mm.follow(roads, at(399, 1), 0.75, null), null);
+    // a place on a line: how far along, and how far beside it; only within the stretch asked for
+    f = mm.follow(roads, at(50, -4), 0, null);
+    const on = mm.along(f.line, at(120, 3), 0, 400);
+    assert.ok(Math.abs(on.s - 100) < 0.5 && Math.abs(on.aside - 3) < 0.5, JSON.stringify(on));
+    assert.equal(mm.along(f.line, at(120, 3), 300, 400).aside > 150, true);
+});
+
+test('the map in the running app with the car\'s own position: the squares are fetched by it, and the road ahead comes from the map', () => {
+    const dir = tmp(); let clock = 5000; const settings = { mapOnline: true, mapFetch: false, osmDraw: true }, fetched = [];
+    let pending = [];
+    const fetch = (key, day, opts, done) => { fetched.push(key); pending.push(() => done(null, osm.slim(key === KEY ? widerTown() : { elements: [] }, key, day), { wire: 1000, ms: 300 })); return { destroy() {} }; };
+    const maps = new Maps({ dir: dir, get: k => settings[k], now: () => clock, fetch: fetch, uplink: () => 'uplink ready', reach: (opts, done) => done(null, { status: 200, ms: 120 }) });
+    const none = { state: 'no path', line: null, origin: null, key: '', s: null };
+    // a parked car: no road from the navigation, no direction, but a position. That is enough to fetch the map round it
+    let pos = spot(50, -4, null);
+    assert.equal(maps.own(pos, clock, null), null); assert.equal(maps.ownWhy, 'the square the car is in is not on the head unit');
+    maps.press(none, null); assert.match(maps.status(none, null).note, /not known yet/); assert.deepEqual(fetched, []);
+    maps.press(none, pos); assert.equal(maps.status(none, pos).down.total, 12, 'the twelve nearest squares, by the position alone');
+    for (let i = 0; i < 4; i++) { clock += 1000; maps.tick(none, pos); pending.splice(0).forEach(p => p()); }
+    assert.equal(fetched[0], KEY, 'the car\'s own square first'); maps.press(none, pos);
+    // the map is there, the car stands: where it is is known, the direction it will drive in is not, and no road is guessed
+    clock += 1000; assert.equal(maps.own(pos, clock, 0), null); assert.match(maps.ownWhy, /direction the car drives in is not known yet/);
+    let st = maps.status(none, pos); assert.deepEqual([st.path.line, st.path.own, st.path.why, st.path.need, st.path.have], [false, false, maps.ownWhy, 1, 1]);
+    // it drives off eastwards: the road ahead is worked out from the map
+    clock += 1000; pos = spot(50, -4, 0, clock);
+    let road = maps.own(pos, clock, 10);
+    assert.deepEqual([road.own, Math.round(road.s), road.end, road.key], [true, 30, 'a roundabout', 'own1']);
+    assert.ok(road.key.indexOf('200') < 0, 'a road\'s name says nothing of where it is');
+    let seen = maps.look(road);
+    assert.deepEqual([seen.row.lanes.length, seen.row.source, seen.things.map(t => t.kind + ' ' + t.side + ' ' + Math.round(t.x / 10) * 10).join()], [2, 'map', 'road right 150']);
+    // asked for with every picture, worked on once a second: in between the place is carried on at the car's speed
+    const first = road.line; clock += 300; road = maps.own(spot(53, -4, 0, clock), clock, 10);
+    assert.equal(road.line, first); assert.ok(Math.abs(road.s - 33) < 0.01, String(road.s));
+    clock += 700; road = maps.own(spot(60, -4, 0, clock), clock, 10); assert.ok(Math.abs(road.s - 40) < 0.01); assert.equal(road.key, 'own1', 'the same road: nothing is laid out anew');
+    const laid = maps.look(road); assert.equal(maps.route.found, maps.found.result); maps.look(road); assert.equal(laid.row.lanes.length, 2);
+    // no speed known: the place stays where the last position put it
+    clock += 500; assert.ok(Math.abs(maps.own(spot(60, -4, 0, clock - 500), clock, null).s - 40) < 0.01);
+    // further along the same road the map's lanes change with it, and the lights come up ahead
+    clock += 1000; road = maps.own(spot(340, -3, 0, clock), clock, 0); assert.equal(road.key, 'own1', 'still the same road');
+    seen = maps.look(road); assert.deepEqual([seen.row.lanes.length, seen.things.filter(t => t.kind === 'light').map(t => Math.round(t.x / 10) * 10)], [3, [60]]);
+    // the car turns into the cross road at the lights: within a second the road ahead is that one
+    clock += 1000; road = maps.own(spot(403, 40, Math.PI / 2, clock), clock, 10);
+    assert.deepEqual([road.key, Math.round(road.line.len - road.s)], ['own2', 110]);
+    // and stands there: the direction is no longer known, the road worked out is kept while the car is on it
+    clock += 1000; road = maps.own(spot(403, 60, null, clock), clock, 0); assert.deepEqual([road.key, Math.round(road.line.len - road.s)], ['own2', 90]);
+    // off every road of the map, out of the squares on the head unit, or without a position: no road, and why
+    clock += 1000; assert.equal(maps.own(spot(300, 300, 0, clock), clock, 0), null); assert.equal(maps.ownWhy, 'the car is on no road of this map');
+    clock += 1000; assert.equal(maps.own(spot(90000, 90000, 0, clock), clock, 0), null); assert.equal(maps.ownWhy, 'the square the car is in is not on the head unit');
+    clock += 1000; assert.equal(maps.own(null, clock, 0), null); assert.equal(maps.ownWhy, 'the car\'s position is not known');
+    assert.deepEqual(maps.look(Object.assign({}, road)), { row: null, things: [], lanes: null }, 'a road that is no longer the one worked out says nothing');
+    // while driving, with that switched on, the square the car has come into is fetched by its position
+    fetched.length = 0; settings.mapFetch = true; const away = spot(90000, 90000, 0, clock);
+    for (let i = 0; i < 12; i++) { clock += 1000; maps.tick(none, away); pending.splice(0).forEach(p => p()); }
+    assert.equal(fetched.length, 1); assert.ok(fetched[0] !== KEY);
+    // the page's values hold no place: neither a coordinate nor a square's name
+    clock += 1000; pos = spot(50, -4, 0, clock); road = maps.own(pos, clock, 10); maps.look(road);
+    st = maps.status(road, pos); const all = JSON.stringify(st);
+    assert.deepEqual([st.path.line, st.path.own, st.path.placed, st.path.end, st.path.ahead > 900], [true, true, true, 'a roundabout', true]);
+    assert.ok(st.match.matched > 900 && st.match.things.light === 1, JSON.stringify(st.match));
+    assert.ok(all.indexOf('200_400') < 0 && all.indexOf('10.0') < 0 && all.indexOf('20.0') < 0 && !/\d{1,3}\.\d{4,}/.test(all), 'no place in ' + all);
+    // the navigation's own road, when it comes, takes over: what was worked out is dropped
+    assert.equal(maps.look(roadOf(100)).row.lanes.length, 2); assert.equal(maps.route, null);
+    // removing the map removes the road worked out from it
+    clock += 1000; maps.own(pos, clock, 10); assert.ok(maps.route); maps.remove(); maps.remove(); assert.equal(maps.route, null);
+    clock += 1000; assert.equal(maps.own(pos, clock, 10), null);
+});
+
+test('the Map data page with the car\'s own position: which source says where the car is, where the road ahead is from, and no place', () => {
+    const dir = tmp(), settings = { mapOnline: true, mapFetch: false, osmDraw: true };
+    let clock = 9000;
+    const maps = new Maps({ dir: dir, get: k => settings[k], now: () => clock, uplink: () => 'uplink ready', reach: (o, done) => done(null, { status: 200, ms: 90 }) });
+    const none = { state: 'no path', line: null, origin: null, key: '', s: null };
+    const where = more => Object.assign({ known: true, source: 'the navigation\'s own position', age: 400, held: true, heading: 'as that source sends it', sentOff: false, sentWait: false, offMap: false,
+        sources: [{ name: 'navigation', text: 'in use' }, { name: 'satellite fix', text: 'stands by, agrees' }, { name: 'receiver', text: 'not offered' }, { name: 'car network', text: 'silent' },
+            { name: 'assistance (reckoned)', text: 'not offered' }, { name: 'assistance (satellite)', text: 'not offered' }, { name: 'satellite unit', text: 'not offered' }] }, more);
+    const page = (st, road, w) => { const cv = stubCanvas(); view.drawOsm(cv, st, road, w); return texts(cv).join('\n'); };
+    // parked, nothing on the head unit, a position known: the page says the map can be fetched
+    let pos = spot(50, -4, null, clock), text = page(maps.status(none, pos), none, where({ heading: 'not known until the car moves' }));
+    for (const want of ['No map on the head unit yet. The app knows where the car is: "Get map" fetches it.', 'known, from the navigation\'s own position, as of 0.4 s ago',
+        'direction of travel: not known until the car moves',
+        'navigation: in use   |   satellite fix: stands by, agrees   |   silent: car network', 'not offered: receiver, assistance (reckoned), assistance (satellite), satellite unit',
+        'none yet: the navigation sends no course of the road ahead']) assert.ok(text.indexOf(want) >= 0, want + ' in ' + text);
+    // no position either
+    text = page(maps.status(none, null), none, where({ known: false, source: '', age: null, heading: '', sources: [{ name: 'navigation', text: 'silent' }] }));
+    assert.ok(text.indexOf('not known yet: no position service has sent a position') >= 0 && text.indexOf('silent: navigation') >= 0, text);
+    // the map on the head unit, the car standing: waiting for the road ahead, and why there is none
+    maps.store.save(KEY, osm.slim(widerTown(), KEY, 1));
+    maps.own(pos, clock, 0); text = page(maps.status(none, pos), none, where({ heading: 'not known until the car moves' }));
+    assert.ok(text.indexOf('The map is on the head unit. Waiting for the road ahead.') >= 0, text);
+    assert.ok(text.indexOf('and the direction the car drives in is not known yet (it is, once the car moves)') >= 0, text);
+    // driving: the road ahead is worked out from the map, and the page says it is a guess at every fork
+    clock += 1000; pos = spot(50, -4, 0, clock); const road = maps.own(pos, clock, 10); maps.look(road);
+    text = page(maps.status(road, pos), road, where({ heading: 'from how the car moves', sentOff: true, offMap: true }));
+    for (const want of ['The map is in use.', 'worked out from this map and the car\'s position: ', ' of it, to where a roundabout', 'a guess at every fork: right for as long as the car stays on this road',
+        'direction of travel: from how the car moves; the one sent does not fit, and is not used', 'the navigation is off its map', 'Along the road', 'side roads, 1 traffic light']) assert.ok(text.indexOf(want) >= 0, want + ' in ' + text);
+    assert.ok(text.indexOf('..') < 0, 'no row of the page is cut short: ' + text.split('\n').filter(t => t.indexOf('..') >= 0).join(' | '));
+    assert.ok(!/\d{1,3}\.\d{4,}/.test(text) && text.indexOf('200_400') < 0, 'no place on the page'); assert.ok(!/\blines?\b/i.test(text), 'and no "line"');
+    // Every source with something of its own to say, a direction that waits for the car, a download running and a note: the
+    // page's fullest. Every row is whole, and all of them stand above the footnotes.
+    const full = where({ source: 'the head unit\'s own satellite receiver', heading: 'from how the car moves', sentWait: true, offMap: true, sources: [
+        { name: 'navigation', text: 'left behind: unchanged while the car moved on' }, { name: 'satellite fix', text: 'sends no position (no satellite fix)' },
+        { name: 'receiver', text: 'in use' }, { name: 'car network', text: 'set aside: 1.2 km from the one in use' },
+        { name: 'assistance (reckoned)', text: 'sends; fits as the map\'s measure (checked 4 of 5 times)' },
+        { name: 'assistance (satellite)', text: 'sends; not used: fits no form tried' }, { name: 'satellite unit', text: 'not offered' }] });
+    const cvFull = stubCanvas(), stFull = maps.status(road, pos); stFull.note = 'Press again to remove the downloaded map from the head unit.';
+    view.drawOsm(cvFull, stFull, road, full);
+    const fullText = texts(cvFull).join('\n');
+    for (const want of ['; the one sent is not used until the car\'s movement confirms it', 'the navigation is off its map', 'navigation: left behind', 'car network: set aside: 1.2 km from the one in use',
+        'assistance (satellite): sends; not used: fits no form tried', 'not offered: satellite unit', 'While driving', 'Press again to remove'])
+        assert.ok(fullText.indexOf(want) >= 0, want + ' in ' + fullText);
+    assert.ok(fullText.indexOf('..') < 0, 'no row is cut short: ' + fullText.split('\n').filter(t => t.indexOf('..') >= 0).join(' | '));
+    const rowsY = cvFull.texts.filter(t => t.y < 436).map(t => t.y), feet = cvFull.texts.filter(t => t.y >= 436).map(t => t.y);
+    assert.deepEqual(feet, [440, 462, 484, 506], 'the footnotes, and nothing else, from 436 px down: ' + JSON.stringify(cvFull.texts.filter(t => t.y >= 420).map(t => [t.y, t.text.slice(0, 30)])));
+    assert.ok(Math.max.apply(null, rowsY) <= 418, 'the last row stands above them: ' + Math.max.apply(null, rowsY));
+    // a map that does not reach to where the car is
+    clock += 1000; const far = spot(90000, 90000, 0, clock); maps.own(far, clock, 0);
+    assert.ok(page(maps.status(none, far), none, where({})).indexOf('There is a map on the head unit, but not for where the car is.') >= 0);
 });
 
 test('the Map data page says how things stand, and the drive view draws what the map places ahead', () => {
@@ -348,9 +509,17 @@ test('the Map data page says how things stand, and the drive view draws what the
     let cv = stubCanvas(); view.drawOsm(cv, maps.status(road), road);
     const page = texts(cv).join('\n');
     for (const want of ['MAP DATA', 'The map is in use.', 'no uplink', 'the map server was not reached: getaddrinfo ENOTFOUND', '1 square, ', 'the app can write to its data folder',
-        'its line arrives (39 points)', 'lies in 1 square, 1 on the head unit', 'the car\'s place on it is known', 'lanes mapped for', 'arrows on 1 stretch', '5 side roads, 1 traffic light, 1 stop sign, 1 give-way sign',
+        'from the navigation: the road\'s course arrives (39 points)', 'lies in 1 square, 1 on the head unit', 'the car\'s place on it is known', 'lanes mapped for',
+        'the car\'s own position is not read (switched off in the settings)', '"Get map" fetches the 12 nearest squares', '"Remove map", pressed twice', 'arrows on 1 stretch', '5 side roads, 1 traffic light, 1 stop sign, 1 give-way sign',
         'OpenStreetMap contributors']) assert.ok(page.indexOf(want) >= 0, want + ' in ' + page);
     assert.ok(!/\d{1,3}\.\d{4,}/.test(page) && page.indexOf('200_400') < 0, 'no place on the page');
+    // the words the owner read as paint on the road are gone from this page: no "line", and no button called "More lines"
+    assert.ok(!/\blines?\b/i.test(page), 'no "line" on the Map data page: ' + page.split('\n').filter(t => /\blines?\b/i.test(t)).join(' | '));
+    // the two buttons with a job of their own here are named for it, here only
+    assert.deepEqual(view.buttonNames('osm', maps.status(road)), { BTN_MORE: 'Get map', BTN_LIVE: 'Remove map' });
+    assert.deepEqual(view.buttonNames('osm', { down: { state: 'working' } }), { BTN_MORE: 'Stop', BTN_LIVE: 'Remove map' });
+    assert.deepEqual(view.buttonNames('osm', { down: { state: 'waiting' } }).BTN_MORE, 'Stop');
+    for (const kind of ['scene', 'map', 'overview', 'service']) assert.deepEqual(view.buttonNames(kind, null), { BTN_MORE: 'More rows', BTN_LIVE: 'Live only' });
     cv = stubCanvas(); view.drawOsm(cv, null, null); assert.ok(texts(cv).indexOf('Not available.') >= 0);
     settings.mapOnline = false; cv = stubCanvas(); view.drawOsm(cv, new Maps({ dir: tmp(), get: k => settings[k] }).status(null), null);
     assert.ok(texts(cv).join('\n').indexOf('No map on the head unit yet.') >= 0); assert.ok(texts(cv).some(t => /map downloads are switched off in the settings/.test(t)));

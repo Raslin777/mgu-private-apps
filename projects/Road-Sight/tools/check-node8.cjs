@@ -86,8 +86,25 @@ async function run() {
     assert.ok(withMap.calls.filter(c => c[0] === 'circle').length >= 5, 'the lamps of the lights and the stop sign');
     view.draw(mapPage, { snapshot: road, liveOnly: false, page: 2, scroll: 0, now: 5000, ahead: drive.ahead, mapData: () => made.status });
     ['MAP DATA', 'The map is in use.'].forEach(expected => assert.ok(mapPage.texts.some(t => t.text === expected), expected));
+    // 0.9.2: the car's own position read in every form the head unit's services use, the road ahead worked out from the map
+    // where the navigation sends no course, and the Map data page saying which source is in use
+    const preview = require(path.join(__dirname, 'preview.cjs')), position = require(path.join(app, 'position'));
+    assert.deepStrictEqual(position.FORMATS.can.read({ statusGPSLongitudeCAN: 2219483648, statusGPSLatitudeCAN: 2183483648 }).at, [20, 10]);
+    assert.strictEqual(position.FORMATS.own.side({ statusHeadingGPSMOST: 64, speedGPSMOST: 32868 }).compass, 270);
+    assert.strictEqual(position.FORMATS.nav.read({ coordinatesValid: true, longitude: 20, latitude: 10, heading: 91.5, status: 4 }).offMap, true);
+    assert.strictEqual(position.nmea({ nmeaString: '$GPGGA,1,1001.2000,N,02001.2000,E,1*00' }), 'its text fails its checksum');
+    const own = preview.inventedOwn(made, 5000), byReceiver = preview.inventedWhere(made, 5000, 'receiver'), byNav = preview.inventedWhere(made, 5000, 'navigation');
+    assert.strictEqual(own.road.own, true); assert.ok(own.road.line && own.road.line.len > 300, 'the road ahead from the map');
+    assert.deepStrictEqual([byReceiver.known, byReceiver.source, byReceiver.heading], [true, 'the head unit\'s own satellite receiver', 'as that source sends it']);
+    assert.deepStrictEqual([byNav.known, byNav.source], [true, 'the navigation\'s own position']);
+    const ownPage = stubCanvas(), ownView = stubCanvas();
+    view.draw(ownPage, { snapshot: road, liveOnly: false, page: 2, scroll: 0, now: 5000, ahead: own.road, mapData: () => own.status, where: () => byReceiver });
+    ['The map is in use.', 'Where the car is', 'Its sources'].forEach(expected => assert.ok(ownPage.texts.some(t => t.text === expected), expected));
+    assert.ok(ownPage.texts.some(t => /^worked out from this map and the car's position/.test(t.text)) && !ownPage.texts.some(t => /\d{1,3}\.\d{4,}/.test(t.text)), 'the page says where the road is from, and no place');
+    view.draw(ownView, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: new Steady(), details: false, ahead: own.road, osm: own.osm });
+    assert.ok(ownView.calls.filter(c => c[0] === 'quad').length > 200);
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
         ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length +
-        ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length);
+        ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length + ', with the road worked out from it ' + ownView.calls.length);
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

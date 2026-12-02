@@ -74,7 +74,9 @@ class Collector {
     _receive(svc, member, value) {
         if (this.stopped) return;
         const now = this.now();
-        member.count++; member.at = now; member.value = value;
+        // A position service's values say where the car is, to the metre. They are handed to the listener (position.js)
+        // and not kept here: the pages and the log are made from what is kept, so they cannot show or write one.
+        member.count++; member.at = now; member.value = svc.spec.secret ? undefined : value;
         member.stamps.push(now);
         while (member.stamps.length && now - member.stamps[0] > RATE_WINDOW_MS) member.stamps.shift();
         if (this.onValue) { try { this.onValue(svc.spec.name, member.name, value, now); } catch (e) { /* a listener must not stop the count */ } }
@@ -83,8 +85,8 @@ class Collector {
             if (this.logFirst()) this.log.info('road-sight first ' + svc.spec.name + '.' + member.name + ': ' + this._text(svc, value));
         }
     }
-    // What goes to the log for a value. The navigation's values say where the car is: never logged.
-    _text(svc, value) { return svc.spec.private ? '(location data, not logged)' : oneLine(value, 900); }
+    // What goes to the log for a value. The navigation's values and the position services' say where the car is: never logged.
+    _text(svc, value) { return svc.spec.private || svc.spec.secret ? '(location data, not logged)' : oneLine(value, 900); }
     // Events per second over the last few seconds.
     static rate(member, now) {
         const recent = member.stamps.filter(t => now - t <= RATE_WINDOW_MS);
@@ -97,7 +99,7 @@ class Collector {
             const members = svc.members.map(m => ({ name: m.name, kind: m.kind, count: m.count, error: m.error,
                 age: m.at === null ? null : now - m.at, rate: Collector.rate(m, now), value: m.value }));
             const seen = members.filter(m => m.count > 0);
-            return { name: svc.spec.name, iface: svc.spec.iface, group: svc.spec.group, id: svc.spec.id, evidence: svc.spec.evidence, private: !!svc.spec.private,
+            return { name: svc.spec.name, iface: svc.spec.iface, group: svc.spec.group, id: svc.spec.id, evidence: svc.spec.evidence, private: !!svc.spec.private, secret: !!svc.spec.secret,
                 state: svc.state, available: svc.available, error: svc.error, members: members,
                 total: members.reduce((n, m) => n + m.count, 0), seen: seen.length,
                 age: seen.length ? Math.min.apply(null, seen.map(m => m.age)) : null,
@@ -110,7 +112,7 @@ class Collector {
         snap.forEach(svc => svc.members.forEach(m => {
             if (!m.count) return;
             written++;
-            this.log.info('road-sight ' + svc.name + '.' + m.name + ' x' + m.count + ': ' + (svc.private ? '(location data, not logged)' : oneLine(m.value, 900)));
+            this.log.info('road-sight ' + svc.name + '.' + m.name + ' x' + m.count + ': ' + (svc.private || svc.secret ? '(location data, not logged)' : oneLine(m.value, 900)));
         }));
         this.log.info('road-sight snapshot: ' + written + ' members with data, ' +
             snap.filter(s => s.total > 0).length + ' of ' + snap.length + ' services');

@@ -1190,9 +1190,11 @@ function navText(m) {
     if (here && here.known) rows.push('map road: ' + [roadText(here), here.street ? pretty(here.street) : '', here.to !== null && here.to !== undefined ? 'for ' + Math.round(here.to) + ' m' : '',
         r.place && r.place.into !== null ? Math.round(r.place.into) + ' m into the stretch' : 'place not known'].filter(Boolean).join(' | '));
     if (r && d) {
-        const drawn = [d.divider ? 'a divider' : '', d.line ? 'the line of the road' : ''].filter(Boolean);
-        rows.push('drawn from the map: ' + (drawn.length ? drawn.join(', ') : 'nothing') + (!d.divider && d.why ? ' | no divider: ' + d.why : '') + (!d.line && d.lineWhy ? ' | no line: ' + d.lineWhy : ''));
+        const drawn = [d.divider ? 'a divider' : '', d.line ? 'the course of the road' : ''].filter(Boolean);
+        rows.push('drawn from the map: ' + (drawn.length ? drawn.join(', ') : 'nothing') + (!d.divider && d.why ? ' | no divider: ' + d.why : '') + (!d.line && d.lineWhy ? ' | no course: ' + d.lineWhy : ''));
     }
+    // where the road's course is from when the navigation sends none: the downloaded map, by the car's own position (maps.own)
+    if (r && r.own) rows.push('road ahead: worked out from the downloaded map and the car\'s position' + (r.line && r.s !== null && r.s !== undefined ? ', ' + Math.round(r.line.len - r.s) + ' m of it' : ''));
     // the navigation's lane row as sent, and what the drive view makes of it (m.guided, from steady.js)
     if (n && n.row) {
         const g = m.guided;

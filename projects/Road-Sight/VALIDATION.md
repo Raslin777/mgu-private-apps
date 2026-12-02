@@ -1,14 +1,20 @@
 # Validation
 
-Version 0.9.1, 2026-12-01.
+Version 0.9.2, 2026-12-01.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 82 of 82 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 27 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road and with a downloaded map; the Map data page drawn |
-| `python tools/build.py` | `dist/road_sight@0.9.1.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| `node --test tests/*.test.cjs` | 96 of 96 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read |
+| `python tools/build.py` | `dist/road_sight@0.9.2.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| How the position services write a position (0.9.2), read in the head unit's software | Packages of firmware 21-11 on the build PC, disassembled; nothing read from a car. **`Positioning` (0xFB0C)**, offered by the navigation's own program: that program checks its position against -90..90 and -180..180, sets `coordinatesValid` and copies latitude and longitude unchanged, as 64-bit floating-point degrees; without a position the flag stays false and both stay 0; the heading is brought into 0 up to 360 and not scaled; `rawPositionData` carries the same coordinate and the kind of fix (0 none, 1, 2, 3 dimensions). BMW's own app code in a preinstalled app reads the same members the same way. **`GPSData` (0xB535)**: BMW's CarPlay program reads degrees as (value - 2147483648) / 3600000, with the limits 1823483648..2471483648 and 1499483648..2795483648, the direction as 360 - value x 1.40625 (255 none), the speed as (value - 32768) / 100 m/s (65535 none). **`PositioningCAN` (0xB527)**, offered by the head unit's satellite receiver program: the same layout, written with the reverse of those sums, and all bits set where there is no fix. **`adasng.Positioning` (0xB086) and `GnssPositioning` (0xE021)**: no program of the head unit offers or reads either, in any of the ten firmware versions on the build PC (858 package files searched: for the first there is a library of generated code that no program uses for this interface, the second is named in the interface catalog only), and no permission file lets anything offer them; their scales are not established. Access: BMW's own apps declare the first three services in their manifests under the same instance names (with a getter besides, which this app does not declare), and the head unit's permission lists for apps cover all five ids |
+| What is not established by that reading | which way round `Positioning`'s heading counts (everything read fits north 0, turning right; the part that makes it was not opened); what another unit sends on `GPSData` when it has no position (the catalog's default, 2147483647 twice, is taken as "not set"); the scales of the last two services |
+| The position reader (0.9.2), with invented positions (10 degrees north, 20 east) | each form decoded, with its "no position" cases; the first source that holds a position is used and the next takes over when it stops; a kept value is good while its service is there, a message for 5 s; a source 2 km off three times running is set aside; a kept value left 150 m behind is taken as stuck; a fix wandering 9 m in a minute while standing gives no direction, nor does the step from one source to another; a direction known to be a compass direction is used at once and dropped while it does not fit the movement; one not known to be is used after three agreements with the movement, either way round, and never while driving due north; a source of unknown form is used only after one reading of it has lain within 50 m of a known source five times running, the count starting again after a miss; what the page is told holds no coordinate |
+| The road ahead worked out from the map (0.9.2), with an invented town | the car's road found by position and direction, never a one-way against it; followed straight on over junctions, the same class before a smaller road; ends at a roundabout, at a turn of more than about 50 degrees, at the map's edge; dropped and found anew when the car leaves it; the navigation's course takes over when it comes |
+| The app's entry point with a position fed in as the car's network carries it (0.9.2) | the Map data page says the place is known and from which source; the place is on no page, in no line of the log and in nothing the pages are made from; nothing is fetched; with the setting off the app takes no value and says so |
+| The Map data page's fullest case (0.9.2) | seven sources each with something to say, a direction waiting for the car, a note: every row whole, all rows above the footnotes |
 | The way to the settings (0.9.1) | the screen lists the button the app kit opens the settings from, last, as the kit's own apps do; the kit's own display code says of this screen that it has settings, and of the screen of 0.9.0 that it has none; the app takes no press of that button itself; the built package holds the button, the settings screen and all nine settings, and the packed kit opens the settings from that button. **Not drawn offline and not seen on a car:** the kit draws the tab and the settings itself, through the head unit's renderer |
 | The downloaded map (0.9.0), with an invented town | a square's name, edges and neighbours; the server's answer made slim (roads, lanes, arrows, lights, signs; no names) and opened again; squares written packed to the app's folder, found again, a broken one not used, only the app's own files removed; the path laid onto the roads: the right road in the right direction, never the other carriageway 8 m beside it; lanes by direction, arrows, a side road, a crossing with lights, a stop sign for the direction driven and not the one for the other; the lanes here as a lane row and the next row with arrows; nothing fetched until allowed and asked for, then 12 squares at a time, one after another; stopped when switched off; no place and no square's name on the page |
 | The downloaded map against the real server (2026-12-01, from the build PC, a suburban square in Kansas, far from the test car) | Node 8.16.2 with its own certificates makes the TLS 1.2 connection to `overpass-api.de`; the app's own request code fetched the square: 1277 roads and 98 lights and signs, 179 KB on the wire, 1.2 MB unpacked, 48 KB as kept; 27 to 38 s for the server's answer, and once no answer to the plain "are you there" question within 15 s; slimming 10 to 20 ms, laying out 20 to 30 ms, laying a path onto it 1 to 3 ms. Of 424 main roads 282 had a lane count and 84 arrows; of 1277 roads in all, 341 and 84. Paths made along real roads of the square were followed, with side roads at right angles and lights at junctions. **Not done: any of this from the head unit** |
@@ -212,12 +218,26 @@ What the tests cover:
 - The built archive: current source, licences, no SDK, schema or key; the only
   manifest entries beyond the app's own are the app kit's head-unit platform
   interfaces.
+- The car's own position (0.9.2): the rows of the table above; and that every
+  member the position reader reads is subscribed and every one subscribed is
+  read, that the five services are marked so that no value of theirs is kept,
+  and that no setter, method or getter of theirs is declared.
 
 Drawing cost on a desktop PC: about 13 ms for the scene and 5 ms to encode
 it, against 2 ms for a list page. The head unit is slower by an unknown
 factor.
 
 ## Seen on a car
+
+**Nothing of 0.9.2.** It has not been on the car.
+
+**0.9.1 on 2026-12-01** (one photo of its Map data page, the car standing):
+the Settings tab is there and the switch set in it was kept ("map downloads
+are allowed in the settings"); the uplink was ready; the map server was
+reached, and its one answer in the photo was a 502 of its own; the app can
+write to its data folder; the navigation's map had sent no course of the
+road, so the car's place was not known and nothing was fetched. The owner
+read the page's "line" and its button "More lines" as lane paint.
 
 **Nothing new for 0.9.0.** The downloaded map has not been on the car.
 
@@ -421,9 +441,26 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Version 0.9.1:** that the Settings tab shows at the top beside the app's
-  name, opens the settings, and that a switch changed there is kept. Read
-  from the app kit's code, not seen.
+- **Version 0.9.2:** none of it has run on a car. Not seen:
+  - whether the head unit lets the app subscribe to each of the five position
+    services (read from its permission files and from BMW's own apps'
+    manifests, not tried), and under the instance names used (`Main_Instance`
+    for `Positioning`, `1` for the others);
+  - which of them this car has: the head unit's own receiver only in some
+    variants, `GPSData` from another unit of the car;
+  - whether a standing car's kept value arrives on subscription (no getter is
+    called);
+  - the values themselves: the forms were read in software of 21-11, and the
+    car's head unit may run another version;
+  - which way round the navigation's heading counts (the app waits for the
+    car's movement to show it);
+  - anything of `adasng.Positioning` and `GnssPositioning`;
+  - how well the road worked out from the map follows the road the car is on,
+    and how often it has to be found anew;
+  - that the two buttons take their names on the Map data page (the app
+    kit's own function for it, not seen with this app).
+- **Version 0.9.1:** seen on 2026-12-01: the Settings tab and a kept switch
+  (above). Not seen: the settings screen itself.
 - **Version 0.9.0:** whether it ran on the car is not known. Its map download
   could not be switched on there: no way to the settings. For the downloaded
   map, not seen:

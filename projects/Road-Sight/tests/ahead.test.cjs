@@ -230,7 +230,7 @@ test('the map adds a divider where the road has one and the car shows where its 
     const m = { lanes: [cameraLine(0, 1.75, 'SOLID', 'YELLOW'), cameraLine(1, -1.75, 'DASHED')], beside: { left: said(0.1), leftNext: none, right: said(0.9, 'same way'), rightNext: said(0.1) } };
     const a = run(new Steady(), 1000, 12, () => Object.assign({ ahead: divided() }, m)).pop();
     assert.deepEqual(kinds(a), [[3, 'median'], [0, 'same'], [-3.5, 'same']]);
-    assert.deepEqual(a.mapped, { divider: true, line: false, why: '', lineWhy: 'no line from the map yet' });
+    assert.deepEqual(a.mapped, { divider: true, line: false, why: '', lineWhy: 'no course of the road from the map yet' });
     const strip = a.road.lanes[0];
     assert.deepEqual([strip.guess, strip.map, strip.to], [true, true, 300], 'a divider has no lane lines, nothing is put on it, and it ends where the kind of road changes');
     // the same without the map, and on a road the map does not call divided: no divider
@@ -407,7 +407,7 @@ test('the drive view with the map: more road ahead; the Map page says what the m
     // the details view names what the map says and what is drawn from it
     const details = texts(shot(0, { steady: warm(true), details: true }));
     assert.ok(details.indexOf('map road: traffic both ways | urban both directions | for 631 m | 74 m into the stretch') >= 0, JSON.stringify(details.filter(t => /^map/.test(t))));
-    assert.ok(details.indexOf('drawn from the map: the line of the road') >= 0, JSON.stringify(details.filter(t => /^drawn/.test(t))));
+    assert.ok(details.indexOf('drawn from the map: the course of the road') >= 0, JSON.stringify(details.filter(t => /^drawn/.test(t))));
     assert.ok(texts(shot(0, { steady: warm(false), details: true, mapRoad: false })).indexOf('drawn from the map: nothing') >= 0);
     // the Map page
     const page = view.pages(data.snapshot, false).findIndex(p => p.kind === 'map'), map = shot(page, {}), shown = texts(map);

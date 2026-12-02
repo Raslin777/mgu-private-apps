@@ -1,8 +1,8 @@
 {
  "id": "road_sight",
  "title": "Road Sight",
- "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its line ahead from the navigation's map, and lists every value. Read-only.",
- "version": "0.9.1",
+ "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its course ahead from the navigation's map or a downloaded one, and lists every value. Read-only.",
+ "version": "0.9.2",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -35,7 +35,7 @@
     ],
     [
      "BTN_MORE",
-     "More lines"
+     "More rows"
     ],
     [
      "BTN_LOG",
@@ -230,6 +230,39 @@
    "_broadcasts": [
     "correctionDataLaneGuiding"
    ]
+  },
+  "de.bmw.infotainment.navigation.positioning.Positioning": {
+   "_instances": "Main_Instance",
+   "_optional": "Position: Positioning",
+   "currentLocation": "s",
+   "rawPositionData": "s"
+  },
+  "de.bmw.infotainment.navigation.PositioningCAN": {
+   "_instances": "1",
+   "_optional": "Position: PositioningCAN",
+   "statusGpsPosition": "s",
+   "statusGpsPositionExtension": "s"
+  },
+  "de.bmw.infotainment.GPSData": {
+   "_instances": "1",
+   "_optional": "Position: GPSData",
+   "GPSPositionCAN": "s",
+   "GPSPositionExtendedCAN": "s"
+  },
+  "de.bmw.infotainment.navigation.externalize.adasng.Positioning": {
+   "_instances": "1",
+   "_optional": "Position: AssistPositioning",
+   "_broadcasts": [
+    "deadReckoningPosition",
+    "gPSPosition"
+   ]
+  },
+  "de.bmw.sensors.gnss.GnssPositioning": {
+   "_instances": "1",
+   "_optional": "Position: GnssPositioning",
+   "_broadcasts": [
+    "positioning"
+   ]
   }
  },
  "settings": [
@@ -259,7 +292,7 @@
   },
   {
    "key": "mapRoad",
-   "label": "Draw the road's line ahead and a divider from the map",
+   "label": "Draw the road's course ahead and a divider from the map",
    "type": "bool",
    "default": true
   },
@@ -272,6 +305,12 @@
   {
    "key": "osmDraw",
    "label": "Draw lanes, arrows, side roads, lights and stop signs from the downloaded map",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "ownPlace",
+   "label": "Read the car's position for the downloaded map (stays in the app)",
    "type": "bool",
    "default": true
   },

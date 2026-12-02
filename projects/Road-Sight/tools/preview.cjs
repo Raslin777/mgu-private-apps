@@ -234,7 +234,42 @@ function inventedMap(ahead) {
     maps._squares(ahead).forEach(key => maps.store.save(key, osm.slim(reply, key, 20424)));
     const seen = maps.look(ahead);
     maps.watch();
-    return { osm: seen, status: maps.status(ahead), dir: dir };
+    return { osm: seen, status: maps.status(ahead), dir: dir, degrees: degrees, heading: heading(s0), at: at(s0) };
+}
+// The same invented map with no course of the road from the navigation (0.9.2): the car's own position, as a
+// position service would give it, and the road ahead worked out from the map. `made` is inventedMap()'s result.
+// Returns the road, what the map says along it, and the rows of the Map data page.
+function inventedOwn(made, now) {
+    const { Maps } = require('../apps/road_sight/maps');
+    const maps = new Maps({ dir: made.dir, get: key => ({ mapOnline: false, mapFetch: false, osmDraw: true })[key], uplink: () => 'no uplink' });
+    const here = made.degrees(made.at), pos = { lon: here.lon, lat: here.lat, at: now - 400, heading: made.heading, speed: 13.4 };
+    const own = maps.own(pos, now, 13.4);
+    const road = Object.assign({ state: 'no path', links: 0, total: null, unit: '', byShape: false, place: null, here: null, stretches: [], sent: [], numbers: [], asked: null, offered: null }, own);
+    const seen = maps.look(road);
+    maps.watch();
+    return { road: road, osm: seen, status: maps.status(road, pos), pos: pos };
+}
+// What the Map data page says about where the car is, for the previews: the app's own reader (position.js), fed
+// invented positions in the forms the head unit's services use, six seconds of driving along the invented road.
+// `by` 'navigation': the navigation's own position is there, its satellite fix and the receiver stand by.
+// `by` 'receiver': the navigation says nothing; the head unit's receiver is used, the car's network stands by.
+function inventedWhere(made, now, by) {
+    const { Position } = require('../apps/road_sight/position');
+    const there = ['Positioning', 'PositioningCAN', 'GPSData'];
+    const where = new Position({ offered: name => there.indexOf(name) >= 0 });
+    const h = made.heading, compass = ((90 - h * 180 / Math.PI) % 360 + 360) % 360;
+    const raw = v => 2147483648 + Math.round(v * 3600000), left = Math.round(((360 - compass) % 360) / 1.40625) % 256;
+    for (let i = 5; i >= 0; i--) {
+        const at = now - 400 - i * 1000, d = made.degrees([made.at[0] - i * 13.4 * Math.cos(h), made.at[1] - i * 13.4 * Math.sin(h)]);
+        if (by === 'navigation') {
+            where.note('Positioning', 'currentLocation', { coordinatesValid: true, longitude: d.lon, latitude: d.lat, heading: compass, status: 'ON_ROAD' }, at);
+            where.note('Positioning', 'rawPositionData', { fixType: 'FIX_3D', heading: compass, position: { coordinatesValid: true, longitude: d.lon, latitude: d.lat } }, at);
+        }
+        where.note('PositioningCAN', 'statusGpsPositionExtension', { statusHeadingGPSMOST: left, speedGPSMOST: 32768 + 1340 }, at);
+        where.note('PositioningCAN', 'statusGpsPosition', { statusGPSLongitudeMOST: raw(d.lon), statusGPSLatitudeMOST: raw(d.lat) }, at);
+        if (by !== 'navigation') where.note('GPSData', 'GPSPositionCAN', { statusGPSLongitudeCAN: raw(d.lon), statusGPSLatitudeCAN: raw(d.lat) }, at);
+    }
+    return where.status(now);
 }
 async function main() {
     const { Canvas } = require(path.join(root, '.cache', 'idrive-kit', 'kit', 'runtime', 'canvas'));
@@ -272,8 +307,14 @@ async function main() {
     // lights and a stop sign ahead; and the Map data page
     const made = inventedMap(drive.ahead), noRoute = snap.filter(svc => svc.name !== 'Guidance');
     shot('scene-map-data', noRoute, 0, false, true, true, true, { osm: made.osm });
-    shot('mapdata', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { mapData: () => made.status });
+    const byNav = inventedWhere(made, 5000, 'navigation');
+    shot('mapdata', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { mapData: () => made.status, where: () => byNav });
+    // the same map with no course of the road from the navigation (0.9.2): the car's own position, and the road ahead
+    // worked out from the map; the drive view it gives, and the Map data page
+    const own = inventedOwn(made, 5000), byReceiver = inventedWhere(made, 5000, 'receiver');
+    shot('scene-own-road', noRoute, 0, false, true, true, true, { ahead: own.road, osm: own.osm });
+    shot('mapdata-own', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { ahead: own.road, mapData: () => own.status, where: () => byReceiver });
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
-module.exports = { SAMPLES, simulated, simulatedDrive, inventedMap };
+module.exports = { SAMPLES, simulated, simulatedDrive, inventedMap, inventedOwn, inventedWhere };

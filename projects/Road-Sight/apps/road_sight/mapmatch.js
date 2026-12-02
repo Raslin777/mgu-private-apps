@@ -7,6 +7,10 @@
 // OpenStreetMap's. The two are different maps of the same roads, a few metres apart, so a road
 // of the one is taken as the path's where it runs beside it, in its direction, and best of all
 // where it is the road the path was on a moment ago.
+//
+// Where the navigation's map sends no path, the road ahead is worked out from the downloaded map
+// alone (follow): the road the car is on, by its own position and direction, and then that road
+// as it goes on. That is a guess at every fork, and is used as one (see follow).
 const osm = require('./osm');
 const NORTH = 110540, EAST = 111320;   // metres to a degree of latitude, and of longitude at the equator
 const CELL = 50;                       // metres: the grid the roads are sorted into
@@ -17,6 +21,12 @@ const STAY = 5;                        // metres a road already followed is pref
 const JOIN = 0.38;                     // radians: a road that leaves at less than this is the road itself going on
 const BACK = 2.45;                     // radians: one that leaves at more than this runs back alongside and is not drawn as a side road
 const REACH = 40;                      // metres within which a sign belongs to the junction it stands before
+const OWN_NEAR = 30;                   // metres the car's own position may lie beside the road it is on
+const OWN_KEEP = 12;                   // metres the road followed a moment ago is preferred by
+const OWN_BEHIND = 30;                 // metres of road kept behind the car
+const OWN_MOST = 2600;                 // metres of road followed
+const STRAIGHT = 0.9;                  // radians: at a road's end, a road that leaves at more than this is a turn, and the line ends
+const RANK = 0.15;                     // radians a road of another class counts as turned, for each step between the classes
 
 function wrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
 // A place [longitude, latitude] in metres east and north of `origin`.
@@ -187,6 +197,101 @@ function thingsOf(roads, samples, stretches) {
     });
     return things.sort((a, b) => a.s - b.s);
 }
+/* ---------- the road ahead from this map alone ---------- */
+function hop(a, b) { return Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2)); }
+// The road ahead, worked out from the map itself. `p`: the car's place in the layout's metres. `heading`: the
+// direction it drives in, in radians, east 0 and turning left counted up. `prev`: { id, forward } of the road
+// followed a moment ago, which is kept where two roads fit.
+//
+// The road the car is on is the nearest one that runs in the car's direction. It is followed to its end, and
+// there the road that leaves straightest is taken, one of the same class before another. The line ends where
+// nothing leaves near enough to straight on (a T, a turn), at a roundabout, where the map on the head unit
+// ends, or after OWN_MOST metres. Which way the car will go at a fork is not known: the line is the road going
+// on, and what stands beyond a fork is right only if the car stays on it.
+//
+// Null where no road of the map fits. Else
+//   line   { pts, at, len }, beginning up to OWN_BEHIND metres behind the car;  s: the car's place along it
+//   aside  metres from the car to the road;  on: { id, forward };  end: why the line ends
+function follow(roads, p, heading, prev) {
+    const near = roads.round(p);
+    let best = null;
+    for (let n = 0; n < near.length; n++) {
+        const w = roads.ways[near[n][0]], i = near[n][1], a = w.xy[i], b = w.xy[i + 1];
+        const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+        if (len2 < 0.01) continue;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+        const d = Math.sqrt(Math.pow(p[0] - a[0] - t * dx, 2) + Math.pow(p[1] - a[1] - t * dy, 2));
+        if (d > OWN_NEAR) continue;
+        const across = Math.abs(wrap(Math.atan2(dy, dx) - heading)), forward = across < Math.PI / 2, off = forward ? across : Math.PI - across;
+        if (off > TURNED || (w.way.one === 1 && !forward) || (w.way.one === -1 && forward)) continue;
+        const score = d + 18 * off - (prev && prev.id === w.way.id && prev.forward === forward ? OWN_KEEP : 0);
+        if (!best || score < best.score) best = { score: score, at: near[n][0], i: i, t: t, forward: forward, d: d };
+    }
+    if (!best) return null;
+    let w = roads.ways[best.at], dir = best.forward ? 1 : -1;
+    const a = w.xy[best.i], b = w.xy[best.i + 1], here = [a[0] + (b[0] - a[0]) * best.t, a[1] + (b[1] - a[1]) * best.t];
+    // the road behind the car, a short way
+    const back = [];
+    let gone = 0, last = here;
+    for (let j = best.forward ? best.i : best.i + 1; j >= 0 && j < w.xy.length && gone < OWN_BEHIND; j -= dir) {
+        const q = w.xy[j], d = hop(last, q);
+        if (d < 0.05) continue;
+        if (gone + d > OWN_BEHIND) { const f = (OWN_BEHIND - gone) / d; back.push([last[0] + (q[0] - last[0]) * f, last[1] + (q[1] - last[1]) * f]); gone = OWN_BEHIND; break; }
+        back.push(q); gone += d; last = q;
+    }
+    const pts = back.reverse().concat([here]), s = gone;
+    // and the road ahead: to the end of each road, then on along the one that leaves straightest
+    let at = best.at, j = best.forward ? best.i + 1 : best.i, len = 0, end = 'as far as is looked';
+    const been = {};
+    for (let guard = 0; guard < 80 && len < OWN_MOST; guard++) {
+        been[at + ':' + dir] = true;
+        for (; j >= 0 && j < w.xy.length && len < OWN_MOST; j += dir) {
+            const q = w.xy[j], d = hop(pts[pts.length - 1], q);
+            if (d < 0.05) continue;
+            pts.push(q); len += d;
+        }
+        if (len >= OWN_MOST) break;
+        const tip = dir > 0 ? w.xy.length - 1 : 0, from = pts[pts.length - 2], to = pts[pts.length - 1];
+        const going = Math.atan2(to[1] - from[1], to[0] - from[0]);
+        let next = null, turns = 0;
+        (roads.joins[w.names[tip]] || []).forEach(k => {
+            const o = roads.ways[k[0]];
+            [1, -1].forEach(step => {
+                const q = o.xy[k[1] + step];
+                if (!q || (k[0] === at && step === -dir && k[1] === tip)) return;       // back the way it came
+                if ((o.way.one === 1 && step < 0) || (o.way.one === -1 && step > 0)) return;
+                const turn = Math.abs(wrap(Math.atan2(q[1] - to[1], q[0] - to[0]) - going));
+                if (turn > BACK) return;
+                turns++;
+                if (turn > STRAIGHT) return;
+                const cost = turn + RANK * Math.abs(o.way.rank - w.way.rank);
+                if (!next || cost < next.cost) next = { cost: cost, at: k[0], i: k[1], step: step };
+            });
+        });
+        if (!next) { end = turns ? 'the road ends in a turn' : 'the map on the head unit ends, or the road does'; break; }
+        if (roads.ways[next.at].way.round && !w.way.round) { end = 'a roundabout'; break; }
+        if (been[next.at + ':' + next.step]) { end = 'the road comes round to itself'; break; }
+        at = next.at; w = roads.ways[at]; dir = next.step; j = next.i + dir;
+    }
+    if (pts.length < 2) return null;
+    const first = roads.ways[best.at].way;
+    return { line: lineOf(pts), s: s, aside: best.d, on: { id: first.id, forward: best.forward }, end: end };
+}
+// Where on a line a place lies: the nearest point of the line between `from` and `to` metres along it.
+// { s, aside } - aside: metres from the place to the line. Null for a line without length.
+function along(line, p, from, to) {
+    let best = null;
+    for (let i = 0; i + 1 < line.pts.length; i++) {
+        if (line.at[i + 1] < from || line.at[i] > to) continue;
+        const a = line.pts[i], b = line.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+        if (len2 < 0.0001) continue;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+        const d = Math.sqrt(Math.pow(p[0] - a[0] - t * dx, 2) + Math.pow(p[1] - a[1] - t * dy, 2));
+        if (!best || d < best.aside) best = { s: line.at[i] + t * Math.sqrt(len2), aside: d };
+    }
+    return best;
+}
+
 // What the map says where the car is and just ahead, for the picture. `s`: the car's place along the path in
 // metres, or null where that is not known (the lanes are then those of the path's beginning, and nothing is
 // placed ahead).
@@ -213,4 +318,4 @@ function view(found, s, far) {
     const things = s === null || s === undefined ? [] : found.things.filter(t => t.s - s > -8 && t.s - s < (far || 260)).map(t => Object.assign({}, t, { x: t.s - s }));
     return { row: row, things: things, lanes: here ? here.lanes : null };
 }
-module.exports = { Roads, match, view, lineOf, pointAt, headingAt, flat, nameOf, NORTH, EAST, STEP };
+module.exports = { Roads, match, view, follow, along, lineOf, pointAt, headingAt, flat, nameOf, wrap, NORTH, EAST, STEP, OWN_NEAR, OWN_BEHIND, OWN_MOST };

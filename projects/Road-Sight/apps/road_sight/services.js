@@ -15,7 +15,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.LaneBoundariesLegacy",
@@ -37,7 +38,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.Lanes",
@@ -53,7 +55,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.Road",
@@ -67,7 +70,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.LanePreciseLocalization",
@@ -81,7 +85,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.SignRecognitionFrontCamera",
@@ -95,7 +100,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.SignRecognitionFrontCameraLegacy",
@@ -110,7 +116,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.dass.TrafficSignRecognition",
@@ -124,7 +131,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy",
@@ -138,7 +146,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2",
@@ -159,7 +168,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.DAADataServer",
@@ -179,7 +189,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.dass.GapVehicleAhead",
@@ -195,7 +206,8 @@ module.exports = [
    "GapVehicleDrivingAhead"
   ],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.dass.ParkDistanceInformation",
@@ -210,7 +222,8 @@ module.exports = [
    "RearDistanceNotificationPDC2"
   ],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.environmentalconditions.Weather",
@@ -224,7 +237,8 @@ module.exports = [
    "RecognitionWeather"
   ],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.environmentalmodel.EgoMotionLegacy",
@@ -239,7 +253,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht",
@@ -258,7 +273,8 @@ module.exports = [
    "widgetConfiguration"
   ],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.dass.pad.communication.RoadOutputAssistedDrivingView",
@@ -273,7 +289,8 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": false
+  "private": false,
+  "secret": false
  },
  {
   "iface": "de.bmw.infotainment.navigation.currentlinkinfo.CurrentLinkInfo",
@@ -287,7 +304,8 @@ module.exports = [
    "currentLinkInfo"
   ],
   "methods": [],
-  "private": true
+  "private": true,
+  "secret": false
  },
  {
   "iface": "de.bmw.infotainment.navigation.guiding.Guidance",
@@ -305,7 +323,8 @@ module.exports = [
    "nextIntersection"
   ],
   "methods": [],
-  "private": true
+  "private": true,
+  "secret": false
  },
  {
   "iface": "de.bmw.infotainment.navigation.mapdata.MapData",
@@ -321,7 +340,8 @@ module.exports = [
   "methods": [
    "getDataAttributesForLinks"
   ],
-  "private": true
+  "private": true,
+  "secret": false
  },
  {
   "iface": "de.bmw.infotainment.LaneGuiding",
@@ -336,7 +356,8 @@ module.exports = [
    "laneGuiding"
   ],
   "methods": [],
-  "private": true
+  "private": true,
+  "secret": false
  },
  {
   "iface": "de.bmw.infotainment.FeedbackLaneGuiding",
@@ -350,6 +371,86 @@ module.exports = [
   ],
   "fields": [],
   "methods": [],
-  "private": true
+  "private": true,
+  "secret": false
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.positioning.Positioning",
+  "name": "Positioning",
+  "group": "Position",
+  "id": 64268,
+  "instance": "Main_Instance",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "currentLocation",
+   "rawPositionData"
+  ],
+  "methods": [],
+  "private": false,
+  "secret": true
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.PositioningCAN",
+  "name": "PositioningCAN",
+  "group": "Position",
+  "id": 46375,
+  "instance": "1",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "statusGpsPosition",
+   "statusGpsPositionExtension"
+  ],
+  "methods": [],
+  "private": false,
+  "secret": true
+ },
+ {
+  "iface": "de.bmw.infotainment.GPSData",
+  "name": "GPSData",
+  "group": "Position",
+  "id": 46389,
+  "instance": "1",
+  "evidence": "N",
+  "events": [],
+  "fields": [
+   "GPSPositionCAN",
+   "GPSPositionExtendedCAN"
+  ],
+  "methods": [],
+  "private": false,
+  "secret": true
+ },
+ {
+  "iface": "de.bmw.infotainment.navigation.externalize.adasng.Positioning",
+  "name": "AssistPositioning",
+  "group": "Position",
+  "id": 45190,
+  "instance": "1",
+  "evidence": "N",
+  "events": [
+   "deadReckoningPosition",
+   "gPSPosition"
+  ],
+  "fields": [],
+  "methods": [],
+  "private": false,
+  "secret": true
+ },
+ {
+  "iface": "de.bmw.sensors.gnss.GnssPositioning",
+  "name": "GnssPositioning",
+  "group": "Position",
+  "id": 57377,
+  "instance": "1",
+  "evidence": "N",
+  "events": [
+   "positioning"
+  ],
+  "fields": [],
+  "methods": [],
+  "private": false,
+  "secret": true
  }
 ];

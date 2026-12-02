@@ -8,6 +8,7 @@ const { Steady } = require('./steady');
 const { MapAsk } = require('./mapask');
 const { Book, Place, read, pathOf, speedOf } = require('./ahead');
 const { Maps } = require('./maps');
+const { Position } = require('./position');
 // Where the head unit's own renderer shows the page, the loop is called at the display's rate: the scene
 // is then redrawn about 30 times a second, with rounded, smoothly shaded models (mesh.js), which only that
 // renderer can draw well. Elsewhere the loop is asked for 8 calls a second and the app draws the light
@@ -20,12 +21,18 @@ mgu.run({
         // The traffic-light colour codes are followed all the time, also while the screen is closed. So is the
         // car's place on the road the map expects it to take: every new path and every speed message is noted.
         const trail = lightTrail(), book = new Book(), place = new Place();
-        const collector = new Collector(ctx.signals, SERVICES, ctx.log, { logFirst: () => ctx.settings.get('logFirst') !== false,
+        // The car's own position, from the head unit's position services (position.js): for the downloaded map, where the
+        // navigation's map sends no road ahead. Read only while its setting is on; never shown, never logged.
+        const ownPlace = () => ctx.settings.get('ownPlace') !== false;
+        let collector = null;
+        const where = new Position({ offered: name => (collector ? collector.offered(name) : null) });
+        collector = new Collector(ctx.signals, SERVICES, ctx.log, { logFirst: () => ctx.settings.get('logFirst') !== false,
             onValue: (service, member, value, now) => {
                 if (member === 'RecognitionTrafficLightCamera') trail.note(readLight(value), now);
                 else if (member === 'cyclicSceneUpdate') place.move(speedOf(value), now);
                 else if (service === 'MapData' && member === 'mpp') place.path(pathOf(value));
                 else if (member === 'currentLinkInfo') place.current(value);
+                else if (where.reads(service, member) && ownPlace()) where.note(service, member, value, now);
             } });
         // The one question the app asks: the map's attributes of the links ahead (mapask.js). Off by a setting.
         const ask = new MapAsk(ctx.signals, collector, ctx.log, { enabled: () => ctx.settings.get('mapAsk') !== false, book: book });
@@ -34,9 +41,13 @@ mgu.run({
         const maps = new Maps({ dir: ctx.dataDir, get: key => ctx.settings.get(key), log: ctx.log, version: ctx.spec && ctx.spec.version });
         let failed = false, mapFailed = false;
         const careful = (what, fallback) => { try { return what(); } catch (e) { if (!mapFailed) { mapFailed = true; ctx.log.warn('road-sight map data: ' + String(e && e.message || e)); } return fallback; } };
+        // where the car is, by its own position; and its speed, from BMW's scene or else from how the position moves
+        const spot = now => (ownPlace() ? careful(() => where.best(now), null) : null);
+        const pace = (now, pos) => (place.speed !== null && now - place.speedAt <= 3000 ? Math.max(0, place.speed) / place.scale : pos ? pos.speed : null);
         const asking = setInterval(() => {
+            const now = Date.now();
             try { ask.tick(); } catch (e) { ctx.log.warn('road-sight map: ' + String(e && e.message || e)); }
-            careful(() => maps.tick(road(Date.now())), null);
+            careful(() => maps.tick(road(now), spot(now)), null);
         }, ASK_MS);
         let stopped = false;
         const stop = () => { if (stopped) return; stopped = true; clearInterval(asking); ask.stop(); collector.stop(); maps.stop(); };
@@ -49,19 +60,26 @@ mgu.run({
         }, e => ctx.log.warn('road-sight start: ' + String(e && e.message || e)));
         // The road ahead as the map has it, for the picture and the Map page (ahead.js).
         // An answer in a form this app does not expect must not stop the picture: the road is then left out, and the log says why once.
+        // Where the navigation's map sends no course of the road, the road ahead is worked out from the downloaded map and
+        // the car's own position (maps.own), and takes that course's place.
         const road = now => {
+            let r = null;
             try {
-                return read(book, place, pathOf(collector.valueOf('MapData', 'mpp')), now,
+                r = read(book, place, pathOf(collector.valueOf('MapData', 'mpp')), now,
                     { asked: ask.status(), offered: collector.offered('MapData'), stamp: collector.countOf('MapData', 'mpp') });
             } catch (e) {
                 if (!failed) { failed = true; ctx.log.warn('road-sight map road: ' + String(e && e.message || e)); }
-                return null;
             }
+            if (r && r.line) return r;
+            const pos = spot(now), own = careful(() => maps.own(pos, now, pace(now, pos)), null);
+            return own ? Object.assign(r || { state: 'no path', links: 0, total: null, unit: '', byShape: false, place: null, here: null, stretches: [], sent: [], numbers: [], asked: null, offered: null }, own) : r;
         };
         return { snapshot: () => collector.snapshot(), logAll: () => collector.logAll(), trail: () => trail.list(), asked: () => ask.status(), road: road, stop: stop,
-            // the downloaded map: what it says along a road; the Map data page's lines; and that page's two buttons
-            osm: r => careful(() => maps.look(r), null), mapStatus: r => careful(() => { maps.watch(); return maps.status(r); }, null),
-            mapPress: r => careful(() => maps.press(r), null), mapRemove: () => careful(() => maps.remove(), null) };
+            // the downloaded map: what it says along a road; what the Map data page shows; and that page's two buttons
+            osm: r => careful(() => maps.look(r), null), mapStatus: r => careful(() => { maps.watch(); return maps.status(r, spot(Date.now())); }, null),
+            mapPress: r => careful(() => maps.press(r, spot(Date.now())), null), mapRemove: () => careful(() => maps.remove(), null),
+            // which source says where the car is, for the Map data page: never the place itself. Null while that is switched off.
+            where: () => (ownPlace() ? careful(() => where.status(Date.now()), null) : null) };
     },
     async start(ctx) {
         const background = ctx.background;
@@ -81,8 +99,8 @@ mgu.run({
         ctx.ui.onClick('BTN_PREV', go(-1));
         ctx.ui.onClick('BTN_NEXT', go(1));
         ctx.ui.onClick('BTN_OVERVIEW', () => { view.page = overview(); view.scroll = 0; });
-        // On the Map data page two buttons have a job of their own: "More lines" fetches the map round the car (or stops
-        // that), "Live only" removes the downloaded map. The page says so.
+        // On the Map data page two buttons have a job of their own, and are named for it there (view.buttonNames): "More
+        // rows" becomes "Get map" (or "Stop" while a download runs), "Live only" becomes "Remove map". The page says so.
         const kind = () => { const l = list(); return (l[Math.min(view.page, l.length - 1)] || {}).kind; };
         ctx.ui.onClick('BTN_LIVE', () => {
             if (kind() === 'osm') { if (background.mapRemove) background.mapRemove(); return; }
@@ -94,6 +112,16 @@ mgu.run({
         });
         ctx.ui.onClick('BTN_LOG', () => { background.logAll(); });
         let shown = '', shownAt = 0, frames = 0, spent = 0, since = Date.now(), frame = '';
+        // the names the two buttons carry now (app.json's to begin with); a name is sent to the bar only when it changes
+        const named = { BTN_MORE: 'More rows', BTN_LIVE: 'Live only' };
+        const rename = names => {
+            if (!names || !ctx.ui.text) return;
+            ['BTN_MORE', 'BTN_LIVE'].forEach(id => {
+                if (!names[id] || names[id] === named[id]) return;
+                named[id] = names[id];
+                try { Promise.resolve(ctx.ui.text(id, names[id])).catch(() => {}); } catch (e) { /* the bar keeps its old name */ }
+            });
+        };
         let called = 0, quick = 0, slow = 0, renderer = false;
         ctx.loop('MAIN', SCENE_FPS, () => {
             const now = Date.now(), gap = now - called;
@@ -111,10 +139,10 @@ mgu.run({
                 ahead: ahead, mapRoad: ctx.settings.get('mapRoad') !== false, mapAsk: ctx.settings.get('mapAsk') !== false,
                 // the downloaded map: what it says along the road ahead, whether the picture is drawn from it, and the Map data page's lines
                 osm: background.osm && ahead ? background.osm(ahead) : null, osmDraw: ctx.settings.get('osmDraw') !== false,
-                mapData: () => (background.mapStatus ? background.mapStatus(ahead) : null),
+                mapData: () => (background.mapStatus ? background.mapStatus(ahead) : null), where: () => (background.where ? background.where() : null),
                 // the lanes and arrows of the navigation's lane row, which shows while route guidance runs
                 navLanes: ctx.settings.get('navLanes') !== false });
-            view.page = at.index;
+            view.page = at.index; rename(at.names);
             shown = view.page + '/' + view.scroll + '/' + liveOnly() + '/' + details() + '/' + renderer; shownAt = now;
             // how long a picture takes to make and how many there are a second, for the details view's small print
             frames++; spent += Date.now() - now;

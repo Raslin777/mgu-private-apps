@@ -47,14 +47,33 @@ GROUPS = [
                     # cluster, and a unit's word to the navigation on the number of lanes and the car's lane.
                     # Shown as sent; whether this car gives either to an app is not known.
                     'de.bmw.infotainment.LaneGuiding', 'de.bmw.infotainment.FeedbackLaneGuiding']),
+    # Where the car is, from 0.9.2: for the downloaded map, where the navigation's map sends no road ahead
+    # (position.js). Five services, used in this order, the later ones standing by: the navigation's own, the
+    # head unit's satellite receiver, the car's network, and two whose form the head unit's software does not
+    # show. None has been tried on a car. Their values are never kept, shown or logged (SECRET_GROUPS).
+    ('Position', ['de.bmw.infotainment.navigation.positioning.Positioning',
+                  'de.bmw.infotainment.navigation.PositioningCAN',
+                  'de.bmw.infotainment.GPSData',
+                  'de.bmw.infotainment.navigation.externalize.adasng.Positioning',
+                  'de.bmw.sensors.gnss.GnssPositioning']),
 ]
-ONLY_EVENTS = {'de.bmw.infotainment.navigation.guiding.Guidance': []}
+# Two services share their last name: the second gets one of its own inside this app.
+NAMES = {'de.bmw.infotainment.navigation.externalize.adasng.Positioning': 'AssistPositioning'}
+ONLY_EVENTS = {'de.bmw.infotainment.navigation.guiding.Guidance': [],
+               'de.bmw.infotainment.navigation.externalize.adasng.Positioning': ['deadReckoningPosition', 'gPSPosition'],
+               'de.bmw.sensors.gnss.GnssPositioning': ['positioning']}
 # Of a service with many fields only these are subscribed.
 ONLY_FIELDS = {'de.bmw.infotainment.navigation.guiding.Guidance':
-               ['currentLaneGuiding', 'currentRoad', 'guidanceState', 'isOnGuidableRoad', 'nextIntersection']}
+               ['currentLaneGuiding', 'currentRoad', 'guidanceState', 'isOnGuidableRoad', 'nextIntersection'],
+               'de.bmw.infotainment.navigation.positioning.Positioning': ['currentLocation', 'rawPositionData'],
+               'de.bmw.infotainment.navigation.PositioningCAN': ['statusGpsPosition', 'statusGpsPositionExtension'],
+               'de.bmw.infotainment.GPSData': ['GPSPositionCAN', 'GPSPositionExtendedCAN']}
 # The one question the app asks: the map's attributes (shape, lanes) of the links ahead. A read; see mapask.js.
 METHODS = {'de.bmw.infotainment.navigation.mapdata.MapData': ['getDataAttributesForLinks']}
 PRIVATE_GROUPS = {'Navigation'}
+# The position services say where the car is, to the metre: the app keeps none of their values, so no page can
+# show one and nothing can log one. Their pages show counts only.
+SECRET_GROUPS = {'Position'}
 
 
 def main():
@@ -81,10 +100,11 @@ def main():
             instance = '1' if '1' in inst or not inst else sorted(inst)[0]
             sid = spec['serviceId']
             evidence = 'S' if sid in SENT_ON_TEST_CAR else 'O' if sid in OFFERED_ON_TEST_CAR else 'N'
-            services.append({'iface': name, 'name': name.split('.')[-1], 'group': group, 'id': sid, 'instance': instance,
+            short = NAMES.get(name, name.split('.')[-1])
+            services.append({'iface': name, 'name': short, 'group': group, 'id': sid, 'instance': instance,
                              'evidence': evidence, 'events': events, 'fields': fields, 'methods': methods,
-                             'private': group in PRIVATE_GROUPS})
-            block = {'_instances': instance, '_optional': group + ': ' + name.split('.')[-1]}
+                             'private': group in PRIVATE_GROUPS, 'secret': group in SECRET_GROUPS})
+            block = {'_instances': instance, '_optional': group + ': ' + short}
             for field in fields:
                 block[field] = 's'
             if methods:
@@ -101,6 +121,8 @@ def main():
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     manifest['signals'] = signals
     manifest_path.write_text(json.dumps(manifest, indent=1) + '\n', encoding='utf-8', newline='\n')
+    names = [s['name'] for s in services]
+    assert len(set(names)) == len(names), 'two services with one name: ' + str(sorted(n for n in names if names.count(n) > 1))
     total = sum(len(s['events']) + len(s['fields']) for s in services)
     print('services', len(services), 'subscriptions', total, 'not in catalog or empty:', skipped)
 

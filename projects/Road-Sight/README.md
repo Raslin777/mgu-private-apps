@@ -4,7 +4,9 @@ An iDrive 7 (MGU) app that draws what the car's front camera and parking
 sensors report (lane lines, other road users, signs, the traffic light it
 follows, obstacles at the bumpers) and lists every value behind the picture.
 It only reads: it listens to the car, and asks the head unit's own map service
-one question about the road ahead, which can be switched off.
+one question about the road ahead, which can be switched off. From 0.9.2 it
+also listens to where the car is, for the downloaded map; that stays in the
+app and can be switched off too.
 
 **Status:** versions 0.1.0, 0.4.0 and 0.4.1 ran on one car (a 2020 G12 750i).
 The scene page drew road users, brake lights, signs, the traffic light and the
@@ -44,8 +46,27 @@ signs stand. It is off until you allow it. See
 screen in its package, and no button that opens it: every sentence of this
 guide that said "Settings" pointed at a screen that could not be reached, and
 every setting stayed at its default. 0.9.1 lists the button (see
-[Buttons](#buttons)). **Neither 0.9.0's map nor 0.9.1's Settings entry has
-been seen on a car.**
+[Buttons](#buttons)).
+
+**0.9.1 ran on that car on 2026-12-01** (one photo of its Map data page, the
+car standing). The Settings tab is there, beside the app's name, and the
+switch set in it was kept. The head unit reached the internet ("uplink
+ready") and the map server was reached; its one answer in the photo was an
+error of its own (502: the public server was overloaded at that moment). The
+app can write to its data folder. And the navigation's map sent no course of
+the road, so the app did not know where the car was, and nothing was fetched.
+The page called that course a "line", and the button that fetches the map
+was "More lines": the owner took both for lane paint, on a back road that has
+none.
+
+**0.9.2 answers that photo**, in three ways. The app reads the car's position
+itself, from the head unit's position services, so the map can be fetched
+with the car standing and without the navigation's map (see
+[Where the car is](#where-the-car-is-from-092)). Where the navigation sends
+no course of the road, the app works the road ahead out from the downloaded
+map. And the Map data page says "course of the road" and "road ahead", with
+buttons named "Get map" and "Remove map" while it shows. **None of 0.9.2 has
+run on a car.**
 
 ## The scene page
 
@@ -726,7 +747,7 @@ details view's small print says how the asking went.
 | 3 | the direction of travel: one way or both | no oncoming traffic on this stretch |
 | 4, 5 | the average speed, by the map and with traffic | shown as sent |
 | 6 | the speed limit | shown as sent (its unit is not known) |
-| 7 | the shape points | the road's line beyond the camera's reach |
+| 7 | the shape points | the road's course beyond the camera's reach |
 | 8 | a dangerous curve | named on the Map page |
 | 9 | a traffic light | named on the Map page |
 
@@ -786,8 +807,9 @@ What the app has to work out, and how it checks itself:
 1 to 7 and 9 came back, not what they held. How each value is written is read
 from the interface catalog. The Map page shows all nine as sent.
 
-To switch the drawing off: Settings, "Draw the road's line ahead and a divider
-from the map". The asking and the Map page go on.
+To switch the drawing off: Settings, "Draw the road's course ahead and a
+divider from the map" (it said "line" up to 0.9.1). The asking and the Map
+page go on.
 
 ![The same moment without the map](preview/scene-no-map.png)
 
@@ -846,18 +868,48 @@ someone has mapped them.
 
 The picture uses an invented town.
 
-**How it works.** The app needs the road ahead as a line of places. That is
-BMW's own: the map service's path with its shape points (see "The navigation
-and the map"). The downloaded map's roads are laid onto that line: a road of
-the map is the path's where it runs beside it (within 14 m) in its direction,
-and best where it is the road the path was on a moment ago. A one-way road is
-never taken against its direction, so the other carriageway is not mistaken
-for yours. The car's place on the path gives "here" and the distances ahead.
+**How it works.** The app needs the course of the road ahead: a row of
+places, from the car onwards. There are two ways to it.
 
-**What it needs from the car, none of it seen yet.** The path's shape points
-in the assumed form; and, for anything placed ahead, the car's place on the
-path, which the app knows only once the next stretch of the path has begun.
-The Map data page says whether each is there.
+1. **The navigation's.** The map service's path with its shape points (see
+   "The navigation and the map"). The downloaded map's roads are laid onto
+   it: a road of the map is the path's where it runs beside it (within 14 m)
+   in its direction, and best where it is the road the path was on a moment
+   ago. A one-way road is never taken against its direction, so the other
+   carriageway is not mistaken for yours. The car's place on the path gives
+   "here" and the distances ahead.
+2. **The app's own, from 0.9.2**, where the navigation sends no course (as on
+   the test car, standing, on 2026-12-01). The car's position and the
+   direction it drives in (see
+   [Where the car is](#where-the-car-is-from-092)) say which road of the
+   downloaded map the car is on: the nearest within 30 m that runs the car's
+   way, within about 35 degrees, and is not a one-way against it. The app
+   follows that road ahead for up to 2.6 km. Where a road ends in others it
+   goes on along the one that leaves straightest, and takes a road of the
+   same class before a smaller one. It stops where every way on is a turn of
+   more than about 50 degrees, at a roundabout, or where the map on the head
+   unit ends. The road is worked out once a second; between two positions the
+   car's place is carried on at the car's speed.
+
+**The app's own course is a guess at every fork.** It is right for as long as
+the car stays on the road it is on. It is not a route: the app cannot know
+where you will turn. When the car does turn off, its position leaves the
+course (more than 25 m beside it, or pointing more than about 70 degrees away
+from it) and the road is worked out anew from where the car now is. What is
+drawn far ahead (a traffic light, a side road, a lane row) is on the road the
+car would be on if it went straight on.
+
+The navigation's course is used whenever it is there, and the app's own only
+where it is not.
+
+**What it needs from the car.** For the first way: the path's shape points in
+the assumed form (not seen on a car yet; on 2026-12-01 none arrived with the
+car standing), and the car's place on the path, which the app knows only once
+the next stretch of the path has begun. For the second: a position from one
+of the position services, and, for the direction, a car that has moved some
+metres. The Map data page says whether each is there.
+
+![The drive view with the road worked out from the map](preview/scene-own-road.png)
 
 ### Getting the map
 
@@ -871,21 +923,35 @@ a square. No key and no account.
    Without it the app never opens a connection. Settings is a tab at the top
    of the screen, beside the app's name (see [Buttons](#buttons)); it needs
    0.9.1.
-3. Open the **Map data** page (Next, twice, from the scene) and press **More
-   lines**. The 12 nearest squares that are not on the head unit yet are
-   fetched, the car's own first. Press again for the next 12, up to about
-   50 km across. A second press while it runs stops it.
+3. Open the **Map data** page (Next, twice, from the scene) and press **Get
+   map**. That is the button called "More rows" on every other page; it
+   carries this name while the Map data page shows, and is "Stop" while a
+   download runs. The 12 nearest squares that are not on the head unit yet
+   are fetched, the car's own first. Press again for the next 12, up to about
+   50 km across. From 0.9.2 this works with the car standing: the app needs
+   to know where the car is, which it has from a position service or from
+   the navigation's course of the road, whichever is there. The page says
+   which, and says so when neither is.
 4. **Settings > Also fetch new map squares while driving** (off by default)
-   fetches the squares the path leads into as you go.
+   fetches the squares the road leads into as you go.
 
 A square is about 180 KB on the way in and about 50 KB on the head unit (a
 suburban square, measured). The public server is shared: a square has taken
-between a few seconds and 40 seconds. On the Map data page **Live only**,
+between a few seconds and 40 seconds, and it sometimes answers with an error
+when it is overloaded (the app then tries that square again later). On the
+Map data page **Remove map** (the button called "Live only" elsewhere),
 pressed twice, removes the downloaded map.
+
+Up to 0.9.1 the two buttons kept their usual names on this page, "More lines"
+and "Live only". The renaming uses a function of the app kit that its own
+apps use; it has not been seen on a car with this app. If the names do not
+change on your car, the buttons still do these two things on this page.
 
 **What is sent.** The request names a square of the map and the kinds of road
 asked for. Nothing else: not the car's place in the square, no identifier, no
-value from the car. The server sees the head unit's internet address, as any
+value from the car. That is unchanged in 0.9.2: the car's position is used
+inside the app to choose the squares and to find the road, and is never part
+of a request. The server sees the head unit's internet address, as any
 server does, and which squares are asked for, which says roughly where the
 car is or is going. The app writes no place to its log and shows none on any
 page.
@@ -896,18 +962,32 @@ No names, no buildings, nothing else. At most 96 MB.
 
 ### The Map data page
 
-| Line | Says |
+The first row of the page says in one sentence where things stand: no map
+yet, a map but not for where the car is, waiting to learn where the car is,
+or the map is in use.
+
+| Row | Says |
 |---|---|
 | Internet | whether downloads are allowed, whether the uplink is there, whether the server answers |
 | On the head unit | how many squares, their size, whether the app can write to its data folder |
-| This path | whether the path's line arrives, how many squares it lies in and how many of those are there, whether the car's place on it is known |
+| Where the car is (from 0.9.2) | whether the car's position is known, from which source, how old it is, and where the direction of travel is from. Never the place itself |
+| Its sources (from 0.9.2) | a word on each position source: in use, stands by, set aside, left behind, sends no position (and why), or what a source of unknown form is doing. Those that are silent or not offered are named together |
+| Road ahead | whose it is: the navigation's course (with its points, its squares and whether the car's place on it is known), or the app's own from this map (how far it reaches and why it ends); or why there is none |
+| Along the road | how much of the road ahead lies on roads of the map, for how much of it lanes are mapped, how many stretches have arrows |
+| On it | how many side roads, traffic lights and signs the map has along the road |
 | Download | what it is doing, how many squares were fetched or failed, the last error |
-| Along the path | how much of the path lies on roads of the map, for how much of it lanes are mapped, how many stretches have arrows |
-| On it | how many side roads, traffic lights and signs the map has along the path |
+| While driving | whether squares are fetched as you go |
 
-A photo of this page while driving tells whether the whole chain works.
+A photo of this page tells whether the whole chain works, standing or
+driving. Up to 0.9.1 the page said "line" for the course of the road and
+"This path" for the road ahead; no row of it is about lane paint.
 
 ![Map data page](preview/mapdata.png)
+
+The same page where the navigation sends no course of the road, and the road
+ahead is worked out from the map:
+
+![Map data page, the road ahead worked out from the map](preview/mapdata-own.png)
 
 ### What it can and cannot know
 
@@ -926,11 +1006,134 @@ A photo of this page while driving tells whether the whole chain works.
   edge.
 - **The two maps differ by a few metres.** On a road with a service road
   close beside it, or under a bridge, the wrong road can be taken for a
-  moment.
+  moment. The same holds for the car's own position, which is good to a few
+  metres at best.
+- **The app's own road ahead is a guess at every fork** (above), and it does
+  not show a road that leaves straight on where yours bends away as a side
+  road.
 - The colour on the nearest light is the camera's, for the light the camera
   follows. That this is the nearest one the map has is assumed.
 
 Map data (c) OpenStreetMap contributors, under the Open Database Licence.
+
+## Where the car is, from 0.9.2
+
+To fetch the map and to find the car's road on it, the app has to know where
+the car is. Up to 0.9.1 it knew that from one thing only, the navigation's
+course of the road, which the test car did not send while standing. From
+0.9.2 the app listens to the head unit's position services. It only listens,
+and the position does not leave the app.
+
+**The sources, in the order they are used.** The first that holds a usable
+position is the car's position. The others stand by, each is compared with
+it, and the next takes over when the one in use stops.
+
+| | Name on the page | Service and member | Id | What it is | Its form |
+|---|---|---|---|---|---|
+| 1 | navigation | `Positioning`, `currentLocation` | `0xFB0C` | the navigation's own position, on the road it has matched the car to | read in the head unit's software |
+| 2 | satellite fix | `Positioning`, `rawPositionData` | `0xFB0C` | the satellite fix as the navigation passes it on | read in the head unit's software |
+| 3 | receiver | `PositioningCAN`, `statusGpsPosition` and `statusGpsPositionExtension` | `0xB527` | the head unit's own satellite receiver, where it has one | read in the head unit's software |
+| 4 | car network | `GPSData`, `GPSPositionCAN` and `GPSPositionExtendedCAN` | `0xB535` | the position another unit of the car puts on its network | read in the head unit's software |
+| 5 | assistance (reckoned) | `AssistPositioning`, `deadReckoningPosition` | `0xB086` | the position feed for the driver assistance: its reckoned position | not established |
+| 6 | assistance (satellite) | `AssistPositioning`, `gPSPosition` | `0xB086` | the same feed's satellite fix | not established |
+| 7 | satellite unit | `GnssPositioning`, `positioning` | `0xE021` | a satellite unit's own message | not established |
+
+Seven sources from five services. `AssistPositioning` is the app's name for
+the catalog's `navigation.externalize.adasng.Positioning`. The owner asked
+for four services; the fifth, `PositioningCAN`, was found while reading how
+the others are written, and is the likeliest of all to be there.
+
+**How each writes a position.** This was read in the head unit's own
+software: the packages of one firmware version (21-11), on the build PC.
+Nothing was read from a car, and nothing of BMW's is in this repository.
+
+- **1 and 2** carry degrees as they are, as floating-point numbers, with a
+  flag that says whether they are valid. Before the navigation has a
+  position the flag is false and both numbers are 0. The navigation's own
+  program fills them that way, and BMW's own app code on the head unit reads
+  them that way. The satellite fix also says what kind of fix it is; it is
+  used only with a fix in two dimensions or three.
+- **3 and 4** carry whole numbers: thousandths of an arc second, counted from
+  2^31. So 10 degrees north is 2147483648 + 36000000. A value outside the
+  range that stands for 90 degrees of latitude or 180 of longitude is "no
+  fix". Three places agree on this: BMW's CarPlay program, which reads the
+  car network's position; the receiver's program, which writes the
+  receiver's; and BMW's own app code. Their direction is one byte in steps of
+  360/256 degrees that counts **turning left**, so the app turns it round
+  (360 minus the value times 1.40625); 255 is "none". Their speed is in
+  centimetres a second, counted from 32768.
+- **5, 6 and 7** have no program in the head unit that writes or reads them,
+  in any firmware version on the build PC. So nothing says how their numbers
+  are scaled, and the app does not guess. It tries stated readings of them
+  (for 5 and 6: the map's own measure, 360 degrees over 2^32, and
+  ten-millionths of a degree; for 7: its text as NMEA sentences with a
+  matching checksum, then three scales for its two numbers). A reading is
+  taken as the source's form only after it has lain within 50 m of a source
+  of known form **five times running, on the car itself**. Until then the
+  source is counted and not used, and the page says which: "sends; fits as
+  the map's measure (checked 4 of 5 times)", or "sends; not used: fits no
+  form tried". With no source of known form beside it, it is never used.
+
+**The direction the car drives in.** The road worked out from the map needs
+it. For 3 and 4 the software shows which way round the direction counts, and
+it is used as sent, at once, also with the car standing. For the others it
+shows the unit (degrees) and not which way round. So the app holds what is
+sent against how the car's position moves, and uses it once the movement has
+agreed with it three times, read the usual way round or the other; the page
+says "as that source sends it", with "counted the other way round" where
+that is what the car showed. Until then, and from a source that sends no
+direction, the direction is read off the movement itself, which needs the
+car to have moved 8 m. Driving due north or south shows nothing about which
+way round, as both readings agree there.
+
+**When a source is not used.**
+
+- Sources 1 to 4 keep their value and send it when it changes: such a value
+  is good for as long as its service is there. Sources 5 to 7 send every so
+  often: a message older than 5 seconds is no longer where the car is.
+- A source that lies more than 500 m from the one before it, three times
+  running, is set aside until it agrees again.
+- A kept value that a fresher source has left 150 m behind is taken as stuck
+  ("left behind"), and the fresher one is used.
+- The step from one source to the next is not read as the car moving.
+
+**Reading only.** Each of these is subscribed like every other service of
+the app: notifications only. In the car's catalog `GPSData`'s fields can be
+set, and `Positioning` has methods (one sets the position). The app's
+manifest declares no setter and no method for them, so the interface files
+the head unit makes for the app hold none to call. No getter is called
+either. A test fails the build if that changes.
+
+**Where the position goes.** Nowhere. It is used in two modules, to choose
+the map squares and to find the car's road. It is on no page: the pages of
+these services show counts and no values ("not shown: they say where the car
+is"), and the Map data page names the source and not the place. It is in no
+line of the log, and the app keeps no value of these services to show or
+log. It is in no request: a download names squares of the map, each about
+5 km across, as before.
+
+**Switching it off.** Settings, "Read the car's position for the downloaded
+map (stays in the app)", on by default. Off, the app takes no value of these
+services, the Map data page says so, and the downloaded map works from the
+navigation's course of the road only, as in 0.9.1.
+
+**Not known until it runs on a car.**
+
+- Whether the head unit lets this app listen to each of them. BMW's own apps
+  on the head unit declare the services of 1 to 4 under the same instance
+  names, and the head unit's permission lists cover them for apps: read, not
+  tried.
+- Which of them a 2020 750i has. The receiver (3) exists only in head units
+  with their own satellite receiver, and 4 comes from another unit of the
+  car. 5 to 7 are not offered by anything in the head unit.
+- Whether a standing car's kept value arrives when the app subscribes. It
+  should, as that is how such values work; the app does not ask for it.
+- Which way round the navigation's direction counts. The app finds that out
+  by itself, as above.
+- Everything about 5, 6 and 7.
+
+The Map data page's two rows "Where the car is" and "Its sources" answer
+each of these in one photo.
 
 ## The list pages
 
@@ -945,7 +1148,11 @@ Map data (c) OpenStreetMap contributors, under the Open Database Licence.
   filled and the first four. Long events split into parts.
 - **Log:** the first value of each event is written to the app log once, and
   "Log all" writes the latest value of everything on demand. The navigation's
-  values are left out of both: they say where the car is.
+  values and the position services' are left out of both: they say where the
+  car is.
+- **The five position services (from 0.9.2)** have pages too, with counts,
+  rates and ages only. Where the values would be, the page says "not shown:
+  they say where the car is". The app keeps none of their values to show.
 - **An answer the app asked for** (the map service's) is listed like an
   event, marked "asked for".
 
@@ -962,8 +1169,8 @@ Also drawn with invented values.
 | Scene | back to the picture; pressed there, changes between the drive view and the details view |
 | Previous / Next | move through the pages: the scene, the Map page, the Map data page, the overview, one page per service |
 | Overview | the list of services |
-| Live only | hide services that have sent nothing. On the Map data page: pressed twice, removes the downloaded map |
-| More lines | next part of a long service page. On the Map data page: fetches the map round the car, or stops that |
+| Live only | hide services that have sent nothing. On the Map data page it is named **Remove map**: pressed twice, removes the downloaded map |
+| More rows ("More lines" up to 0.9.1) | next part of a long service page. On the Map data page it is named **Get map**: fetches the map round the car; **Stop** while that runs |
 | Log all | write every latest value to the log |
 | Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed |
 
@@ -983,7 +1190,7 @@ It does not start by itself; open it from the app menu.
 
 ## Services
 
-22 services, 61 subscriptions and one question. "On the test car" is what a 2020 G12 750i did
+27 services, 70 subscriptions and one question. "On the test car" is what a 2020 G12 750i did
 while driving on 2026-11-28, read from the app's own overview page.
 
 | Group | Service | Id | On the test car |
@@ -1010,6 +1217,14 @@ while driving on 2026-11-28, read from the app's own overview page.
 | Navigation | MapData | `0xFB16` | arrives, and answers the one question (0.7.0 on 2026-11-30: a path of 52 links, 712 answers) |
 | Navigation | LaneGuiding | `0xB075` | not tried yet: the lane row in the short form the head unit sends to the cluster |
 | Navigation | FeedbackLaneGuiding | `0xB01B` | not tried yet: a unit's word to the navigation on the number of lanes and the car's lane |
+| Position | Positioning | `0xFB0C` | not tried yet (0.9.2): the navigation's own position and the satellite fix it passes on (2 of its fields) |
+| Position | PositioningCAN | `0xB527` | not tried yet (0.9.2): the head unit's own satellite receiver (2 of its fields) |
+| Position | GPSData | `0xB535` | not tried yet (0.9.2): the position on the car's network (2 of its fields) |
+| Position | AssistPositioning | `0xB086` | not tried yet (0.9.2): nothing in the head unit offers it |
+| Position | GnssPositioning | `0xE021` | not tried yet (0.9.2): nothing in the head unit offers it |
+
+The five of the Position group are described under
+[Where the car is](#where-the-car-is-from-092). Their values are on no page.
 
 The traffic-light service had 24,727 messages near the end of the drive,
 against 45,418 for `LaneBoundaries` at the same rate. So it was silent for
@@ -1055,6 +1270,13 @@ carries the Store's flag for an app that may use the uplink. A test fails the
 build if any other module asks for a network module, if another server's name
 appears, or if a module other than the map's store writes a file.
 
+**The car's position, from 0.9.2.** The app listens to five position
+services and can set nothing in them: no setter, no method and no getter of
+theirs is declared or called. The position is used inside the app only. It
+is not shown, not logged and not sent, and a setting switches the reading
+off. Tests fail the build if a value of these services is kept, shown or
+logged, or if the manifest gains a setter or a method for them.
+
 The picture is a viewer for curiosity and for working out what the values
 mean. It can be late, incomplete or wrong. Do not use it to judge distance,
 traffic, a traffic light or a parking gap, and do not operate the screen while
@@ -1094,13 +1316,22 @@ SDK. Install the `.tgz` through MGU Store.
 - The lane row's values have not been photographed. One photo fits its lanes
   being listed from the left; how the car's lane is given is assumed. The
   lanes are drawn from it only where it fits what the car reports.
-- The road's line and the divider from the map rest on values whose form has
-  not been seen on a car. Where a reading is wrong the far road is drawn
+- The road's course and the divider from the map rest on values whose form
+  has not been seen on a car. Where a reading is wrong the far road is drawn
   wrongly or not at all: the drawing can be switched off in the settings.
-- **The downloaded map** has not been used on a car. It rests on the form of
-  the path's shape points, which no photo has shown, and on the app reaching
-  the internet from the head unit, which this app has never done. What it
-  draws is as good as what is mapped: see "What it can and cannot know".
+- **The downloaded map** has not been used on a car. The app reached the
+  internet from the head unit on 2026-12-01; no square has been fetched
+  there yet. With the navigation's course it rests on the form of the path's
+  shape points, which no photo has shown; without it, from 0.9.2, on a
+  position service the head unit lets the app listen to, which has not been
+  tried. What it draws is as good as what is mapped: see "What it can and
+  cannot know".
+- **The app's own road ahead (0.9.2) follows the road, not your route.** Past
+  a fork it shows the way straight on.
+- **The car's own position (0.9.2) has not been read on a car.** How four of
+  its seven sources write a position was read in the head unit's software;
+  whether the head unit hands them to this app is not known. The other three
+  are used only once the car itself has confirmed a reading of them.
 - **Distances** over road users rest on three photos, not on a measurement:
   the gap shown can be off by a metre or two, most for long vehicles, whose
   length the camera has to guess from behind.
@@ -1117,6 +1348,17 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.2** After the owner's photo of 2026-12-01 (0.9.1, the car standing:
+  the internet was reached, the navigation sent no course of the road, so
+  nothing was fetched). The app reads the car's position itself: seven
+  sources from five position services, used in a fixed order, each in the
+  form read in the head unit's software, or, where no software shows it,
+  only once confirmed on the car. Where the navigation sends no course of
+  the road, the road ahead is worked out from the downloaded map. The Map
+  data page says "course of the road" and "road ahead" where it said "line"
+  and "path", says where the car's position is from, and names its two
+  buttons "Get map" and "Remove map". A setting switches the reading of the
+  position off. 27 services, 70 subscriptions, 32 pages. Not run on a car.
 - **0.9.1** The Settings entry, which was missing: up to 0.9.0 the settings
   could not be opened, so nothing could be switched on or off, and the map
   download of 0.9.0 could not be allowed. Nothing else changed.

@@ -226,16 +226,16 @@ class Steady {
     _far(m, now, dt) {
         const r = this.road, ah = m.ahead, line = ah && ah.line, s0 = ah ? ah.s : null;
         let far = null, why = '';
-        if (!line) why = ah ? 'no line from the map yet' : '';
+        if (!line) why = ah ? 'no course of the road from the map yet' : '';
         else if (s0 === null || s0 === undefined) why = 'the place on the path is not known';
-        else if (line.len - s0 < r.reach + FARS.room) why = 'the map\'s line ends too soon';
+        else if (line.len - s0 < r.reach + FARS.room) why = 'the map\'s course of the road ends too soon';
         else {
             const base = lineHeading(line, s0 + r.reach), end = Math.atan(nearSlope(r, r.reach));
             const seen = r.bendSeen > 0 && now - r.bendSeen < 800;
             const agree = !seen || Math.abs((end - Math.atan(r.a)) - wrap(base - lineHeading(line, s0))) < FARS.agree;
             if (agree) { this.farBad = 0; this.farGood = Math.min(this.farGood + dt * 1000, 5000); if (this.farGood >= TIME.farAgree) this.farOk = true; }
             else { this.farGood = 0; this.farBad += dt * 1000; if (this.farBad >= TIME.farAgree) this.farOk = false; }
-            if (!this.farOk) why = agree ? 'the map\'s line is being checked against the camera' : 'the map\'s line does not turn as the camera sees the road turn';
+            if (!this.farOk) why = agree ? 'the map\'s course of the road is being checked against the camera' : 'the map\'s course of the road does not turn as the camera sees the road turn';
             else {
                 const y = [], t = [];
                 let x = r.reach, yy = nearAt(r, x), th = end, s = s0 + r.reach;

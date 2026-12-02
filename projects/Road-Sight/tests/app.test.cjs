@@ -46,9 +46,33 @@ test('manifest declares exactly the generated services, read-only', () => {
         for (const [key, value] of Object.entries(block)) if (key[0] !== '_') assert.equal(value, 's');
     }
     assert.ok(services.length >= 8);
-    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions', 'Driving view', 'Navigation'].indexOf(s.group) >= 0, s.group);
-    // every service was seen on the test car, except the road pieces of newer cars, the route guidance (not photographed) and the two older lane signals
-    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['RoadOutputAssistedDrivingView', 'Guidance', 'LaneGuiding', 'FeedbackLaneGuiding']);
+    for (const s of services) assert.ok(['Lanes', 'Signs', 'Lights', 'Objects', 'Conditions', 'Driving view', 'Navigation', 'Position'].indexOf(s.group) >= 0, s.group);
+    // every service was seen on the test car, except the road pieces of newer cars, the route guidance (not photographed), the two older lane signals,
+    // and the five position services of 0.9.2, which no car has been asked for yet
+    assert.deepEqual(services.filter(s => s.evidence === 'N').map(s => s.name), ['RoadOutputAssistedDrivingView', 'Guidance', 'LaneGuiding', 'FeedbackLaneGuiding',
+        'Positioning', 'PositioningCAN', 'GPSData', 'AssistPositioning', 'GnssPositioning']);
+    // The position services, in the order they are used. Of each only the members that carry a position are asked for. In the car's catalog
+    // GPSData's fields can be set and Positioning has a method that sets the position: the manifest asks for neither (the checks above:
+    // every field "s", no method), so the app's interface files on the head unit hold no setter for it to call.
+    const position = services.filter(s => s.group === 'Position');
+    assert.deepEqual(position.map(s => [s.name, s.instance, s.events.concat(s.fields).sort().join()]), [['Positioning', 'Main_Instance', 'currentLocation,rawPositionData'],
+        ['PositioningCAN', '1', 'statusGpsPosition,statusGpsPositionExtension'], ['GPSData', '1', 'GPSPositionCAN,GPSPositionExtendedCAN'],
+        ['AssistPositioning', '1', 'deadReckoningPosition,gPSPosition'], ['GnssPositioning', '1', 'positioning']]);
+    assert.deepEqual(position.map(s => s.iface), ['de.bmw.infotainment.navigation.positioning.Positioning', 'de.bmw.infotainment.navigation.PositioningCAN', 'de.bmw.infotainment.GPSData',
+        'de.bmw.infotainment.navigation.externalize.adasng.Positioning', 'de.bmw.sensors.gnss.GnssPositioning']);
+    // every member the position reader reads is subscribed, and every one subscribed is read: nothing is asked for that is not used
+    const reader = require('../apps/road_sight/position'), wanted = [];
+    reader.SOURCES.forEach(src => { wanted.push(src.service + '.' + src.member); if (src.also) wanted.push(src.service + '.' + src.also); });
+    assert.deepEqual(wanted.sort(), [].concat.apply([], position.map(s => s.events.concat(s.fields).map(m => s.name + '.' + m))).sort());
+    // their values say where the car is to the metre: marked, so that the collector keeps none of them
+    assert.deepEqual(services.filter(s => s.secret).map(s => s.name), position.map(s => s.name));
+    assert.equal(new Set(services.map(s => s.name)).size, services.length, 'every service has a name of its own inside the app');
+    // and nothing in the app's code can set a value or call a method of a service, but the one question to the map service
+    for (const file of fs.readdirSync(app).filter(f => /\.js$/.test(f))) {
+        const code = fs.readFileSync(path.join(app, file), 'utf8');
+        assert.ok(!/setValue|getValue|callMethod|signals\.set\b|signals\.watch\b/.test(code), file + ' must not set or read a field by a call');
+        if (file !== 'mapask.js') assert.ok(!/signals\.call\b/.test(code), file + ' must not call a method');
+    }
     assert.deepEqual(['MapData', 'CurrentLinkInfo'].map(n => services.find(s => s.name === n).evidence), ['S', 'S'], 'both showed on the Map page of 0.7.0');
     assert.equal(services.find(s => s.name === 'SichtAbsicht').evidence, 'S');
     // the navigation's values say where the car is: they are marked, and the collector keeps them out of the log
@@ -94,6 +118,35 @@ test('collector subscribes to every member, counts events and keeps the latest v
     assert.equal(signals.closed.length, services.length);
     signals.handlers[key]({ range: 99 });
     assert.equal(collector.snapshot()[0].total, 3, 'nothing is counted after stop');
+});
+
+test('a position service is counted and handed on, and its values are never kept, shown or logged', async () => {
+    const signals = fakeSignals(), logged = [], heard = [];
+    const collector = new Collector(signals, services, { info(m) { logged.push(m); }, warn(m) { logged.push(m); } }, { now: () => 4000, onValue: (service, member, value) => heard.push([service, member, value]) });
+    await collector.start();
+    // an invented place: 10 degrees north, 20 east
+    const nav = services.find(s => s.name === 'Positioning'), value = { coordinatesValid: true, latitude: 10.0234567, longitude: 20.0345678, heading: 91.5, status: 1 };
+    signals.handlers[nav.iface + '|currentLocation'](value);
+    const gnss = services.find(s => s.name === 'GnssPositioning');
+    signals.handlers[gnss.iface + '|positioning']({ nmeaString: '$GPGGA,120000,1001.4074,N,02002.0741,E,1,08,0.9,5.0,M,0,M,,*00', position: { latitude: 100234567, longitude: 200345678 } });
+    assert.deepEqual(heard[0], ['Positioning', 'currentLocation', value], 'the listener gets the value as sent');
+    const snap = collector.snapshot(), svc = snap.find(x => x.name === 'Positioning'), m = svc.members.find(x => x.name === 'currentLocation');
+    assert.deepEqual([svc.secret, svc.total, m.count, m.value, m.age], [true, 1, 1, undefined, 0], 'counted, with its time, and not kept');
+    assert.equal(collector.valueOf('Positioning', 'currentLocation'), undefined);
+    assert.equal(collector.logAll(), 2);
+    const all = JSON.stringify(snap) + '\n' + logged.join('\n');
+    assert.ok(logged.some(l => /first Positioning\.currentLocation: \(location data, not logged\)$/.test(l)) && logged.some(l => /Positioning\.currentLocation x1: \(location data, not logged\)$/.test(l)), logged.join(' | '));
+    for (const part of ['10.02', '20.03', '1001.4', '02002', 'GPGGA', '100234567', '200345678']) assert.ok(all.indexOf(part) < 0, part + ' is nowhere in what the pages and the log are made from');
+    // its page: every member with its count, and a row saying why there are no values
+    const rows = view.detailRows(svc);
+    assert.deepEqual(rows.map(r => r.text), ['currentLocation (field)', 'its values', 'rawPositionData (field)']); assert.equal(rows[1].right, 'not shown: they say where the car is');
+    const pages = view.pages(snap, false), cv = stubCanvas();
+    view.draw(cv, { snapshot: snap, liveOnly: false, page: pages.findIndex(p => p.iface === nav.iface), scroll: 0, now: 4000 });
+    const text = texts(cv).join('\n');
+    assert.ok(text.indexOf('Positioning') >= 0 && text.indexOf('not shown: they say where the car is') >= 0 && !/\d{1,3}\.\d{4,}/.test(text), text);
+    // a service that is not one of them is listed with its values, as before
+    const lanes = services[0]; signals.handlers[lanes.iface + '|' + lanes.events[0]]({ range: 40 });
+    assert.deepEqual(collector.snapshot()[0].members.find(x => x.name === lanes.events[0]).value, { range: 40 });
 });
 
 test('a refused service or a missing event does not stop the others', async () => {
@@ -149,7 +202,7 @@ test('pages: scene first, then the map\'s road ahead, the overview, one page per
     const part = stubCanvas();
     const at = view.draw(part, { snapshot: snap, liveOnly: true, page: 99, scroll: 1, now: 0 });
     assert.equal(at.index, live.length - 1, 'an out-of-range page is clamped');
-    assert.ok(texts(part).some(t => /part 2\//.test(t)), 'More lines moves to the next part');
+    assert.ok(texts(part).some(t => /part 2\/\d+ \("More rows"\)/.test(t)), 'More rows moves to the next part');
     assert.ok(texts(part).some(t => t === 'field40' || t === 'field45'));
 });
 
@@ -204,9 +257,9 @@ test('main: background collects without a screen; buttons page, filter and log; 
     assert.deepEqual(bg.trail(), []);
     signals.handlers[lights.iface + '|RecognitionTrafficLightCamera']({ trafficLightID: 3, trafficLightColor: 2 });
     assert.deepEqual(bg.trail().map(r => r.code), [2], 'traffic-light colour codes are followed before the screen is opened');
-    const buttons = {}, frames = []; let frame, asked;
+    const buttons = {}, frames = [], renamed = []; let frame, asked;
     await implementation.start({ background: bg, settings, log,
-        ui: { onClick(id, fn) { buttons[id] = fn; }, image(name, cv) { frames.push(cv); } },
+        ui: { onClick(id, fn) { buttons[id] = fn; }, image(name, cv) { frames.push(cv); }, text(id, label) { renamed.push(id + '=' + label); return Promise.resolve(); } },
         canvas() { return stubCanvas(); }, loop(state, fps, fn) { frame = fn; asked = fps; fn(); } });
     const title = () => texts(frames[frames.length - 1]);
     // every button is the app's, but Settings: the app kit opens the settings screen itself, and the app must not take that press
@@ -237,16 +290,43 @@ test('main: background collects without a screen; buttons page, filter and log; 
     assert.ok(title().indexOf('The map service is there but has sent no path yet.') >= 0, JSON.stringify(title()));
     assert.deepEqual([bg.road(clock).state, bg.road(clock).offered, bg.road(clock).here], ['no path', true, null]);
     // Next again: the downloaded map. Nothing is on the head unit, and map downloads are off until the owner allows them.
+    assert.deepEqual(renamed, [], 'no button is renamed on the pages before it');
     buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('MAP DATA') >= 0, 'Next goes to the Map data page');
     assert.ok(title().indexOf('No map on the head unit yet.') >= 0, JSON.stringify(title()));
     assert.ok(title().some(t => /^map downloads are switched off in the settings/.test(t)));
-    // on this page two buttons have a job of their own: "More lines" asks for the map (refused: not allowed), "Live only" removes it
+    assert.ok(title().some(t => /^not known yet: no position service has sent a position$/.test(t)), 'no position service has sent anything in this test');
+    assert.ok(title().some(t => /^silent: navigation, satellite fix, receiver, car network, assistance \(reckoned\)/.test(t)), JSON.stringify(title().filter(t => /navigation/.test(t))));
+    // on this page two buttons have a job of their own, and are named for it while it shows: "Get map" asks for the map (refused: not allowed), "Remove map" removes it
+    assert.deepEqual(renamed, ['BTN_MORE=Get map', 'BTN_LIVE=Remove map']);
+    clock += 500; frame(); assert.equal(renamed.length, 2, 'a name is sent to the bar only when it changes');
     const live = settings.get('liveOnly');
     buttons.BTN_MORE(); clock += 500; frame(); assert.ok(title().some(t => /^Map downloads are switched off\. Turn on/.test(t)), JSON.stringify(title()));
     buttons.BTN_LIVE(); clock += 500; frame(); assert.equal(settings.get('liveOnly'), live, 'the filter is not touched from this page');
     assert.ok(title().indexOf('Press again to remove the downloaded map from the head unit.') >= 0); assert.ok(title().indexOf('MAP DATA') >= 0, 'and the page stays');
+    // A position arrives, as the car's network carries it (an invented place: 10 degrees north, 20 east). The page says the
+    // car's place is known and from where; the place itself is on no page and in no line of the log, and nothing is fetched.
+    const net = services.find(x => x.name === 'GPSData');
+    signals.handlers[net.iface + '|GPSPositionExtendedCAN']({ statusHeadingGPSCAN: 192, statusHeightGPSCAN: 32790, statusQualityPositionGPSCAN: 384, speedGPSCAN: 32768 });
+    signals.handlers[net.iface + '|GPSPositionCAN']({ statusGPSLongitudeCAN: 2219483648 + 123456, statusGPSLatitudeCAN: 2183483648 + 234567 });
+    clock += 500; frame();
+    // (how old it is, is not asked here: the values are stamped by the collector's clock, the page reads this test's)
+    assert.ok(title().some(t => /^known, from the position on the car's network, as of [\d.]+ s ago {3}\| {3}direction of travel: as that source sends it$/.test(t)), JSON.stringify(title()));
+    assert.ok(title().some(t => /^car network: in use/.test(t)) && title().some(t => /silent: navigation, satellite fix, receiver, assistance \(reckoned\)/.test(t)), JSON.stringify(title()));
+    assert.ok(title().indexOf('No map on the head unit yet. The app knows where the car is: "Get map" fetches it.') >= 0, JSON.stringify(title()));
+    const spot = bg.where(); assert.deepEqual([spot.known, spot.source, spot.held], [true, 'the position on the car\'s network', true]);
+    const shown = frames.map(f => texts(f).join('\n')).join('\n'), seen = shown + '\n' + logged.join('\n') + '\n' + JSON.stringify(bg.snapshot()) + '\n' + JSON.stringify(spot);
+    for (const part of ['2219607104', '2183718215', '20.034', '10.065']) assert.ok(seen.indexOf(part) < 0, part + ' is on no page and in no line of the log');
+    assert.ok(!/\d{1,3}\.\d{4,}/.test(shown), 'no coordinate on any page');
+    assert.ok(logged.some(l => /first GPSData\.GPSPositionCAN: \(location data, not logged\)$/.test(l)), logged.join(' | '));
+    assert.equal(bg.mapStatus(bg.road(clock)).down.total, 0, 'knowing where the car is fetches nothing: map downloads are off until the owner allows them');
+    // the owner can switch the reading of the position off: the app then takes no value of those services, and says so
+    settings.set('ownPlace', false); clock += 500; frame();
+    assert.ok(title().some(t => /^the car's own position is not read \(switched off in the settings\)/.test(t)), JSON.stringify(title()));
+    assert.equal(bg.where(), null); assert.ok(!title().some(t => /^car network/.test(t)));
+    settings.set('ownPlace', true);
     const before = frames.length;
     buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'and on to the overview');
+    assert.deepEqual(renamed.slice(2), ['BTN_MORE=More rows', 'BTN_LIVE=Live only'], 'where the two buttons have their usual names again');
     clock += 150; frame(); assert.equal(frames.length, before + 1, 'a list page is not redrawn that often');
     clock += 400; frame(); assert.equal(frames.length, before + 2);
     // the overview takes as many pages as the services need; the first service's page comes after them
@@ -261,7 +341,8 @@ test('main: background collects without a screen; buttons page, filter and log; 
     buttons.BTN_SCENE(); frame(); assert.ok(title().indexOf('SCENE') >= 0, 'Scene from another page opens the scene in the view it was left in');
     assert.equal(settings.get('details'), true);
     buttons.BTN_OVERVIEW(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);
-    buttons.BTN_LOG(); assert.ok(logged.some(m => /snapshot: 2 members with data/.test(m)));
+    buttons.BTN_LOG(); assert.ok(logged.some(m => /snapshot: 4 members with data/.test(m)), 'the two of the position service are counted, and their values left out');
+    assert.ok(logged.some(m => /GPSData\.GPSPositionCAN x1: \(location data, not logged\)$/.test(m)), logged.join(' | '));
     // the map question: asked once a second from the background, never without a path from the map service
     assert.equal(timers.length, 1); assert.equal(timers[0].ms, 1000);
     timers[0].fn(); assert.equal(bg.asked().asked, 0); assert.equal(bg.asked().state, 'waiting for the path');
