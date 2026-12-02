@@ -137,13 +137,13 @@ test('pages: scene first, then the map\'s road ahead, the overview, one page per
     signals.handlers[s.iface + '|' + s.events[0]](big);
     const snap = collector.snapshot();
     const all = view.pages(snap, false), live = view.pages(snap, true);
-    assert.deepEqual(all.slice(0, 3).map(p => p.kind), ['scene', 'map', 'overview']);
+    assert.deepEqual(all.slice(0, 4).map(p => p.kind), ['scene', 'map', 'osm', 'overview']);
     const overview = all.filter(p => p.kind === 'overview').length;
-    assert.equal(all.length, 2 + overview + services.length); assert.equal(live.length, 2 + overview + 1);
+    assert.equal(all.length, 3 + overview + services.length); assert.equal(live.length, 3 + overview + 1);
     const cv = stubCanvas();
     const kinds = [];
     for (let page = 0; page < all.length; page++) kinds.push(view.draw(cv, { snapshot: snap, liveOnly: false, page, scroll: 0, now: 0 }).kind);
-    assert.deepEqual(kinds.slice(0, 3), ['scene', 'map', 'overview']);
+    assert.deepEqual(kinds.slice(0, 4), ['scene', 'map', 'osm', 'overview']);
     assert.ok(texts(cv).indexOf('Waiting for the navigation\'s map service.') >= 0, 'the Map page without anything from the map says so');
     for (const svc of services) assert.ok(texts(cv).some(t => t === svc.name.slice(0, 40) || t === svc.name.slice(0, 44)), svc.name);
     const part = stubCanvas();
@@ -234,6 +234,15 @@ test('main: background collects without a screen; buttons page, filter and log; 
     buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('MAP') >= 0, 'Next goes to the Map page');
     assert.ok(title().indexOf('The map service is there but has sent no path yet.') >= 0, JSON.stringify(title()));
     assert.deepEqual([bg.road(clock).state, bg.road(clock).offered, bg.road(clock).here], ['no path', true, null]);
+    // Next again: the downloaded map. Nothing is on the head unit, and map downloads are off until the owner allows them.
+    buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('MAP DATA') >= 0, 'Next goes to the Map data page');
+    assert.ok(title().indexOf('No map on the head unit yet.') >= 0, JSON.stringify(title()));
+    assert.ok(title().some(t => /^map downloads are switched off in the settings/.test(t)));
+    // on this page two buttons have a job of their own: "More lines" asks for the map (refused: not allowed), "Live only" removes it
+    const live = settings.get('liveOnly');
+    buttons.BTN_MORE(); clock += 500; frame(); assert.ok(title().some(t => /^Map downloads are switched off\. Turn on/.test(t)), JSON.stringify(title()));
+    buttons.BTN_LIVE(); clock += 500; frame(); assert.equal(settings.get('liveOnly'), live, 'the filter is not touched from this page');
+    assert.ok(title().indexOf('Press again to remove the downloaded map from the head unit.') >= 0); assert.ok(title().indexOf('MAP DATA') >= 0, 'and the page stays');
     const before = frames.length;
     buttons.BTN_NEXT(); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0, 'and on to the overview');
     clock += 150; frame(); assert.equal(frames.length, before + 1, 'a list page is not redrawn that often');
@@ -243,7 +252,7 @@ test('main: background collects without a screen; buttons page, filter and log; 
     for (let i = 0; i < overviews; i++) buttons.BTN_NEXT();
     frame(); assert.ok(title().indexOf(services[0].name) >= 0);
     buttons.BTN_MORE(); frame();
-    for (let i = 0; i <= overviews + 1; i++) buttons.BTN_PREV();   // back over the overview and the Map page
+    for (let i = 0; i <= overviews + 2; i++) buttons.BTN_PREV();   // back over the overview, the Map data page and the Map page
     frame(); assert.ok(title().indexOf('SCENE') >= 0);
     buttons.BTN_PREV(); frame(); assert.ok(title().indexOf(services[services.length - 1].name.slice(0, 44)) >= 0, 'Previous wraps to the last page');
     buttons.BTN_LIVE(); assert.equal(settings.get('liveOnly'), true); frame(); assert.ok(title().indexOf('ROAD SIGHT') >= 0);

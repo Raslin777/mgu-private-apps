@@ -14,6 +14,12 @@ in this app (`services.js` and the manifest), because a subscription needs them.
 No type definition, BMW schema file, ISTA file, SDK, firmware or key is
 distributed.
 
+**Map data.** The app contains no map. Where its owner allows it, it fetches
+road data from OpenStreetMap's public Overpass server and keeps it on the head
+unit. That data is (c) OpenStreetMap contributors and available under the Open
+Database Licence (https://www.openstreetmap.org/copyright). The roads in this
+repository's tests and previews are invented.
+
 The app subscribes and displays. For the car-side services it declares only
 notifications: no writable field and no method, so it has no way to send a value
 or a diagnostic request to the car. The built manifest also lists the head

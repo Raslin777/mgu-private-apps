@@ -92,6 +92,58 @@ function drawLanes(cv, road) {
         if (l.kind === 'median') [1, -1].forEach(d => solid(cv, road, l.y + d * l.wide / 2, mix(P.road, P.kerb, l.alpha * 0.8), end || depth));
     });
 }
+/* ---------- what the downloaded map places ahead: side roads, traffic lights, stop signs ---------- */
+// The road's outer edge on one side: the outermost lane that is drawn, or half a lane where none is.
+function edgeOf(road, side) {
+    let y = side === 'left' ? 1.75 : -1.75;
+    road.lanes.forEach(l => { if (l.alpha > 0.3 && l.kind !== 'median') y = side === 'left' ? Math.max(y, l.y + l.wide / 2) : Math.min(y, l.y - l.wide / 2); });
+    return y;
+}
+// A side road: a piece of road surface from the road's edge, in the direction the map has it leave in. Where it
+// stands and how it leaves are the map's; its width is the map's lanes at a usual width.
+const SIDE_LONG = 26;
+function drawSideRoad(cv, road, t) {
+    if (!(t.x > 3) || t.x > depth - 4) return;
+    const out = t.side === 'left' ? 1 : -1, a = clamp(Math.abs(t.angle), 0.5, 2.5), ux = Math.cos(a), uy = Math.sin(a) * out;
+    const half = t.wide / 2, mouth = half / Math.sin(a), y0 = edgeOf(road, t.side) + pathAt(road, t.x);
+    const at = (dx, dy) => project(t.x + dx, y0 + dy, 0.004);
+    const tone = k => mix(mix(P.ground, P.road, k), P.haze, haze(t.x));
+    // two pieces, the far one fainter, so that the stub ends softly: the map knows the road goes on, the picture does not follow it
+    [[0, 0.6, 1], [0.6, 1, 0.55]].forEach(part => {
+        const n = part[0] * SIDE_LONG, f = part[1] * SIDE_LONG;
+        const near = n ? [at(n * ux + out * half * -uy, n * uy + out * half * ux), at(n * ux - out * half * -uy, n * uy - out * half * ux)] : [at(-mouth, 0), at(mouth, 0)];
+        const far = [at(f * ux - out * half * -uy, f * uy - out * half * ux), at(f * ux + out * half * -uy, f * uy + out * half * ux)];
+        quad(cv, [near[0], near[1], far[0], far[1]], tone(part[2]));
+        // its two edges, as the kerb of the road is drawn
+        if (near[0] && near[1] && far[0] && far[1]) {
+            const kerb = mix(mix(P.road, P.kerb, 0.55 * part[2]), P.haze, haze(t.x));
+            cv.line(near[0][0], near[0][1], far[1][0], far[1][1], 1.5, kerb); cv.line(near[1][0], near[1][1], far[0][0], far[0][1], 1.5, kerb);
+        }
+    });
+}
+// A traffic light or a sign on its post, at the road's right edge where the map has it. `lit`: the colour the camera
+// reports for the light it follows ('red', 'green' or ''), shown on the nearest light ahead only.
+function drawPost(cv, road, t, lit) {
+    if (!(t.x > 2) || t.x > depth - 2) return;
+    const y = edgeOf(road, 'right') - 1.3 + pathAt(road, t.x), tall = t.kind === 'light' ? 4.6 : 2.2;
+    const foot = project(t.x, y, 0), top = project(t.x, y, tall);
+    if (!foot || !top) return;
+    const k = CAM.focal / top[2], fade = haze(t.x), dim = c => mix(c, P.haze, fade);
+    // Larger than life, as the signs the camera reads are: a signal head true to size would be a dot at a hundred metres.
+    cv.line(foot[0], foot[1], top[0], top[1], Math.max(1.5, 0.14 * k), dim(P.pole));
+    if (t.kind === 'light') {
+        const w = Math.max(9, 0.85 * k), h = w * 2.5, x = top[0] - w / 2, yTop = top[1] - h;
+        cv.roundRect(x, yTop, w, h, w * 0.22, dim('#2a323d'));
+        [['red', P.brake], ['yellow', P.blink], ['green', P.follow]].forEach((lamp, i) => cv.circle(top[0], yTop + h * (0.19 + i * 0.31), w * 0.27, dim(lit === lamp[0] ? lamp[1] : '#0d1116')));
+    } else if (t.kind === 'stop') {
+        const r = Math.max(6, 0.7 * k);
+        cv.circle(top[0], top[1] - r * 0.6, r, dim('#e9edf2')); cv.circle(top[0], top[1] - r * 0.6, r * 0.8, dim('#c8281e'));
+    } else if (t.kind === 'yield') {
+        const r = Math.max(6, 0.7 * k), cy = top[1] - r * 0.5;
+        quad(cv, [[top[0] - r, cy - r * 0.8], [top[0] + r, cy - r * 0.8], [top[0], cy + r * 0.9], [top[0], cy + r * 0.9]], dim('#c8281e'));
+        quad(cv, [[top[0] - r * 0.55, cy - r * 0.52], [top[0] + r * 0.55, cy - r * 0.52], [top[0], cy + r * 0.42], [top[0], cy + r * 0.42]], dim('#e9edf2'));
+    }
+}
 // One piece of a line on the road, 15 cm wide, from x1 to x2; a thin stroke where it is too far to have a width.
 function piece(cv, road, y, x1, x2, colour) {
     const ya = y + pathAt(road, x1), yb = y + pathAt(road, x2), half = 0.085;
@@ -433,7 +485,8 @@ function drawHud(cv, m, view) {
         base.signal(cv, x + 11, 53, 28, view.light.colour);
         x += 62;
     }
-    if (m.rowShown !== false && m.nav && m.nav.row) x += drawRow(cv, m.nav.row, x, 46) + 12;
+    // the map's lanes are a plate only where they have arrows: a row of empty boxes says nothing
+    if (m.rowShown !== false && m.nav && m.nav.row && m.nav.row.plate !== false) x += drawRow(cv, m.nav.row, x, 46) + 12;
     let rx = W - 34;
     const hands = m.bmw ? m.bmw.hands : '';
     if (hands === 'AVAILABLE' || hands === 'ACTIVE') {
@@ -472,14 +525,24 @@ function drawDrive(cv, m, view, now, smooth) {
     depth = clamp(view.depth || FAR, FAR, FAR_MOST);
     sight = m.sky && m.sky.reach ? clamp(m.sky.reach, 30, depth) : m.sky && m.sky.kind === 'fog' ? 70 : depth;
     drawSky(cv);
+    // from the downloaded map: the side roads first, under the road itself
+    const mapped = view.things || [];
+    mapped.filter(t => t.kind === 'road').forEach(t => drawSideRoad(cv, road, t));
     drawLanes(cv, road);
     drawEdges(cv, road, view.travel);
     drawGuide(cv, road, view.guide);
     drawChange(cv, road, m.change, now);
     const car = m.car || { len: 5, wid: 1.9 }, mid = EGO_NOSE - car.len / 2, following = !!(m.bmw && /FOLLOWING/.test(m.bmw.following || '') && !/NOT_/.test(m.bmw.following || ''));
+    // the light the camera follows is taken to be the nearest one the map has ahead: its colour is shown there
+    const posts = mapped.filter(t => t.kind !== 'road' && t.kind !== 'circle'), nearest = posts.filter(t => t.kind === 'light' && t.x > 0).sort((a, b) => a.x - b.x)[0] || null;
+    const colour = view.light && view.light.present ? base.colourOf(view.light.colour) : '';
     const things = (m.signs || []).filter(s => s.x !== null).map(s => ({ depth: s.x, sign: s }))
+        .concat(posts.map(t => ({ depth: t.x, post: t })))
         .concat(view.users.map(u => ({ depth: u.x, user: u }))).sort((a, b) => b.depth - a.depth);
-    const paint = t => { if (t.sign) drawSign(cv, t.sign); else if (smooth) smoothUser(cv, t.user, now || 0, following); else drawUser(cv, t.user, now || 0, following); };
+    const paint = t => {
+        if (t.sign) drawSign(cv, t.sign); else if (t.post) drawPost(cv, road, t.post, t.post === nearest && nearest.x < 160 ? colour : '');
+        else if (smooth) smoothUser(cv, t.user, now || 0, following); else drawUser(cv, t.user, now || 0, following);
+    };
     things.filter(t => t.depth >= mid).forEach(paint);
     if (smooth) smoothEgo(cv, car, m.change, now || 0); else drawEgo(cv, car, m.change, now || 0);
     things.filter(t => t.depth < mid).forEach(paint);   // beside the car's rear half or behind it: nearer to the viewpoint

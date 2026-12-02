@@ -2,7 +2,7 @@
  "id": "road_sight",
  "title": "Road Sight",
  "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its line ahead from the navigation's map, and lists every value. Read-only.",
- "version": "0.8.2",
+ "version": "0.9.0",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -264,6 +264,24 @@
    "label": "Draw the lanes and arrows of the navigation's lane row",
    "type": "bool",
    "default": true
+  },
+  {
+   "key": "osmDraw",
+   "label": "Draw lanes, arrows, side roads, lights and stop signs from the downloaded map",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "mapOnline",
+   "label": "Allow map downloads from OpenStreetMap (uses the internet)",
+   "type": "bool",
+   "default": false
+  },
+  {
+   "key": "mapFetch",
+   "label": "Also fetch new map squares while driving",
+   "type": "bool",
+   "default": false
   }
  ]
 }

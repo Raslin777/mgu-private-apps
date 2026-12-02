@@ -1,14 +1,16 @@
 # Validation
 
-Version 0.8.2, 2026-12-01.
+Version 0.9.0, 2026-12-01.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 69 of 69 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 26 pages drawn, details view and drive view drawn, the drive view also with the rounded models and with the map's road |
-| `python tools/build.py` | `dist/road_sight@0.8.2.tgz` built, SDK-free |
+| `node --test tests/*.test.cjs` | 81 of 81 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 27 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road and with a downloaded map; the Map data page drawn |
+| `python tools/build.py` | `dist/road_sight@0.9.0.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| The downloaded map (0.9.0), with an invented town | a square's name, edges and neighbours; the server's answer made slim (roads, lanes, arrows, lights, signs; no names) and opened again; squares written packed to the app's folder, found again, a broken one not used, only the app's own files removed; the path laid onto the roads: the right road in the right direction, never the other carriageway 8 m beside it; lanes by direction, arrows, a side road, a crossing with lights, a stop sign for the direction driven and not the one for the other; the lanes here as a lane row and the next row with arrows; nothing fetched until allowed and asked for, then 12 squares at a time, one after another; stopped when switched off; no place and no square's name on the page |
+| The downloaded map against the real server (2026-12-01, from the build PC, a suburban square in Kansas, far from the test car) | Node 8.16.2 with its own certificates makes the TLS 1.2 connection to `overpass-api.de`; the app's own request code fetched the square: 1277 roads and 98 lights and signs, 179 KB on the wire, 1.2 MB unpacked, 48 KB as kept; 27 to 38 s for the server's answer, and once no answer to the plain "are you there" question within 15 s; slimming 10 to 20 ms, laying out 20 to 30 ms, laying a path onto it 1 to 3 ms. Of 424 main roads 282 had a lane count and 84 arrows; of 1277 roads in all, 341 and 84. Paths made along real roads of the square were followed, with side roads at right angles and lights at junctions. **Not done: any of this from the head unit** |
 | The map's road ahead (0.8.0), with answers invented from the interface catalog | the app asks one question for the three links of the invented path, all nine numbers, and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link (counted since the link began), traffic both ways, a divided stretch with a traffic light 631 m ahead. The drive view then draws the road's line to 240 m; the Map page lists the nine values as sent. **No value of a real answer has been seen**: on the car 0.7.0 showed that numbers 1 to 7 and 9 come back, not what they hold |
 | The numbers an app can ask the map service for | read from the program: `mapdataservice` (21-07) takes the number an app sends, subtracts one, and looks it up in a table of nine entries (anything else becomes 0, "invalid"); the table and its reverse, which turns the program's own numbers back into the app's, agree in every entry |
 | Ghost cars (0.8.2), with invented data | a car that pulls away from 20 m to 79 m while BMW's list has it at 20 m to 47 m stays one car in every frame; so does one BMW has at a third of the camera's distance, within 10 m of the car (the case 0.8.0 still drew twice), and one in the next lane at half the camera's distance; one BMW keeps between the own car and the car the camera reports is not drawn; a van beside the car and a car behind it that only BMW has are drawn; a car ahead in the next lane that only BMW has is not; after the camera loses the car ahead, BMW's is drawn only after two seconds, where BMW has it; with the camera's list silent BMW's is drawn whole |
@@ -216,6 +218,8 @@ factor.
 
 ## Seen on a car
 
+**Nothing new for 0.9.0.** The downloaded map has not been on the car.
+
 **The owner's reports of 2026-12-01, after 0.8.1 was published** (in words;
 with 0.8.0 or 0.8.1, not said):
 
@@ -411,7 +415,21 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Version 0.8.2 has not run on a car.** Whether the gap it shows is right,
+- **Version 0.9.0 has not run on a car.** For the downloaded map, not seen:
+  - whether an app gets internet through the Store's uplink on this head unit
+    (other apps of this repository do; this one never has), and whether the
+    uplink's name servers answer for the map server;
+  - how much the app may keep in its data folder;
+  - the form of the path's shape points, on which everything is laid out: no
+    value of a map answer has been photographed;
+  - how often the car's place on the path is known (only after the next
+    stretch has begun);
+  - how well the path and OpenStreetMap's roads agree where the test car
+    drives, and how much is mapped there;
+  - how long the head unit takes to open a square and lay it out (20 to 50 ms
+    on the build PC).
+  The Map data page shows each of these as far as the app can tell.
+- **Version 0.8.2:** whether it ran on the car is not known. Whether the gap it shows is right,
   and whether drawing only the camera's list ahead cures the ghost cars, has
   not been seen. The gap rests on three photos; the cause of the ghost cars
   on the owner's description of them, not on a recording.

@@ -22,10 +22,10 @@ function status(svc) {
     if (svc.available === true) return ['offered, silent', C.warn];
     return [svc.state, C.dim];
 }
-// The list of pages: the scene, the map's road ahead, the overview, then one entry per service.
+// The list of pages: the scene, the map's road ahead, the downloaded map, the overview, then one entry per service.
 function pages(snapshot, liveOnly) {
     const shown = liveOnly ? snapshot.filter(s => s.total > 0) : snapshot;
-    const list = [{ kind: 'scene' }, { kind: 'map' }];
+    const list = [{ kind: 'scene' }, { kind: 'map' }, { kind: 'osm' }];
     const overview = Math.max(1, Math.ceil(snapshot.length / ROWS));
     for (let i = 0; i < overview; i++) list.push({ kind: 'overview', index: i, of: overview });
     shown.forEach(s => list.push({ kind: 'service', iface: s.iface }));
@@ -58,7 +58,7 @@ function drawOverview(cv, snapshot, page) {
         cv.text(age(svc.age), x[6], y, 17, C.dim);
         cv.text(EVIDENCE[svc.evidence] || '', x[7], y, 17, svc.evidence === 'S' ? C.live : C.faint);
     });
-    cv.text('Read-only. Previous: the map\'s road ahead, then the scene. Next: one page per service with every value it sent.', 44, 508, 17, C.faint);
+    cv.text('Read-only. Previous: the downloaded map, the map\'s road ahead, then the scene. Next: one page per service with every value it sent.', 44, 508, 17, C.faint);
 }
 function metres(v) { return v === null || v === undefined ? '--' : v >= 1000 ? Math.round(v / 100) / 10 + ' km' : Math.round(v) + ' m'; }
 // The Map page: what the navigation's map says about the road ahead, in plain words, and below it
@@ -108,6 +108,46 @@ function drawMap(cv, road, model) {
     }
     cv.text('Read-only: the answers of the navigation\'s map, as understood and as sent. No position is on this page, and none is ever logged.', 44, 508, 17, C.faint);
 }
+// The Map data page: the map downloaded from OpenStreetMap. Whether the app may and can reach the server, what is
+// on the head unit, whether the path's line arrives (without it nothing can be laid onto the map), the download,
+// and what the map says along the path. `st` is maps.status(). No place and no square's name is shown.
+function megabytes(n) { return n >= 1048576 ? Math.round(n / 104857.6) / 10 + ' MB' : Math.round(n / 1024) + ' KB'; }
+function drawOsm(cv, st, road) {
+    cv.text('MAP DATA', 44, TOP + 24, 26, C.text, { font: 'bold' });
+    if (!st) { cv.text('Not available.', 230, TOP + 24, 21, C.dim); return; }
+    const d = st.down, busy = d.state === 'working' || d.state === 'waiting';
+    const head = busy ? ['Fetching the map: ' + d.done + ' of ' + d.total + ' squares.', C.live]
+        : !st.squares ? ['No map on the head unit yet.', C.warn] : !st.path.line ? ['The map is on the head unit. Waiting for the path\'s line from the navigation.', C.warn]
+            : st.path.have ? ['The map is in use.', C.live] : ['There is a map on the head unit, but not for the roads here.', C.warn];
+    cv.text(head[0], 230, TOP + 24, 21, head[1]);
+    const line = (y, title, text, colour) => { cv.text(title, 44, y, 17, C.faint); cv.text(scene.fit(cv, text, 18, 1300), 250, y, 18, colour || C.text); };
+    const reached = st.reached ? (st.reached.ok ? 'the map server answers (' + st.reached.ms + ' ms)' : 'the map server was not reached: ' + st.reached.note) : st.trying ? 'trying the map server' : st.allowed ? 'the map server has not been tried yet' : 'not tried';
+    line(TOP + 60, 'Internet', (st.allowed ? 'map downloads are allowed in the settings' : 'map downloads are switched off in the settings') + '   |   ' + st.uplink + '   |   ' + reached,
+        !st.allowed ? C.dim : st.reached && st.reached.ok ? C.live : st.reached ? C.bad : C.text);
+    line(TOP + 86, 'On the head unit', st.squares + (st.squares === 1 ? ' square, ' : ' squares, ') + megabytes(st.bytes) +
+        '   |   ' + (st.written === null ? 'storage not tried yet' : st.written === '' ? 'the app can write to its data folder' : 'the app cannot write to its data folder: ' + st.written) +
+        (st.storeError ? '   |   ' + st.storeError : ''), st.written ? C.bad : C.text);
+    line(TOP + 112, 'This path', (st.path.line ? 'its line arrives (' + st.path.points + ' points)' : 'no line yet: the navigation\'s map has not sent the shape of the road ahead') +
+        (st.path.line ? '   |   lies in ' + st.path.need + (st.path.need === 1 ? ' square, ' : ' squares, ') + st.path.have + ' on the head unit' : '') +
+        (st.path.line ? '   |   the car\'s place on it is ' + (st.path.placed ? 'known' : 'not known yet (it is, once the next stretch begins)') : ''), st.path.line ? C.text : C.warn);
+    line(TOP + 138, 'Download', (d.state === 'working' ? 'asking the server for a square' : d.state === 'waiting' ? 'waiting before the next square' : d.state) +
+        (d.total ? '   |   ' + d.done + ' fetched, ' + d.failed + ' failed, ' + d.left + ' to go, ' + megabytes(d.wire) + ' received' : '') +
+        (d.lastMs !== null ? '   |   last square took ' + Math.round(d.lastMs / 100) / 10 + ' s' : '') + (d.note ? '   |   ' + d.note : ''),
+        d.state === 'failed' ? C.bad : busy ? C.live : C.dim);
+    line(TOP + 164, 'While driving', st.fetch ? (st.allowed ? 'squares the path leads into are fetched as you go' : 'fetching as you go is on, but map downloads are switched off') : 'nothing is fetched while driving (a setting)', C.dim);
+    const m = st.match, count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    if (m) {
+        const t = m.things;
+        line(TOP + 200, 'Along the path', m.matched + ' of ' + m.looked + ' m lie on roads of the map   |   lanes mapped for ' + m.lanes + ' m   |   arrows on ' + count(m.arrows, 'stretch', 'stretches'), C.text);
+        line(TOP + 226, 'On it', [count(t.road || 0, 'side road', 'side roads'), count(t.light || 0, 'traffic light', 'traffic lights'), count(t.stop || 0, 'stop sign', 'stop signs'),
+            count(t.yield || 0, 'give-way sign', 'give-way signs')].join(', ') + (st.draw ? '' : '   |   drawing from the map is switched off in the settings'), C.text);
+    } else line(TOP + 200, 'Along the path', st.path.line && !st.path.have ? 'no square of this path is on the head unit' : 'nothing to say yet', C.dim);
+    if (st.note) cv.text(scene.fit(cv, st.note, 19, 1500), 44, TOP + 270, 19, C.warn);
+    cv.text('On this page: "More lines" fetches the 12 nearest squares that are missing (each about 5 km across), or stops it; press again for more. "Live only", pressed twice, removes the map.', 44, 444, 17, C.dim);
+    cv.text('Before the first download: Settings, "Allow map downloads from OpenStreetMap". The head unit needs the Store\'s internet uplink (a phone\'s hotspot will do). A square can take half a minute.', 44, 466, 17, C.dim);
+    cv.text('A download names squares of the map to OpenStreetMap\'s public server, never the car\'s place. Nothing about the car is sent, shown here or logged.', 44, 488, 17, C.faint);
+    cv.text('Map data (c) OpenStreetMap contributors, Open Database Licence.', 44, 508, 17, C.faint);
+}
 function drawService(cv, svc, scroll) {
     const st = status(svc), rows = detailRows(svc);
     cv.text(svc.name.slice(0, 44), 44, TOP + 24, 26, C.text, { font: 'bold' });
@@ -139,20 +179,28 @@ function draw(cv, model) {
         picture.asked = model.asked || null; picture.frame = model.frame || '';
         // the road ahead as the map has it: named in the small print, and drawn from unless that is switched off
         picture.road = model.ahead || null; picture.ahead = model.mapRoad === false ? null : model.ahead || null;
-        // the navigation's lane row is named in the small print either way; drawn from unless that is switched off
-        const row = picture.nav ? picture.nav.row : null;
-        if (model.navLanes === false && picture.nav) picture.nav = Object.assign({}, picture.nav, { row: null });
+        // The lane row. The navigation's own, where route guidance shows one: named in the small print either way, drawn
+        // from unless that is switched off. Where the navigation shows none, the downloaded map's lanes for this road
+        // take its place (maps.js), in the same form, unless drawing from the map is switched off.
+        const navRow = picture.nav ? picture.nav.row : null, osm = model.osm || null;
+        const mapRow = !navRow && model.osmDraw !== false && osm && osm.row ? osm.row : null;
+        picture.osm = osm; picture.osmDraw = model.osmDraw !== false;
+        const use = navRow ? (model.navLanes === false ? null : navRow) : mapRow;
+        if (picture.nav || use) picture.nav = Object.assign({}, picture.nav, { row: use });
         // The drive view is drawn from what the memory between frames makes of the picture; the
         // details view shows each moment as the car sent it, with every number.
         const memory = model.steady || null, seen = memory ? memory.update(picture, model.now) : null;
         picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
-        if (row && picture.nav && !picture.nav.row) picture.nav = Object.assign({}, picture.nav, { row: row });
-        picture.rowShown = model.navLanes !== false;
-        picture.guided = model.navLanes === false ? (row ? { used: false, why: 'switched off in the settings' } : null) : seen ? seen.guided : null;
-        if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), model.now, model.smooth === true);
+        if (navRow && picture.nav && !picture.nav.row) picture.nav = Object.assign({}, picture.nav, { row: navRow });
+        picture.rowShown = navRow ? model.navLanes !== false : true;
+        picture.guided = navRow && model.navLanes === false ? { used: false, why: 'switched off in the settings' } : seen ? seen.guided : null;
+        // what the map places ahead: side roads, traffic lights, stop signs
+        const things = model.osmDraw !== false && osm ? osm.things : [];
+        if (seen && !model.details) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s), things: things }), model.now, model.smooth === true);
         else scene.drawScene(cv, picture, model.now);
     }
     else if (page.kind === 'map') drawMap(cv, model.ahead || null, model);
+    else if (page.kind === 'osm') drawOsm(cv, model.mapData ? model.mapData() : null, model.ahead || null);
     else if (page.kind === 'overview') drawOverview(cv, model.snapshot, page);
     else {
         const svc = model.snapshot.filter(s => s.iface === page.iface)[0];
@@ -161,4 +209,4 @@ function draw(cv, model) {
     if (page.kind !== 'scene' || model.details || !model.steady) cv.text((index + 1) + '/' + list.length + (model.liveOnly ? '   live only' : ''), 1500, 508, 17, C.faint);
     return { index: index, count: list.length, kind: page.kind };
 }
-module.exports = { draw, pages, detailRows, drawMap, age, rate, status, W };
+module.exports = { draw, pages, detailRows, drawMap, drawOsm, age, rate, status, W };

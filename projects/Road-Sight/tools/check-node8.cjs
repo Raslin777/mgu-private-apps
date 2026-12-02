@@ -77,8 +77,17 @@ async function run() {
     assert.ok(far.calls.filter(c => c[0] === 'quad').length > calm.calls.filter(c => c[0] === 'quad').length);
     view.draw(page, { snapshot: road, liveOnly: false, page: 1, scroll: 0, now: 5000, ahead: drive.ahead });
     ['MAP', 'The map answers.', '7 ShapePoints', '14 points (marked both)'].forEach(expected => assert.ok(page.texts.some(t => t.text === expected), expected));
+    // the downloaded map (invented): slimmed, kept, laid onto the path, drawn into the drive view and listed on the Map data page
+    const made = require(path.join(__dirname, 'preview.cjs')).inventedMap(drive.ahead);
+    assert.strictEqual(made.osm.row.lanes.length, 2); assert.strictEqual(made.osm.row.next.length, 1); assert.strictEqual(made.osm.row.source, 'map');
+    assert.deepStrictEqual(made.osm.things.map(t => t.kind).sort(), ['light', 'road', 'road', 'road', 'road', 'stop']);
+    const withMap = stubCanvas(), mapPage = stubCanvas(), noRoute = road.filter(svc => svc.name !== 'Guidance');
+    view.draw(withMap, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: new Steady(), details: false, ahead: drive.ahead, osm: made.osm });
+    assert.ok(withMap.calls.filter(c => c[0] === 'circle').length >= 5, 'the lamps of the lights and the stop sign');
+    view.draw(mapPage, { snapshot: road, liveOnly: false, page: 2, scroll: 0, now: 5000, ahead: drive.ahead, mapData: () => made.status });
+    ['MAP DATA', 'The map is in use.'].forEach(expected => assert.ok(mapPage.texts.some(t => t.text === expected), expected));
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
         ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length +
-        ', with the map\'s road ' + far.calls.length);
+        ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length);
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

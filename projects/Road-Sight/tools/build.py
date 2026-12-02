@@ -50,6 +50,9 @@ def main():
     package_file = stage / 'package.json'
     package = json.loads(package_file.read_text(encoding='utf-8'))
     package['mguHmi'] = ['ID7']
+    # The Store's flag for an app that may use the internet uplink: only for the map download, which is off until
+    # the owner allows it in the settings (maps.js, mapnet.js).
+    package['mguInternet'] = True
     package_file.write_text(json.dumps(package, indent=2) + '\n', encoding='utf-8')
     shutil.copy2(ROOT / 'NOTICE.md', stage / 'NOTICE.md')
     shutil.copy2(ROOT / 'LICENSE', stage / 'LICENSE')

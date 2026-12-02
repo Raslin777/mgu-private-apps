@@ -29,9 +29,16 @@ lanes stood on bare ground. 0.8.1 answers those three. **The owner then
 reported, on 2026-12-01** (with 0.8.0 or 0.8.1, not said): a road user the
 app shows as 10 m away is about that many feet away; and ghost cars are still
 there, coming out of the own car or splitting off another car, moving more
-slowly, and more so the faster the car goes. **0.8.2 answers both** (see
-[Distances](#distances-from-082) and [Ghost cars](#ghost-cars-from-080))
-**and has not run on a car.**
+slowly, and more so the faster the car goes. 0.8.2 answers both (see
+[Distances](#distances-from-082) and [Ghost cars](#ghost-cars-from-080)).
+Whether it ran on the car is not known.
+
+**0.9.0 adds a downloaded map** (OpenStreetMap), for what neither the car nor
+BMW's map service gives an app without a route: how many lanes a road has,
+the arrows in them, where side roads join, and where traffic lights and stop
+signs stand. It is off until you allow it. See
+[The downloaded map](#the-downloaded-map-openstreetmap-from-090).
+**0.9.0 has not run on a car.**
 
 ## The scene page
 
@@ -800,10 +807,127 @@ for which this head unit has no program; and the navigation's curve and slope
 preview (`navigation.ADAS`), which the head unit writes out to the car and no
 app can listen to.
 
+## The downloaded map (OpenStreetMap), from 0.9.0
+
+**Why.** The car reports its own lane and two on each side. The navigation's
+lane row is there only while route guidance shows it. BMW's map service gives
+an app nine things about a road, and the lane count is not one of them. The
+lane counts are in OpenStreetMap, for any road and without a route, where
+someone has mapped them.
+
+**What it adds to the picture.**
+
+- **Lanes.** The lanes your way on the road you are on, as a lane row in the
+  form of the navigation's own. They are drawn the same way: the lanes the car
+  does not report are added, where the count fits what the car sees and it is
+  known which lane the car is in (the map cannot say; the app takes it from
+  where the car sees the road end).
+- **Arrows.** Where the map has the arrows of the lanes, they are on the road
+  and on the plate at the top left, as with the navigation's row; the rows of
+  the next stretches with arrows are stacked above. Lanes without any arrow
+  are no plate.
+- **Side roads.** Where a road joins, a piece of road surface leaves the
+  road's edge in the direction the map has it leave in.
+- **Traffic lights and signs.** A signal head, a stop sign or a give-way sign
+  on a post at the road's right edge, at the distance the map has it. The
+  colour of the light the camera follows is shown on the nearest light ahead.
+  A sign is drawn only if it stands on your road and is for your direction.
+- While route guidance shows its own lane row, that row is used and the map's
+  is not.
+
+![The drive view with a downloaded map: a lane row without a route, a side road, a traffic light and a stop sign](preview/scene-map-data.png)
+
+The picture uses an invented town.
+
+**How it works.** The app needs the road ahead as a line of places. That is
+BMW's own: the map service's path with its shape points (see "The navigation
+and the map"). The downloaded map's roads are laid onto that line: a road of
+the map is the path's where it runs beside it (within 14 m) in its direction,
+and best where it is the road the path was on a moment ago. A one-way road is
+never taken against its direction, so the other carriageway is not mistaken
+for yours. The car's place on the path gives "here" and the distances ahead.
+
+**What it needs from the car, none of it seen yet.** The path's shape points
+in the assumed form; and, for anything placed ahead, the car's place on the
+path, which the app knows only once the next stretch of the path has begun.
+The Map data page says whether each is there.
+
+### Getting the map
+
+The map is fetched from OpenStreetMap's public query server
+(`overpass-api.de`) in squares of 0.05 degrees, about 5.5 by 4 km, one request
+a square. No key and no account.
+
+1. The head unit needs the Store's internet uplink (a phone's hotspot will
+   do). Other apps of this repository use the same.
+2. **Settings > Allow map downloads from OpenStreetMap.** Off by default.
+   Without it the app never opens a connection.
+3. Open the **Map data** page (Next, twice, from the scene) and press **More
+   lines**. The 12 nearest squares that are not on the head unit yet are
+   fetched, the car's own first. Press again for the next 12, up to about
+   50 km across. A second press while it runs stops it.
+4. **Settings > Also fetch new map squares while driving** (off by default)
+   fetches the squares the path leads into as you go.
+
+A square is about 180 KB on the way in and about 50 KB on the head unit (a
+suburban square, measured). The public server is shared: a square has taken
+between a few seconds and 40 seconds. On the Map data page **Live only**,
+pressed twice, removes the downloaded map.
+
+**What is sent.** The request names a square of the map and the kinds of road
+asked for. Nothing else: not the car's place in the square, no identifier, no
+value from the car. The server sees the head unit's internet address, as any
+server does, and which squares are asked for, which says roughly where the
+car is or is going. The app writes no place to its log and shows none on any
+page.
+
+**What is kept.** Drivable roads only, with their line, class, one-way,
+lane counts, arrows and level; and traffic lights, stop and give-way signs.
+No names, no buildings, nothing else. At most 96 MB.
+
+### The Map data page
+
+| Line | Says |
+|---|---|
+| Internet | whether downloads are allowed, whether the uplink is there, whether the server answers |
+| On the head unit | how many squares, their size, whether the app can write to its data folder |
+| This path | whether the path's line arrives, how many squares it lies in and how many of those are there, whether the car's place on it is known |
+| Download | what it is doing, how many squares were fetched or failed, the last error |
+| Along the path | how much of the path lies on roads of the map, for how much of it lanes are mapped, how many stretches have arrows |
+| On it | how many side roads, traffic lights and signs the map has along the path |
+
+A photo of this page while driving tells whether the whole chain works.
+
+![Map data page](preview/mapdata.png)
+
+### What it can and cannot know
+
+- **Lane counts are mapped on main roads mostly.** In the one real square
+  looked at (a suburb), 67 of 100 main roads had a lane count, 20 of 100 had
+  arrows, and side streets mostly had none. Where nothing is mapped, nothing
+  is added.
+- **A count, not a shape.** The map says how many lanes, not where their
+  edges are. Lanes from the map are drawn at the usual width beside the ones
+  the car sees.
+- **Only a total for both directions** is mapped on many two-way roads. The
+  app then takes half; with an odd total it takes one lane as a middle lane
+  for turning. The small print says so (`half of 4`).
+- **Stop signs are patchy**, and traffic lights are mapped at the junction,
+  not where the signal head stands. The post is drawn at the road's right
+  edge.
+- **The two maps differ by a few metres.** On a road with a service road
+  close beside it, or under a bridge, the wrong road can be taken for a
+  moment.
+- The colour on the nearest light is the camera's, for the light the camera
+  follows. That this is the nearest one the map has is assumed.
+
+Map data (c) OpenStreetMap contributors, under the Open Database Licence.
+
 ## The list pages
 
 - **Map:** the page after the scene: the road ahead as the navigation's map
   has it (above).
+- **Map data:** the page after that: the downloaded map (above).
 - **Overview:** one row per service with status, how many of its events have
   arrived, total count, rate, time since the last one, and what the test car
   did with it.
@@ -827,10 +951,10 @@ Also drawn with invented values.
 | Button | Does |
 |---|---|
 | Scene | back to the picture; pressed there, changes between the drive view and the details view |
-| Previous / Next | move through the pages: the scene, the Map page, the overview, one page per service |
+| Previous / Next | move through the pages: the scene, the Map page, the Map data page, the overview, one page per service |
 | Overview | the list of services |
-| Live only | hide services that have sent nothing |
-| More lines | next part of a long service page |
+| Live only | hide services that have sent nothing. On the Map data page: pressed twice, removes the downloaded map |
+| More lines | next part of a long service page. On the Map data page: fetches the map round the car, or stops that |
 | Log all | write every latest value to the log |
 
 It does not start by itself; open it from the app menu.
@@ -901,6 +1025,14 @@ declared in the whole app, on the head unit's own map service: the question
 described under "The navigation and the map", which reads and can be switched
 off. A test fails the build if a writable field or any other method appears.
 
+**The internet, from 0.9.0.** Up to 0.8.2 the app had no way to reach the
+internet. Now one module can (`mapnet.js`), for the map download only, to one
+server (`overpass-api.de`), and only while "Allow map downloads from
+OpenStreetMap" is on, which it is not until you turn it on. The package
+carries the Store's flag for an app that may use the uplink. A test fails the
+build if any other module asks for a network module, if another server's name
+appears, or if a module other than the map's store writes a file.
+
 The picture is a viewer for curiosity and for working out what the values
 mean. It can be late, incomplete or wrong. Do not use it to judge distance,
 traffic, a traffic light or a parking gap, and do not operate the screen while
@@ -943,6 +1075,10 @@ SDK. Install the `.tgz` through MGU Store.
 - The road's line and the divider from the map rest on values whose form has
   not been seen on a car. Where a reading is wrong the far road is drawn
   wrongly or not at all: the drawing can be switched off in the settings.
+- **The downloaded map** has not been used on a car. It rests on the form of
+  the path's shape points, which no photo has shown, and on the app reaching
+  the internet from the head unit, which this app has never done. What it
+  draws is as good as what is mapped: see "What it can and cannot know".
 - **Distances** over road users rest on three photos, not on a measurement:
   the gap shown can be off by a metre or two, most for long vehicles, whose
   length the camera has to guess from behind.
@@ -959,6 +1095,11 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.0** A downloaded map (OpenStreetMap), off until allowed: the lanes
+  and arrows of the road you are on without a route, side roads, traffic
+  lights and stop signs ahead. A Map data page with the download and a check
+  of every step. The app can now reach the internet, for this only. 22
+  services, 27 pages.
 - **0.8.2** After the owner's reports of 2026-12-01. The distance over a road
   user is the gap to it, not the camera's number as sent: three photos show
   that number counts from the rear axle to the middle of the road user. The

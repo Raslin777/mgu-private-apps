@@ -1181,7 +1181,8 @@ function rawText(m) {
 // map service went (m.asked, from mapask.js): one row each, only for what is there.
 function navText(m) {
     const rows = [], n = m.nav, a = m.asked, one = v => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10) / 10) : '--');
-    if (n) rows.push('navigation: ' + [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean).join(' | '));
+    const said = n ? [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean) : [];
+    if (n && (said.length || !(n.row && n.row.source === 'map'))) rows.push('navigation: ' + said.join(' | '));
     if (m.map || a) rows.push('map: ' + [m.map ? m.map.links + ' links ahead, ' + Math.round(m.map.length) + ' long, ' + m.map.side + ' beside' : 'no path sent',
         a ? 'asked ' + a.asked + ', answered ' + a.answered + (a.note ? ' (' + a.note + ')' : a.state ? ' (' + a.state + ')' : '') : ''].filter(Boolean).join(' | '));
     // what the map says of this stretch (m.road, from ahead.js), and what the drive view draws from it (m.mapped, from steady.js)
@@ -1195,13 +1196,20 @@ function navText(m) {
     // the navigation's lane row as sent, and what the drive view makes of it (m.guided, from steady.js)
     if (n && n.row) {
         const g = m.guided;
-        rows.push('navigation lanes: ' + rowText(n.row) + ' (car ' + code(n.row.sentCar) + ', best ' + code(n.row.sentBest) + ' as sent)');
+        // the downloaded map's lanes stand in where the navigation shows no row: the same form, another source
+        const fromMap = n.row.source === 'map';
+        if (fromMap) rows.push('map lanes (OpenStreetMap): ' + rowText(n.row) + (n.row.how ? ' (' + n.row.how + ')' : '') + ', for ' + one(n.row.len) + ' m');
+        else rows.push('navigation lanes: ' + rowText(n.row) + ' (car ' + code(n.row.sentCar) + ', best ' + code(n.row.sentBest) + ' as sent)');
         // the rows further along the route, with the stretch each holds for as sent (length, and distance to the destination)
-        list(n.row.next).forEach((r, i) => rows.push('then: ' + nextText(r) + ' (length ' + one(r.len) + ', ' + one(r.toGo) + ' to go; this row ' + one(n.row.len) + ', ' + one(n.row.toGo) + ')'));
+        list(n.row.next).forEach((r, i) => rows.push(fromMap ? 'then, in ' + one(r.toGo) + ' m: ' + rowText(r)
+            : 'then: ' + nextText(r) + ' (length ' + one(r.len) + ', ' + one(r.toGo) + ' to go; this row ' + one(n.row.len) + ', ' + one(n.row.toGo) + ')'));
         if (g) rows.push(g.used ? 'lane row drawn: +' + g.added + (g.added === 1 ? ' lane' : ' lanes') + ' your way, car in lane ' + (g.car + 1) + ' of ' + n.row.lanes.length + ' from the left, ' + g.how
             : 'lane row not drawn: ' + g.why);
     }
     if (n) list(n.laneSignals).forEach(t => rows.push(t));
+    // what the downloaded map places ahead (maps.js): side roads, traffic lights and stop signs, the nearest first
+    if (m.osm && list(m.osm.things).length) rows.push('map ahead' + (m.osmDraw === false ? ' (not drawn: switched off)' : '') + ': ' + m.osm.things.filter(t => t.x > 0).slice(0, 5).map(t =>
+        (t.kind === 'road' ? 'road ' + t.side : t.kind === 'light' ? 'light' : t.kind === 'stop' ? 'stop sign' : t.kind === 'yield' ? 'give way' : t.kind) + ' in ' + Math.round(t.x) + ' m').join(', '));
     // how BMW's list of road users was used (steady.js): how many are the camera's, how many were left out, and BMW's distances against the camera's
     if (m.twins) m.twins.split(' | ').forEach((t, i) => rows.push(i ? t : 'BMW road users: ' + t));
     if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +

@@ -24,6 +24,7 @@ test('archive holds the current source, licences and a read-only manifest, and n
         const files = unpack();
         const pkg = JSON.parse(files.get('package/package.json'));
         assert.deepEqual(pkg.mguHmi, ['ID7']); assert.equal(pkg.version, version);
+        assert.equal(pkg.mguInternet, true, 'the Store\'s flag for the map download'); assert.equal(pkg.requires, undefined, 'and nothing else has to be installed for it');
         assert.notEqual(pkg.mguAppStartType, 'autostart', 'the viewer must not start by itself');
         const app = path.join(root, 'apps', 'road_sight');
         for (const file of fs.readdirSync(app).filter(f => /\.js$/.test(f))) {

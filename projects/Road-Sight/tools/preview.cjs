@@ -205,6 +205,37 @@ async function simulatedDrive(only) {
     return { snapshot: collector.snapshot(), trail: trail.list(), ahead: ahead, book: book };
 }
 async function simulated(only) { return (await simulatedDrive(only)).snapshot; }
+// A downloaded map for the invented drive (every road invented): the road of the path with its lanes, a stretch
+// with arrows before a crossing with traffic lights, a side road and a stop sign. Kept in a folder of its own
+// under the system's temporary files, as the app keeps it in its data folder. Returns what the map says along
+// the path (for the picture) and the lines of the Map data page.
+function inventedMap(ahead) {
+    const os = require('os');
+    const osm = require('../apps/road_sight/osm'), mm = require('../apps/road_sight/mapmatch'), { Maps } = require('../apps/road_sight/maps');
+    const o = ahead.origin, k = Math.cos(o[1] * Math.PI / 180), line = ahead.line, s0 = ahead.s || 0;
+    const degrees = p => ({ lon: o[0] + p[0] / (mm.EAST * k), lat: o[1] + p[1] / mm.NORTH });
+    const at = s => mm.pointAt(line, s), heading = s => mm.headingAt(line, s);
+    const along = (from, to) => { const pts = []; for (let d = from; d < to; d += 10) pts.push(at(d)); pts.push(at(to)); return pts; };
+    const leave = (s, turn, far) => { const p = at(s), h = heading(s) + turn; return [p, [p[0] + far * Math.cos(h), p[1] + far * Math.sin(h)]]; };
+    const across = (s, far) => { const p = at(s), h = heading(s) + Math.PI / 2; return [[p[0] - far * Math.cos(h), p[1] - far * Math.sin(h)], p, [p[0] + far * Math.cos(h), p[1] + far * Math.sin(h)]]; };
+    const way = (id, tags, pts) => ({ type: 'way', id: id, geometry: pts.map(degrees), tags: tags });
+    const node = (id, tags, s) => Object.assign({ type: 'node', id: id, tags: tags }, degrees(at(s)));
+    const end = Math.min(line.len, s0 + 420);
+    const reply = { elements: [
+        way(1, { highway: 'secondary', lanes: '4' }, along(Math.max(0, s0 - 40), s0 + 40)),
+        way(2, { highway: 'secondary', 'lanes:forward': '3', 'lanes:backward': '2', 'turn:lanes:forward': 'left|through|through;right' }, along(s0 + 40, s0 + 90)),
+        way(3, { highway: 'secondary', lanes: '4' }, along(s0 + 90, end)),
+        way(4, { highway: 'residential' }, leave(s0 + 40, -Math.PI / 2, 90)),
+        way(5, { highway: 'tertiary', lanes: '2' }, across(s0 + 90, 110)),
+        way(6, { highway: 'residential' }, leave(s0 + 150, -Math.PI / 2, 90)),
+        node(10, { highway: 'traffic_signals' }, s0 + 90), node(11, { highway: 'stop' }, s0 + 140)] };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-sight-preview-map-'));
+    const maps = new Maps({ dir: dir, get: key => ({ mapOnline: false, mapFetch: false, osmDraw: true })[key], uplink: () => 'no uplink' });
+    maps._squares(ahead).forEach(key => maps.store.save(key, osm.slim(reply, key, 20424)));
+    const seen = maps.look(ahead);
+    maps.watch();
+    return { osm: seen, status: maps.status(ahead), dir: dir };
+}
 async function main() {
     const { Canvas } = require(path.join(root, '.cache', 'idrive-kit', 'kit', 'runtime', 'canvas'));
     const drive = await simulatedDrive(), snap = drive.snapshot;
@@ -213,8 +244,8 @@ async function main() {
     const list = pages(snap, false);
     // `details` false draws the scene's drive view, from a memory that has seen this one moment; `smooth` with the
     // rounded models, as the head unit's own renderer draws them
-    const shot = (name, snapshot, page, details, smooth, map, row) => {
-        const cv = new Canvas(1600, 520), steady = new Steady(), ahead = snapshot === snap && map !== false ? drive.ahead : null;
+    const shot = (name, snapshot, page, details, smooth, map, row, more) => {
+        const cv = new Canvas(1600, 520), steady = new Steady(), ahead = (snapshot === snap || more) && map !== false ? drive.ahead : null;
         // the memory has seen this moment for a second and a half before the frame that is drawn: the map's
         // line is believed only after it has agreed with the camera for a while, and the road then grows into the distance
         // (each of these frames counts as a new message from the car, or the road users would be taken as lost)
@@ -223,8 +254,8 @@ async function main() {
             if (row === false && picture.nav) picture.nav.row = null;
             steady.update(Object.assign(picture, { ahead: ahead, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
         }
-        draw(cv, { snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 5000, trail: snapshot === snap ? drive.trail : [],
-            steady: steady, details: details !== false, smooth: smooth === true, ahead: ahead, asked: ahead ? ahead.asked : null, navLanes: row !== false });
+        draw(cv, Object.assign({ snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 5000, trail: snapshot === snap ? drive.trail : [],
+            steady: steady, details: details !== false, smooth: smooth === true, ahead: ahead, asked: ahead ? ahead.asked : null, navLanes: row !== false }, more));
         fs.writeFileSync(path.join(dir, name + '.png'), cv.png());
     };
     const find = name => list.findIndex(p => p.kind === 'service' && p.iface.split('.').pop() === name);
@@ -237,7 +268,12 @@ async function main() {
     shot('map', snap, list.findIndex(p => p.kind === 'map'));
     shot('overview', snap, list.findIndex(p => p.kind === 'overview'));
     shot('signs', snap, find('SignRecognitionFrontCamera'));
+    // with a downloaded map and no route: the map's lanes and arrows as the plate, a side road, the crossing with its
+    // lights and a stop sign ahead; and the Map data page
+    const made = inventedMap(drive.ahead), noRoute = snap.filter(svc => svc.name !== 'Guidance');
+    shot('scene-map-data', noRoute, 0, false, true, true, true, { osm: made.osm });
+    shot('mapdata', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { mapData: () => made.status });
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
-module.exports = { SAMPLES, simulated, simulatedDrive };
+module.exports = { SAMPLES, simulated, simulatedDrive, inventedMap };
