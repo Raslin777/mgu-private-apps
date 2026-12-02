@@ -62,7 +62,9 @@ test('boot/background operation works with no RHMI screen; enable persists and s
         ui: { onClick(id, fn) { buttons[id] = fn; }, image() { draws++; },
             async open(name) { opened.push(name); }, async text(name, value) { labels[name] = value; } },
         canvas() { return { clear() {}, text() {}, roundRect() {} }; }, loop(state, fps, fn) { fn(); } });
-    for (const [id] of spec.screens[0].buttons) assert.equal(typeof buttons[id], 'function');
+    // every button is the app's, but Settings: the app kit opens the settings screen itself, and the app must not take that press
+    for (const [id] of spec.screens[0].buttons) if (id !== 'BTN_SETTINGS') assert.equal(typeof buttons[id], 'function', id);
+    assert.equal(buttons.BTN_SETTINGS, undefined, 'the Settings button is left to the app kit');
     buttons.BTN_SIZE(); buttons.BTN_OPACITY(); buttons.BTN_HEIGHT(); assert.equal(draws, 1);
     assert.equal(settings.get('size'), 'medium'); assert.equal(settings.get('opacity'), '85'); assert.equal(settings.get('height'), '60');
     await buttons.BTN_POSITION(); assert.equal(opened[0], 'POSITION'); assert.match(labels.POS_TARGET, /Move: Both/);
@@ -246,4 +248,25 @@ test('Auto holds the SOME/IP field value without diagnostics, and reads the mirr
     const lines = bg.check();
     assert.equal(lines.length, 7); assert.match(lines[0], /^Blind-spot warning: RECEIVING/);
     assert.match(lines[6], /arriving over SOME\/IP/);
+});
+
+test('the settings can be opened: the main screen lists the button the app kit opens them from', () => {
+    // Up to 0.1.7 the app had settings and a settings screen in its package, and no way to it: the kit opens that
+    // screen from a button named BTN_SETTINGS (in its own apps the last one), and the app did not list it. So the
+    // traffic light's switch and the choice of the data source could not be reached.
+    const shown = spec.settings.filter(s => !s.hidden);
+    for (const key of ['enabled', 'trafficLight', 'source', 'size', 'opacity', 'height']) assert.ok(shown.some(s => s.key === key && s.label), key);
+    assert.ok(!shown.some(s => s.key === 'positions'), 'the saved offsets are not a row');
+    const main = spec.screens.find(s => s.name === 'MAIN'), ids = main.buttons.map(b => b[0]);
+    assert.equal(spec.screens[0], main);
+    assert.equal(ids[ids.length - 1], 'BTN_SETTINGS', 'last, as in the kit\'s own apps');
+    assert.equal(main.buttons[ids.length - 1][1], 'Settings');
+    assert.equal(new Set(ids).size, ids.length, 'no button twice');
+    const kit = path.join(__dirname, '..', '.cache', 'idrive-kit', 'kit', 'runtime', 'display.js');
+    if (fs.existsSync(kit)) {
+        const Display = require(kit).Display;
+        assert.equal(Display.prototype.hasSettings.call({ screen: main }), true);
+        const without = { buttons: main.buttons.filter(b => b[0] !== 'BTN_SETTINGS') };
+        assert.equal(Display.prototype.hasSettings.call({ screen: without }), false, 'and without the button it says there are none: the fault of 0.1.7');
+    }
 });

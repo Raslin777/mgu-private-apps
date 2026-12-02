@@ -1,4 +1,4 @@
-# HUD Blindspot 0.1.7
+# HUD Blindspot 0.1.8
 
 A faint amber outline on each side of the **windshield HUD**, filling when the
 car reports a blind-spot/lane-change warning on that side. The default icons
@@ -11,6 +11,8 @@ all-clear or an assurance that the warning system is available.
 From 0.1.7 a small traffic light can stand right beside the left indicator:
 its red or its green lamp lit, while the car's front camera follows a light
 of that colour. It has its own switch in Settings (see "The traffic light").
+**Up to 0.1.7 the settings could not be opened:** the app listed no Settings
+button. 0.1.8 adds it (see "Settings").
 The app draws nothing else: no speed, MPH/km/h, gauges, labels or other
 readouts. Settings and diagnostic text stay on the center screen.
 
@@ -26,7 +28,7 @@ factory mirror warnings or checking before changing lanes.
    instructions. This app uses the existing renderer; it does not install a
    second RAMSES participant or patch firmware.
 2. Add `Raslin777/mgu-private-apps` as a **Releases** source, refresh, and
-   install **HUD Blindspot 0.1.7**. Alternatively use the release's `catalog.json`.
+   install **HUD Blindspot 0.1.8**. Alternatively use the release's `catalog.json`.
    The catalog and package declare the renderer dependency.
 3. Open **HUD Blindspot**, then press **Enable**. It is disabled on first
    install. **Disable** removes this app's HUD layers and closes its renderer
@@ -62,6 +64,26 @@ UDS reads; SOME/IP-only mode sends no UDS requests. There is no fake live-data m
 This package targets **iDrive 7 only**. The upstream renderer also supports
 iDrive 8, but this app's RHMI package and the owner's checked signal schema
 are ID7; this is not an ID8 release.
+
+## Settings (0.1.8, December 1, 2026)
+
+The owner looked for the settings on 2026-12-01 and saw none. The app had
+them, and a settings screen in its package, and no button that opens it: up
+to 0.1.7 only what has a button of its own on the page could be changed
+(Enable, Disable, Size, Opacity, Height, Position). The data source and the
+traffic light's switch could not, and stayed at their defaults (Auto; on).
+
+0.1.8 lists the Settings button. The app kit puts it in one of two places.
+Where the head unit's graphics renderer draws the page (a slim bar at the
+bottom), Settings is not in the bar: it is a **tab at the top of the screen,
+beside the app's name**. Touch it; or turn the controller left to the first
+place, which is that tab, and press. The settings then lie over the page,
+with Done at the top right. Without the renderer, Settings is the last button
+of the head unit's own bar and opens the head unit's own list screen.
+
+This is read from the app kit's code and from its own apps, which all list
+the button the same way. **It has not been seen on a car with this app.**
+Nothing else changed in 0.1.8.
 
 ## The traffic light (0.1.7, December 1, 2026)
 

@@ -18,7 +18,7 @@ What we learned about the car's firmware along the way is written up under
 | Better Lighting | 0.1.0 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
-| HUD Blindspot | 0.1.7 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.7) |
+| HUD Blindspot | 0.1.8 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.8) |
 | Road Sight (KAFAS viewer) | 0.9.1 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, lanes, side roads, traffic lights and stop signs from a downloaded map (OpenStreetMap). Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.1) |
 
 These are the **published downloads**, not unreleased local builds. Look for
@@ -187,7 +187,13 @@ for the exact behavior and remaining limits.
 
 ### HUD Blindspot
 
-Version **0.1.7** adds the traffic light: a small signal head right beside the
+Version **0.1.8** adds the way to the settings. Up to 0.1.7 the app had its
+settings and no button that opens them, so the traffic light's switch and the
+choice of the data source could not be reached. Settings is now a tab at the
+top of the screen, beside the app's name (or the last button of the bar,
+where the head unit draws the bar itself). Not seen on a car.
+
+Version 0.1.7 added the traffic light: a small signal head right beside the
 left indicator, with its red or its green lamp lit while the car's front
 camera follows a light of that colour, and nothing in its place otherwise. It
 has its own switch in Settings. The colour comes from the camera's read-only

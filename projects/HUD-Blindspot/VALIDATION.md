@@ -1,3 +1,25 @@
+# HUD Blindspot 0.1.8 validation — December 1, 2026
+
+0.1.8 adds the Settings button and nothing else (README, "Settings"). The
+owner's report of 2026-12-01, in words: "I don't see settings". The cause is
+in the app, in every version: it listed no Settings button, and the app kit
+opens the settings screen from that button only. Built and tested offline;
+**nothing was run on the car.**
+
+- 52 tests, 50 pass, 2 skipped (the two that need local BMW files). Node
+  8.16.2 check passes. `dist/hud_blindspot@0.1.8.tgz` builds SDK-free.
+- New test: the main screen lists the button last, as the kit's own apps do;
+  the kit's own display code says of this screen that it has settings, and of
+  the screen of 0.1.7 that it has none; the app takes no press of that button
+  itself.
+- The package test now also checks that the built package holds the button,
+  the settings screen and every setting that is shown, and that the packed
+  kit opens the settings from that button.
+
+Not drawn offline and not seen on the car: the tab at the top beside the
+app's name, the settings over the page, and that a switch changed there is
+kept. The kit draws these itself, through the head unit's renderer.
+
 # HUD Blindspot 0.1.7 validation — December 1, 2026
 
 0.1.7 adds the traffic light beside the left indicator (README, "The traffic
