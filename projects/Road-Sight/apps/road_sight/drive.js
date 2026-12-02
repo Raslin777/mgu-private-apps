@@ -82,8 +82,8 @@ function band(cv, ya, yb, colour, end) {
 function endOf(l) { return typeof l.to === 'number' ? Math.max(l.to, 45) : 0; }
 function drawLanes(cv, road) {
     road.lanes.forEach(l => {
-        // a lane the car reports; one the map adds (a shade darker); a divider; or (darker, and without lines) road
-        // that must be there because a vehicle drives on it
+        // a lane the camera measures; one that stands where the map has it and the camera does not measure it (a shade
+        // darker); a divider; or (darker, and without lines) road that must be there because a vehicle drives on it
         const tone = l.kind === 'oncoming' ? P.against : l.kind === 'median' ? P.median : l.kind === 'shoulder' || l.guess ? P.shoulder : l.own ? P.own : P.road;
         const there = mix(P.ground, tone, l.alpha * (l.map ? 0.88 : 1)), end = endOf(l);
         band(cv, x => l.y + l.wide / 2 + pathAt(road, x), x => l.y - l.wide / 2 + pathAt(road, x),
@@ -161,6 +161,7 @@ function solid(cv, road, y, tone, last) {
 // The lines between the lanes. Dashes move towards the car as it drives.
 function drawEdges(cv, road, travel) {
     road.edges.forEach(e => {
+        if (e.type === 'NONE') return;   // between two lanes of a road the map gives no lane count for, where the camera sees no line
         const warn = e.state === 'near' ? P.amber : e.state ? P.warn : '', last = Math.min(depth, endOf(e) || depth);
         const tone = mix(P.road, warn || (e.colour === 'YELLOW' ? P.yellow : /EDGE|CURB/.test(e.type) ? P.kerb : P.line), e.alpha);
         (/DOUBLE|MULTIPLE/.test(e.type) ? [-0.13, 0.13] : [0]).forEach(shift => {

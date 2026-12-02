@@ -139,6 +139,8 @@ mgu.run({
                 ahead: ahead, mapRoad: ctx.settings.get('mapRoad') !== false, mapAsk: ctx.settings.get('mapAsk') !== false,
                 // the downloaded map: what it says along the road ahead, whether the picture is drawn from it, and the Map data page's lines
                 osm: background.osm && ahead ? background.osm(ahead) : null, osmDraw: ctx.settings.get('osmDraw') !== false,
+                // ... and whether its lanes are the road drawn, the camera overriding them only when it is sure (0.9.3), or only add to the camera's
+                mapFirst: ctx.settings.get('mapFirst') !== false,
                 mapData: () => (background.mapStatus ? background.mapStatus(ahead) : null), where: () => (background.where ? background.where() : null),
                 // the lanes and arrows of the navigation's lane row, which shows while route guidance runs
                 navLanes: ctx.settings.get('navLanes') !== false });

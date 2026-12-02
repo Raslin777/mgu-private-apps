@@ -40,12 +40,35 @@ const USERS = [
 ];
 const pad = (items, blank) => items.concat(new Array(20 - items.length).fill(blank));
 const stamp = { nanoseconds: 31250000, seconds: 4821, sync_state: 'KSTDTIMESTAMPSYNCSTATE_INSYNC' };
-const head = { length: 0, counter: 12, dataID: 7, cRC: 0, timestamp: stamp, eventDataQualifier: 'EVENT_DATA_AVAILABLE', numberOfObjects: USERS.length };
+// The camera's four lists of road users, for a list like USERS.
+function cameraUsers(users) {
+    const head = { length: 0, counter: 12, dataID: 7, cRC: 0, timestamp: stamp, eventDataQualifier: 'EVENT_DATA_AVAILABLE', numberOfObjects: users.length };
+    return {
+        'ObjectRecognitionFrontCamera2|ObjectPosition': Object.assign({}, head, {
+            objectPositionInfo: pad(users.map(u => ({ objectPositionInfoInvalidFlags: 0, positionX: u[0], positionY: u[1] })), { objectPositionInfoInvalidFlags: 3, positionX: 0, positionY: 0 }),
+            objectDimensionInfo: pad(users.map(u => ({ objectDimensionInfoInvalidFlags: 1, length: 0, width: /TRUCK/.test(u[2]) ? 2.5 : /PEDES/.test(u[2]) ? 0.6 : 1.85, heigth: /TRUCK/.test(u[2]) ? 3.4 : /PEDES/.test(u[2]) ? 1.75 : 1.5 })), { length: 0, width: 0, heigth: 0 }) }),
+        'ObjectRecognitionFrontCamera2|ObjectRecognition': Object.assign({}, head, { extendedQualifier: 'NORMAL_OPERATION_MODE',
+            objectRecognitionInfo: pad(users.map((u, i) => ({ statusMeasurement: 'ELEMENT_MEASURED', statusMovement: u[3], classificationType: u[2],
+                modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: 70 + i })),
+            { statusMeasurement: 'SIGNAL_UNFILLED', statusMovement: 'SIGNAL_UNFILLED', classificationType: 'SIGNAL_UNFILLED', objectID: 255 }) }),
+        'ObjectRecognitionFrontCamera2|ObjectMovement': Object.assign({}, head, {
+            objectMovementInfo: pad(users.map(u => ({ objectMovementInfoInvalidFlags: 0, speedAbsoluteX: u[5] * Math.cos(u[6]), speedAbsoluteY: u[5] * Math.sin(u[6]),
+                accelerationAbsoluteX: 0, accelerationAbsoluteY: 0, yawAngle: u[6], yawSpeed: 0 })), { speedAbsoluteX: 0, speedAbsoluteY: 0, yawAngle: 0, yawSpeed: 0 }) }),
+        'ObjectRecognitionFrontCamera2|ObjectSensorSpecificFrontCamera': Object.assign({}, head, {
+            objectFrontCameraInfo: pad(users.map(u => ({ statusFlashlight: u[8], statusBrakingLight: u[7], percentageOwnDrivingLane: 0, iTTC: 0 })),
+                { statusFlashlight: 'SIGNAL_UNFILLED', statusBrakingLight: 'SIGNAL_UNFILLED' }) }) };
+}
+// A small road without paint (0.9.3): the road user ahead, one coming the other way, and a pedestrian beside the road.
+const QUIET = [
+    [27.5, 0.1, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 12.6, 0.01, 'NO_BRAKING', 'NO_FLASHING'],
+    [58, 3.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_ONCOMMING', 'INITIALIZATION_UNKNOWN', 13.3, 3.13, 'NO_BRAKING', 'NO_FLASHING'],
+    [22, -4.8, 'PEDESTRIAN', 'STATIONARY_OR_PARKING_OBJECT_UNKNOWN', 'INITIALIZATION_UNKNOWN', 0.1, 0, 'NO_BRAKING', 'NO_FLASHING']
+];
 const sign = (type, form, value, x, y, z, right) => ({ timestamp: 4821, value: value, type: type, trafficSignForm: form,
     position: { left: !right, right: right, overhead: false }, firstSupplementalType: 'SIGNAL_UNFILLED', secondSupplementalType: 'SIGNAL_UNFILLED',
     additionalInfo: 'NO_ADDITIONAL_RESTRICTION', variable: false, location: { locationInvalidFlags: 0, x: x, y: y, z: z } });
 const noSign = { timestamp: 0, value: 0, type: 'SIGNAL_UNFILLED', trafficSignForm: 'SIGNAL_UNFILLED', position: { left: false, right: false, overhead: false }, location: { x: 0, y: 0, z: 0 } };
-const SAMPLES = {
+const SAMPLES = Object.assign({
     'LaneBoundaries|LaneBoundaries': { length: 1201, counter: 3, dataID: 1, cRC: 0, timestamp: 4821, eventDataQualifier: 'EVENT_DATA_AVAILABLE',
         extendedQualifier: 'NORMAL_OPERATION_MODE',
         laneRecognitionFront: { laneRecognitionInvalidFlags: 254, widthEgoLane: 3.5, routing: 'LANE_ROUTING_REGULAR', visibilityConditions: 'REGULAR_ENVIRONMENT_CONDITIONS' },
@@ -79,20 +102,8 @@ const SAMPLES = {
             { laneId: 3, available: true, centerY: -3.48, width: 3.5 }, { laneId: 4, available: false, centerY: 0, width: 0 }],
         extensions: [] } },
     'DAADataServer|RoadModel': { timestamp: stamp, eventDataQualifier: 'EVENT_DATA_AVAILABLE', extendedQualifier: 'NORMAL_OPERATION_MODE',
-        leftLane: modelLane(3.5, 3.5), egoLane: modelLane(0.02, 3.5), rightLane: modelLane(-3.5, 3.4) },
-    'ObjectRecognitionFrontCamera2|ObjectPosition': Object.assign({}, head, {
-        objectPositionInfo: pad(USERS.map(u => ({ objectPositionInfoInvalidFlags: 0, positionX: u[0], positionY: u[1] })), { objectPositionInfoInvalidFlags: 3, positionX: 0, positionY: 0 }),
-        objectDimensionInfo: pad(USERS.map(u => ({ objectDimensionInfoInvalidFlags: 1, length: 0, width: /TRUCK/.test(u[2]) ? 2.5 : /PEDES/.test(u[2]) ? 0.6 : 1.85, heigth: /TRUCK/.test(u[2]) ? 3.4 : /PEDES/.test(u[2]) ? 1.75 : 1.5 })), { length: 0, width: 0, heigth: 0 }) }),
-    'ObjectRecognitionFrontCamera2|ObjectRecognition': Object.assign({}, head, { extendedQualifier: 'NORMAL_OPERATION_MODE',
-        objectRecognitionInfo: pad(USERS.map((u, i) => ({ statusMeasurement: 'ELEMENT_MEASURED', statusMovement: u[3], classificationType: u[2],
-            modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: 70 + i })),
-        { statusMeasurement: 'SIGNAL_UNFILLED', statusMovement: 'SIGNAL_UNFILLED', classificationType: 'SIGNAL_UNFILLED', objectID: 255 }) }),
-    'ObjectRecognitionFrontCamera2|ObjectMovement': Object.assign({}, head, {
-        objectMovementInfo: pad(USERS.map(u => ({ objectMovementInfoInvalidFlags: 0, speedAbsoluteX: u[5] * Math.cos(u[6]), speedAbsoluteY: u[5] * Math.sin(u[6]),
-            accelerationAbsoluteX: 0, accelerationAbsoluteY: 0, yawAngle: u[6], yawSpeed: 0 })), { speedAbsoluteX: 0, speedAbsoluteY: 0, yawAngle: 0, yawSpeed: 0 }) }),
-    'ObjectRecognitionFrontCamera2|ObjectSensorSpecificFrontCamera': Object.assign({}, head, {
-        objectFrontCameraInfo: pad(USERS.map(u => ({ statusFlashlight: u[8], statusBrakingLight: u[7], percentageOwnDrivingLane: 0, iTTC: 0 })),
-            { statusFlashlight: 'SIGNAL_UNFILLED', statusBrakingLight: 'SIGNAL_UNFILLED' }) }),
+        leftLane: modelLane(3.5, 3.5), egoLane: modelLane(0.02, 3.5), rightLane: modelLane(-3.5, 3.4) }
+}, cameraUsers(USERS), {
     'SignRecognitionFrontCamera|TrafficSignRecognitionFrontCamera': { timestamp: 4821, eventDataQualifier: 'EVENT_DATA_AVAILABLE', extendedQualifier: 'NORMAL_OPERATION_MODE',
         trafficSignRecognition: { version: 98, visibilityCondition: 'REGULAR_ENVIRONMENT_CONDITIONS', numberSigns: 2, speedLimitUnit: 'MPH' },
         trafficSign: pad([sign('SPEED_LIMIT', 'RECTANGLE', 45, 33, -8.2, 2.6, true), sign('DS_ROAD_WORKS', 'DIAMOND', 0, 54, -8.6, 2.9, true)], noSign) },
@@ -135,7 +146,7 @@ const SAMPLES = {
         gapBarrierSector4PDCFSLH: 253, gapBarrierSector1PDCFSRH: 253, gapBarrierSector2PDCFSRH: 253, gapBarrierSector3PDCFSRH: 253, gapBarrierSector4PDCFSRH: 253 },
     'ParkDistanceInformation|RearDistanceNotificationPDC2': { gapBarrierSector1PDCRSLH: 121, gapBarrierSector2PDCRSLH: 163, gapBarrierSector3PDCRSLH: 253,
         gapBarrierSector4PDCRSLH: 253, gapBarrierSector1PDCRSRH: 253, gapBarrierSector2PDCRSRH: 253, gapBarrierSector3PDCRSRH: 253, gapBarrierSector4PDCRSRH: 253 }
-};
+});
 // ---- an invented map of the road ahead ----
 // What the navigation's map service might answer about the three links of the path above, under
 // the nine numbers an app can ask for (ahead.js). The road runs north from an invented point in
@@ -174,8 +185,9 @@ const PERIOD = { LaneBoundaries: 60, Lanes: 60, DAADataServer: 100, SichtAbsicht
     GapVehicleAhead: 60, Weather: 200, TrafficSignRecognition: 500, ParkDistanceInformation: 1000, CurrentLinkInfo: 2000, Guidance: 2000, MapData: 2000 };
 
 // A collector that has "driven" for a minute with the samples above (all of them, or only the named services):
-// what it holds at the end, and how long each traffic-light colour code lasted.
-async function simulatedDrive(only) {
+// what it holds at the end, and how long each traffic-light colour code lasted. `samples`: other samples than these.
+async function simulatedDrive(only, samples) {
+    const fed = samples || SAMPLES;
     let now = 0;
     const handlers = {}, quiet = { info() {}, warn() {} }, trail = lightTrail(), book = new Book();
     const signals = { async proxy(iface) { return { iface: iface }; },
@@ -188,9 +200,9 @@ async function simulatedDrive(only) {
     // the app's own question to the map service, asked once a second as in the app and answered from the invented map
     const ask = new MapAsk(signals, collector, quiet, { now: () => now, book: book });
     for (now = 0; now <= 60000; now += 20) {
-        Object.keys(SAMPLES).forEach(key => {
+        Object.keys(fed).forEach(key => {
             if (only && only.indexOf(key.split('|')[0]) < 0) return;
-            if (now % PERIOD[key.split('|')[0]] === 0 && handlers[key]) handlers[key](SAMPLES[key]);
+            if (now % PERIOD[key.split('|')[0]] === 0 && handlers[key]) handlers[key](fed[key]);
         });
         if (now % 1000 === 0 && ask.tick()) { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); }
     }
@@ -208,8 +220,10 @@ async function simulated(only) { return (await simulatedDrive(only)).snapshot; }
 // A downloaded map for the invented drive (every road invented): the road of the path with its lanes, a stretch
 // with arrows before a crossing with traffic lights, a side road and a stop sign. Kept in a folder of its own
 // under the system's temporary files, as the app keeps it in its data folder. Returns what the map says along
-// the path (for the picture) and the lines of the Map data page.
-function inventedMap(ahead) {
+// the path (for the picture) and the lines of the Map data page. Three lanes each way, as the invented camera sees
+// the road. `kind` 'plain': a small road instead, with no lane count on the map and one side road, as most roads
+// without paint are mapped. `kind` 'fewer': two lanes each way, where the invented camera is sure of three.
+function inventedMap(ahead, kind) {
     const os = require('os');
     const osm = require('../apps/road_sight/osm'), mm = require('../apps/road_sight/mapmatch'), { Maps } = require('../apps/road_sight/maps');
     const o = ahead.origin, k = Math.cos(o[1] * Math.PI / 180), line = ahead.line, s0 = ahead.s || 0;
@@ -221,10 +235,13 @@ function inventedMap(ahead) {
     const way = (id, tags, pts) => ({ type: 'way', id: id, geometry: pts.map(degrees), tags: tags });
     const node = (id, tags, s) => Object.assign({ type: 'node', id: id, tags: tags }, degrees(at(s)));
     const end = Math.min(line.len, s0 + 420);
-    const reply = { elements: [
-        way(1, { highway: 'secondary', lanes: '4' }, along(Math.max(0, s0 - 40), s0 + 40)),
-        way(2, { highway: 'secondary', 'lanes:forward': '3', 'lanes:backward': '2', 'turn:lanes:forward': 'left|through|through;right' }, along(s0 + 40, s0 + 90)),
-        way(3, { highway: 'secondary', lanes: '4' }, along(s0 + 90, end)),
+    const all = kind === 'fewer' ? '4' : '6';
+    const reply = kind === 'plain' ? { elements: [
+        way(1, { highway: 'unclassified' }, along(Math.max(0, s0 - 40), end)),
+        way(4, { highway: 'residential' }, leave(s0 + 70, Math.PI / 2, 90))] } : { elements: [
+        way(1, { highway: 'secondary', lanes: all }, along(Math.max(0, s0 - 40), s0 + 40)),
+        way(2, { highway: 'secondary', 'lanes:forward': '3', 'lanes:backward': '3', 'turn:lanes:forward': 'left|through|through;right' }, along(s0 + 40, s0 + 90)),
+        way(3, { highway: 'secondary', lanes: all }, along(s0 + 90, end)),
         way(4, { highway: 'residential' }, leave(s0 + 40, -Math.PI / 2, 90)),
         way(5, { highway: 'tertiary', lanes: '2' }, across(s0 + 90, 110)),
         way(6, { highway: 'residential' }, leave(s0 + 150, -Math.PI / 2, 90)),
@@ -281,13 +298,17 @@ async function main() {
     // rounded models, as the head unit's own renderer draws them
     const shot = (name, snapshot, page, details, smooth, map, row, more) => {
         const cv = new Canvas(1600, 520), steady = new Steady(), ahead = (snapshot === snap || more) && map !== false ? drive.ahead : null;
-        // the memory has seen this moment for a second and a half before the frame that is drawn: the map's
-        // line is believed only after it has agreed with the camera for a while, and the road then grows into the distance
-        // (each of these frames counts as a new message from the car, or the road users would be taken as lost)
+        const road = more && more.ahead ? more.ahead : ahead, osm = more && more.osm ? more.osm : null;
+        // the memory has seen this moment for a second and a half before the frame that is drawn: the road grows into
+        // the distance, and lanes fade in (each of these frames counts as a new message from the car, or the road users
+        // would be taken as lost). It is shown the downloaded map as the page shows it (view.js): the map's lanes for
+        // this stretch, and the map's lane row where the navigation shows none
         if (page === 0) for (let at = 3482, i = 1; at < 5000; at += 66, i++) {
             const picture = build(snapshot);
             if (row === false && picture.nav) picture.nav.row = null;
-            steady.update(Object.assign(picture, { ahead: ahead, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
+            if (osm && osm.row && !(picture.nav && picture.nav.row)) picture.nav = Object.assign({}, picture.nav, { row: osm.row });
+            picture.laid = osm && osm.road && !(more && more.mapFirst === false) ? osm.road : null;
+            steady.update(Object.assign(picture, { ahead: road, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
         }
         draw(cv, Object.assign({ snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 5000, trail: snapshot === snap ? drive.trail : [],
             steady: steady, details: details !== false, smooth: smooth === true, ahead: ahead, asked: ahead ? ahead.asked : null, navLanes: row !== false }, more));
@@ -314,7 +335,21 @@ async function main() {
     const own = inventedOwn(made, 5000), byReceiver = inventedWhere(made, 5000, 'receiver');
     shot('scene-own-road', noRoute, 0, false, true, true, true, { ahead: own.road, osm: own.osm });
     shot('mapdata-own', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { ahead: own.road, mapData: () => own.status, where: () => byReceiver });
+    // the map first (0.9.3). The small print of the details view says where the road drawn is from; and with a map
+    // that has fewer lanes than the camera is sure of, that the camera's lanes are drawn instead
+    shot('details-map-road', noRoute, 0, true, true, true, true, { osm: made.osm });
+    const fewer = inventedMap(drive.ahead, 'fewer');
+    shot('details-camera-sure', noRoute, 0, true, true, true, true, { osm: fewer.osm });
+    // a road without paint: the car reports no line and no lane, the map has the road with no lane count, and the
+    // road is drawn from the map with the road users the camera sees on it; the same moment with the map first
+    // switched off (the picture up to 0.9.2); and its small print
+    const quiet = await simulatedDrive(null, Object.assign({}, SAMPLES, cameraUsers(QUIET)));
+    const noPaint = quiet.snapshot.filter(svc => ['Guidance', 'LaneBoundaries', 'Lanes', 'DAADataServer', 'SichtAbsicht'].indexOf(svc.name) < 0);
+    const small = inventedMap(quiet.ahead, 'plain'), smallOwn = inventedOwn(small, 5000);
+    shot('scene-no-paint', noPaint, 0, false, true, true, true, { ahead: smallOwn.road, osm: smallOwn.osm });
+    shot('scene-no-paint-off', noPaint, 0, false, true, true, true, { ahead: smallOwn.road, osm: smallOwn.osm, mapFirst: false });
+    shot('details-no-paint', noPaint, 0, true, true, true, true, { ahead: smallOwn.road, osm: smallOwn.osm });
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
-module.exports = { SAMPLES, simulated, simulatedDrive, inventedMap, inventedOwn, inventedWhere };
+module.exports = { SAMPLES, QUIET, cameraUsers, simulated, simulatedDrive, inventedMap, inventedOwn, inventedWhere };

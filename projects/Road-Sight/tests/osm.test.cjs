@@ -276,18 +276,23 @@ test('what the picture takes from it: the lanes here as a lane row, the rows fur
     const tile = osm.open(osm.slim(town(), KEY, 1)), places = pathPlaces(), roads = new mm.Roads([tile], places[0]), found = mm.match(roads, mm.lineOf(roads.lay(places)));
     let v = mm.view(found, 100);
     assert.deepEqual([v.row.lanes.length, v.row.car, v.row.source, v.row.how, v.row.plate], [2, null, 'map', 'half of 4', true]);
+    // the whole road here, for the picture that is drawn from the map first: four lanes in all are two each way
+    assert.deepEqual([v.road.n, v.road.against, v.road.middle, v.road.guess, v.road.oneway, v.road.how], [2, 2, 0, false, false, 'half of 4']);
+    assert.ok(Math.abs(v.road.len - 180) <= 8, 'and for how far: ' + v.road.len);
     assert.deepEqual(v.row.lanes[0], { take: [], other: [], on: false, info: 'NONE' });
     assert.equal(v.row.next.length, 1, 'the row with arrows before the lights is the next one'); assert.ok(Math.abs(v.row.next[0].toGo - 180) <= 8);
     assert.deepEqual(v.row.next[0].lanes.map(l => l.take), [['LEFT'], ['STRAIGHT_ON'], ['STRAIGHT_ON', 'RIGHT']]);
     assert.deepEqual(v.things.map(t => t.kind + ' ' + t.side + ' ' + Math.round(t.x / 10) * 10), ['road right 80'], 'within 260 m: the side road');
     v = mm.view(found, 300);
     assert.deepEqual([v.row.lanes.length, v.row.plate, v.row.next.length], [3, true, 0]); assert.deepEqual(v.row.lanes[2].take, ['STRAIGHT_ON', 'RIGHT']);
+    assert.deepEqual([v.road.n, v.road.against, v.road.guess], [3, 2, false], 'three forward, two backward, as mapped');
     assert.deepEqual(v.things.map(t => t.kind).sort(), ['light', 'road', 'road'], 'the crossing with its lights; the sign 280 m on is beyond what is drawn');
     assert.deepEqual(mm.view(found, 300, 300).things.map(t => t.kind).sort(), ['light', 'road', 'road', 'yield']);
     v = mm.view(found, 450); assert.deepEqual([v.row.lanes.length, v.row.plate], [1, false], 'no arrows here or ahead: lanes, but no plate');
     // the car's place on the path not known: the lanes of the path's beginning, and nothing placed ahead
     v = mm.view(found, null); assert.equal(v.row.lanes.length, 2); assert.deepEqual(v.things, []);
-    assert.deepEqual(mm.view(null, 10), { row: null, things: [], lanes: null });
+    assert.equal(v.road, null, 'and no road to lay out: which stretch the car is on is not known');
+    assert.deepEqual(mm.view(null, 10), { row: null, things: [], lanes: null, road: null });
 });
 
 test('the map in the running app: nothing is fetched until it is allowed and asked for; then the squares round the car; and no place is ever shown', () => {
@@ -296,7 +301,7 @@ test('the map in the running app: nothing is fetched until it is allowed and ask
     const fetch = (key, day, opts, done) => { fetched.push(key); pending.push(() => done(null, osm.slim(key === KEY ? town() : { elements: [] }, key, day), { wire: 1000, ms: 300 })); return { destroy() {} }; };
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => clock, fetch: fetch, uplink: () => 'uplink ready', reach: (opts, done) => done(null, { status: 200, ms: 120 }) });
     const road = roadOf(100), run = seconds => { for (let i = 0; i < seconds; i++) { clock += 1000; maps.tick(road); pending.splice(0).forEach(p => p()); } };
-    assert.deepEqual(maps.look(road), { row: null, things: [], lanes: null }, 'no map yet: nothing');
+    assert.deepEqual(maps.look(road), { row: null, things: [], lanes: null, road: null }, 'no map yet: nothing');
     run(20); assert.deepEqual(fetched, [], 'nothing is fetched by itself');
     maps.press(road); assert.match(maps.status(road).note, /switched off/); run(5); assert.deepEqual(fetched, []);
     // allowed, and asked for: the car's square first, then the rings round it
@@ -326,7 +331,7 @@ test('the map in the running app: nothing is fetched until it is allowed and ask
     // while driving nothing more is fetched, unless that is switched on: then the squares the path leads into
     const elsewhere = Object.assign(roadOf(50), { origin: [20.4, 10.4], key: 'path-2' });
     fetched.length = 0; for (let i = 0; i < 12; i++) { clock += 1000; maps.tick(elsewhere); pending.splice(0).forEach(p => p()); }
-    assert.deepEqual(fetched, []); assert.deepEqual(maps.look(elsewhere), { row: null, things: [], lanes: null });
+    assert.deepEqual(fetched, []); assert.deepEqual(maps.look(elsewhere), { row: null, things: [], lanes: null, road: null });
     settings.mapFetch = true; for (let i = 0; i < 12; i++) { clock += 1000; maps.tick(elsewhere); pending.splice(0).forEach(p => p()); }
     assert.deepEqual(fetched, ['208_408']); settings.mapOnline = false; fetched.length = 0;
     const third = Object.assign(roadOf(50), { origin: [20.8, 10.8], key: 'path-3' });
@@ -334,7 +339,7 @@ test('the map in the running app: nothing is fetched until it is allowed and ask
     assert.deepEqual(fetched, [], 'not when map downloads are switched off');
     // removing the map: asked for twice
     maps.remove(); assert.match(maps.status(road).note, /Press again/); assert.equal(maps.status(road).squares, 122);
-    maps.remove(); assert.equal(maps.status(road).squares, 0); assert.deepEqual(maps.look(road), { row: null, things: [], lanes: null });
+    maps.remove(); assert.equal(maps.status(road).squares, 0); assert.deepEqual(maps.look(road), { row: null, things: [], lanes: null, road: null });
     clock += 60000; maps.remove(); clock += 60000; maps.remove(); assert.match(maps.status(road).note, /Press again/, 'two presses far apart are two first presses');
     // a path without the road's course (the map service has not sent its shape), and no position of the car's own: nothing to do, said plainly
     settings.mapOnline = true; maps.press({ line: null, origin: null, key: '', s: null }); assert.match(maps.status(null).note, /not known yet/);
@@ -431,7 +436,7 @@ test('the map in the running app with the car\'s own position: the squares are f
     clock += 1000; assert.equal(maps.own(spot(300, 300, 0, clock), clock, 0), null); assert.equal(maps.ownWhy, 'the car is on no road of this map');
     clock += 1000; assert.equal(maps.own(spot(90000, 90000, 0, clock), clock, 0), null); assert.equal(maps.ownWhy, 'the square the car is in is not on the head unit');
     clock += 1000; assert.equal(maps.own(null, clock, 0), null); assert.equal(maps.ownWhy, 'the car\'s position is not known');
-    assert.deepEqual(maps.look(Object.assign({}, road)), { row: null, things: [], lanes: null }, 'a road that is no longer the one worked out says nothing');
+    assert.deepEqual(maps.look(Object.assign({}, road)), { row: null, things: [], lanes: null, road: null }, 'a road that is no longer the one worked out says nothing');
     // while driving, with that switched on, the square the car has come into is fetched by its position
     fetched.length = 0; settings.mapFetch = true; const away = spot(90000, 90000, 0, clock);
     for (let i = 0; i < 12; i++) { clock += 1000; maps.tick(none, away); pending.splice(0).forEach(p => p()); }
@@ -511,6 +516,7 @@ test('the Map data page says how things stand, and the drive view draws what the
     for (const want of ['MAP DATA', 'The map is in use.', 'no uplink', 'the map server was not reached: getaddrinfo ENOTFOUND', '1 square, ', 'the app can write to its data folder',
         'from the navigation: the road\'s course arrives (39 points)', 'lies in 1 square, 1 on the head unit', 'the car\'s place on it is known', 'lanes mapped for',
         'the car\'s own position is not read (switched off in the settings)', '"Get map" fetches the 12 nearest squares', '"Remove map", pressed twice', 'arrows on 1 stretch', '5 side roads, 1 traffic light, 1 stop sign, 1 give-way sign',
+        'the map is drawn first; the camera overrides it only when sure',
         'OpenStreetMap contributors']) assert.ok(page.indexOf(want) >= 0, want + ' in ' + page);
     assert.ok(!/\d{1,3}\.\d{4,}/.test(page) && page.indexOf('200_400') < 0, 'no place on the page');
     // the words the owner read as paint on the road are gone from this page: no "line", and no button called "More lines"

@@ -1195,6 +1195,22 @@ function navText(m) {
     }
     // where the road's course is from when the navigation sends none: the downloaded map, by the car's own position (maps.own)
     if (r && r.own) rows.push('road ahead: worked out from the downloaded map and the car\'s position' + (r.line && r.s !== null && r.s !== undefined ? ', ' + Math.round(r.line.len - r.s) + ' m of it' : ''));
+    // the road itself, from 0.9.3: the downloaded map's lanes here, and whether they are the road drawn or the camera's
+    // are, with what the camera saw (m.laidOut, from steady.js)
+    const o = m.laidOut, lanes = k => k + (k === 1 ? ' lane' : ' lanes');
+    if (o) {
+        const has = lanes(o.n) + ' your way' + (o.guess ? ' (the usual: the map gives no count)' : '') + (o.oneway ? ', one-way' : ', ' + o.against + ' against') + (o.middle ? ', ' + o.middle + ' between' : '');
+        // short rows: a row that does not fit the picture is cut in its middle
+        if (o.used) {
+            rows.push('road from the map: ' + has);
+            rows.push('car in lane ' + (o.car + 1) + ' of ' + o.n + ' from the left, ' + o.how);
+            if (o.blind) rows.push('no lines seen: the car is taken to be in the middle of its lane');
+            if (o.doubt) rows.push((o.unsure ? 'the map stays (camera not sure): ' : 'the map stays for now: ') + o.doubt);
+        } else {
+            rows.push('road from the camera: ' + o.why);
+            rows.push(o.past ? 'the two agree again: the map\'s lanes return in a moment' : 'the map has ' + has + ' here');
+        }
+    }
     // the navigation's lane row as sent, and what the drive view makes of it (m.guided, from steady.js)
     if (n && n.row) {
         const g = m.guided;
@@ -1205,7 +1221,9 @@ function navText(m) {
         // the rows further along the route, with the stretch each holds for as sent (length, and distance to the destination)
         list(n.row.next).forEach((r, i) => rows.push(fromMap ? 'then, in ' + one(r.toGo) + ' m: ' + rowText(r)
             : 'then: ' + nextText(r) + ' (length ' + one(r.len) + ', ' + one(r.toGo) + ' to go; this row ' + one(n.row.len) + ', ' + one(n.row.toGo) + ')'));
-        if (g) rows.push(g.used ? 'lane row drawn: +' + g.added + (g.added === 1 ? ' lane' : ' lanes') + ' your way, car in lane ' + (g.car + 1) + ' of ' + n.row.lanes.length + ' from the left, ' + g.how
+        // where the map's lanes are the road, a row adds no lane: its arrows go onto the lanes drawn, where it has one for each
+        if (g && o && o.used) { if (!fromMap || !g.used) rows.push(g.used ? 'lane row: its arrows are on the map\'s lanes' : 'lane row: no arrows on the road: ' + g.why); }
+        else if (g) rows.push(g.used ? 'lane row drawn: +' + g.added + (g.added === 1 ? ' lane' : ' lanes') + ' your way, car in lane ' + (g.car + 1) + ' of ' + n.row.lanes.length + ' from the left, ' + g.how
             : 'lane row not drawn: ' + g.why);
     }
     if (n) list(n.laneSignals).forEach(t => rows.push(t));

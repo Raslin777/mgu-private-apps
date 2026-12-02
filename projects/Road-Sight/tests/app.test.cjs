@@ -348,6 +348,7 @@ test('main: background collects without a screen; buttons page, filter and log; 
     timers[0].fn(); assert.equal(bg.asked().asked, 0); assert.equal(bg.asked().state, 'waiting for the path');
     assert.equal(settings.get('mapRoad'), true, 'drawing from the map is on unless switched off');
     assert.equal(settings.get('navLanes'), true, 'so is drawing the navigation\'s lane row');
+    assert.equal(settings.get('mapFirst'), true, 'and the downloaded map is drawn first unless that is switched off');
     settings.set('mapAsk', false); timers[0].fn(); assert.equal(bg.asked().state, 'switched off');
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);
@@ -359,7 +360,7 @@ test('the settings can be opened: the screen lists the button the app kit opens 
     // screen from a button named BTN_SETTINGS (in its own apps the last one), and the app did not list it.
     const shown = spec.settings.filter(s => !s.hidden);
     assert.ok(shown.length >= 9, 'the app has settings to show');
-    for (const key of ['mapOnline', 'mapFetch', 'osmDraw', 'mapAsk', 'navLanes']) assert.ok(shown.some(s => s.key === key && s.type === 'bool' && s.label), key);
+    for (const key of ['mapOnline', 'mapFetch', 'osmDraw', 'mapFirst', 'mapAsk', 'navLanes']) assert.ok(shown.some(s => s.key === key && s.type === 'bool' && s.label), key);
     const ids = spec.screens[0].buttons.map(b => b[0]);
     assert.equal(ids[ids.length - 1], 'BTN_SETTINGS', 'last, as in the kit\'s own apps');
     assert.equal(spec.screens[0].buttons[ids.length - 1][1], 'Settings');

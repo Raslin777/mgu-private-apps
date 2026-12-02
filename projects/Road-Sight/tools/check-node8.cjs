@@ -79,7 +79,7 @@ async function run() {
     ['MAP', 'The map answers.', '7 ShapePoints', '14 points (marked both)'].forEach(expected => assert.ok(page.texts.some(t => t.text === expected), expected));
     // the downloaded map (invented): slimmed, kept, laid onto the path, drawn into the drive view and listed on the Map data page
     const made = require(path.join(__dirname, 'preview.cjs')).inventedMap(drive.ahead);
-    assert.strictEqual(made.osm.row.lanes.length, 2); assert.strictEqual(made.osm.row.next.length, 1); assert.strictEqual(made.osm.row.source, 'map');
+    assert.strictEqual(made.osm.row.lanes.length, 3); assert.strictEqual(made.osm.row.next.length, 1); assert.strictEqual(made.osm.row.source, 'map');
     assert.deepStrictEqual(made.osm.things.map(t => t.kind).sort(), ['light', 'road', 'road', 'road', 'road', 'stop']);
     const withMap = stubCanvas(), mapPage = stubCanvas(), noRoute = road.filter(svc => svc.name !== 'Guidance');
     view.draw(withMap, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: new Steady(), details: false, ahead: drive.ahead, osm: made.osm });
@@ -103,8 +103,26 @@ async function run() {
     assert.ok(ownPage.texts.some(t => /^worked out from this map and the car's position/.test(t.text)) && !ownPage.texts.some(t => /\d{1,3}\.\d{4,}/.test(t.text)), 'the page says where the road is from, and no place');
     view.draw(ownView, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: new Steady(), details: false, ahead: own.road, osm: own.osm });
     assert.ok(ownView.calls.filter(c => c[0] === 'quad').length > 200);
+    // 0.9.3: the map first. The downloaded map's lanes are the road drawn: three each way here, the car's own side
+    // where the camera measures it, and the small print says so
+    assert.deepStrictEqual([made.osm.road.n, made.osm.road.against, made.osm.road.guess], [3, 3, false]);
+    const firstMemory = new Steady(), firstView = stubCanvas(), kindsOf = memory => memory.lanes.map(l => l.kind + (l.map ? '*' : '')).sort().join(' ');
+    view.draw(firstView, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: firstMemory, details: true, ahead: drive.ahead, osm: made.osm });
+    assert.strictEqual(kindsOf(firstMemory), 'oncoming oncoming* oncoming* same same same');
+    ['road from the map: 3 lanes your way, 3 against', 'car in lane 2 of 3 from the left, by the road\'s end on the left'].forEach(expected => assert.ok(firstView.texts.some(t => t.text === expected), expected));
+    // a road without paint: the car reports no line and no lane, the map has the road with no lane count. The road is
+    // drawn from the map, one lane each way; with the map first switched off nothing of the road is drawn, as up to 0.9.2
+    const quiet = await preview.simulatedDrive(null, Object.assign({}, preview.SAMPLES, preview.cameraUsers(preview.QUIET)));
+    const noPaint = quiet.snapshot.filter(svc => ['Guidance', 'LaneBoundaries', 'Lanes', 'DAADataServer', 'SichtAbsicht'].indexOf(svc.name) < 0);
+    const bare = preview.inventedOwn(preview.inventedMap(quiet.ahead, 'plain'), 5000), bareMemory = new Steady(), offMemory = new Steady(), bareView = stubCanvas(), offView = stubCanvas();
+    assert.deepStrictEqual([bare.osm.road.n, bare.osm.road.against, bare.osm.road.guess, bare.osm.row], [1, 1, true, null]);
+    view.draw(bareView, { snapshot: noPaint, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: [], steady: bareMemory, details: false, ahead: bare.road, osm: bare.osm });
+    view.draw(offView, { snapshot: noPaint, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: [], steady: offMemory, details: false, ahead: bare.road, osm: bare.osm, mapFirst: false });
+    assert.strictEqual(kindsOf(bareMemory), 'oncoming* same*'); assert.strictEqual(kindsOf(offMemory), '');
+    assert.ok(bareView.calls.filter(c => c[0] === 'quad').length > offView.calls.filter(c => c[0] === 'quad').length + 20, 'the road from the map');
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
         ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length +
-        ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length + ', with the road worked out from it ' + ownView.calls.length);
+        ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length + ', with the road worked out from it ' + ownView.calls.length +
+        ', a road without paint from the map ' + bareView.calls.length + ' (map first off: ' + offView.calls.length + ')');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -68,6 +68,14 @@ map. And the Map data page says "course of the road" and "road ahead", with
 buttons named "Get map" and "Remove map" while it shows. **None of 0.9.2 has
 run on a car.**
 
+**0.9.3 puts the downloaded map first.** The owner asked for it on
+2026-12-02. Up to 0.9.2 the camera's lanes were the road, and the map added
+to them where it fitted; on a road without paint nothing was drawn. From
+0.9.3 the downloaded map's lanes are the road that is drawn, and the camera
+overrides them only where it is sure that it sees something else (see
+[The map first](#the-map-first-from-093)). **None of 0.9.3 has run on a car
+either.**
+
 ## The scene page
 
 The scene has two views. "Scene" opens it; pressed there, it changes between
@@ -331,7 +339,9 @@ when it carries oncoming traffic.
 **The navigation's map service gives an app no lane count** (see
 [What the map gives](#what-the-map-gives-from-080)). The lanes in the picture
 come from the car itself and, while route guidance shows its lane row, from
-that row (below). What the car sends:
+that row (below). **From 0.9.3, where a downloaded map has the road, its lanes
+come first** and what follows here places them or overrides them: see
+[The map first](#the-map-first-from-093). What the car sends:
 
 | Source | What it knows | Reach |
 |---|---|---|
@@ -377,7 +387,10 @@ listened to it since 0.6.0 and only listed it. It holds:
 So while the row is shown, the picture has every lane your way, however many:
 the ones the car reports, and beyond them the ones only the row has. A lane
 from the row is drawn a shade darker and at the usual width (nothing of it is
-measured), and no vehicle is pulled into it.
+measured), and no vehicle is pulled into it. From 0.9.3 this holds only where
+no downloaded map has the road. Where one has, the map's lanes are the road,
+and the row gives them its arrows where it has as many lanes (see
+[The map first](#the-map-first-from-093)).
 
 - **Which lane the car is in** comes from the navigation. Where it does not
   say, the car's own data places it: by the side on which its part of the road
@@ -773,9 +786,11 @@ What is drawn from the map:
 
 - **The road beyond the camera's reach.** From where the camera's lines end,
   the road follows the map's line, up to 240 m ahead, so a bend shows before
-  the camera sees it. The map's line is drawn only after it has turned as the
-  camera's lines do, over the camera's own reach, for more than half a
-  second. Where the two disagree, the road ends where the camera's does.
+  the camera sees it. Up to 0.9.2 the map's line was drawn only after it had
+  turned as the camera's lines do for more than half a second. From 0.9.3 it
+  is drawn at once, and from the car itself where the camera sees no line;
+  the camera overrides it where it sees at least 25 m of line that turn
+  otherwise for 1.2 seconds, and the road then ends where the camera's does.
 - **A divider**, where the map says the two directions are kept apart and the
   car's own data shows where your side of the road ends towards the traffic
   against: a yellow or double line at the edge of its last lane there, or the
@@ -846,11 +861,12 @@ someone has mapped them.
 
 **What it adds to the picture.**
 
-- **Lanes.** The lanes your way on the road you are on, as a lane row in the
-  form of the navigation's own. They are drawn the same way: the lanes the car
-  does not report are added, where the count fits what the car sees and it is
-  known which lane the car is in (the map cannot say; the app takes it from
-  where the car sees the road end).
+- **Lanes.** From 0.9.3 the map's lanes for the road you are on are the road
+  that is drawn: the lanes your way, the lanes against, a middle lane. The
+  camera places them and overrides them only when it is sure of something
+  else (see [The map first](#the-map-first-from-093)). Up to 0.9.2 the map's
+  lanes your way were added to the camera's, as a lane row, where the count
+  fitted what the car saw.
 - **Arrows.** Where the map has the arrows of the lanes, they are on the road
   and on the plate at the top left, as with the navigation's row; the rows of
   the next stretches with arrows are stacked above. Lanes without any arrow
@@ -866,7 +882,9 @@ someone has mapped them.
 
 ![The drive view with a downloaded map: a lane row without a route, a side road, a traffic light and a stop sign](preview/scene-map-data.png)
 
-The picture uses an invented town.
+The picture uses an invented town. The three lanes your way are where the
+(invented) camera measures them. Of the three against, the nearest is the one
+the car reports; the two beyond it are the map's.
 
 **How it works.** The app needs the course of the road ahead: a row of
 places, from the car onwards. There are two ways to it.
@@ -910,6 +928,126 @@ of the position services, and, for the direction, a car that has moved some
 metres. The Map data page says whether each is there.
 
 ![The drive view with the road worked out from the map](preview/scene-own-road.png)
+
+### The map first, from 0.9.3
+
+Up to 0.9.2 the lanes in the picture were the camera's. The downloaded map
+added to them only where its count fitted what the camera saw, and on a road
+without painted lines, where the camera reports no lane, nothing of the road
+was drawn. The owner asked for the reverse on 2026-12-02: the map is the
+default, and the camera overrides it only when it is sure that it sees
+something else.
+
+**The map is the road that is drawn.** For the stretch the car is on, the
+downloaded map gives the lanes your way, the lanes against, and any lane
+between the two directions (a middle lane for turning). Those are the lanes of
+the picture. A one-way road has none against.
+
+**The camera keeps what no map has:**
+
+- **where the lanes are.** The map has a count, not a shape. Your own lane
+  and each lane the car reports beside it are drawn where the camera measures
+  them, with the lines it sees. The map's other lanes lie beside those at the
+  usual width.
+- **which of the lanes the car is in** (below).
+- the look of every line it sees, every road user, and the colour of the
+  light.
+
+**A road without paint.** The camera reports no line and no lane; the map has
+the road. The road is drawn from the map with the car in the middle of its
+lane, and the road users the camera sees stand on it.
+
+![A road without paint, drawn from the map](preview/scene-no-paint.png)
+
+The same moment with the map first switched off, which is the picture up to
+0.9.2:
+
+![The same moment with the map first switched off](preview/scene-no-paint-off.png)
+
+Both pictures use invented values and an invented road.
+
+**Where the map gives no lane count** (most small roads: see "What it can and
+cannot know"), the usual stands in: one lane each way, two on a motorway, one
+on any other one-way road. Such a road is drawn with its two edges and no line
+between the lanes, because nothing says a line is painted there. A line the
+camera does see is drawn. And since the map then says nothing that could be
+contradicted, every further lane the car reports is drawn at once.
+
+**When the camera overrides the map.** Three things count as seeing something
+else, and only where the map states a count:
+
+1. more lanes your way than the map has;
+2. the road's end on both sides of fewer lanes than the map has. An end is a
+   yellow or double line, the road's edge, a lane against or a hard shoulder;
+3. a lane against on a road the map has as one-way.
+
+The camera has to be sure: every lane the car reports beside its own must
+carry a certainty of 0.7 or more (the car sends one for each, from 0 to 1).
+And it has to stay so for a second and a half. Then the camera's lanes are
+drawn, as up to 0.9.2. The map's lanes return once the two have agreed again
+for a second.
+
+**Seeing fewer lanes is not seeing something else.** The camera's lines reach
+one lane to each side, and a lorry or a worn line hides more. Where the map
+has three lanes and the camera makes out one, three are drawn. The same holds
+where the car is merely sure that no lane lies beside it: that is not the
+road's end.
+
+**Which lane the car is in.** The map cannot say. The app takes, in this
+order: the navigation's lane row, where it has as many lanes as the map; the
+side on which the camera sees your side of the road end; the lanes the car
+reports beside its own, where they leave one place only; the side on which
+the car is sure no lane lies; the lane the car was last placed in, moved by
+one when the camera's own lane jumps sideways by a lane's width (a lane
+change); and with none of these, the lane furthest from the traffic against.
+The last is a guess, and the small print calls it "taken to be".
+
+**The course of the road.** The map's course is drawn from the first moment,
+from where the camera's lines end; up to 0.9.2 it had to agree with the camera
+for half a second first. Where the camera sees no line, the course is the
+map's from the car itself, so a bend on a road without paint is drawn. The
+camera overrides the course when it sees at least 25 m of line and those
+lines turn otherwise than the map's course for 1.2 seconds; the road then
+ends where the camera's does. This holds for the navigation's course and for
+the app's own alike.
+
+**A lane row adds no lane any more.** Where the map's lanes are the road, a
+lane row (the navigation's, or the map's own) only gives them its arrows, and
+only where it has as many lanes as the map has here. A row with another count
+is taken to describe the road further on: it stays on the plate, and no arrow
+of it is on the road.
+
+**What the details view says.** Its small print names where the road is from:
+
+![The details view, the road from the map](preview/details-map-road.png)
+
+- `road from the map: 3 lanes your way, 3 against`, then `car in lane 2 of 3
+  from the left, by the road's end on the left`;
+- `no lines seen: the car is taken to be in the middle of its lane`;
+- `the map stays for now: the camera sees 3 lanes your way, the map has 2`
+  while the camera has not been sure for long enough, and `the map stays
+  (camera not sure): ...` while the car's certainty is too low;
+- `road from the camera: the camera sees 3 lanes your way, the map has 2`
+  once it has overridden the map, as here with an invented map that has two
+  lanes where the invented camera is sure of three:
+
+![The details view, the camera has overridden the map](preview/details-camera-sure.png)
+
+**To switch it off:** Settings, "Draw the road from the downloaded map first
+(the camera overrides it only when it is sure)". The camera's lanes are then
+the road and the map adds to them, as up to 0.9.2. The Map data page's row
+"On it" says which of the two is in force.
+
+**What this rests on, and none of it seen on a car.** That the map has the
+right road for where the car is: on the wrong one (a service road close
+beside yours) the wrong lanes are drawn until the camera is sure of something
+else, which on a road without paint it never is. That the map's count is
+current. That the car sends a certainty with each lane beside its own in the
+form assumed. The 0.7, the second and a half, the second, the 25 m and the
+1.2 seconds are this app's first choices and have not been tuned on a road.
+Without lines the car's place across its lane is not known: the road users
+are where the camera has them, the road's edges are where a lane of the usual
+width puts them.
 
 ### Getting the map
 
@@ -993,11 +1131,15 @@ ahead is worked out from the map:
 
 - **Lane counts are mapped on main roads mostly.** In the one real square
   looked at (a suburb), 67 of 100 main roads had a lane count, 20 of 100 had
-  arrows, and side streets mostly had none. Where nothing is mapped, nothing
-  is added.
+  arrows, and side streets mostly had none. Where no count is mapped, 0.9.3
+  draws the usual, one lane each way, without a line between them; a wider
+  road of that kind is drawn too narrow until the car reports its other
+  lanes.
 - **A count, not a shape.** The map says how many lanes, not where their
   edges are. Lanes from the map are drawn at the usual width beside the ones
-  the car sees.
+  the car sees, and at the usual width around the car where it sees none.
+- **A count can be out of date or wrong.** From 0.9.3 it is drawn all the
+  same, until the camera is sure of something else.
 - **Only a total for both directions** is mapped on many two-way roads. The
   app then takes half; with an odd total it takes one lane as a middle lane
   for turning. The small print says so (`half of 4`).
@@ -1328,6 +1470,11 @@ SDK. Install the `.tgz` through MGU Store.
   cannot know".
 - **The app's own road ahead (0.9.2) follows the road, not your route.** Past
   a fork it shows the way straight on.
+- **The map first (0.9.3) has not run on a car.** The road drawn is as right
+  as the map and as the app's idea of which road the car is on. On a road
+  without paint the camera cannot correct either. When the camera counts as
+  sure, and for how long, are first choices, not tuned. It can be switched
+  off in the settings.
 - **The car's own position (0.9.2) has not been read on a car.** How four of
   its seven sources write a position was read in the head unit's software;
   whether the head unit hands them to this app is not known. The other three
@@ -1348,6 +1495,16 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.3** The downloaded map first, as the owner asked on 2026-12-02. The
+  map's lanes for the stretch the car is on (your way, against, between) are
+  the road that is drawn; the camera places them, says which one the car is
+  in, and overrides them only where it is sure of more lanes, of the road's
+  end on both sides of fewer, or of a lane against on a one-way road, for a
+  second and a half. A road without paint is drawn from the map, where up to
+  0.9.2 nothing was. The map's course of the road is drawn at once, and from
+  the car itself where the camera sees no line. A lane row gives the map's
+  lanes its arrows and adds no lane. A setting turns all of it back to
+  0.9.2. Not run on a car.
 - **0.9.2** After the owner's photo of 2026-12-01 (0.9.1, the car standing:
   the internet was reached, the navigation sent no course of the road, so
   nothing was fetched). The app reads the car's position itself: seven

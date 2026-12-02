@@ -170,7 +170,8 @@ function drawOsm(cv, st, road, where) {
         const t = m.things;
         line('Along the road', [m.matched + ' of ' + m.looked + ' m lie on roads of the map', 'lanes mapped for ' + m.lanes + ' m', 'arrows on ' + count(m.arrows, 'stretch', 'stretches')], C.text);
         line('On it', [[count(t.road || 0, 'side road', 'side roads'), count(t.light || 0, 'traffic light', 'traffic lights'), count(t.stop || 0, 'stop sign', 'stop signs'),
-            count(t.yield || 0, 'give-way sign', 'give-way signs')].join(', '), st.draw ? '' : 'drawing from the map is switched off in the settings'], C.text, 10);
+            count(t.yield || 0, 'give-way sign', 'give-way signs')].join(', '), !st.draw ? 'drawing from the map is switched off in the settings'
+            : st.first === false ? 'the camera\'s lanes are drawn, the map adds to them (a setting)' : 'the map is drawn first; the camera overrides it only when sure'], C.text, 10);
     } else line('Along the road', [st.path.line && !st.path.own && !st.path.have ? 'no square of this road is on the head unit' : 'nothing to say yet'], C.dim, 10);
     line('Download', [d.state === 'working' ? 'asking the server for a square' : d.state === 'waiting' ? 'waiting before the next square' : d.state,
         d.total ? d.done + ' fetched, ' + d.failed + ' failed, ' + d.left + ' to go, ' + megabytes(d.wire) + ' received' : '',
@@ -237,10 +238,16 @@ function draw(cv, model) {
         picture.osm = osm; picture.osmDraw = model.osmDraw !== false;
         const use = navRow ? (model.navLanes === false ? null : navRow) : mapRow;
         if (picture.nav || use) picture.nav = Object.assign({}, picture.nav, { row: use });
+        // The road itself. From 0.9.3 the downloaded map's lanes for this stretch are the road that is drawn, and the
+        // camera overrides them only where it is sure of something else (steady.js). Switched off, the camera's lanes
+        // are the road and the map only adds to them, as up to 0.9.2.
+        const laid = model.osmDraw !== false && osm && osm.road ? osm.road : null;
+        picture.laid = model.mapFirst === false ? null : laid;
         // The drive view is drawn from what the memory between frames makes of the picture; the
         // details view shows each moment as the car sent it, with every number.
         const memory = model.steady || null, seen = memory ? memory.update(picture, model.now) : null;
         picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
+        picture.laidOut = laid && model.mapFirst === false ? Object.assign({}, laid, { used: false, why: 'the map first is switched off in the settings' }) : seen ? seen.laid : null;
         if (navRow && picture.nav && !picture.nav.row) picture.nav = Object.assign({}, picture.nav, { row: navRow });
         picture.rowShown = navRow ? model.navLanes !== false : true;
         picture.guided = navRow && model.navLanes === false ? { used: false, why: 'switched off in the settings' } : seen ? seen.guided : null;

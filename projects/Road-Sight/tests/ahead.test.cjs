@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const ahead = require('../apps/road_sight/ahead');
 const { Book, Place, read, roadText, attributes, lineOf, headingAt, pointAt, speedOf, numberOf, travelOf, streetOf, pointsOf, plain, ATTRIBUTE, ID } = ahead;
-const { Steady, pathAt, slopeAt, measureLanes, FARS } = require('../apps/road_sight/steady');
+const { Steady, pathAt, slopeAt, measureLanes, FARS, TIME } = require('../apps/road_sight/steady');
 const scene = require('../apps/road_sight/scene');
 const view = require('../apps/road_sight/view');
 const services = require('../apps/road_sight/services');
@@ -354,15 +354,16 @@ test('the lane row on the screen: a plate as the cluster shows it, white arrows 
     assert.deepEqual([guessed('moving'), guessed('stopped'), guessed('parked')], [1, 1, 0]);
 });
 
-test('beyond the camera\'s reach the road follows the map\'s line, once the line has agreed with what the camera sees', () => {
+test('the road follows the map\'s course at once: beyond the camera\'s reach, and from the car itself where the camera sees no lines; the camera overrides it only when sure', () => {
     // a road that runs straight for 150 m and then bends to the left
     const bend = (from, turn) => { const pts = [[0, 0]]; let x = 0, y = 0, h = Math.PI / 2; for (let d = 0; d < 600; d += 5) { if (d >= from) h += turn * 5; x += 5 * Math.cos(h); y += 5 * Math.sin(h); pts.push([x, y]); } return lineOf([{ pts: pts, positive: true }]); };
     const straightThenLeft = bend(150, 0.004), lines = [cameraLine(0, 1.75, 'DASHED'), cameraLine(1, -1.75, 'DASHED')];
     const s = new Steady(), frames = run(s, 1000, 60, () => ({ lanes: lines, ahead: { here: null, line: straightThenLeft, s: 20 } }));
-    assert.equal(frames[3].road.far, null, 'not at once'); assert.match(frames[3].mapped.lineWhy, /being checked/); assert.equal(frames[3].depth, FARS.least);
+    // from 0.9.3 the map's course is drawn from the first picture on (up to 0.9.2 only after it had agreed with the camera for a while)
+    assert.ok(frames[0].road.far && frames[0].mapped.line, 'at once'); assert.equal(frames[0].mapped.lineWhy, ''); assert.ok(frames[3].depth > FARS.least);
     const view = frames[59], road = view.road;
-    assert.ok(road.far && view.mapped.line, 'after it has agreed for a moment');
-    assert.equal(road.far.from, road.reach); assert.equal(road.far.to, FARS.most);
+    assert.ok(road.far && view.mapped.line);
+    assert.ok(Math.abs(road.far.from - road.reach) < 0.01, 'from the end of the camera\'s reach'); assert.equal(road.far.to, FARS.most);
     assert.ok(Math.abs(pathAt(road, 100)) < 0.01, 'straight where the map is straight');
     // the bend starts 130 m ahead of the car: 60 m further on, half a turn of 0.004 a metre over 60 m is 7.2 m to the left
     assert.ok(Math.abs(pathAt(road, 190) - 7.2) < 0.6, 'to the left where the map bends left: ' + pathAt(road, 190));
@@ -371,9 +372,26 @@ test('beyond the camera\'s reach the road follows the map\'s line, once the line
     assert.equal(pathAt(road, 30), 0, 'the camera keeps the road near the car');
     assert.ok(view.depth > 200 && view.depth <= FARS.most, 'the road is drawn further: ' + view.depth);
     assert.ok(frames[20].depth > FARS.least && frames[20].depth < view.depth, 'and grows into the distance instead of jumping');
-    // a line that bends where the camera sees a straight road is not believed
-    const wrong = run(new Steady(), 1000, 60, () => ({ lanes: lines, ahead: { here: null, line: bend(0, 0.01), s: 20 } })).pop();
-    assert.equal(wrong.road.far, null); assert.match(wrong.mapped.lineWhy, /does not turn as the camera/); assert.equal(wrong.depth, FARS.least);
+    // a course that bends where the camera sees 60 m of straight road: the map stays for a moment, then the camera overrides it
+    const doubted = run(new Steady(), 1000, 60, () => ({ lanes: lines, ahead: { here: null, line: bend(0, 0.01), s: 20 } })), wrong = doubted[59];
+    assert.ok(doubted[10].road.far, 'not within the first second: the camera must be sure');
+    // (the first picture counts as one millisecond, each further one as STEP)
+    assert.equal(doubted.findIndex(f => !f.road.far), Math.ceil((TIME.farDoubt - 1) / STEP), 'after it has seen the road turn otherwise for ' + TIME.farDoubt + ' ms');
+    assert.equal(wrong.road.far, null); assert.match(wrong.mapped.lineWhy, /the camera sees the road turn otherwise than the map has it/); assert.equal(wrong.depth, FARS.least);
+    // ... but not where it sees only a few metres of line: 18 m say too little about how the road turns
+    const few = [cameraLine(0, 1.75, 'DASHED'), cameraLine(1, -1.75, 'DASHED')].map(l => Object.assign(l, { end: 18 }));
+    const kept = run(new Steady(), 1000, 60, () => ({ lanes: few, ahead: { here: null, line: bend(0, 0.004), s: 20 } })).pop();
+    assert.ok(kept.road.reach < FARS.sure && kept.road.far, 'the map\'s course stays');
+    // the camera sees no lines at all (a road without paint): the map's course is the road from the car itself
+    const blind = run(new Steady(), 1000, 30, () => ({ ahead: { here: null, line: bend(40, 0.004), s: 20 } }));
+    assert.equal(blind[0].road.far.from, 0); assert.equal(blind[29].road.far.from, 0);
+    // the bend starts 20 m ahead of the car: 60 m further on it has carried the road 7.2 m to the left
+    assert.ok(Math.abs(pathAt(blind[29].road, 80) - 7.2) < 0.6, 'the bend is drawn where the map has it: ' + pathAt(blind[29].road, 80));
+    assert.equal(pathAt(blind[29].road, 15), 0, 'straight before it');
+    // the lines come back: the place where the map takes over slides out to the end of the camera's reach, it does not jump
+    const again = run(new Steady(), 1000, 40, i => ({ lanes: i < 20 ? [] : lines, ahead: { here: null, line: straightThenLeft, s: 20 } }));
+    assert.equal(again[19].road.far.from, 0); assert.ok(again[22].road.far.from > 0 && again[22].road.far.from < 20, 'sliding: ' + again[22].road.far.from);
+    assert.ok(Math.abs(again[39].road.far.from - again[39].road.reach) < 0.01);
     // without the place on the path, or with too little line left, nothing is drawn from it
     assert.match(run(new Steady(), 1000, 20, () => ({ lanes: lines, ahead: { here: null, line: straightThenLeft, s: null } })).pop().mapped.lineWhy, /place on the path/);
     assert.match(run(new Steady(), 1000, 20, () => ({ lanes: lines, ahead: { here: null, line: straightThenLeft, s: 560 } })).pop().mapped.lineWhy, /ends too soon/);

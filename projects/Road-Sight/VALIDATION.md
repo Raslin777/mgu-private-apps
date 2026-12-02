@@ -1,14 +1,15 @@
 # Validation
 
-Version 0.9.2, 2026-12-01.
+Version 0.9.3, 2026-12-02.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 96 of 96 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read |
-| `python tools/build.py` | `dist/road_sight@0.9.2.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| `node --test tests/*.test.cjs` | 103 of 103 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read; the map's lanes laid out as the road, and a road without paint drawn from the map (0.9.3) |
+| `python tools/build.py` | `dist/road_sight@0.9.3.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| The map first (0.9.3), with invented roads and an invented camera | a road's lanes read off its tags: your way, against, between, and "the usual" where no count is mapped; **no line and no lane from the car, a road on the map:** one lane each way drawn, the car in the middle of its own, the road's two edges and no line between where the map counts no lanes, lines where it does; without the map, or with the setting off, nothing of the road is drawn, as up to 0.9.2; the camera's own lane and the neighbours it reports drawn where it measures them, the map's others beside; fewer lanes seen than the map has, without the road's end on both sides, changes nothing, however long; three lanes seen with a certainty of 0.95 where the map has two: the map's two for 1.5 s (the small print says the camera disagrees), then the camera's three, and the map's two again 1 s after the two agree; the same with a certainty of 0.65: the map's two throughout; the road's end on both sides of one lane where the map has three, and a lane against on a one-way road: the camera's after 1.5 s; no count on the map: what the car reports beyond the usual is drawn at once; the car's lane by the navigation's row, by the road's end, by its neighbours, kept from before and moved by a lane change, else taken as the lane furthest from the traffic against; a middle lane drawn between the directions; a hard shoulder the car reports kept; a row's arrows on the map's lanes where it has as many, none where it has more; a divider beyond the map's last lane; the course of the road drawn from the first picture, from the car itself without lines, given up after 1.2 s of 60 m of line turning otherwise and never on 18 m of line. **All of it with invented data: the certainty values and the times are this app's choices** |
 | How the position services write a position (0.9.2), read in the head unit's software | Packages of firmware 21-11 on the build PC, disassembled; nothing read from a car. **`Positioning` (0xFB0C)**, offered by the navigation's own program: that program checks its position against -90..90 and -180..180, sets `coordinatesValid` and copies latitude and longitude unchanged, as 64-bit floating-point degrees; without a position the flag stays false and both stay 0; the heading is brought into 0 up to 360 and not scaled; `rawPositionData` carries the same coordinate and the kind of fix (0 none, 1, 2, 3 dimensions). BMW's own app code in a preinstalled app reads the same members the same way. **`GPSData` (0xB535)**: BMW's CarPlay program reads degrees as (value - 2147483648) / 3600000, with the limits 1823483648..2471483648 and 1499483648..2795483648, the direction as 360 - value x 1.40625 (255 none), the speed as (value - 32768) / 100 m/s (65535 none). **`PositioningCAN` (0xB527)**, offered by the head unit's satellite receiver program: the same layout, written with the reverse of those sums, and all bits set where there is no fix. **`adasng.Positioning` (0xB086) and `GnssPositioning` (0xE021)**: no program of the head unit offers or reads either, in any of the ten firmware versions on the build PC (858 package files searched: for the first there is a library of generated code that no program uses for this interface, the second is named in the interface catalog only), and no permission file lets anything offer them; their scales are not established. Access: BMW's own apps declare the first three services in their manifests under the same instance names (with a getter besides, which this app does not declare), and the head unit's permission lists for apps cover all five ids |
 | What is not established by that reading | which way round `Positioning`'s heading counts (everything read fits north 0, turning right; the part that makes it was not opened); what another unit sends on `GPSData` when it has no position (the catalog's default, 2147483647 twice, is taken as "not set"); the scales of the last two services |
 | The position reader (0.9.2), with invented positions (10 degrees north, 20 east) | each form decoded, with its "no position" cases; the first source that holds a position is used and the next takes over when it stops; a kept value is good while its service is there, a message for 5 s; a source 2 km off three times running is set aside; a kept value left 150 m behind is taken as stuck; a fix wandering 9 m in a minute while standing gives no direction, nor does the step from one source to another; a direction known to be a compass direction is used at once and dropped while it does not fit the movement; one not known to be is used after three agreements with the movement, either way round, and never while driving due north; a source of unknown form is used only after one reading of it has lain within 50 m of a known source five times running, the count starting again after a miss; what the page is told holds no coordinate |
@@ -218,6 +219,11 @@ What the tests cover:
 - The built archive: current source, licences, no SDK, schema or key; the only
   manifest entries beyond the app's own are the app kit's head-unit platform
   interfaces.
+- The map first (0.9.3): the rows of the table above; that the drive view
+  with a downloaded map and no camera lines draws the road and writes nothing
+  about it; that the details view's small print names where the road is from
+  in rows short enough to be read whole; that the Map data page says which of
+  the two is drawn first; and that the setting is there, a switch, and on.
 - The car's own position (0.9.2): the rows of the table above; and that every
   member the position reader reads is subscribed and every one subscribed is
   read, that the five services are marked so that no value of theirs is kept,
@@ -229,7 +235,7 @@ factor.
 
 ## Seen on a car
 
-**Nothing of 0.9.2.** It has not been on the car.
+**Nothing of 0.9.3 or 0.9.2.** Neither has been on the car.
 
 **0.9.1 on 2026-12-01** (one photo of its Map data page, the car standing):
 the Settings tab is there and the switch set in it was kept ("map downloads
@@ -441,6 +447,22 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
+- **Version 0.9.3:** none of it has run on a car. Not seen:
+  - a road drawn from the map at all: it needs a fetched map and the car's
+    place on it, neither of which has been seen on the car (0.9.1 reached the
+    server and fetched nothing; 0.9.2 has not run);
+  - what the car sends on a road without paint: the tests assume no line, no
+    lane of BMW's scene and no lane beside. If the car goes on reporting a
+    lane there, that lane is drawn where the car has it;
+  - the certainty the car sends for the lanes beside its own, on which "the
+    camera is sure" rests: its range of 0 to 1 is from the interface catalog,
+    and no value of it has been photographed;
+  - whether 0.7, 1.5 s, 1 s, 25 m and 1.2 s are good choices: whether the map
+    is overridden when it should be, and left alone when the camera errs;
+  - how often the wrong road of the map is taken for the car's, and what the
+    picture then shows;
+  - how the picture changes where the map's count changes from one stretch to
+    the next.
 - **Version 0.9.2:** none of it has run on a car. Not seen:
   - whether the head unit lets the app subscribe to each of the five position
     services (read from its permission files and from BMW's own apps'

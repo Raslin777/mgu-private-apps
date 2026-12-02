@@ -149,4 +149,28 @@ function lanesFor(way, forward) {
     if (arrows && !arrows.some(a => a.length)) arrows = null;
     return { n: n, arrows: arrows, how: how };
 }
-module.exports = { TILE, ROADS, CONTROLS, keyOf, isKey, boxOf, around, query, slim, open, lanesFor, arrowsOf, onewayOf };
+// The whole road as the picture lays it out where the map is drawn first (from 0.9.3): the lanes the car's way, the
+// lanes against, and the lanes between the two that serve both (a middle lane for turning).
+//   n        lanes the car's way: the map's count, or the usual for the kind of road where it gives none
+//   against  lanes the other way; 0 on a one-way road
+//   middle   lanes between the two directions
+//   guess    true where `n` is only the usual: the map gives no count. One lane each way, two on a motorway.
+//   oneway   the road is driven one way only
+// Null against a one-way road: that road is not the car's.
+function layoutFor(way, forward) {
+    const along = way.one === 1 ? forward : way.one === -1 ? !forward : null, mine = lanesFor(way, forward);
+    if (along === false) return null;
+    if (along) return { n: mine.n || (way.cls === 'motorway' ? 2 : 1), against: 0, middle: 0, guess: !mine.n, how: mine.how, oneway: true };
+    const said = forward ? way.f : way.b, other = forward ? way.b : way.f;
+    let middle = way.middle || 0, against = 1;
+    if (other) against = other;
+    else if (way.lanes && said) against = Math.max(0, way.lanes - middle - said);
+    else if (way.lanes) {
+        // only the total is mapped: shared out as lanesFor() does, an odd rest leaving one lane in the middle
+        const rest = way.lanes - middle;
+        against = rest <= 1 ? 0 : Math.floor(rest / 2);
+        if (rest > 1 && rest % 2) middle++;
+    }
+    return { n: mine.n || 1, against: against, middle: Math.min(middle, 2), guess: !mine.n, how: mine.how, oneway: false };
+}
+module.exports = { TILE, ROADS, CONTROLS, keyOf, isKey, boxOf, around, query, slim, open, lanesFor, layoutFor, arrowsOf, onewayOf };

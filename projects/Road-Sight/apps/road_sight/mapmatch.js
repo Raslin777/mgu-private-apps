@@ -297,8 +297,10 @@ function along(line, p, from, to) {
 // placed ahead).
 //   row     the lanes here as a lane row (the form of the navigation's own, scene.laneRow), or null
 //   things  what stands or joins within `far` metres ahead: the same as match()'s, with `x` metres ahead
+//   road    the whole road here as the picture lays it out where the map is drawn first (osm.layoutFor), with `len`,
+//           the metres it holds for; null where the car's place is not known or lies on no road of the map
 function view(found, s, far) {
-    if (!found) return { row: null, things: [], lanes: null };
+    if (!found) return { row: null, things: [], lanes: null, road: null };
     const at = s === null || s === undefined ? 0 : s, list = found.stretches;
     const here = list.filter(st => at >= st.from && at < st.to)[0] || null;
     const rowOf = st => ({ lanes: Array.apply(null, Array(st.lanes.n)).map((u, i) => ({ take: st.lanes.arrows ? st.lanes.arrows[i] : [], other: [], on: false, info: 'NONE' })),
@@ -316,6 +318,7 @@ function view(found, s, far) {
             plate: !!here.lanes.arrows || next.length > 0 });
     }
     const things = s === null || s === undefined ? [] : found.things.filter(t => t.s - s > -8 && t.s - s < (far || 260)).map(t => Object.assign({}, t, { x: t.s - s }));
-    return { row: row, things: things, lanes: here ? here.lanes : null };
+    const laid = here && here.way && s !== null && s !== undefined ? osm.layoutFor(here.way, here.forward) : null;
+    return { row: row, things: things, lanes: here ? here.lanes : null, road: laid ? Object.assign(laid, { len: Math.round(here.to - at) }) : null };
 }
 module.exports = { Roads, match, view, follow, along, lineOf, pointAt, headingAt, flat, nameOf, wrap, NORTH, EAST, STEP, OWN_NEAR, OWN_BEHIND, OWN_MOST };
