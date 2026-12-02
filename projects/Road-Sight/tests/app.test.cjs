@@ -67,7 +67,7 @@ test('manifest declares exactly the generated services, read-only', () => {
         const s = services.find(x => x.name === name);
         assert.ok(s && s.events.concat(s.fields).indexOf(member) >= 0, name + '.' + member);
     }
-    assert.deepEqual(spec.screens[0].buttons.map(b => b[0]), ['BTN_SCENE', 'BTN_PREV', 'BTN_NEXT', 'BTN_OVERVIEW', 'BTN_LIVE', 'BTN_MORE', 'BTN_LOG']);
+    assert.deepEqual(spec.screens[0].buttons.map(b => b[0]), ['BTN_SCENE', 'BTN_PREV', 'BTN_NEXT', 'BTN_OVERVIEW', 'BTN_LIVE', 'BTN_MORE', 'BTN_LOG', 'BTN_SETTINGS']);
 });
 
 test('collector subscribes to every member, counts events and keeps the latest value', async () => {
@@ -209,7 +209,9 @@ test('main: background collects without a screen; buttons page, filter and log; 
         ui: { onClick(id, fn) { buttons[id] = fn; }, image(name, cv) { frames.push(cv); } },
         canvas() { return stubCanvas(); }, loop(state, fps, fn) { frame = fn; asked = fps; fn(); } });
     const title = () => texts(frames[frames.length - 1]);
-    for (const [id] of spec.screens[0].buttons) assert.equal(typeof buttons[id], 'function', id);
+    // every button is the app's, but Settings: the app kit opens the settings screen itself, and the app must not take that press
+    for (const [id] of spec.screens[0].buttons) if (id !== 'BTN_SETTINGS') assert.equal(typeof buttons[id], 'function', id);
+    assert.equal(buttons.BTN_SETTINGS, undefined, 'the Settings button is left to the app kit');
     assert.ok(asked >= 5, 'the scene is asked to refresh several times a second');
     // the app opens on the scene's drive view; "Scene" pressed there changes to the details view and back
     assert.equal(frames.length, 1); assert.ok(title().indexOf('Waiting for data from the car') >= 0, 'the app opens on the drive view');
@@ -269,4 +271,26 @@ test('main: background collects without a screen; buttons page, filter and log; 
     platform.emit('shutdown'); await Promise.resolve();
     assert.equal(signals.closed.length, services.length);
     assert.deepEqual(cleared, [1], 'the timer of the map question is stopped too');
+});
+
+test('the settings can be opened: the screen lists the button the app kit opens them from', () => {
+    // Up to 0.9.0 the app had settings and a settings screen in its package, and no way to it: the kit opens that
+    // screen from a button named BTN_SETTINGS (in its own apps the last one), and the app did not list it.
+    const shown = spec.settings.filter(s => !s.hidden);
+    assert.ok(shown.length >= 9, 'the app has settings to show');
+    for (const key of ['mapOnline', 'mapFetch', 'osmDraw', 'mapAsk', 'navLanes']) assert.ok(shown.some(s => s.key === key && s.type === 'bool' && s.label), key);
+    const ids = spec.screens[0].buttons.map(b => b[0]);
+    assert.equal(ids[ids.length - 1], 'BTN_SETTINGS', 'last, as in the kit\'s own apps');
+    assert.equal(spec.screens[0].buttons[ids.length - 1][1], 'Settings');
+    assert.equal(ids.filter(id => id === 'BTN_SETTINGS').length, 1);
+    assert.equal(new Set(ids).size, ids.length, 'no button twice');
+    // the kit's own word on it, where the kit is at hand: its display says the app has settings (then Settings is a
+    // tab in the header where the kit runs the screen, and a button in the bar where the head unit does)
+    const kit = path.join(__dirname, '..', '.cache', 'idrive-kit', 'kit', 'runtime', 'display.js');
+    if (fs.existsSync(kit)) {
+        const Display = require(kit).Display;
+        assert.equal(Display.prototype.hasSettings.call({ screen: spec.screens[0] }), true);
+        const without = { buttons: spec.screens[0].buttons.filter(b => b[0] !== 'BTN_SETTINGS') };
+        assert.equal(Display.prototype.hasSettings.call({ screen: without }), false, 'and without the button it says there are none: the fault of 0.9.0');
+    }
 });

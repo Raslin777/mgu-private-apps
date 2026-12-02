@@ -38,7 +38,14 @@ BMW's map service gives an app without a route: how many lanes a road has,
 the arrows in them, where side roads join, and where traffic lights and stop
 signs stand. It is off until you allow it. See
 [The downloaded map](#the-downloaded-map-openstreetmap-from-090).
-**0.9.0 has not run on a car.**
+
+**0.9.1 adds the way to the settings.** The owner looked for them on
+2026-12-01 and saw none. Up to 0.9.0 the app had its settings, and a settings
+screen in its package, and no button that opens it: every sentence of this
+guide that said "Settings" pointed at a screen that could not be reached, and
+every setting stayed at its default. 0.9.1 lists the button (see
+[Buttons](#buttons)). **Neither 0.9.0's map nor 0.9.1's Settings entry has
+been seen on a car.**
 
 ## The scene page
 
@@ -861,7 +868,9 @@ a square. No key and no account.
 1. The head unit needs the Store's internet uplink (a phone's hotspot will
    do). Other apps of this repository use the same.
 2. **Settings > Allow map downloads from OpenStreetMap.** Off by default.
-   Without it the app never opens a connection.
+   Without it the app never opens a connection. Settings is a tab at the top
+   of the screen, beside the app's name (see [Buttons](#buttons)); it needs
+   0.9.1.
 3. Open the **Map data** page (Next, twice, from the scene) and press **More
    lines**. The 12 nearest squares that are not on the head unit yet are
    fetched, the car's own first. Press again for the next 12, up to about
@@ -956,6 +965,19 @@ Also drawn with invented values.
 | Live only | hide services that have sent nothing. On the Map data page: pressed twice, removes the downloaded map |
 | More lines | next part of a long service page. On the Map data page: fetches the map round the car, or stops that |
 | Log all | write every latest value to the log |
+| Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed |
+
+**Where Settings is.** The app kit puts it in one of two places. Where the
+head unit's graphics renderer draws the page (the slim bar at the bottom, as
+on the test car), Settings is not in the bar: it is a **tab at the top of the
+screen, beside the app's name**. Touch it; or turn the controller left to the
+first place, which is that tab, and press. The settings then lie over the
+page, with Done at the top right. Without the renderer, Settings is the last
+button of the head unit's own bar, and opens the head unit's own list screen.
+This is read from the app kit's code and from its own apps, which all list
+the button the same way. It has not been seen on a car with this app.
+
+Up to 0.9.0 the button was missing and the settings could not be opened.
 
 It does not start by itself; open it from the app menu.
 
@@ -1095,6 +1117,9 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.1** The Settings entry, which was missing: up to 0.9.0 the settings
+  could not be opened, so nothing could be switched on or off, and the map
+  download of 0.9.0 could not be allowed. Nothing else changed.
 - **0.9.0** A downloaded map (OpenStreetMap), off until allowed: the lanes
   and arrows of the road you are on without a route, side roads, traffic
   lights and stop signs ahead. A Map data page with the download and a check

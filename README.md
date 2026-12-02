@@ -19,7 +19,7 @@ What we learned about the car's firmware along the way is written up under
 | Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
 | HUD Blindspot | 0.1.7 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.7) |
-| Road Sight (KAFAS viewer) | 0.9.0 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, lanes, side roads, traffic lights and stop signs from a downloaded map (OpenStreetMap). Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.0) |
+| Road Sight (KAFAS viewer) | 0.9.1 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, lanes, side roads, traffic lights and stop signs from a downloaded map (OpenStreetMap). Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.1) |
 
 These are the **published downloads**, not unreleased local builds. Look for
 **Road Sight** in the Store when looking for the KAFAS app.
@@ -216,7 +216,7 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### Road Sight (KAFAS viewer)
 
-The published **0.9.0** app listens to **61 notifications across 22 services**:
+The published **0.9.1** app listens to **61 notifications across 22 services**:
 the 15 the test car (a 2020 G12 750i) offered on its first drive, the head unit's
 own scene for the Assisted Driving View and two services of the navigation,
 which that car also sends, the route guidance, whose lane row reached the app
@@ -241,7 +241,13 @@ each moment as the car sent it, with every number. An overview reports service
 availability, event counts, rates and ages, and one page per service lists the
 latest reported values.
 
-0.9.0 adds a downloaded map, for what neither the car nor the head unit's map
+0.9.1 adds the way to the settings. Up to 0.9.0 the app had its settings and
+no button that opens them, so nothing could be switched on or off, and the
+map download of 0.9.0 could not be allowed. Settings is now a tab at the top
+of the screen, beside the app's name (or the last button of the bar, where
+the head unit draws the bar itself).
+
+0.9.0 added a downloaded map, for what neither the car nor the head unit's map
 service gives an app without a route: how many lanes the road has, the arrows
 in them, where side roads join, and where traffic lights and stop signs
 stand. The road data comes from OpenStreetMap's public server in squares of
@@ -256,9 +262,9 @@ road users ahead of the car, against ghost cars.
 
 The release includes the app package, catalog and checksums. Versions 0.1.0,
 0.4.0, 0.4.1, 0.5.1, 0.7.0 and 0.8.0 ran on the test car; 0.4.2, 0.5.0, 0.6.0,
-0.6.1 and 0.9.0 have not, and for 0.8.1 and 0.8.2 it is not known. The
+0.6.1 and 0.9.1 have not, and for 0.8.1, 0.8.2 and 0.9.0 it is not known. The
 downloaded map was tried from a PC against the real server, never from a head
-unit. The gap rests on photos, not on a measurement. No value of a map answer
+unit, and the Settings tab has not been seen on a car. The gap rests on photos, not on a measurement. No value of a map answer
 or of the navigation's lane row has been photographed on a car. Preview images use invented values. See
 the [guide, service list and validation](projects/Road-Sight/README.md).
 

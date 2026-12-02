@@ -157,12 +157,12 @@ const ask = (key, opts) => new Promise(resolve => net.fetchSquare(key, 20424, op
 test('the question to the map server: only to that server, packed answers unpacked, refusals and broken answers told apart', async () => {
     const seen = [], packed = zlib.gzipSync(Buffer.from(JSON.stringify(town())));
     let reply = () => ({ status: 200, headers: { 'content-encoding': 'gzip' }, body: [packed.slice(0, 100), packed.slice(100)] });
-    const opts = { request: fakeRequest((s, b) => reply(s, b), seen), leasePath: null, version: '0.9.0' };
+    const opts = { request: fakeRequest((s, b) => reply(s, b), seen), leasePath: null, version: '0.9.1' };
     const good = await ask(KEY, opts);
     assert.equal(good.error, null); assert.equal(good.tile.ways.length, 8); assert.equal(good.info.wire, packed.length);
     const sent = seen[0];
     assert.deepEqual([sent.settings.host, sent.settings.port, sent.settings.method, sent.settings.path], [net.HOST, 443, 'POST', '/api/interpreter']);
-    assert.equal(net.HOST, 'overpass-api.de'); assert.equal(sent.settings.headers['user-agent'], 'RoadSight/0.9.0 (iDrive app)'); assert.equal(sent.settings.lookup, undefined);
+    assert.equal(net.HOST, 'overpass-api.de'); assert.equal(sent.settings.headers['user-agent'], 'RoadSight/0.9.1 (iDrive app)'); assert.equal(sent.settings.lookup, undefined);
     assert.equal(decodeURIComponent(sent.body.replace(/^data=/, '')), osm.query(KEY), 'the question names the square and nothing else');
     assert.ok(!/cookie|authorization|referer/i.test(Object.keys(sent.settings.headers).join(' ')));
     // not packed

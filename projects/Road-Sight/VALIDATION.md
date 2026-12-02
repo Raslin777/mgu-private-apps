@@ -1,14 +1,15 @@
 # Validation
 
-Version 0.9.0, 2026-12-01.
+Version 0.9.1, 2026-12-01.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 81 of 81 pass |
+| `node --test tests/*.test.cjs` | 82 of 82 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 22 services, 61 subscriptions, 27 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road and with a downloaded map; the Map data page drawn |
-| `python tools/build.py` | `dist/road_sight@0.9.0.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| `python tools/build.py` | `dist/road_sight@0.9.1.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| The way to the settings (0.9.1) | the screen lists the button the app kit opens the settings from, last, as the kit's own apps do; the kit's own display code says of this screen that it has settings, and of the screen of 0.9.0 that it has none; the app takes no press of that button itself; the built package holds the button, the settings screen and all nine settings, and the packed kit opens the settings from that button. **Not drawn offline and not seen on a car:** the kit draws the tab and the settings itself, through the head unit's renderer |
 | The downloaded map (0.9.0), with an invented town | a square's name, edges and neighbours; the server's answer made slim (roads, lanes, arrows, lights, signs; no names) and opened again; squares written packed to the app's folder, found again, a broken one not used, only the app's own files removed; the path laid onto the roads: the right road in the right direction, never the other carriageway 8 m beside it; lanes by direction, arrows, a side road, a crossing with lights, a stop sign for the direction driven and not the one for the other; the lanes here as a lane row and the next row with arrows; nothing fetched until allowed and asked for, then 12 squares at a time, one after another; stopped when switched off; no place and no square's name on the page |
 | The downloaded map against the real server (2026-12-01, from the build PC, a suburban square in Kansas, far from the test car) | Node 8.16.2 with its own certificates makes the TLS 1.2 connection to `overpass-api.de`; the app's own request code fetched the square: 1277 roads and 98 lights and signs, 179 KB on the wire, 1.2 MB unpacked, 48 KB as kept; 27 to 38 s for the server's answer, and once no answer to the plain "are you there" question within 15 s; slimming 10 to 20 ms, laying out 20 to 30 ms, laying a path onto it 1 to 3 ms. Of 424 main roads 282 had a lane count and 84 arrows; of 1277 roads in all, 341 and 84. Paths made along real roads of the square were followed, with side roads at right angles and lights at junctions. **Not done: any of this from the head unit** |
 | The map's road ahead (0.8.0), with answers invented from the interface catalog | the app asks one question for the three links of the invented path, all nine numbers, and reads the answers: the unit of the lengths as cm off the shape points, the car 74 m into the first link (counted since the link began), traffic both ways, a divided stretch with a traffic light 631 m ahead. The drive view then draws the road's line to 240 m; the Map page lists the nine values as sent. **No value of a real answer has been seen**: on the car 0.7.0 showed that numbers 1 to 7 and 9 come back, not what they hold |
@@ -220,6 +221,11 @@ factor.
 
 **Nothing new for 0.9.0.** The downloaded map has not been on the car.
 
+**The owner's report of 2026-12-01, after 0.9.0 was published** (in words):
+"I don't see settings". Which version was open is not said. The cause is in
+the app, in every version: it listed no Settings button, and the app kit
+opens the settings screen from that button only. 0.9.1 lists it.
+
 **The owner's reports of 2026-12-01, after 0.8.1 was published** (in words;
 with 0.8.0 or 0.8.1, not said):
 
@@ -415,7 +421,12 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
-- **Version 0.9.0 has not run on a car.** For the downloaded map, not seen:
+- **Version 0.9.1:** that the Settings tab shows at the top beside the app's
+  name, opens the settings, and that a switch changed there is kept. Read
+  from the app kit's code, not seen.
+- **Version 0.9.0:** whether it ran on the car is not known. Its map download
+  could not be switched on there: no way to the settings. For the downloaded
+  map, not seen:
   - whether an app gets internet through the Store's uplink on this head unit
     (other apps of this repository do; this one never has), and whether the
     uplink's name servers answer for the map server;

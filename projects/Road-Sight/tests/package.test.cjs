@@ -34,6 +34,13 @@ test('archive holds the current source, licences and a read-only manifest, and n
         }
         for (const file of ['NOTICE.md', 'LICENSE', 'LICENSE-app-kit', 'LICENSES/MIT-app-kit.txt']) assert.ok(files.has('package/' + file), file);
         assert.ok(![...files.keys()].some(name => /node_modules\/oap-sdk|\.pem$|\.key$|schema\.json|someip-interfaces|\.exe$/.test(name)));
+        // the settings can be opened: the built screen holds the Settings button, the settings screen and every setting
+        const built = files.get('package/rhmiData/uiDescriptions/ID7/uiDescription.json').toString();
+        const spec = require('../apps/road_sight/app.json');
+        for (const name of ['BTN_SETTINGS', 'SETTINGS'].concat(spec.settings.map(x => 'SET_' + x.key.toUpperCase()))) assert.ok(built.indexOf('"' + name + '"') >= 0, name);
+        const packed = JSON.parse(files.get('package/javascript/kit/app-spec.json'));
+        assert.ok(packed.screens[0].buttons.some(b => b[0] === 'BTN_SETTINGS'), 'and the app kit is told of the button');
+        assert.ok(/ui\.comp\('BTN_SETTINGS'\)/.test(files.get('package/javascript/kit/mgu.js').toString()), 'which the packed kit opens the settings from');
         const manifest = JSON.parse(files.get('package/manifest.json'));
         const services = require('../apps/road_sight/services');
         for (const s of services) {
