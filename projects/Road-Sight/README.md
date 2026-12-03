@@ -76,6 +76,36 @@ overrides them only where it is sure that it sees something else (see
 [The map first](#the-map-first-from-093)). **None of 0.9.3 has run on a car
 either.**
 
+**0.9.4 answers three things the owner asked for on 2026-12-02.** A setting,
+"the map only": every lane, line and bend of the road is the downloaded
+map's, and the camera only says which lane the car is in and where the road
+users are (see [The map only](#the-map-only-from-094)). Distance marks on the
+road ahead, because a car labelled `70 ft` looked about 20 ft away: in the
+pictures of this guide the label is right and the picture gave no way to
+tell. Whether the report was about those pictures or about the car is not
+known (see [Distance marks](#distance-marks-from-094)). And a tidier picture (see
+[The look](#the-look-from-094)). **None of 0.9.4 has run on a car.**
+
+**0.9.5 answers two more, also of 2026-12-02.** A road user no longer leaves
+the picture the moment the camera stops reporting it: one that has been
+followed for a while is remembered, moved on along its lane, drawn
+see-through where it probably is, and is the same road user again when the
+camera reports one there (see
+[Remembered road users](#remembered-road-users-from-095)). The owner asked
+whether the car sends anything to tag a road user by, like a colour or a
+shape: it sends neither, and what it does send is listed there. And the
+drive view is lit: lamps glow, the road shows their light, vehicles stand in
+soft shade, the road's far end stands in a glow (see
+[Light](#light-from-095)). **None of 0.9.5 has run on a car.**
+
+**0.9.6 answers one more, also of 2026-12-02:** the vehicles did not look
+like vehicles. Every vehicle model is built anew, as a body with a cabin of
+glass standing on it, wheels in wheel arches, lamps that go round the
+corners, mirrors, and an outline that is no longer stepped (see
+[The models](#the-models-from-096)). They cost about twice the work per
+picture; the app watches the time a picture takes and builds them simpler
+when it is too long. **None of 0.9.6 has run on a car.**
+
 ## The scene page
 
 The scene has two views. "Scene" opens it; pressed there, it changes between
@@ -104,6 +134,8 @@ matters right now:
 - hands-off driving (while available or active) and the weather, top right;
 - how far the road user ahead is, on a plate above it, and "braking" while its
   brake lights are on;
+- distance marks in your own lane, every 50 ft or 20 m, from 0.9.4: see
+  [Distance marks](#distance-marks-from-094);
 - a green patch under the road user the cruise control follows, a red one
   under one BMW's scene warns about, a line in red for a lane warning;
 - arrows on the road towards the lane a lane change goes to;
@@ -175,11 +207,11 @@ Every time and distance above is this app's own choice. None is tuned against
 a recording from a car; see [VALIDATION.md](VALIDATION.md).
 
 **Rounded models, from 0.6.1.** The picture above shows the road users as
-rounded, smoothly lit models: a body with rounded corners and a sloping
-bonnet, a cabin of glass, wheel arches and wheels, a soft shadow underneath.
-Each is a skin of some hundred small triangles with a colour at every corner
-(`mesh.js`); blending between the corners is what makes it look smooth. The
-shapes are generic and this app's own.
+rounded, smoothly lit models. Each is made of small triangles with a colour
+at every corner (`mesh.js`); blending between the corners is what makes it
+look smooth. The shapes are generic and this app's own. The models of 0.6.1
+were one skin of some hundred triangles each; from 0.9.6 they are built in
+parts, of up to 3800 (see [The models](#the-models-from-096)).
 
 Only the head unit's graphics renderer can draw that well: the app kit's
 `mgu-renderd`, or `mgu-render` from MGU Store, a separate tool. With it the
@@ -196,6 +228,256 @@ second; without it, 8 times). The details view's small print says who draws:
 That the renderer blends the corner colours is read from its source, not
 seen on a car. The preview above is drawn on a PC by this app's own code,
 filling the triangles the way a graphics chip does.
+
+### The look, from 0.9.4
+
+The owner asked for a more polished picture. What changed in the drive view:
+
+- **Lanes against are darker road**, no longer wine-red. Red now means a
+  warning and nothing else. Your own lane is the lightest surface.
+- **The ground follows the haze.** Far things fade into the haze's colour;
+  the ground beside the road now has that same colour at the same distance.
+  Up to 0.9.3 a side road far off stood out as two light lines on dark
+  ground.
+- **A verge beside the road:** a band a little lighter than the ground along
+  each edge, so the road no longer ends in nothing.
+- **Plates and discs have a thin light rim** (the speed limit, the traffic
+  light, the lane row, the weather, hands-off driving, the road's name, the
+  distance over the car ahead), and are a little less see-through.
+- **A far side road loses its edge lines** where it is only a few pixels
+  thick.
+- The distance marks, below.
+
+The vehicle models stayed the ones of 0.6.1 (new ones came with 0.9.6).
+Nothing here changes what is drawn where: only colours, rims and the marks.
+
+### Light, from 0.9.5
+
+The owner asked for graphics that look far better than polished. The head
+unit's renderer blends colours that are partly see-through, so light can be
+drawn as light: a patch without an edge that lies over the picture. With the
+renderer the drive view now has:
+
+- **Lit models.** A surface is lit by three things instead of one: the light
+  from above (a little warm), the sky all round (cool, less of it towards
+  the ground) and what it mirrors. Paint and glass mirror the bright band of
+  the horizon, light up along their outline and carry a sharp glint. Glass is
+  dark. (The shapes stayed the ones of 0.6.1 until 0.9.6.)
+- **Lamps that glow.** Tail lamps faintly, brake lamps strongly and wider the
+  harder the braking, turn signals while lit, head lamps of a vehicle coming
+  the other way. Brake lamps redden the road behind the vehicle, head lamps
+  light it in front.
+- **Shade under every vehicle:** a wide soft one and a darker one close
+  under it, which is what makes a vehicle stand on the road.
+- **A ring of light round the vehicle the cruise control follows,** green,
+  where 0.9.4 had a green rectangle. A road user BMW warns about stands in a
+  red ring that beats.
+- **Your own lane is lit ahead of the car,** strongest in front of it and
+  gone at the lane's lines: faintly white; green as far as the vehicle ahead
+  while the cruise control follows it; blue while the car steers itself
+  (hands-off driving active). The road round your own car is lit in the same
+  colour. The colour repeats what the ring and the hands-off disc already
+  say.
+- **Your own car** has a thin band of red light across its rear, which sets
+  it apart from every other car in the picture. (From 0.9.6 the band is part
+  of the model: the strip between its tail lamps is lit.)
+- **The road's far end stands in a glow** that follows the road's bend, and
+  the picture is darker towards its left, right and lower edge.
+- **Plates** (speed limit, traffic light, lane row, road name, the distance
+  over the vehicle ahead) are like dark glass, lighter at their upper edge.
+
+Without the renderer the head unit draws by itself at 8 pictures a second,
+and none of the light is drawn: only the colours changed there (the night is
+bluer), road users have their shade (below), and a remembered one is
+fainter.
+
+The light adds no knowledge: no lamp is lit that the camera did not report,
+and the own car's band is always on because the app does not read your own
+brake lamps. The invented scene of this guide was 8190 shapes with the
+rounded models and the light in 0.9.5, where 0.9.4 had 6372 (0.9.6: 14210,
+see below). **Whether the car's renderer still draws 30 pictures a second
+with that many, and whether the light looks on the car as it does in these
+pictures, has not been seen.**
+
+### The models, from 0.9.6
+
+The owner said the cars still looked bad and asked for real 3D graphics. The
+models of 0.6.1 were one rounded skin each, with windows and lamps as colours
+of that skin. Each vehicle is now built in parts, the way a car body is:
+
+![The models close up](preview/models.png)
+
+Above: a car from behind with your own car's band of light, the same car
+from the side, and from the front. Below: a van, a lorry and a bus. The
+picture shows them several times larger than the drive view ever does; they
+are drawn by the same code.
+
+- **A body.** Seen from above it is a rectangle with rounded ends. Its side
+  bulges a little and turns in towards the sill, its shoulder line rises to
+  the rear, and its ends lean: a tail is longest at the height of the bumper.
+  The wheel arches are cut out of it.
+- **A cabin standing on the body,** narrower than it, with its sides leaning
+  in: windscreen, side windows between pillars, rear window, and on a car a
+  pane in the roof. A van's cabin is the body's own rear, a bus's is the
+  whole body, a lorry has a cab, a box and a frame under both.
+- **Wheels** with tyre, rim and spokes, standing in dark arches.
+- **Lamps that go round the corner** of the body, a strip between the tail
+  lamps, a grille and an intake at the front, a dark diffuser at the rear,
+  dark sills, door mirrors.
+- **An outline that is not stepped.** The renderer does not soften the edges
+  of triangles. The app now draws a rim about a pixel wide along every
+  outline and along the border of every pane and lamp, in the colour of the
+  edge, fading to nothing. This is what makes a small car in the distance
+  look drawn rather than cut out.
+- **Lit by what they mirror.** Every corner is lit for the direction it is
+  seen from: paint and glass mirror a bright band over the horizon, dark sky
+  above it and dark road below. That is what draws the light line along a
+  car's shoulder and the darker flank under it.
+
+**Nothing is copied from a maker's model.** The proportions are this app's
+own, and all cars are the same saloon: the camera sends a kind of road user
+and a size, and no make, no shape and no colour. Pedestrians and
+two-wheelers are the simple figures of before.
+
+**Three levels of detail.** A vehicle is built of about 750 triangles while
+it is under 38 pixels wide in the picture, about 1600 up to 100 pixels, and
+3000 to 3800 when it is larger (your own car always). The middle one has no
+spokes; the simplest also has no mirrors and no sills, and softens only its
+outline, not the borders of its panes and lamps. Nobody can see those at
+that size.
+
+**The parts are painted in a fixed order,** since the renderer has no way to
+tell which surface is in front: arch walls, wheels, body, lid, cabin, then
+the lamps and trim, each part from far to near; a lorry's frame, then box
+and cab, whichever is farther first. Where a ghost car is see-through
+(a [remembered road user](#remembered-road-users-from-095)), parts that lie
+behind one another show through one another.
+
+**What it costs, and what the app does about it.** The invented scene of
+this guide is 14210 shapes where 0.9.5 had 8190, and every corner is now
+worked out by the app before the renderer gets it. On a PC, with the Node
+8.16.2 the head unit runs, one picture takes 4.1 ms to make where 0.9.5 took
+1.9 ms. The head unit is slower than a PC by a factor nobody has measured,
+and it has 31 ms between two pictures. So the app measures (it always did:
+the small print's "... ms to make") and acts on it, every three seconds:
+
+| a picture takes | the models |
+|---|---|
+| more than 22 ms | are built one step simpler (two steps at most) |
+| less than 8 ms, a minute after the last change | go one step finer again |
+| in between | stay as they are |
+
+One step simpler costs 2.4 ms on the same PC, two steps 2.1 ms, about what
+0.9.5 took. If going finer proves too much, the next try waits twice as long
+(up to 16 minutes), so the picture does not keep changing. The small print
+of the details view says when it has happened: "..., models 1 step simpler".
+**The 22 ms and 8 ms are first choices. Whether the car needs the steps at
+all, and how the rims look when the car's renderer blends them, has not been
+seen.**
+
+Without the renderer nothing of this is drawn: the flat-sided models of
+0.6.0, as before.
+
+### Remembered road users, from 0.9.5
+
+Up to 0.9.4 a road user was gone from the picture within a second of
+leaving the camera's list. The owner found that odd, and it is: a car that
+you pass does not stop existing when it leaves the camera's view, and
+neither does the car in front of the one ahead when that one hides it.
+
+**What is remembered.** A road user of the camera's list that was shown, was
+followed for at least a second and six of the camera's lists, was not
+crossing the road, and that the camera was at least 50% sure of where it
+sends a certainty. It is remembered once two of the camera's lists in a row
+have come without it.
+
+**Where it is taken to be.** It moves on along its lane at the speed it had
+against your car when it was lost. Where BMW's scene gives your own speed, a
+change of that counts: if you speed up by 3 m/s, a remembered car falls back
+3 m a second faster. It keeps its place across the road and follows the
+road's bend. Its place is taken to be unsure by 0.8 m at first, and by 1 m
+more every second plus 12% of its speed against yours.
+
+**For how long,** which depends on why the camera may not see it:
+
+| Why | When | Kept |
+|---|---|---|
+| behind another | a nearer road user that the camera reports stands between it and the camera, wide enough to cover it and tall enough to hide it | up to 6 s |
+| out of view | it is outside the angle the camera sees | up to 12 s, or until it is 14 m behind the car's zero point |
+| not seen | it is in plain view of the camera and not in its list | 0.7 s from when it was last seen, as before 0.9.5 |
+| far | it is more than 105 m ahead | given up at once |
+
+A pedestrian or a cyclist is kept for 3.5 s at most. Any remembered road
+user is given up when its place is unsure by more than 10 m, and when a
+road user that is reported stands where it would be.
+
+**How far the camera sees to each side is not known.** The app learns it:
+the largest angle at which the camera has reported a road user, counted
+from a point 1.6 m behind the car's zero point. Until it has learnt more it
+assumes 23 degrees each side, and never more than 72.
+
+**How it is drawn.** See-through, bluish, without lamps (nobody knows what
+they show) and without a shadow, in a faint ring on the road. The less sure
+its place is, the more see-through it is and the longer the ring is along
+the road. Without the renderer it is fainter and has no ring.
+
+![Two remembered road users: one in front of the car ahead, one beside your own car](preview/scene-remembered.png)
+
+Simulated, with invented values. The camera reported two more cars for a
+second and a half and then left them out: one in front of the car ahead
+(hidden by it) and one beside your own car on the right (out of the
+camera's view).
+
+**Found again.** When the camera reports a road user under a number it was
+not following, the app looks for a remembered one that it could be: the
+same kind of thing (a vehicle for a vehicle, a motorbike only for a
+motorbike, a pedestrian only for a pedestrian), going the same way, no more
+than 0.6 m wider or narrower and 0.8 m taller or lower, and standing within
+3 m plus twice the doubt along the road and 1.5 m plus 0.3 of the doubt (at
+most 3.2 m) across it. If one fits, it is that road user: it does not fade
+in, it slides in a quarter of a second from where it was remembered to
+where it is seen, and it keeps its shade. If several fit, the nearest one
+of the same kind is taken.
+
+**What the car sends about a road user: the owner's question.** No colour
+and no shape. For each of up to 20 road users the camera's interface
+(`ObjectRecognitionFrontCamera2`) carries:
+
+- a number from 0 to 255, which the camera reuses for another road user;
+- what kind of thing it is, with a probability for each kind (pedestrian,
+  cyclist, motorbike, car, truck, other, unknown), and how sure the camera
+  is that it exists at all;
+- a box: length, width and height, each with its uncertainty;
+- where it is, how fast it moves and accelerates along and across, its
+  heading and how fast that turns, each with its uncertainty;
+- which lane it is in, how much of it is in your lane and the lanes beside,
+  and whether it is cutting in or out;
+- its brake lamps and its turn signals;
+- whether this reading was measured or predicted by the camera itself.
+
+So the tag the app uses is: kind, direction, width, height, and where the
+road user must be by now. The app also gives every road user a number of
+its own that it keeps through being lost and found again, and shows it as
+one of seven plain body shades between white and graphite. **The shade is
+not the vehicle's colour.** It tells two vehicles apart, and it shows that
+a vehicle found again is still the same one.
+
+The camera's own "predicted" mark is read from 0.9.5 and kept with the road
+user. It is not used or shown yet: its values have not been seen on a car.
+BMW's assistance computer also sends a merged list of road users with
+16-bit numbers; it is subscribed, not used for the picture, and never
+checked on a car.
+
+**In the small print of the details view,** once a road user has been
+remembered: `remembered: 2 (1 behind another, 1 out of view, 0 not seen)`
+and `found again: 3 of 4, camera view 31 deg each side`. A photo of those
+two rows after a drive says whether this works on the car. The details view
+itself draws what the car says at that moment, so a remembered road user is
+not in it.
+
+**It is a guess.** A remembered car may have braked, turned off or changed
+lane; the picture shows it going straight on at its old speed. That is why
+it is see-through. See [Limits](#limits).
 
 ### The details view
 
@@ -541,6 +823,42 @@ has no member that names the point of the road user its position refers to.
 Not changed: BMW's own scene. Where its distances count from is not known,
 and its road users are now drawn only beside and behind the car (see below).
 The scale marks at the left edge of the details view stay in metres.
+
+### Distance marks, from 0.9.4
+
+The owner's report (2026-12-02): the picture says 70 ft and it looks like
+20 ft.
+
+**The label and the picture agree; the picture is hard to read.** The drive
+view is to scale, but it is seen from 21 m behind the car and 5.4 m above
+it, so the road ahead is strongly foreshortened. Your own car, 5.3 m long,
+is 104 pixels long in the picture. A gap of 70 ft (21 m, four car lengths)
+is 168 pixels: it looks like a car length and a half. Nothing in the
+picture gave the scale, so the eye read it as 20 to 25 ft.
+
+Moving the viewpoint does not cure it. With the horizon in the picture and
+your car at the bottom, how the road is spread over the picture's height
+depends only on how far behind the car the viewpoint is. Nearer, the far
+road is squeezed into a few lines; farther, the cars hide one another. The
+display is 1600 by 520: there is little height to spread a road over.
+
+**So the road carries its own scale.** In your own lane there is a tick at
+each side every 50 ft, with the number right of the lane, and a shorter tick
+halfway between. Where the car counts in kilometres the marks are every
+20 m. They are in the same unit and count from the same point (the car's
+nose) as the number over the road user ahead: a car labelled `70 ft` stands
+between the marks for 50 and 100. They end where they would run into one
+another, or into fog.
+
+To switch them off: Settings, "Distance marks on the road ahead, in the
+car's lane".
+
+![The drive view without distance marks](preview/scene-no-marks.png)
+
+**If the 70 ft was on the car and not in these pictures,** the zero point
+above is wrong for that case, and marks do not cure that. The details view's
+small print has the number as the camera sent it beside the gap shown; one
+photo of it, standing behind a car at a distance you know, settles it.
 
 ### Ghost cars, from 0.8.0
 
@@ -1049,6 +1367,90 @@ Without lines the car's place across its lane is not known: the road users
 are where the camera has them, the road's edges are where a lane of the usual
 width puts them.
 
+### The map only, from 0.9.4
+
+The owner asked for it on 2026-12-02: a setting to take all road data from
+the downloaded map, and to use the camera only for which lane the car is in
+and where the objects and cars are.
+
+**Settings, "Road from the downloaded map only (the camera only finds the
+car's lane and the road users)".** Off unless you switch it on.
+
+![The drive view with the map only](preview/scene-map-only.png)
+
+Invented values and an invented road, as in every picture here.
+
+**From the map, and from nothing else:**
+
+- **every lane:** how many your way, how many against, a lane between the
+  directions. All are 3.5 m wide. None is the camera's, also not your own.
+- **the road's course:** its bends are the map's from the car itself. What
+  the camera's lines say about the bend is not used.
+- side roads, traffic lights and signs along it, and the lane row with its
+  arrows.
+
+**Lines by rule.** The map does not record paint, so the lines are the ones
+such a road usually has: solid at the road's two edges, dashed between two
+lanes the same way, solid between the directions. Where the car counts in
+miles and traffic drives on the right, the line between the directions is a
+double yellow one, a lane between the directions has a yellow line on each
+side, and a one-way road's left edge is yellow. Where the map gives no lane
+count, the road has its two edges and no line between, as in 0.9.3. **A line
+drawn this way is not a line the camera saw.**
+
+**From the camera:**
+
+- **which of the map's lanes the car is in,** found as with the map first:
+  the navigation's lane row, the side where your side of the road ends, the
+  lanes the car reports beside its own, the lane it was in before, and with
+  none of these the lane furthest from the traffic against;
+- **where in that lane the car stands,** and at what angle;
+- **every road user,** where the camera has it; the colour of the traffic
+  light; line warnings.
+
+**Nothing overrides the map.** With the map first, a camera that is sure of
+more lanes takes over after a second and a half. With the map only it never
+does. What it sees is named in the details view's small print and not drawn:
+
+![The details view with the map only](preview/details-map-only.png)
+
+- `map only (a setting): 2 lanes your way, 2 against`;
+- `not used (map only): the camera sees 3 lanes your way, the map has 2`.
+
+Also not drawn with the map only: a hard shoulder the car reports, a divider
+the navigation's map reports, and road under a vehicle that stands outside
+every lane.
+
+**Where the map has no road for the place, no road is drawn.** That is the
+case before a map is fetched, outside the fetched squares, and while the
+car's position is not known. The road users are still drawn, and the picture
+says why the road is missing:
+
+![The map only, where the map has no road](preview/scene-map-only-none.png)
+
+**The setting takes three others with it.** "Draw the road from the
+downloaded map first", "Draw lanes, side roads, lights and signs from the
+downloaded map" and the drawing of the road's course ahead count as on while
+it is on, whatever they are set to. The road ahead is then worked out from
+the downloaded map, and the navigation's course is used only where the
+downloaded map has none.
+
+**What it costs, none of it seen on a car:**
+
+- **The road is as right as the map.** A wrong count, a road rebuilt since,
+  or the app taking the car to be on the road beside yours: the wrong road
+  is drawn and nothing corrects it.
+- **Road users can stand beside their lane.** They are where the camera sees
+  them; the lanes are where the map and a width of 3.5 m put them. On a road
+  with wider or narrower lanes the two drift apart towards the outer lanes,
+  and in a bend the map's course and the real one differ by as much as the
+  map and the car's heading are off.
+- **The lines are a rule.** A passing zone, a turn lane's solid line, a road
+  with no centre line: the picture shows the usual instead.
+- The yellow lines are drawn where the car counts in miles and traffic
+  against is on the left, which is meant to be the United States. Elsewhere
+  every line is white, also where a country paints some yellow.
+
 ### Getting the map
 
 The map is fetched from OpenStreetMap's public query server
@@ -1475,6 +1877,35 @@ SDK. Install the `.tgz` through MGU Store.
   without paint the camera cannot correct either. When the camera counts as
   sure, and for how long, are first choices, not tuned. It can be switched
   off in the settings.
+- **The map only (0.9.4) has not run on a car.** Nothing the camera sees
+  corrects the road: it is as right as the map and as the app's idea of which
+  road the car is on. Every lane is 3.5 m wide and every line is drawn by
+  rule, not seen. Road users stand where the camera has them, so they can
+  stand beside a lane the map has put elsewhere. Without a downloaded map for
+  the place there is no road in the picture.
+- **The distance marks (0.9.4)** count from the same zero as the number over
+  the road user ahead and share its uncertainty.
+- **A remembered road user (0.9.5) is a guess that looks like a car.** It is
+  drawn where it would be if it had gone straight on in its lane at its old
+  speed, for up to 12 s beside the car and 6 s behind another vehicle. It
+  may have braked, turned off or changed lane. It is see-through for that
+  reason: never take it as proof that a space is taken, and never take its
+  absence as proof that a space is free. The times, the distances for
+  finding it again and the camera's view angle are first choices or learnt,
+  not measured. Two similar cars close together can be taken for one
+  another. None of it has run on a car.
+- **A road user's shade (0.9.5) is not its colour.** The camera sends none.
+- **The light (0.9.5)** has not been drawn by the car's renderer. It needs
+  about a quarter more triangles than 0.9.4; whether the picture stays at 30
+  a second is not known.
+- **The models (0.9.6)** have not been drawn by the car's renderer. They
+  need about 1.7 times the triangles of 0.9.5 and twice the app's own work
+  per picture; whether the head unit keeps 30 pictures a second with them is
+  not known, which is why the app steps them down by itself. The soft
+  outlines rest on the renderer blending see-through colours as read in its
+  source. All cars are one generic saloon, in whatever size the camera
+  reports: a hatchback, an SUV and a pickup all look like it. A see-through
+  ghost car shows its inner parts through one another.
 - **The car's own position (0.9.2) has not been read on a car.** How four of
   its seven sources write a position was read in the head unit's software;
   whether the head unit hands them to this app is not known. The other three
@@ -1495,6 +1926,43 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.6** The owner said on 2026-12-02 that the cars still looked bad and
+  asked for real 3D graphics. **New vehicle models** (`body.js`): a body
+  with cut-out wheel arches, a cabin of glass standing on it, wheels with
+  rims and spokes, lamps round the corners, grille, sills, mirrors; a van, a
+  bus and a lorry of their own; three levels of detail by size in the
+  picture. **Soft outlines:** a see-through rim a pixel wide along every
+  outline. **Lighting per corner** by what the surface mirrors. The own
+  car's band of light is the strip between its tail lamps. **A governor:**
+  the models are built simpler when a picture takes longer than 22 ms to
+  make. 14210 shapes in the guide's scene (0.9.5: 8190). Nothing of it has
+  run on a car.
+- **0.9.5** Two things the owner asked for on 2026-12-02. **Remembered road
+  users:** one that the camera stops reporting after it has been followed
+  for a second is kept, moved on along its lane at the speed it had, for as
+  long as there is a reason why the camera may not see it (behind another
+  vehicle: 6 s; out of the camera's view: 12 s; in plain view: 0.7 s as
+  before), drawn see-through, and found again by kind, direction, size and
+  place when the camera reports it under a new number. The camera sends no
+  colour and no shape; every road user gets a shade of its own instead, kept
+  for as long as it is followed. New small print: `remembered: ...` and
+  `found again: ...`. **Light:** with the head unit's renderer, lit models,
+  glowing lamps and their light on the road, soft shade, a ring of light
+  round the vehicle followed, the own lane lit ahead of the car, a glow at
+  the road's far end, darker picture edges, glass plates. Nothing of it has
+  run on a car.
+- **0.9.4** Three things the owner asked for on 2026-12-02. **The map only,**
+  a setting, off by default: every lane (3.5 m wide), the road's course, and
+  the lines (by rule: solid edges, dashed between lanes, solid or double
+  yellow between the directions) are the downloaded map's; the camera only
+  says which lane the car is in, where in it the car stands, and where the
+  road users are, and overrides nothing. Where the map has no road, none is
+  drawn and the picture says so. **Distance marks** in the car's lane, every
+  50 ft or 20 m, a setting, on by default: a car labelled 70 ft looked 20 ft
+  away because the picture is strongly foreshortened and showed no scale; the
+  label itself is unchanged. **The look:** lanes against are darker road
+  instead of red, the ground follows the haze, a verge beside the road, a
+  thin rim on plates and discs. Not run on a car.
 - **0.9.3** The downloaded map first, as the owner asked on 2026-12-02. The
   map's lanes for the stretch the car is on (your way, against, between) are
   the road that is drawn; the camera places them, says which one the car is

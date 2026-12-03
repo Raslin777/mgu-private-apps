@@ -120,9 +120,49 @@ async function run() {
     view.draw(offView, { snapshot: noPaint, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: [], steady: offMemory, details: false, ahead: bare.road, osm: bare.osm, mapFirst: false });
     assert.strictEqual(kindsOf(bareMemory), 'oncoming* same*'); assert.strictEqual(kindsOf(offMemory), '');
     assert.ok(bareView.calls.filter(c => c[0] === 'quad').length > offView.calls.filter(c => c[0] === 'quad').length + 20, 'the road from the map');
+    // 0.9.4: the map only (a setting). Every lane is the map's, also the ones the camera measures; the small print says
+    // so; where the map has no road for the place no road is drawn and the drive view says why. And the distance marks
+    const onlyMemory = new Steady(), onlyView = stubCanvas(), noneMemory = new Steady(), noneView = stubCanvas(), plain = stubCanvas();
+    view.draw(onlyView, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: onlyMemory, details: true, ahead: own.road, osm: made.osm, mapOnly: true, mapFirst: false, osmDraw: false });
+    assert.strictEqual(kindsOf(onlyMemory), 'oncoming* oncoming* oncoming* same* same* same*');
+    assert.ok(onlyMemory.lanes.every(l => l.wide === 3.5), 'the usual width, not the camera\'s');
+    assert.ok(onlyView.texts.some(t => t.text === 'map only (a setting): 3 lanes your way, 3 against'), 'the small print of the map only');
+    view.draw(noneView, { snapshot: noRoute, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: drive.trail, steady: noneMemory, details: false, mapOnly: true });
+    assert.strictEqual(kindsOf(noneMemory), ''); assert.ok(noneView.texts.some(t => t.text === 'Map only: the downloaded map has no road for this place'));
+    const marksOf = c => c.texts.filter(t => /^\d+ ft$/.test(t.text)).map(t => t.text);
+    assert.deepStrictEqual(marksOf(calm).slice(0, 2), ['50 ft', '100 ft']);
+    view.draw(plain, { snapshot: road, liveOnly: false, page: 0, scroll: 0, now: 5132, trail: drive.trail, steady: steady, details: false, marks: false });
+    assert.deepStrictEqual(marksOf(plain), []);
+    // 0.9.5: a road user the camera stops reporting is remembered where the camera cannot see it, drawn see-through
+    // with its light, and is the same one when the camera reports a car there again under another number
+    const keeper = new Steady(), lone = (x, id) => ({ id: id, kind: 'car', x: x, y: 3.5, dist: x, yaw: 0, len: 4.5, wid: 1.85, hgt: 1.5, tube: '', state: 'moving',
+        oncoming: false, crossing: false, speed: 12, brake: 0, flash: '', sure: null });
+    let stampNo = 0;
+    const feed = (from, frames, make) => {
+        let out = null;
+        for (let i = 0; i < frames; i++) {
+            stampNo++;
+            out = keeper.update({ lanes: [], camera: make(i), bmw: null, warned: [], lead: null, light: null, nav: null, beside: null, laneWidth: null,
+                stamps: { camera: stampNo, scene: stampNo, lanes: stampNo } }, from + i * 66);
+        }
+        return out;
+    };
+    feed(1000, 16, () => []); feed(2056, 84, i => [lone(30 - i * 0.3, 5)]);
+    const kept = feed(2056 + 84 * 66, 15, () => []);
+    assert.ok(kept.users.length === 1 && kept.users[0].held > 0 && kept.users[0].why === 'view' && kept.users[0].sure < 1, 'remembered beside the car');
+    assert.ok(/^remembered: 1 \(0 behind another, 1 out of view, 0 not seen\) \| found again: 0 of 1, camera view \d+ deg each side$/.test(kept.kept), kept.kept);
+    const ghostView = stubCanvas(), plainView = stubCanvas(), moment = { live: true, unit: 'mph', signs: [], car: { len: 5, wid: 1.9 } };
+    require(path.join(app, 'drive')).drawDrive(ghostView, moment, Object.assign({}, kept, { things: [], marks: false }), 5000, true);
+    require(path.join(app, 'drive')).drawDrive(plainView, moment, Object.assign({}, kept, { things: [], marks: false }), 5000, false);
+    assert.ok(ghostView.calls.filter(c => c[0] === 'quad').length > plainView.calls.filter(c => c[0] === 'quad').length + 300, 'drawn with its light');
+    const again = feed(2056 + 99 * 66, 2, () => [lone(kept.users[0].x - 0.3, 9)]);
+    assert.ok(again.users.length === 1 && again.users[0].held === 0 && again.users[0].found === 1 && again.users[0].tag === kept.users[0].tag && again.users[0].key === 'camera:9',
+        'found again as the same one');
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
         ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length +
         ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length + ', with the road worked out from it ' + ownView.calls.length +
-        ', a road without paint from the map ' + bareView.calls.length + ' (map first off: ' + offView.calls.length + ')');
+        ', a road without paint from the map ' + bareView.calls.length + ' (map first off: ' + offView.calls.length + '), the map only ' + onlyView.calls.length +
+        ' (no map for the place: ' + noneView.calls.length + '), ' + marksOf(calm).length + ' distance marks, one road user remembered and found again (' +
+        ghostView.calls.length + ' shapes with its light)');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

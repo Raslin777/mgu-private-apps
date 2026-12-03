@@ -40,8 +40,9 @@ const USERS = [
 ];
 const pad = (items, blank) => items.concat(new Array(20 - items.length).fill(blank));
 const stamp = { nanoseconds: 31250000, seconds: 4821, sync_state: 'KSTDTIMESTAMPSYNCSTATE_INSYNC' };
-// The camera's four lists of road users, for a list like USERS.
-function cameraUsers(users) {
+// The camera's four lists of road users, for a list like USERS. `ids`: the camera's numbers for them, where a list is
+// to carry the same numbers as another one (else 70 and on, in the list's order).
+function cameraUsers(users, ids) {
     const head = { length: 0, counter: 12, dataID: 7, cRC: 0, timestamp: stamp, eventDataQualifier: 'EVENT_DATA_AVAILABLE', numberOfObjects: users.length };
     return {
         'ObjectRecognitionFrontCamera2|ObjectPosition': Object.assign({}, head, {
@@ -49,7 +50,7 @@ function cameraUsers(users) {
             objectDimensionInfo: pad(users.map(u => ({ objectDimensionInfoInvalidFlags: 1, length: 0, width: /TRUCK/.test(u[2]) ? 2.5 : /PEDES/.test(u[2]) ? 0.6 : 1.85, heigth: /TRUCK/.test(u[2]) ? 3.4 : /PEDES/.test(u[2]) ? 1.75 : 1.5 })), { length: 0, width: 0, heigth: 0 }) }),
         'ObjectRecognitionFrontCamera2|ObjectRecognition': Object.assign({}, head, { extendedQualifier: 'NORMAL_OPERATION_MODE',
             objectRecognitionInfo: pad(users.map((u, i) => ({ statusMeasurement: 'ELEMENT_MEASURED', statusMovement: u[3], classificationType: u[2],
-                modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: 70 + i })),
+                modeLateral: 'OBJECT_FOLLOWS_DRIVING_LANE_NO_CUTTING_IN_OR_OUT', drivingTubeMapping: u[4], objectID: ids ? ids[i] : 70 + i })),
             { statusMeasurement: 'SIGNAL_UNFILLED', statusMovement: 'SIGNAL_UNFILLED', classificationType: 'SIGNAL_UNFILLED', objectID: 255 }) }),
         'ObjectRecognitionFrontCamera2|ObjectMovement': Object.assign({}, head, {
             objectMovementInfo: pad(users.map(u => ({ objectMovementInfoInvalidFlags: 0, speedAbsoluteX: u[5] * Math.cos(u[6]), speedAbsoluteY: u[5] * Math.sin(u[6]),
@@ -303,12 +304,14 @@ async function main() {
         // the distance, and lanes fade in (each of these frames counts as a new message from the car, or the road users
         // would be taken as lost). It is shown the downloaded map as the page shows it (view.js): the map's lanes for
         // this stretch, and the map's lane row where the navigation shows none
-        if (page === 0) for (let at = 3482, i = 1; at < 5000; at += 66, i++) {
-            const picture = build(snapshot);
+        // `more.first`: what the car sent until `more.until`, where a picture is to show what the memory makes of a change
+        if (page === 0) for (let at = more && more.from ? more.from : 3482, i = 1; at < 5000; at += 66, i++) {
+            const picture = build(more && more.first && at < more.until ? more.first : snapshot);
             if (row === false && picture.nav) picture.nav.row = null;
             if (osm && osm.row && !(picture.nav && picture.nav.row)) picture.nav = Object.assign({}, picture.nav, { row: osm.row });
-            picture.laid = osm && osm.road && !(more && more.mapFirst === false) ? osm.road : null;
-            steady.update(Object.assign(picture, { ahead: road, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
+            const only = !!(more && more.mapOnly);
+            picture.laid = osm && osm.road && (only || !(more && more.mapFirst === false)) ? osm.road : null;
+            steady.update(Object.assign(picture, { ahead: road, mapOnly: only, stamps: { camera: -i, scene: -i, lanes: -i } }), at);
         }
         draw(cv, Object.assign({ snapshot: snapshot, liveOnly: false, page: page, scroll: 0, now: 5000, trail: snapshot === snap ? drive.trail : [],
             steady: steady, details: details !== false, smooth: smooth === true, ahead: ahead, asked: ahead ? ahead.asked : null, navLanes: row !== false }, more));
@@ -349,6 +352,34 @@ async function main() {
     shot('scene-no-paint', noPaint, 0, false, true, true, true, { ahead: smallOwn.road, osm: smallOwn.osm });
     shot('scene-no-paint-off', noPaint, 0, false, true, true, true, { ahead: smallOwn.road, osm: smallOwn.osm, mapFirst: false });
     shot('details-no-paint', noPaint, 0, true, true, true, true, { ahead: smallOwn.road, osm: smallOwn.osm });
+    // the map only (0.9.4, a setting): every lane and line from the map, the camera placing the car and the road users;
+    // its small print with a map that has fewer lanes than the camera sees (the map stays); and no map for the place
+    shot('scene-map-only', noRoute, 0, false, true, true, true, { ahead: own.road, osm: own.osm, mapOnly: true });
+    shot('details-map-only', noRoute, 0, true, true, true, true, { osm: fewer.osm, mapOnly: true });
+    shot('scene-map-only-none', noRoute, 0, false, true, true, true, { mapOnly: true });
+    // road users drawn from memory (0.9.5): two cars the camera reported for a second and a half and then left out of
+    // its list. One is in front of the car ahead, which hides it; the other is beside the own car, where the camera
+    // does not see. Both are still drawn, see-through, where they probably are; the small print counts them
+    const SAME = 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', CAR = 'CAR_WITH_OR_WITHOUT_TRAILER';
+    const before = await simulatedDrive(null, Object.assign({}, SAMPLES, cameraUsers(USERS.concat([
+        [46, 0.3, CAR, SAME, 'OBJECT_IN_EGO_LANE', 12.6, 0.01, 'NO_BRAKING', 'NO_FLASHING'], [5.2, -3.6, CAR, SAME, 'OBJECT_IN_NEXT_LANE_RIGHT', 13.4, 0, 'NO_BRAKING', 'NO_FLASHING']]))));
+    shot('scene-remembered', snap, 0, false, true, true, true, { first: before.snapshot, from: 2690, until: 4340 });
+    shot('details-remembered', snap, 0, true, true, true, true, { first: before.snapshot, from: 2690, until: 4340 });
+    // the drive view without its distance marks (a setting)
+    shot('scene-no-marks', snap, 0, false, true, true, true, { marks: false });
+    // the vehicle models close up (0.9.6), larger than the drive view ever shows them. Above: a car from behind with the
+    // own car's band of light, the same from the side and behind, and from the front. Below: a van, a lorry, a bus
+    const mesh = require('../apps/road_sight/mesh'), sheet = new Canvas(1600, 1000);
+    sheet.fillRect(0, 0, 1600, 1000, '#0a0e15');
+    [['car', 0, 4.9, 1.9, 1.46, 1, true], ['car', 0.55, 4.9, 1.9, 1.46, 1], ['car', Math.PI - 0.6, 4.9, 1.9, 1.46, 1],
+        ['van', 0.55, 5.2, 2, 2, 1.1], ['truck', 0.5, 9.5, 2.5, 3.5, 2.1], ['bus', Math.PI - 0.55, 11, 2.5, 3.1, 2.1]].forEach((v, i) => {
+        const back = 10 * v[5], up = 2.9 * v[5], COS = Math.cos(0.24), SIN = Math.sin(0.24), cx = [267, 780, 1345][i % 3], cy = 330 + (i > 2 ? 480 : 0);
+        const project = (x, y, z) => { const dx = x + back, dz = (z || 0) - up, depth = dx * COS - dz * SIN; return depth >= 0.5 ? [cx - 1250 * y / depth, cy - 1250 * (dx * SIN + dz * COS) / depth, depth] : null; };
+        const o = { x: 0, y: 0, yaw: v[1], len: v[2], wid: v[3], hgt: v[4], brake: 1, flash: '', band: !!v[6] };
+        mesh.shadow(sheet, o, project, 0.7);
+        mesh.drawModel(sheet, mesh.modelOf(v[0], 2), o, project, [-back, 0, up], mesh.paints([228, 232, 238], [16, 22, 30], o, false), [0, 0, 0, 0]);
+    });
+    fs.writeFileSync(path.join(dir, 'models.png'), sheet.png());
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });

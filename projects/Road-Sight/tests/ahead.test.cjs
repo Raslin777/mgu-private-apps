@@ -337,7 +337,7 @@ test('the lane row on the screen: a plate as the cluster shows it, white arrows 
         next: [{ lanes: [{ take: ['STRAIGHT_ON'], other: [], on: false, info: 'NONE' }, { take: ['STRAIGHT_ON'], other: [], on: false, info: 'NONE' }, { take: [], other: ['RIGHT'], on: false, info: 'NONE' }], markers: ['DASHED', 'SOLID'], moreLeft: false, moreRight: false }] };
     const plates = cv => cv.calls.filter(c => c[0] === 'roundRect').length, shapes = cv => cv.calls.length;
     const none = draw([], {}), shown = draw([], { nav: { row: row } }), off = draw([], { nav: { row: row }, rowShown: false });
-    assert.equal(plates(shown), plates(none) + 1); assert.equal(plates(off), plates(none)); assert.equal(shapes(off), shapes(none));
+    assert.equal(plates(shown), plates(none) + 2, 'a plate and its thin rim'); assert.equal(plates(off), plates(none)); assert.equal(shapes(off), shapes(none));
     assert.ok(shapes(shown) >= shapes(none) + 1 + 5 * 2, 'at least a stem and a head for each of the five lanes: ' + (shapes(shown) - shapes(none)));
     const two = draw([], { nav: { row: Object.assign({}, row, { next: [] }) } });
     assert.ok(shapes(two) < shapes(shown), 'one row is a smaller plate than two');
@@ -346,7 +346,7 @@ test('the lane row on the screen: a plate as the cluster shows it, white arrows 
     const data = await simulatedDrive(), page = stubCanvas(), quiet = stubCanvas();
     view.draw(page, { snapshot: data.snapshot, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: data.trail, details: false, steady: new Steady() });
     view.draw(quiet, { snapshot: data.snapshot, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: data.trail, details: false, steady: new Steady(), navLanes: false });
-    assert.equal(plates(page), plates(quiet) + 1);
+    assert.equal(plates(page), plates(quiet) + 2, 'the plate and its thin rim');
     // a vehicle that stands outside every lane the car reports (a queue at a light) has road under it; one the car calls parked has not
     const lines = [cameraLine(0, 1.75, 'DASHED'), cameraLine(1, -1.75, 'SOLID')];
     const beside = state => ({ id: 5, kind: 'car', x: 20, y: 7, dist: 20, yaw: 0, len: 4.5, wid: 1.85, hgt: 1.5, tube: '', state: state, oncoming: false, crossing: false, speed: 0, brake: 0, flash: '', sure: null });

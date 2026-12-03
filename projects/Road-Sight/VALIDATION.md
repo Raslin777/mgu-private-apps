@@ -1,14 +1,20 @@
 # Validation
 
-Version 0.9.3, 2026-12-02.
+Version 0.9.6, 2026-12-02.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 103 of 103 pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models, with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read; the map's lanes laid out as the road, and a road without paint drawn from the map (0.9.3) |
-| `python tools/build.py` | `dist/road_sight@0.9.3.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| `node --test tests/*.test.cjs` | 121 of 121 pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models (0.9.6: the new ones, 14210 shapes where 0.9.5 had 8190), with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read; the map's lanes laid out as the road, and a road without paint drawn from the map (0.9.3); the map only: every lane the map's and 3.5 m wide, the small print, the note where the map has no road; the distance marks drawn, and not drawn when switched off (0.9.4) |
+| `python tools/build.py` | `dist/road_sight@0.9.6.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| Remembered road users (0.9.5), with an invented camera (`tests/keep.test.cjs`, 6 tests; also under Node 8.16.2) | **a car being passed** in the next lane, reported down to 5 m ahead and then left out of the camera's list: still drawn two seconds later, beside the car, falling back at the speed it had, less sure by the second, under a key that is no longer the camera's number, and gone once it is 14 m behind; the view angle learnt from it (about 28 degrees where 23 were assumed). **In plain view and not reported:** fading after 0.7 s as before; a lorry behind a car is not hidden by it; one followed for under a second and one crossing are not remembered. **The car in front of the one ahead:** kept while hidden (6 s, then given up; given up within a second once the one in front moves aside), and the same car, with the same tag, when reported again under another number 2.5 m further on: no fading in, a slide without a jump. **The tag:** a van of nearly the same size is taken for it; a lorry, a motorbike, a pedestrian, a car coming the other way, a car in the next lane and one 25 m off are not; the camera's number given to another road user elsewhere starts a new one; a road user reported where the remembered one would be replaces it. **The road and the own speed:** a remembered car follows a bend, and falls back 3 m in a second when the own car speeds up by 3 m/s. **The camera's "predicted" mark** is read as a name and as the number 2. The small print rows. |
+| The models (0.9.6) (`tests/mesh.test.cjs`, 9 tests) | every vehicle model in its three levels of detail is well formed (every triangle in a part, every edge naming its triangles), the same on its left as on its right, with two lamps at each end, and has more triangles the finer it is asked for; a car's wheel arches are cut out of its body; the parts are painted in their order (wheels before the body, lamps last; a lorry's cab before or after its box, whichever is farther); every outline has a see-through rim 0.8 to 1.3 px wide in the colours of its edge, and a far model only along its outline; drawn onto pixels, the own car's boot lid is light, its tail less so and darker towards the road, its panes dark and the roof beside the roof pane paint; the governor steps down above 22 ms, up again below 8 ms only after its hold, waits twice as long after a step up that failed, and the drive view then draws fewer triangles (about 13700, 8300 and 7600 in the test's scene). **Measured on the PC** (Node 8.16.2, the drive view drawn into the kit's recorder, 200 pictures each): 4.1 ms a picture, 2.4 ms one step simpler, 2.1 ms two steps; 0.9.5 the same way: 1.9 ms. The instructions for one picture are 1.7 times as long as in 0.9.5. **By eye:** `preview/models.png` and the drive-view pictures. A hairline down the middle of a van's rear window was found that way and mended; no test would have found it. No test says a model looks good. |
+| The light (0.9.5) (`tests/light.test.cjs`, 3 tests) | a model drawn see-through has every corner at the opacity asked for (from 0.9.6: or clear, along its outline) and no lit lamp; a glow, a ring and a shade are strongest inside and fully see-through at their rim; nothing is drawn where a part would be behind the viewpoint; in the drive view a reported car has shade and glowing brake lamps and a remembered one has a ring and neither; without the renderer no triangle is drawn, the remembered one has no shadow, and a road user is drawn in the shade its tag gives. **By eye:** the preview pictures, drawn on the PC with invented values. No test says a picture looks good. |
+| The map only (0.9.4, a setting), with invented roads and an invented camera | a map with two lanes each way, a camera whose own lane is 3.9 m wide with the car 0.3 m right of its middle: four lanes of 3.5 m, all the map's, laid out from the car's lane, which keeps the camera's middle; the lines by rule and not the camera's (its yellow line is not drawn): solid edges, dashed between two lanes the same way, solid between the directions; with the unit mph: a double yellow line between the directions, a yellow left edge on a one-way road, a yellow line each side of a lane between the directions; no count on the map: one lane each way, the two edges and no line, also where the camera sees a second lane (named in the small print, not drawn); no line seen: the car in the middle of its lane; the camera sure of three lanes where the map has two, for 120 pictures: the map's two throughout; no hard shoulder, no divider from the navigation's map; **no road of the map for the place: no lane and no line drawn** though the camera sees its own lane and one beside, and the road users are still there; the setting switched on while driving: the camera's lanes go; the map's course from the car itself where the camera's lines bend the other way, kept for 5 s, where the map first gives the course up; the car's angle in its lane still the camera's. On the page: the setting brings the map's road also with drawing from the map, the map first and the road's course switched off; the small-print rows; the note on the drive view where the map has no road; the Map data page's line; the two settings as switches, the map only off and the marks on. **All of it with invented data. That the camera's road users and the map's lanes fit one another on a real road is not checked by any of it** |
+| The distance marks (0.9.4) | every 50 ft where the unit is mph and every 20 m otherwise, each number at the place on the road that distance from the car's nose, right of the car's lane; a road user labelled 70 ft stands between the marks for 50 and 100; none with the setting off, without a lane of the car's own, or beyond the fog; no two numbers touch. And the cause of the owner's report in numbers: a gap of four car lengths is drawn under two car lengths long |
+| The look (0.9.4) | by eye, on the 22 preview pictures drawn on the PC with invented values. No test says a picture looks good; the tests that counted shapes were changed where a plate is now two shapes (itself and its rim) |
 | The map first (0.9.3), with invented roads and an invented camera | a road's lanes read off its tags: your way, against, between, and "the usual" where no count is mapped; **no line and no lane from the car, a road on the map:** one lane each way drawn, the car in the middle of its own, the road's two edges and no line between where the map counts no lanes, lines where it does; without the map, or with the setting off, nothing of the road is drawn, as up to 0.9.2; the camera's own lane and the neighbours it reports drawn where it measures them, the map's others beside; fewer lanes seen than the map has, without the road's end on both sides, changes nothing, however long; three lanes seen with a certainty of 0.95 where the map has two: the map's two for 1.5 s (the small print says the camera disagrees), then the camera's three, and the map's two again 1 s after the two agree; the same with a certainty of 0.65: the map's two throughout; the road's end on both sides of one lane where the map has three, and a lane against on a one-way road: the camera's after 1.5 s; no count on the map: what the car reports beyond the usual is drawn at once; the car's lane by the navigation's row, by the road's end, by its neighbours, kept from before and moved by a lane change, else taken as the lane furthest from the traffic against; a middle lane drawn between the directions; a hard shoulder the car reports kept; a row's arrows on the map's lanes where it has as many, none where it has more; a divider beyond the map's last lane; the course of the road drawn from the first picture, from the car itself without lines, given up after 1.2 s of 60 m of line turning otherwise and never on 18 m of line. **All of it with invented data: the certainty values and the times are this app's choices** |
 | How the position services write a position (0.9.2), read in the head unit's software | Packages of firmware 21-11 on the build PC, disassembled; nothing read from a car. **`Positioning` (0xFB0C)**, offered by the navigation's own program: that program checks its position against -90..90 and -180..180, sets `coordinatesValid` and copies latitude and longitude unchanged, as 64-bit floating-point degrees; without a position the flag stays false and both stay 0; the heading is brought into 0 up to 360 and not scaled; `rawPositionData` carries the same coordinate and the kind of fix (0 none, 1, 2, 3 dimensions). BMW's own app code in a preinstalled app reads the same members the same way. **`GPSData` (0xB535)**: BMW's CarPlay program reads degrees as (value - 2147483648) / 3600000, with the limits 1823483648..2471483648 and 1499483648..2795483648, the direction as 360 - value x 1.40625 (255 none), the speed as (value - 32768) / 100 m/s (65535 none). **`PositioningCAN` (0xB527)**, offered by the head unit's satellite receiver program: the same layout, written with the reverse of those sums, and all bits set where there is no fix. **`adasng.Positioning` (0xB086) and `GnssPositioning` (0xE021)**: no program of the head unit offers or reads either, in any of the ten firmware versions on the build PC (858 package files searched: for the first there is a library of generated code that no program uses for this interface, the second is named in the interface catalog only), and no permission file lets anything offer them; their scales are not established. Access: BMW's own apps declare the first three services in their manifests under the same instance names (with a getter besides, which this app does not declare), and the head unit's permission lists for apps cover all five ids |
 | What is not established by that reading | which way round `Positioning`'s heading counts (everything read fits north 0, turning right; the part that makes it was not opened); what another unit sends on `GPSData` when it has no position (the catalog's default, 2147483647 twice, is taken as "not set"); the scales of the last two services |
@@ -219,9 +225,10 @@ What the tests cover:
 - The built archive: current source, licences, no SDK, schema or key; the only
   manifest entries beyond the app's own are the app kit's head-unit platform
   interfaces.
+- The map only and the distance marks (0.9.4): the rows of the table above.
 - The map first (0.9.3): the rows of the table above; that the drive view
   with a downloaded map and no camera lines draws the road and writes nothing
-  about it; that the details view's small print names where the road is from
+  about it but the distance marks; that the details view's small print names where the road is from
   in rows short enough to be read whole; that the Map data page says which of
   the two is drawn first; and that the setting is there, a switch, and on.
 - The car's own position (0.9.2): the rows of the table above; and that every
@@ -235,7 +242,15 @@ factor.
 
 ## Seen on a car
 
-**Nothing of 0.9.3 or 0.9.2.** Neither has been on the car.
+**Nothing of 0.9.6, 0.9.5, 0.9.4, 0.9.3 or 0.9.2.** None has been on the car.
+
+**The owner's report of 2026-12-02, after 0.9.3 was published** (in words):
+"the object distance is way off it says 70ft and it's like 20ft". Whether
+that was seen on the car or in the published pictures is not said. The
+published pictures show a car labelled `70 ft`, drawn a car length and a
+half ahead: 0.9.4 is built on the reading that the report is about them.
+**If it was on the car, the zero point of the distances is wrong and 0.9.4
+does not correct it.**
 
 **0.9.1 on 2026-12-01** (one photo of its Map data page, the car standing):
 the Settings tab is there and the switch set in it was kept ("map downloads
@@ -447,6 +462,50 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
+- **Version 0.9.6:** none of it has run on a car. Not seen:
+  - how long a picture takes to make on the head unit with the new models
+    (on a PC twice as long as with 0.9.5), and so whether the app steps the
+    models down, how often, and whether 22 ms and 8 ms are the right marks;
+  - whether the car's renderer keeps 30 pictures a second with about 14200
+    shapes (0.9.5: about 8200) and instructions 1.7 times as long;
+  - the soft outlines on the car's renderer. They rest on how it blends
+    see-through corner colours, read in its source. If it blends otherwise,
+    outlines would show a light or dark fringe;
+  - whether the vehicles look right at the sizes the car reports: the model
+    is stretched to the length, width and height the camera gives.
+- **Version 0.9.5:** none of it has run on a car. Not seen:
+  - whether the camera drops a road user from its list the way the tests
+    assume (two lists without it), and what its "measured or predicted" mark
+    carries: the values come from the interface description, not from a car;
+  - how far the camera sees to each side. The app learns it from the largest
+    angle at which a road user was reported; 23 degrees is assumed until
+    then;
+  - whether BMW's scene gives the own speed in metres a second, as the
+    correction of a remembered road user's place assumes;
+  - whether 6 s, 12 s and the distances for finding a road user again suit
+    real traffic. They are first choices. Too long or too wide, and a car
+    that has gone is shown, or two cars are taken for one; too short or too
+    narrow, and little is gained over 0.9.4;
+  - the light on the car's renderer, and its frame rate with about 8200
+    shapes where 0.9.4 drew about 6400;
+  - what a road user's shade looks like across a drive: whether seven shades
+    are enough to tell neighbours apart.
+- **Version 0.9.4:** none of it has run on a car. Not seen:
+  - the map only on a road: it needs a fetched map and the car's place on
+    it, as the map first does, and neither has been seen on the car;
+  - whether road users stand in the lanes drawn: the lanes are the map's at
+    3.5 m each and follow the map's course, the road users are where the
+    camera has them. How far the two drift apart on a wide road or in a
+    bend has not been seen;
+  - whether the lines drawn by rule are the lines on the road. Nothing
+    checks them: the map used does not record paint;
+  - that the car's sign recognition gives its unit as mph on the test car's
+    roads at all times, on which the yellow lines and the marks in feet
+    rest;
+  - whether the distance marks can be read on the head unit's display at
+    arm's length: the far numbers are 11 pixels tall;
+  - whether the new colours read well on the car's display in daylight;
+  - whether the owner's 70 ft was on the car (above).
 - **Version 0.9.3:** none of it has run on a car. Not seen:
   - a road drawn from the map at all: it needs a fetched map and the car's
     place on it, neither of which has been seen on the car (0.9.1 reached the

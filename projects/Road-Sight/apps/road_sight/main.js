@@ -3,6 +3,7 @@ const mgu = require('./kit/mgu');
 const SERVICES = require('./services');
 const { Collector } = require('./collector');
 const { draw, pages } = require('./view');
+const { pace, pacing } = require('./drive');
 const { readLight, lightTrail } = require('./scene');
 const { Steady } = require('./steady');
 const { MapAsk } = require('./mapask');
@@ -16,6 +17,8 @@ const { Position } = require('./position');
 const SCENE_FPS = 8;
 const SCENE_MS = 62, SMOOTH_MS = 31, LIST_MS = 480, ASK_MS = 1000;
 const QUICK_MS = 50, SLOW_MS = 100;   // calls closer together than this: the renderer; further apart: the app itself
+// The models of the drive view (0.9.6) cost time to make. Nobody has measured how much on a car, so the app does, and
+// has them built simpler when a picture takes too long (drive.pace).
 mgu.run({
     async background(ctx) {
         // The traffic-light colour codes are followed all the time, also while the screen is closed. So is the
@@ -70,7 +73,10 @@ mgu.run({
             } catch (e) {
                 if (!failed) { failed = true; ctx.log.warn('road-sight map road: ' + String(e && e.message || e)); }
             }
-            if (r && r.line) return r;
+            // With the map only (a setting), the downloaded map's own road comes first, and the navigation's course only where
+            // the downloaded map has none for the car's place (it then still says which road of the map the car is on).
+            const only = ctx.settings.get('mapOnly') === true;
+            if (r && r.line && !only) return r;
             const pos = spot(now), own = careful(() => maps.own(pos, now, pace(now, pos)), null);
             return own ? Object.assign(r || { state: 'no path', links: 0, total: null, unit: '', byShape: false, place: null, here: null, stretches: [], sent: [], numbers: [], asked: null, offered: null }, own) : r;
         };
@@ -123,6 +129,7 @@ mgu.run({
             });
         };
         let called = 0, quick = 0, slow = 0, renderer = false;
+        const detail = pacing();
         ctx.loop('MAIN', SCENE_FPS, () => {
             const now = Date.now(), gap = now - called;
             called = now;
@@ -133,7 +140,7 @@ mgu.run({
             const cv = ctx.canvas(1600, 520);
             const ahead = background.road ? background.road(now) : null;
             const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now,
-                trail: background.trail ? background.trail() : [], steady: steady, details: details(), smooth: renderer,
+                trail: background.trail ? background.trail() : [], steady: steady, details: details(), smooth: renderer, less: detail.less,
                 asked: background.asked ? background.asked() : null, frame: frame,
                 // the map's road ahead; drawing from it and asking for it can each be switched off
                 ahead: ahead, mapRoad: ctx.settings.get('mapRoad') !== false, mapAsk: ctx.settings.get('mapAsk') !== false,
@@ -141,6 +148,10 @@ mgu.run({
                 osm: background.osm && ahead ? background.osm(ahead) : null, osmDraw: ctx.settings.get('osmDraw') !== false,
                 // ... and whether its lanes are the road drawn, the camera overriding them only when it is sure (0.9.3), or only add to the camera's
                 mapFirst: ctx.settings.get('mapFirst') !== false,
+                // ... or the only road drawn, the camera saying no more than which lane the car is in and where the road users are (0.9.4)
+                mapOnly: ctx.settings.get('mapOnly') === true,
+                // distance marks on the road ahead, in the car's lane
+                marks: ctx.settings.get('marks') !== false,
                 mapData: () => (background.mapStatus ? background.mapStatus(ahead) : null), where: () => (background.where ? background.where() : null),
                 // the lanes and arrows of the navigation's lane row, which shows while route guidance runs
                 navLanes: ctx.settings.get('navLanes') !== false });
@@ -149,7 +160,9 @@ mgu.run({
             // how long a picture takes to make and how many there are a second, for the details view's small print
             frames++; spent += Date.now() - now;
             if (now - since >= 3000) {
-                frame = Math.round(spent / frames) + ' ms to make, ' + Math.round(frames * 1000 / (now - since)) + ' a second, drawn by ' + (renderer ? 'the head unit\'s renderer' : 'the app');
+                if (renderer && view.page === 0 && !details()) pace(detail, spent / frames, now);
+                frame = Math.round(spent / frames) + ' ms to make, ' + Math.round(frames * 1000 / (now - since)) + ' a second, drawn by ' + (renderer ? 'the head unit\'s renderer' : 'the app')
+                    + (detail.less ? ', models ' + detail.less + (detail.less === 1 ? ' step' : ' steps') + ' simpler' : '');
                 frames = 0; spent = 0; since = now;
             }
             return ctx.ui.image('MAIN_GFX', cv);

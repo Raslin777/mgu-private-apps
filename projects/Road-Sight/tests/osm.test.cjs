@@ -552,7 +552,7 @@ test('the Map data page says how things stand, and the drive view draws what the
     const plates = c => of(c, 'roundRect'), model = more => Object.assign({ snapshot: [], liveOnly: false, page: 0, scroll: 0, now: 5000, trail: [], details: false, steady: new Steady() }, more);
     const bare = stubCanvas(), withMap = stubCanvas(), off = stubCanvas(), noArrows = stubCanvas();
     view.draw(bare, model({})); view.draw(withMap, model({ osm: osmView })); view.draw(off, model({ osm: osmView, osmDraw: false })); view.draw(noArrows, model({ osm: mm.view(maps.found.result, 450) }));
-    assert.equal(osmView.row.plate, true); assert.equal(plates(withMap), plates(bare) + 1 + 1, 'the plate of the map\'s row, and the signal head of the lights ahead');
+    assert.equal(osmView.row.plate, true); assert.equal(plates(withMap), plates(bare) + 2 + 1, 'the plate of the map\'s row with its rim, and the signal head of the lights ahead');
     assert.equal(plates(off), plates(bare)); assert.equal(of(off, 'quad'), of(bare, 'quad'));
     assert.equal(plates(noArrows), plates(bare), 'lanes without arrows are no plate');
     // the details view names the map's lanes and what it places ahead

@@ -187,7 +187,7 @@ class Maps {
         const keys = this._squares(road, pos), f = this.found && this.found.result, things = {};
         if (f) f.things.forEach(t => { things[t.kind] = (things[t.kind] || 0) + 1; });
         const withLanes = f ? f.stretches.reduce((n, s) => n + (s.lanes.n ? s.to - s.from : 0), 0) : 0;
-        return { allowed: this.allowed(), fetch: this.get('mapFetch') === true, draw: this.get('osmDraw') !== false, first: this.get('mapFirst') !== false, uplink: this.uplink(), reached: this.reached, trying: this.trying,
+        return { allowed: this.allowed(), fetch: this.get('mapFetch') === true, draw: this.get('osmDraw') !== false || this.get('mapOnly') === true, first: this.get('mapFirst') !== false, only: this.get('mapOnly') === true, uplink: this.uplink(), reached: this.reached, trying: this.trying,
             squares: this.store.count(), bytes: this.store.size(), written: this.written, storeError: this.store.error,
             down: this.down.status(), note: this.note,
             path: { line: !!(road && road.line), own: !!(road && road.own), points: road && road.line ? road.line.pts.length : 0, placed: !!(road && road.s !== null && road.s !== undefined),

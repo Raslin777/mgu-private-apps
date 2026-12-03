@@ -19,7 +19,7 @@ What we learned about the car's firmware along the way is written up under
 | Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
 | HUD Blindspot | 0.1.8 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.8) |
-| Road Sight (KAFAS viewer) | 0.9.3 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as rounded models, signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.3) |
+| Road Sight (KAFAS viewer) | 0.9.6 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.6) |
 
 These are the **published downloads**, not unreleased local builds. Look for
 **Road Sight** in the Store when looking for the KAFAS app.
@@ -222,7 +222,7 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### Road Sight (KAFAS viewer)
 
-The published **0.9.3** app listens to **70 notifications across 27 services**:
+The published **0.9.6** app listens to **70 notifications across 27 services**:
 the 15 the test car (a 2020 G12 750i) offered on its first drive, the head unit's
 own scene for the Assisted Driving View and two services of the navigation,
 which that car also sends, the route guidance, whose lane row reached the app
@@ -237,8 +237,9 @@ stays in the app. It does not start by itself and does not write to any
 car-side service.
 
 It opens on a drive view: the road drawn from a memory between frames, so that
-the picture stays calm. Road users are rounded, smoothly lit models where the
-head unit's graphics renderer draws the page, and flat-sided ones without it.
+the picture stays calm. Road users are lit 3D models where the head unit's
+graphics renderer draws the page (from 0.9.6 built in parts: body, cabin of
+glass, wheels, lamps), and flat-sided ones without it.
 The lanes come from the car: its own and two on each side, each with its
 direction. While route guidance shows its lane row, that row is on the screen
 as a plate, the way the instrument cluster shows it, with the rows for further
@@ -250,6 +251,32 @@ an app no lane count. A Map page lists what the map sent. A details view shows
 each moment as the car sent it, with every number. An overview reports service
 availability, event counts, rates and ages, and one page per service lists the
 latest reported values.
+
+0.9.6 builds every vehicle model anew, as the owner asked on 2026-12-02: a
+body with the wheel arches cut out of it, a cabin of glass standing on it,
+wheels with rims and spokes, lamps that go round the corners, a grille, sills
+and mirrors, and an outline that is no longer stepped. A van, a bus and a
+lorry have bodies of their own. All cars are one generic saloon, since the
+camera sends no make, no shape and no colour; no maker's model is copied. The
+models take about 1.7 times the triangles of 0.9.5 and twice the app's own
+work per picture (on a PC 4.1 ms, where 0.9.5 took 1.9 ms), so the app
+measures the time a picture takes and builds them simpler above 22 ms.
+Whether the head unit needs that step has not been seen.
+
+0.9.5 keeps a road user that the camera stops reporting. It is moved on along
+its lane and drawn see-through for as long as there is a reason why the
+camera may not see it (6 s behind another vehicle, 12 s out of the camera's
+view), and found again by kind, direction, size and place when the camera
+reports it under a new number. The camera sends nothing else to tell road
+users apart. 0.9.5 also added light: lit models, glowing lamps, soft shade,
+the own lane lit ahead of the car.
+
+0.9.4 added a setting, off by default, that draws the whole road from the
+downloaded map alone: the camera then only says which lane the car is in and
+where the road users are. It added distance marks in the car's lane, every
+50 ft or 20 m, because the strongly foreshortened picture showed no scale and
+a car labelled 70 ft looked 20 ft away, and a calmer look. 0.9.4, 0.9.5 and
+0.9.6 were published together, as 0.9.6.
 
 0.9.3 puts the downloaded map first, as the owner asked on 2026-12-02. Up to
 0.9.2 the camera's lanes were the road, and the map added to them where its
@@ -301,11 +328,12 @@ road users ahead of the car, against ghost cars.
 
 The release includes the app package, catalog and checksums. Versions 0.1.0,
 0.4.0, 0.4.1, 0.5.1, 0.7.0, 0.8.0 and 0.9.1 ran on the test car; 0.4.2, 0.5.0,
-0.6.0, 0.6.1, 0.9.2 and 0.9.3 have not, and for 0.8.1, 0.8.2 and 0.9.0 it is
+0.6.0, 0.6.1 and 0.9.2 to 0.9.6 have not, and for 0.8.1, 0.8.2 and 0.9.0 it is
 not known. With 0.9.1 the Settings tab was there and the head unit reached the
 map server once, which answered with an error of its own; no square of the
 map has been fetched on a head unit yet. The car's own position has not been
-read on a car, and no road has been drawn from the downloaded map on one. The gap rests on photos, not on a measurement. No value of a map answer
+read on a car, and no road has been drawn from the downloaded map on one. How long
+a picture with the models of 0.9.6 takes on the head unit has not been measured. The gap rests on photos, not on a measurement. No value of a map answer
 or of the navigation's lane row has been photographed on a car. Preview images use invented values. See
 the [guide, service list and validation](projects/Road-Sight/README.md).
 

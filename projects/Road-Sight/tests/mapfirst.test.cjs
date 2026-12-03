@@ -212,7 +212,9 @@ test('the drive view with a downloaded map and a camera that sees no lines: the 
     assert.deepEqual(drawn(none), [], 'no camera lines and no map: no road');
     assert.deepEqual(drawn(first), ['oncoming*', 'same*']); assert.ok(quads(first) > quads(none) + 20, 'road surface: ' + quads(first) + ' against ' + quads(none));
     assert.deepEqual(drawn(wide), ['oncoming*', 'oncoming*', 'same*', 'same*']); assert.ok(quads(wide) > quads(first));
-    assert.deepEqual(texts(first.cv).filter(t => t !== 'Waiting for data from the car'), texts(none.cv).filter(t => t !== 'Waiting for data from the car'), 'nothing is written on the drive view about it');
+    const written = s => texts(s.cv).filter(t => t !== 'Waiting for data from the car' && !/^\d+ (m|ft)$/.test(t));   // but for the distance marks in the car's lane (0.9.4)
+    assert.deepEqual(written(first), written(none), 'nothing is written on the drive view about it');
+    assert.ok(texts(first.cv).indexOf('20 m') >= 0 && texts(none.cv).indexOf('20 m') < 0, 'the marks stand in the car\'s lane, which the map gives it here');
     // switched off: the camera's lanes are the road, as up to 0.9.2; and with drawing from the map switched off altogether
     assert.deepEqual(drawn(shot({ osm: big, mapFirst: false })), []); assert.deepEqual(drawn(shot({ osm: big, osmDraw: false })), []);
     // the details view says where the road is from
