@@ -9,14 +9,51 @@ page you can
 - **upload a stock file** to see whether it is the same as the backup, and
   where it is not.
 
-**Status: built and tested on a PC only. Nothing here has run on a car.**
-See [What is not verified](#what-is-not-verified-on-a-car) before the first
-run, and `VALIDATION.md` for what was checked and a first-run checklist.
+> **This will not work if your car is tuned.** An engine control unit that has
+> been unlocked or tuned with a flashing tool refuses the read, and no backup
+> can be made. See [Tuned cars](#tuned-cars-this-will-not-work).
+
+**Status: no backup has been made on a car yet.** The app was built and
+tested on a PC. It has run once on one car, which is tuned: the control unit
+refused the first read. On a control unit that was never unlocked or tuned
+the app has not been tried. See
+[What is not verified](#what-is-not-verified-on-a-car) before the first run,
+and `VALIDATION.md` for what was checked and a first-run checklist.
 
 Written for one car: a 2020 G11/G12 750i with a Bosch MG1CS201 engine control
 unit (DME_88T0). The readable addresses were worked out from that control
-unit's own software. On other software the control unit may refuse an
+unit's stock software. On other software the control unit may refuse an
 address; the app then stops and names the address.
+
+## Tuned cars: this will not work
+
+If the engine control unit was unlocked or tuned with a flashing tool, expect
+the app to stop at the very first read, at 0.0 %, with this on the screen:
+
+```
+Asked: 23 24 80 02 80 00 0F F7   Answer: 7F 23 10 (refused: this address is not open for reading)
+```
+
+- **Seen on a tuned car** (December 2026). Its control unit had been
+  unlocked and tuned with a flashing tool. The first request was refused
+  with `7F 23 10`. Nothing was read.
+- **Why.** The stock software of this control unit allows that read; that was
+  worked out from its code. The software on a tuned control unit is no longer
+  the stock one, and an unlock made for flashing can close memory reading on
+  purpose, so that a tune cannot be read out through the diagnostic socket.
+  The control unit says no, and the app has no way round that. It does not
+  try to find one, and no setting changes it.
+- **What that means.** A tuned control unit cannot be backed up or compared
+  with this app. The stock file you got when the car was tuned stays your
+  backup.
+- **Not known.** Whether reading opens again after the control unit is
+  flashed back to stock (an unlock can stay). And whether a control unit that
+  was never unlocked answers the way its code says: that has not been tried
+  on any car.
+
+What the one run did show: the app installs and starts, the request reaches
+the engine control unit through the head unit's relay, and a short answer
+comes back framed the way the app expects.
 
 ## Read only
 
@@ -132,7 +169,7 @@ The result (not the file) is kept in memory until the app closes.
 | No answer at all at this block size | after 2 tries steps down: 4087, 2040, 1016, 504, 248, 120 bytes. If nothing gets through at any size it stops and says so |
 | Answers stop after they had been arriving | stops after 6 in a row and says so. **Carry on** resumes |
 | The relay is busy with another app's request | waits and asks again, up to 40 times in a row |
-| The control unit refuses an address (`7F 23 10`) | stops and names the address. It is not asked again by itself |
+| The control unit refuses an address (`7F 23 10`) | stops and names the address. It is not asked again by itself. At the very first address (`80028000`) this is what a tuned or unlocked control unit does: see [Tuned cars](#tuned-cars-this-will-not-work) |
 | "Answer too long" (`7F 23 14`) | steps down one block size |
 | The car moves | pauses, carries on when it stands again |
 | The diagnostic link is not there | waits for it |
@@ -158,7 +195,13 @@ Closing those apps makes the read faster and quieter.
 
 ## What is not verified on a car
 
-Everything. In particular:
+Almost everything. One run on one tuned car showed that the app starts and
+that a request reaches the control unit and is answered (with a refusal, see
+[Tuned cars](#tuned-cars-this-will-not-work)). No byte of a backup has been
+read on a car. In particular:
+
+- **Whether a control unit that was never unlocked or tuned lets itself be
+  read.** Its stock code says so. No such car has been tried.
 
 - **Whether 4 KB answers arrive.** The control unit and the gateway carry up
   to 4087 data bytes on this route according to their code. Whether the head

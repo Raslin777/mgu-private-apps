@@ -1,9 +1,34 @@
 # Validation: DME Backup 0.1.0
 
-**Nothing in this app has run on a car or a head unit.** Everything below
-was checked on a PC, against a control unit and a relay made up in the tests
-from what was read in the real ones' code. The made-up ones can only be as
-right as that reading.
+**No backup has been made on a car.** The app has run once, on one car whose
+engine control unit is tuned, and the control unit refused the first read
+(see "On the car" below). **It will not work on a tuned car.** Everything
+else below was checked on a PC, against a control unit and a relay made up
+in the tests from what was read in the real ones' code. The made-up ones can
+only be as right as that reading.
+
+## On the car (one run, December 2026)
+
+A car of the model the app was written for, with an engine control unit
+that had been unlocked and tuned with a flashing tool. App version 0.1.0,
+parked.
+
+| Looked at | Result |
+|---|---|
+| Install from the release, start, screen, buttons, Settings tab | works |
+| A request reaches the engine control unit through the head unit's relay | yes: an answer came back from unit `12` |
+| Framing of a short answer (9-byte header, unit in byte 6) | as assumed |
+| First read, `23 24 80 02 80 00 0F F7` | refused: `7F 23 10`. The app stopped at 0.0 % and named the address `80028000` |
+| Anything after the first read (long answers, pace, phone page on the car, comparison, download) | not reached |
+
+The stock software of this control unit allows that read (worked out from
+its code and replayed against its table of readable ranges). The tuned
+control unit does not. An unlock made for flashing can close memory reading
+on purpose; one flashing tool's own documentation says that its unlock does.
+The app has no way round that and does not look for one.
+
+Small flaw seen on that run: the line "This run" counts the refusal as
+"1 asked again". The request was not repeated.
 
 ## Checked on a PC
 
@@ -98,7 +123,9 @@ Parked, ignition on, other diagnostic apps closed if possible.
      the percent moving: large answers do not arrive, smaller ones do.
    - An "an answer of N bytes came where S were asked for" message: the
      framing is not as assumed. Stop, and note N and S.
-   - A refusal with a code (`7F 23 xx`) and an address: note both.
+   - A refusal with a code (`7F 23 xx`) and an address: note both. `7F 23 10`
+     at `80028000`, the very first address, is what a tuned or unlocked
+     control unit answers. The app cannot back that one up.
 3. **Stop** after a minute, then **Carry on**: the percent should continue
    from where it was.
 4. **Phone page**: scan the code with a phone on the car's hotspot. If the
