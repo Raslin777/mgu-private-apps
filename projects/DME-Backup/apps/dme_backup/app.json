@@ -1,0 +1,58 @@
+{
+ "id": "dme_backup",
+ "title": "DME Backup",
+ "description": "Reads the engine control unit's readable flash into a file, with memory reads only and the car parked, and serves a temporary phone page to download the file and to compare it with a stock file. Read only. Not car-tested.",
+ "version": "0.1.0",
+ "vendor": "Raslin777",
+ "loggingId": "DMEB",
+ "iconGlyph": "DB",
+ "screens": [
+  {
+   "name": "MAIN",
+   "kind": "canvas",
+   "title": "DME Backup",
+   "buttons": [
+    ["BTN_START", "Start"],
+    ["BTN_STOP", "Stop"],
+    ["BTN_PHONE", "Phone page"],
+    ["BTN_DELETE", "Delete backup"],
+    ["BTN_SETTINGS", "Settings"]
+   ]
+  }
+ ],
+ "signals": {
+  "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+   "_instances": "SystemFunctionsInternalTasuInst1",
+   "_methods": ["sendTasuRequest"],
+   "_broadcasts": ["sendTasuResponse"]
+  },
+  "de.bmw.infotainment.vehicle.Vehicle2": {
+   "statusCarSpeed2": "rs"
+  }
+ },
+ "settings": [
+  {
+   "key": "block",
+   "label": "Block size to begin with",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    ["auto", "Automatic (as last time, else 4087 bytes)"],
+    ["4087", "4087 bytes"],
+    ["2040", "2040 bytes"],
+    ["1016", "1016 bytes"],
+    ["504", "504 bytes"]
+   ]
+  },
+  {
+   "key": "pace",
+   "label": "Pause between two reads",
+   "type": "choice",
+   "default": "normal",
+   "options": [
+    ["normal", "Short (30 ms)"],
+    ["gentle", "Long (250 ms)"]
+   ]
+  }
+ ]
+}
