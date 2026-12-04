@@ -32,6 +32,17 @@ const OWN_TURNED = 1.2;       // radians the car may point away from it
 const OWN_SHORT = 1200;       // metres of it left ahead at which it is worked out again
 const OWN_DRIVEN = 200;       // ... once the car has driven this far along it
 const OWN_COAST_S = 2;        // seconds the place is carried on at the car's speed after the last position
+// The map for a wide area (from 0.9.7, a setting): every square whose middle lies within WIDE_M of the car's, the
+// nearest first, the squares of a block in one question (osm.BLOCK). It runs whenever nothing else is being fetched,
+// for as long as the app runs and map downloads are allowed, and goes on where it stopped the next time: what is on
+// the head unit is not fetched again. About 3400 squares in some 400 questions; the public server is shared, so it
+// takes no more than WIDE_DAY_BYTES from it in a day, and after a refusal it waits WIDE_RETRY_MS.
+const WIDE_M = 160934;                    // 100 miles
+const WIDE_RETRY_MS = 600000;
+const WIDE_DAY_BYTES = 300 * 1048576;      // as received, packed
+const WIDE_MOVED = 2;                     // squares the car may have moved before the list is made afresh round it
+const WIDE_BAD = 2;                       // times a square may fail for good before it is passed over for this run
+function apart(a, b) { const p = a.split('_').map(Number), q = b.split('_').map(Number); return Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); }
 
 class Maps {
     constructor(opts) {
@@ -40,7 +51,7 @@ class Maps {
         this.store = o.store || new Store(o.dir, o.deps);
         this.net = Object.assign({ version: o.version || '0' }, o.net);
         this.reach = o.reach || net.reach; this.uplink = o.uplink || (() => net.uplink(net.LEASE, o.deps));
-        this.down = new net.Downloader(this.store, { allowed: () => this.allowed(), log: this.log, net: this.net, now: this.now, fetch: o.fetch });
+        this.down = new net.Downloader(this.store, { allowed: () => this.allowed(), log: this.log, net: this.net, now: this.now, fetch: o.fetch, fetchBlock: o.fetchBlock });
         this.laid = null;      // the roads of the squares in use, laid out flat: { id, roads }
         this.found = null;     // the path laid onto them: { key, id, result }
         this.saved = 0; this.fetchAt = 0; this.reached = null; this.reachAt = 0; this.trying = false;
@@ -48,6 +59,10 @@ class Maps {
         this.ownLaid = null;   // the squares round the car, laid out flat: { id, roads }
         this.route = null;     // the road worked out from them: { key, line, s, at, sAt, from, on, end, found }
         this.ownWhy = ''; this.routes = 0; this.ownAt = 0; this.ownSaved = -1;
+        // the wide download: its list of squares, why it waits, what it has taken from the server today, and whether the owner stopped it
+        this.wide = null; this.wideWhy = ''; this.wideNext = 0; this.wideFailed = false; this.wideHeld = false;
+        this.wideDay = -1; this.wideBytes = 0; this.wideSeen = 0; this.wideCount = null;
+        this.wideM = typeof o.wideMetres === 'number' && o.wideMetres > 0 ? o.wideMetres : WIDE_M;   // another reach only for the tests
     }
     allowed() { return this.get('mapOnline') === true; }
     // The path's places as [longitude, latitude], from the road ahead as ahead.read() gives it.
@@ -78,6 +93,42 @@ class Maps {
             this.fetchAt = now;
             if (this.down.pending() < 4) this.down.add(this._squares(road, pos).filter(k => !this.store.has(k)).slice(0, 4), false);
         }
+        this._wide(road, pos, now);
+    }
+    // The wide download, one step: where it is switched on and nothing is being fetched, the nearest block with a
+    // square that is missing is asked for. `wideWhy` says why it waits, for the Map data page.
+    _wide(road, pos, now) {
+        if (this.get('mapWide') !== true) { this.wide = null; this.wideCount = null; this.wideWhy = ''; this.wideHeld = false; return; }
+        // what the downloads have taken from the server today
+        const day = Math.floor(now / 86400000), all = this.down.all || 0;
+        if (day !== this.wideDay) { this.wideDay = day; this.wideBytes = 0; }
+        this.wideBytes += Math.max(0, all - this.wideSeen); this.wideSeen = all;
+        if (!this.allowed()) { this.wideWhy = 'map downloads are switched off in the settings'; return; }
+        const here = this._squares(road, pos)[0];
+        if (here && (!this.wide || apart(this.wide.centre, here) > WIDE_MOVED)) { this.wide = { centre: here, keys: osm.within(here, this.wideM), at: 0 }; this.wideCount = null; }
+        const w = this.wide;
+        if (!w) { this.wideWhy = 'where the car is, is not known yet'; return; }
+        if (this.wideHeld) { this.wideWhy = 'stopped by you: "Get map" starts it again'; return; }
+        if (this.down.pending()) { this.wideWhy = ''; return; }
+        if (this.down.refused) { this.wideWhy = 'stopped: ' + this.down.refused; return; }
+        if (this.down.state === 'failed' && !this.wideFailed) { this.wideFailed = true; this.wideNext = now + WIDE_RETRY_MS; }
+        if (now < this.wideNext) { this.wideWhy = 'the server refused or was not reached: tried again in ' + Math.ceil((this.wideNext - now) / 60000) + ' min'; return; }
+        this.wideFailed = false;
+        if (this.wideBytes >= WIDE_DAY_BYTES) { this.wideWhy = 'enough taken from the shared server for one day: it goes on tomorrow'; return; }
+        const bad = this.down.bad || {}, has = k => this.store.has(k) || bad[k] >= WIDE_BAD;
+        while (w.at < w.keys.length && has(w.keys[w.at])) w.at++;
+        if (w.at >= w.keys.length) { this.wideWhy = 'complete'; return; }
+        const missing = osm.blockOf(w.keys[w.at]).filter(k => !has(k));
+        this.down.addJobs([osm.boxOfKeys(missing).keys], false);
+        this.wideWhy = '';
+    }
+    // How many squares of the wide download's list are on the head unit; counted again only when a square was written.
+    _wideHave() {
+        const w = this.wide;
+        if (!w) return null;
+        const id = w.centre + '#' + this.saved + '#' + this.store.count();
+        if (!this.wideCount || this.wideCount.id !== id) this.wideCount = { id: id, n: w.keys.filter(k => this.store.has(k)).length };
+        return this.wideCount.n;
     }
     // The squares within OWN_REACH metres of the car: its own, and those it is near an edge of.
     _near(pos) {
@@ -153,9 +204,12 @@ class Maps {
     }
     // The owner's press on the Map data page: fetches the squares round the car, or stops a download that runs.
     press(road, pos) {
-        if (this.down.pending()) { this.down.stop('stopped by you'); this.note = ''; return; }
+        // "Stop" also holds the wide download, until "Get map" is pressed again
+        if (this.down.pending()) { this.down.stop('stopped by you'); this.note = ''; this.wideHeld = this.get('mapWide') === true; return; }
         if (!this.allowed()) { this.note = 'Map downloads are switched off. Turn on "Allow map downloads from OpenStreetMap" in the settings first.'; return; }
         const keys = this._squares(road, pos);
+        // with the wide download switched on, the press starts it (again): it takes the nearest squares first by itself
+        if (this.get('mapWide') === true && (keys.length || this.wide)) { this.wideHeld = false; this.wideNext = 0; this.wideFailed = false; this.down.refused = ''; this.note = ''; return; }
         if (!keys.length) { this.note = 'Where the car is, is not known yet: no position service has sent a position, and the navigation no road ahead. Nothing can be fetched before that.'; return; }
         const missing = osm.around(keys[0], REACH).filter(k => !this.store.has(k)).slice(0, AROUND);
         const added = this.down.add(missing, true);
@@ -169,6 +223,7 @@ class Maps {
         this.removeAt = 0;
         const gone = this.store.clear();
         this.saved++; this.laid = null; this.found = null; this.written = null; this.ownLaid = null; this.route = null; this.ownAt = 0;
+        this.wide = null; this.wideCount = null; this.wideHeld = this.get('mapWide') === true;   // removing the map also holds the wide download
         this.note = gone + (gone === 1 ? ' square' : ' squares') + ' removed.';
     }
     // While the Map data page is open: whether the server can be reached, tried now and then. Only where allowed.
@@ -190,6 +245,8 @@ class Maps {
         return { allowed: this.allowed(), fetch: this.get('mapFetch') === true, draw: this.get('osmDraw') !== false || this.get('mapOnly') === true, first: this.get('mapFirst') !== false, only: this.get('mapOnly') === true, uplink: this.uplink(), reached: this.reached, trying: this.trying,
             squares: this.store.count(), bytes: this.store.size(), written: this.written, storeError: this.store.error,
             down: this.down.status(), note: this.note,
+            // the wide download (a setting): how many squares its list has, how many of them are here, why it waits, and what it took today
+            wide: this.get('mapWide') === true ? { total: this.wide ? this.wide.keys.length : null, have: this._wideHave(), why: this.wideWhy, bytes: this.wideBytes } : null,
             path: { line: !!(road && road.line), own: !!(road && road.own), points: road && road.line ? road.line.pts.length : 0, placed: !!(road && road.s !== null && road.s !== undefined),
                 ahead: road && road.line && road.s !== null && road.s !== undefined ? Math.max(0, Math.round(road.line.len - road.s)) : null, end: road && road.own ? road.end : '',
                 why: road && road.line ? '' : this.ownWhy, need: keys.length, have: keys.filter(k => this.store.has(k)).length },
@@ -197,4 +254,4 @@ class Maps {
     }
     stop() { this.down.stop('the app is closing'); }
 }
-module.exports = { Maps, AROUND, REACH, CONFIRM_MS };
+module.exports = { Maps, AROUND, REACH, CONFIRM_MS, WIDE_M, WIDE_RETRY_MS, WIDE_DAY_BYTES };

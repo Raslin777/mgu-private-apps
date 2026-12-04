@@ -122,7 +122,8 @@ function drawOsm(cv, st, road, where) {
     cv.text('MAP DATA', 44, TOP + 24, 26, C.text, { font: 'bold' });
     if (!st) { cv.text('Not available.', 230, TOP + 24, 21, C.dim); return; }
     const d = st.down, busy = d.state === 'working' || d.state === 'waiting', w = where || null, known = !!(w && w.known);
-    const head = busy ? ['Fetching the map: ' + d.done + ' of ' + d.total + ' squares.', C.live]
+    const wd = st.wide || null, share = wd && wd.total ? Math.floor(100 * wd.have / wd.total) : 0;
+    const head = busy ? [wd && wd.total ? 'Fetching the map for 100 miles round the car: ' + wd.have + ' of ' + wd.total + ' squares.' : 'Fetching the map: ' + d.done + ' of ' + d.total + ' squares.', C.live]
         : !st.squares ? [known || st.path.line ? 'No map on the head unit yet. The app knows where the car is: "Get map" fetches it.' : 'No map on the head unit yet.', C.warn]
             : st.path.line ? (st.path.own || st.path.have ? ['The map is in use.', C.live] : ['There is a map on the head unit, but not for the roads here.', C.warn])
                 : !known ? ['The map is on the head unit. Waiting to learn where the car is.', C.warn]
@@ -174,11 +175,15 @@ function drawOsm(cv, st, road, where) {
             : st.only ? 'the map only (a setting): the camera only finds the car\'s lane and the road users'
             : st.first === false ? 'the camera\'s lanes are drawn, the map adds to them (a setting)' : 'the map is drawn first; the camera overrides it only when sure'], C.text, 10);
     } else line('Along the road', [st.path.line && !st.path.own && !st.path.have ? 'no square of this road is on the head unit' : 'nothing to say yet'], C.dim, 10);
-    line('Download', [d.state === 'working' ? 'asking the server for a square' : d.state === 'waiting' ? 'waiting before the next square' : d.state,
+    line('Download', [d.landing ? 'writing the answer to the head unit, a square at a time' : d.state === 'working' ? (d.asking > 1 ? 'asking the server for ' + d.asking + ' squares in one question' : 'asking the server for a square') : d.state === 'waiting' ? 'waiting before the next question' : d.state,
         d.total ? d.done + ' fetched, ' + d.failed + ' failed, ' + d.left + ' to go, ' + megabytes(d.wire) + ' received' : '',
-        d.lastMs !== null ? 'last square took ' + Math.round(d.lastMs / 100) / 10 + ' s' : '', d.note],
+        d.lastMs !== null ? 'the last answer took ' + Math.round(d.lastMs / 100) / 10 + ' s' : '', d.note],
         d.state === 'failed' ? C.bad : busy ? C.live : C.dim);
-    line('While driving', [st.fetch ? (st.allowed ? 'squares the road leads into are fetched as you go' : 'fetching as you go is on, but map downloads are switched off') : 'nothing is fetched while driving (a setting)'], C.dim);
+    // the map for 100 miles round the car (a setting) takes the place of the row on fetching while driving
+    if (wd) line('100 miles round', [wd.total === null ? 'its squares are counted once the app knows where the car is' : wd.have + ' of ' + wd.total + ' squares are on the head unit (' + share + ' %)',
+        wd.why === 'complete' ? 'complete' : wd.why || (busy ? 'being fetched, the nearest first' : 'about to go on'), megabytes(wd.bytes) + ' received today'],
+        wd.why === 'complete' ? C.live : /^stopped: /.test(wd.why) ? C.bad : wd.why ? C.warn : C.live);
+    else line('While driving', [st.fetch ? (st.allowed ? 'squares the road leads into are fetched as you go' : 'fetching as you go is on, but map downloads are switched off') : 'nothing is fetched while driving (a setting)'], C.dim);
     // The rows stand 21 px apart. Where the page has more to say than fits above its footnotes, 19 px and half the gaps.
     const tall = (pitch, q) => Math.max(1, q.rows.length) * pitch + (pitch === 21 ? q.gap : Math.round(q.gap / 2));
     const pitch = y + queued.reduce((n, q) => n + tall(21, q), 0) > (st.note ? 406 : 436) ? 19 : 21;
@@ -188,10 +193,11 @@ function drawOsm(cv, st, road, where) {
         y += tall(pitch, q);
     });
     if (st.note) cv.text(scene.fit(cv, st.note, 19, 1500), 44, Math.min(y + 12, 412), 19, C.warn);
-    cv.text('Two buttons change their names on this page. "Get map" fetches the 12 nearest squares that are missing (each about 5 km across); it is "Stop" while that runs.', 44, 440, 17, C.dim);
+    if (wd) cv.text('The map for 100 miles round the car is fetched while the app runs, and goes on where it stopped: many hours, and some hundreds of MB of mobile data. "Stop" holds it, "Get map" goes on.', 44, 440, 17, C.dim);
+    else cv.text('Two buttons change their names on this page. "Get map" fetches the 12 nearest squares that are missing (each about 5 km across); it is "Stop" while that runs.', 44, 440, 17, C.dim);
     cv.text('"Remove map", pressed twice, removes the map. Before the first download: Settings, "Allow map downloads from OpenStreetMap". The head unit needs the Store\'s internet uplink.', 44, 462, 17, C.dim);
     cv.text('A download names squares of the map to OpenStreetMap\'s public server, never the car\'s place. The car\'s position stays in the app: it is not sent, not shown and not logged.', 44, 484, 17, C.faint);
-    cv.text('Map data (c) OpenStreetMap contributors, Open Database Licence. A square can take the server half a minute.', 44, 506, 17, C.faint);
+    cv.text('Map data (c) OpenStreetMap contributors, Open Database Licence. An answer can take the server half a minute or more.', 44, 506, 17, C.faint);
 }
 // What the two buttons with a job of their own on the Map data page are called there, and everywhere else.
 function buttonNames(kind, st) {
@@ -226,7 +232,8 @@ function draw(cv, model) {
     const index = Math.min(Math.max(model.page, 0), list.length - 1), page = list[index];
     let names = buttonNames(page.kind, null);
     if (page.kind === 'scene') {
-        const picture = scene.build(model.snapshot);
+        // the scale of the camera's distances (gauge.js): measured by the app, or set by the owner
+        const picture = scene.build(model.snapshot, { gap: model.gap || null });
         picture.trail = model.trail || [];   // how long each traffic-light colour code lasted
         picture.asked = model.asked || null; picture.frame = model.frame || '';
         // the road ahead as the map has it: named in the small print, and drawn from unless that is switched off

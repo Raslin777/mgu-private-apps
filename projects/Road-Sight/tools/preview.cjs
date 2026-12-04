@@ -306,7 +306,7 @@ async function main() {
         // this stretch, and the map's lane row where the navigation shows none
         // `more.first`: what the car sent until `more.until`, where a picture is to show what the memory makes of a change
         if (page === 0) for (let at = more && more.from ? more.from : 3482, i = 1; at < 5000; at += 66, i++) {
-            const picture = build(more && more.first && at < more.until ? more.first : snapshot);
+            const picture = build(more && more.first && at < more.until ? more.first : snapshot, more && more.gap ? { gap: more.gap } : undefined);
             if (row === false && picture.nav) picture.nav.row = null;
             if (osm && osm.row && !(picture.nav && picture.nav.row)) picture.nav = Object.assign({}, picture.nav, { row: osm.row });
             const only = !!(more && more.mapOnly);
@@ -367,6 +367,15 @@ async function main() {
     shot('details-remembered', snap, 0, true, true, true, true, { first: before.snapshot, from: 2690, until: 4340 });
     // the drive view without its distance marks (a setting)
     shot('scene-no-marks', snap, 0, false, true, true, true, { marks: false });
+    // 0.9.7. The distances to road users with the camera's number halved (a setting; or what the app measures against
+    // the car's own speed, where that comes to two): the drive view, and the small print that says so. And the Map
+    // data page while the map for 100 miles round the car is being fetched
+    const halved = { k: 2, how: 'measured on this drive', measured: { k: 2.03, n: 31, users: 9, spread: 0.11, sure: true } };
+    shot('scene-halved', snap, 0, false, true, true, true, { gap: halved });
+    shot('details-halved', snap, 0, true, true, true, true, { gap: halved });
+    const wideStatus = Object.assign({}, made.status, { allowed: true, uplink: 'uplink ready', reached: { ok: true, note: '', ms: 420 }, squares: 648, bytes: 23.4 * 1048576, wide: { total: 3419, have: 612, why: '', bytes: 71.2 * 1048576 },
+        down: { state: 'working', done: 612, failed: 0, total: 621, left: 9, wire: 71.2 * 1048576, note: '', lastMs: 36300, asking: 9, landing: false } });
+    shot('mapdata-wide', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { mapData: () => wideStatus, where: () => byNav });
     // the vehicle models close up (0.9.6), larger than the drive view ever shows them. Above: a car from behind with the
     // own car's band of light, the same from the side and behind, and from the front. Below: a van, a lorry, a bus
     const mesh = require('../apps/road_sight/mesh'), sheet = new Canvas(1600, 1000);

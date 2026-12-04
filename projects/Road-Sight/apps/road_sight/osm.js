@@ -37,9 +37,90 @@ function around(key, count) {
 }
 // The question for one square, in the Overpass server's own language: the roads with their tags and their
 // line, and the traffic lights, stop signs and give-way signs.
-function query(key) {
-    const b = boxOf(key).join(',');
-    return '[out:json][timeout:25];(way["highway"~"^(' + ROADS.join('|') + ')$"](' + b + ');node["highway"~"^(' + CONTROL_KEYS.join('|') + ')$"](' + b + '););out tags geom qt;';
+function query(key) { return queryBox(boxOf(key), 25); }
+// The same question for any box [south, west, north, east], with the seconds the server may take over it.
+function queryBox(box, seconds) {
+    const b = box.join(',');
+    return '[out:json][timeout:' + (seconds || 25) + '];(way["highway"~"^(' + ROADS.join('|') + ')$"](' + b + ');node["highway"~"^(' + CONTROL_KEYS.join('|') + ')$"](' + b + '););out tags geom qt;';
+}
+
+/* ---------- many squares at once (from 0.9.7) ---------- */
+// A map for a wide area is thousands of squares. One question a square would be thousands of questions to a server
+// that is shared; so the squares of a block are asked for in one, and the answer is shared out here.
+const BLOCK = 3;        // squares along one side of a block: 9 squares in one question, about 17 km by 13 km
+// The block a square lies in: every square of it, row by row. Blocks lie on a fixed grid, so two cars ask for the same ones.
+function blockOf(key) {
+    const p = key.split('_').map(Number), a0 = Math.floor(p[0] / BLOCK) * BLOCK, b0 = Math.floor(p[1] / BLOCK) * BLOCK, out = [];
+    for (let a = 0; a < BLOCK; a++) for (let b = 0; b < BLOCK; b++) out.push((a0 + a) + '_' + (b0 + b));
+    return out;
+}
+// The box round some squares, and every square in it: [south, west, north, east] and the squares' names.
+function boxOfKeys(keys) {
+    const p = keys.map(k => k.split('_').map(Number)), r = v => Math.round(v * 1e4) / 1e4;
+    const a0 = Math.min.apply(null, p.map(q => q[0])), a1 = Math.max.apply(null, p.map(q => q[0])), b0 = Math.min.apply(null, p.map(q => q[1])), b1 = Math.max.apply(null, p.map(q => q[1]));
+    const all = [];
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) all.push(a + '_' + b);
+    return { box: [r(a0 * TILE), r(b0 * TILE), r((a1 + 1) * TILE), r((b1 + 1) * TILE)], keys: all };
+}
+// The squares whose middle lies within `metres` of the middle of square `key`, the nearest first.
+function within(key, metres) {
+    const p = key.split('_').map(Number), lat0 = (p[0] + 0.5) * TILE, north = 111320, east = 111320 * Math.cos(lat0 * Math.PI / 180);
+    const da = Math.ceil(metres / (north * TILE)) + 1, db = Math.ceil(metres / (Math.max(east, 1000) * TILE)) + 1, out = [];
+    for (let a = -da; a <= da; a++) for (let b = -db; b <= db; b++) {
+        const y = a * TILE * north, x = b * TILE * east, d = Math.sqrt(x * x + y * y);
+        if (d <= metres && Math.abs(p[0] + a) < 1800) out.push([d, (p[0] + a) + '_' + (p[1] + b)]);
+    }
+    return out.sort((m, n) => m[0] - n[0]).map(o => o[1]);
+}
+// The squares a road's line touches. A piece that crosses a square without a point in it is followed in steps of a
+// quarter of a square.
+function squaresOf(geometry, into) {
+    let before = null;
+    geometry.forEach(g => {
+        if (!g || typeof g.lat !== 'number' || typeof g.lon !== 'number') return;
+        into[keyOf(g.lat, g.lon)] = true;
+        if (before) {
+            const steps = Math.ceil(Math.max(Math.abs(g.lat - before.lat), Math.abs(g.lon - before.lon)) / (TILE / 4));
+            for (let i = 1; i < steps && steps < 400; i++) into[keyOf(before.lat + (g.lat - before.lat) * i / steps, before.lon + (g.lon - before.lon) * i / steps)] = true;
+        }
+        before = g;
+    });
+    return into;
+}
+// The server's answer for a box, shared out to its squares: { name of the square: what of the answer lies in it }.
+// A road is put into every square it touches, whole, as the server does for a single square. Throws on anything
+// that is not a map answer.
+function shareOut(reply, keys) {
+    if (!reply || typeof reply !== 'object' || !Array.isArray(reply.elements)) throw new Error('not a map answer');
+    const parts = {};
+    keys.forEach(k => { parts[k] = []; });
+    reply.elements.forEach(e => {
+        if (!e || typeof e !== 'object') return;
+        if (e.type === 'way' && Array.isArray(e.geometry)) Object.keys(squaresOf(e.geometry, {})).forEach(k => { if (parts[k]) parts[k].push(e); });
+        else if (e.type === 'node' && typeof e.lat === 'number' && typeof e.lon === 'number') { const k = keyOf(e.lat, e.lon); if (parts[k]) parts[k].push(e); }
+    });
+    return parts;
+}
+// The answer for a box made slim: { name of the square: slim square }, one for every square of `keys`, an empty one
+// where no road lies.
+function slimBlock(reply, keys, day) {
+    const parts = shareOut(reply, keys), out = {};
+    keys.forEach(k => { out[k] = slim({ elements: parts[k] }, k, day); });
+    return out;
+}
+// The same, a square at a time, for the head unit: an answer for nine squares is ten million letters, and working
+// through all of it in one go would hold the picture up. The answer is shared out when the first square is taken,
+// and each square is made slim when it is: `take(name)` gives the slim square once, then null.
+function blockTiles(reply, keys, day) {
+    if (!reply || typeof reply !== 'object' || !Array.isArray(reply.elements)) throw new Error('not a map answer');
+    let parts = null;
+    return { keys: keys, take(key) {
+        if (!parts) parts = shareOut(reply, keys);
+        const mine = parts[key];
+        if (!mine) return null;
+        delete parts[key];
+        return slim({ elements: mine }, key, day);
+    } };
 }
 
 function whole(v, low, high) { const n = typeof v === 'string' && /^\d{1,2}$/.test(v.trim()) ? Number(v) : typeof v === 'number' ? v : NaN; return n >= low && n <= high && Math.round(n) === n ? n : 0; }
@@ -173,4 +254,4 @@ function layoutFor(way, forward) {
     }
     return { n: mine.n || 1, against: against, middle: Math.min(middle, 2), guess: !mine.n, how: mine.how, oneway: false };
 }
-module.exports = { TILE, ROADS, CONTROLS, keyOf, isKey, boxOf, around, query, slim, open, lanesFor, layoutFor, arrowsOf, onewayOf };
+module.exports = { TILE, ROADS, CONTROLS, BLOCK, keyOf, isKey, boxOf, around, query, queryBox, blockOf, boxOfKeys, within, shareOut, slimBlock, blockTiles, slim, open, lanesFor, layoutFor, arrowsOf, onewayOf };

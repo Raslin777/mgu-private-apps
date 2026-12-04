@@ -10,6 +10,7 @@ const { MapAsk } = require('./mapask');
 const { Book, Place, read, pathOf, speedOf } = require('./ahead');
 const { Maps } = require('./maps');
 const { Position } = require('./position');
+const { scaleFor, keepable } = require('./gauge');
 // Where the head unit's own renderer shows the page, the loop is called at the display's rate: the scene
 // is then redrawn about 30 times a second, with rounded, smoothly shaded models (mesh.js), which only that
 // renderer can draw well. Elsewhere the loop is asked for 8 calls a second and the app draws the light
@@ -142,6 +143,8 @@ mgu.run({
             const at = draw(cv, { snapshot: background.snapshot(), liveOnly: liveOnly(), page: view.page, scroll: view.scroll, now: now,
                 trail: background.trail ? background.trail() : [], steady: steady, details: details(), smooth: renderer, less: detail.less,
                 asked: background.asked ? background.asked() : null, frame: frame,
+                // the scale of the camera's distances: measured against the car's speed on this drive or an earlier one, or set by the owner
+                gap: scaleFor(ctx.settings.get('gapScale') || 'auto', steady.gauge.value(), ctx.settings.get('gapMeasured')),
                 // the map's road ahead; drawing from it and asking for it can each be switched off
                 ahead: ahead, mapRoad: ctx.settings.get('mapRoad') !== false, mapAsk: ctx.settings.get('mapAsk') !== false,
                 // the downloaded map: what it says along the road ahead, whether the picture is drawn from it, and the Map data page's lines
@@ -164,6 +167,9 @@ mgu.run({
                 frame = Math.round(spent / frames) + ' ms to make, ' + Math.round(frames * 1000 / (now - since)) + ' a second, drawn by ' + (renderer ? 'the head unit\'s renderer' : 'the app')
                     + (detail.less ? ', models ' + detail.less + (detail.less === 1 ? ' step' : ' steps') + ' simpler' : '');
                 frames = 0; spent = 0; since = now;
+                // a scale the app has become sure of is kept for the next drive, which then starts with it
+                const keep = keepable(steady.gauge.value(), ctx.settings.get('gapMeasured'));
+                if (keep !== null) ctx.settings.set('gapMeasured', keep);
             }
             return ctx.ui.image('MAIN_GFX', cv);
         });

@@ -20,7 +20,7 @@ What we learned about the car's firmware along the way is written up under
 | DME Backup | 0.1.0 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.0) |
 | External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
 | HUD Blindspot | 0.1.8 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.8) |
-| Road Sight (KAFAS viewer) | 0.9.6 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.6) |
+| Road Sight (KAFAS viewer) | 0.9.7 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone, and another fetches it for 100 miles round the car. Distances to road users are checked against the car's own speed. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.7) |
 
 These are the **published downloads**, not unreleased local builds. Look for
 **Road Sight** in the Store when looking for the KAFAS app.
@@ -223,7 +223,7 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### Road Sight (KAFAS viewer)
 
-The published **0.9.6** app listens to **70 notifications across 27 services**:
+The published **0.9.7** app listens to **70 notifications across 27 services**:
 the 15 the test car (a 2020 G12 750i) offered on its first drive, the head unit's
 own scene for the Assisted Driving View and two services of the navigation,
 which that car also sends, the route guidance, whose lane row reached the app
@@ -252,6 +252,20 @@ an app no lane count. A Map page lists what the map sent. A details view shows
 each moment as the car sent it, with every number. An overview reports service
 availability, event counts, rates and ages, and one page per service lists the
 latest reported values.
+
+0.9.7 answers two things of 2026-12-04. The owner reported, for the third
+time, that road users are about half as far away as the picture shows. No sum
+of the app doubles a distance, so the app now measures what the camera's
+number counts in, against the car's own speed: a parked or stopped road user
+comes nearer exactly as fast as the car drives. Once it is sure (12 samples
+from 5 road users that agree) it corrects the distances by itself and keeps
+the scale for the next drive; until then nothing changes. A setting sets it
+by hand: as sent, half, or a third. And a setting, off by default, fetches
+the downloaded map for 100 miles round the car: about 3400 squares in about
+400 questions to the public server, the nearest first, over as many drives
+as it takes. That is hours of the app running, some hundreds of MB of mobile
+data and up to some hundreds of MB on the head unit. Neither has run on a
+car.
 
 0.9.6 builds every vehicle model anew, as the owner asked on 2026-12-02: a
 body with the wheel arches cut out of it, a cabin of glass standing on it,
@@ -329,12 +343,12 @@ road users ahead of the car, against ghost cars.
 
 The release includes the app package, catalog and checksums. Versions 0.1.0,
 0.4.0, 0.4.1, 0.5.1, 0.7.0, 0.8.0 and 0.9.1 ran on the test car; 0.4.2, 0.5.0,
-0.6.0, 0.6.1 and 0.9.2 to 0.9.6 have not, and for 0.8.1, 0.8.2 and 0.9.0 it is
+0.6.0, 0.6.1 and 0.9.2 to 0.9.7 have not, and for 0.8.1, 0.8.2 and 0.9.0 it is
 not known. With 0.9.1 the Settings tab was there and the head unit reached the
 map server once, which answered with an error of its own; no square of the
 map has been fetched on a head unit yet. The car's own position has not been
 read on a car, and no road has been drawn from the downloaded map on one. How long
-a picture with the models of 0.9.6 takes on the head unit has not been measured. The gap rests on photos, not on a measurement. No value of a map answer
+a picture with the models of 0.9.6 takes on the head unit has not been measured. The gap rests on photos, not on a measurement; the measuring of 0.9.7 has not run on a car, and the map for 100 miles has not been fetched by a head unit. No value of a map answer
 or of the navigation's lane row has been photographed on a car. Preview images use invented values. See
 the [guide, service list and validation](projects/Road-Sight/README.md).
 

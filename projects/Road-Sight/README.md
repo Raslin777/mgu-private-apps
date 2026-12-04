@@ -106,6 +106,17 @@ corners, mirrors, and an outline that is no longer stepped (see
 picture; the app watches the time a picture takes and builds them simpler
 when it is too long. **None of 0.9.6 has run on a car.**
 
+**0.9.7 answers two things of 2026-12-04.** The owner reported, for the third
+time and now with the distance marks on the road to judge by, that road users
+are about half as far away as the picture has them. Nothing in the app's sums
+doubles a distance, so the app now **measures the camera's distances against
+the car's own speed** and corrects them by itself; a setting sets them by
+hand (see
+[Distances measured against the car's speed](#distances-measured-against-the-cars-speed-from-097)).
+And the downloaded map can be fetched **for 100 miles round the car**, a
+setting, off by default: a long download, and what it costs is in
+[Getting the map](#getting-the-map). **None of 0.9.7 has run on a car.**
+
 ## The scene page
 
 The scene has two views. "Scene" opens it; pressed there, it changes between
@@ -860,6 +871,108 @@ above is wrong for that case, and marks do not cure that. The details view's
 small print has the number as the camera sent it beside the gap shown; one
 photo of it, standing behind a car at a distance you know, settles it.
 
+### Distances measured against the car's speed, from 0.9.7
+
+The owner's report (2026-12-04): the distances are still double, also judged
+by the distance marks. That is the third report that road users are nearer
+than shown: "10 m is about that many feet" (0.8.1), "70 ft and it is like
+20 ft" (0.9.3), and now about half.
+
+**What was checked.** The app's sums from the camera's number to the number
+on the picture: the number sent, less 4.1 m, less half the road user's
+length, times 3.28 for feet. Nothing in it doubles anything. The marks and
+the road users are drawn with the same sums, so they agree with one another
+whatever the camera's number means. The memory between pictures lags a road
+user by about a fifth of a second, which is a metre or two when closing
+fast, not a factor of two. The interface catalog gives the number as a plain
+decimal with no scale.
+
+**So what is left is what the camera's number counts in,** and that has only
+ever been judged from the three photos above. Two of them are of vehicles
+4 to 6 m away, where "metres from the rear axle", "half the number" and
+"feet" all come to within a metre of one another. They differ at range,
+which is where the reports are from. The third photo, of the crossing car,
+speaks for metres; it is one photo, of a car whose distance was guessed from
+its size.
+
+**The app measures it.** The car carries one ruler: its own speed. A road
+user that stands still comes towards the car exactly as fast as the car
+drives. For every road user the camera itself calls parked or stopped, the
+app compares how far the camera's number fell with how far the car drove in
+the same time:
+
+    scale = fall of the camera's number / metres driven
+
+1 means the camera counts in metres. 2 means its number is twice the metres.
+3.28 would be feet. Each 10 m driven towards one such road user is one
+sample. The scale is the middle one of the last 60 samples, and the app is
+sure of it once there are 12 samples from 5 different road users that agree
+(the middle half of them within a quarter of the value). A drive past a row
+of parked cars is enough.
+
+| What is used | When |
+|---|---|
+| the car's speed | BMW's own scene's, between 4 and 70 m/s (9 to 157 mph) |
+| the road user | called parked or stopped by the camera, measured and not guessed by it, not crossing, its number between 7 and 120, within 9 to the side |
+| a sample | 10 m driven and 0.7 s; thrown away below 0.3 or above 5.5 |
+| a jump of the number that driving does not explain | the stretch starts again: it is another road user under the same name |
+
+**What the picture does with it.**
+
+- **Until the app is sure, nothing changes:** the picture is that of 0.9.6.
+- **A scale within 0.15 of 1 is 1:** the camera counts in metres, and the
+  reading of 0.8.2 stays.
+- **Another scale, between 0.4 and 4, is applied:** every road user from the
+  camera's list is drawn, and labelled, at
+
+      gap = 4.75 m + (number sent - 12.5) / scale
+
+  The two near photos fix the zero: a road user sent as 12.5 stands 4.75 m
+  from the car's nose, whatever the scale. With a scale of 2 that is half
+  the number less 1.5 m: sent as 11, 4 m; as 14, 5.5 m; as 40, 18.5 m, where
+  0.9.6 shows 33.7 m for a car 4.5 m long.
+- **The scale is kept for the next drive,** and replaced when a later drive
+  is sure of another.
+- Only the distance ahead is changed. How far to the side a road user
+  stands is drawn as sent.
+
+![The drive view with the camera's number halved](preview/scene-halved.png)
+
+The same moment as the first picture of this guide, with a scale of 2: the
+car ahead is labelled 40 ft and stands short of the mark for 50, where it
+was 70 ft before.
+
+**The small print says what it found.** In the details view:
+`distances: measured on this drive, the camera's number divided by 2.04` and
+`the camera's number falls 2.04 for each metre driven towards a parked or
+stopped road user (31 samples, 9 road users)`; before that, `not measured
+yet: as the camera sends them`, and the count so far with `not sure yet`.
+The row `ahead as sent` shows the number sent beside the gap, with
+`(number / 2.04)` where a scale is applied. **A photo of the details view
+after a drive past parked cars answers the question for good.**
+
+**By hand.** Settings, "Distances to road users":
+
+| Choice | Does |
+|---|---|
+| Measured by the app (against the car's speed) | the above. The default |
+| As the camera sends them | the picture of 0.9.6, whatever was measured |
+| Half of what the camera sends | a scale of 2, at once |
+| A third of it (as if the camera counted in feet) | a scale of 3.28, at once |
+
+The measuring goes on under every choice, and the small print shows it.
+
+**What this rests on, and what has not been seen.** None of it has run on a
+car. The thresholds are first choices. It needs BMW's scene to send the
+car's speed, in metres a second (one earlier reading on the car has that
+speed 7 in 100 low against the map's lengths, which would make a measured
+scale 7 in 100 high). It needs the camera to call parked and stopped road
+users that, and to keep one name for one road user while it nears. A bend
+shortens the distance ahead faster than the car drives; such samples are
+outvoted, not recognised. And it finds a scale, not a zero: if the camera's
+number is off by a fixed amount instead, the scale comes out as 1, nothing
+changes, and the photo of the details view is still the way to find it.
+
 ### Ghost cars, from 0.8.0
 
 On the test car 0.7.0 showed cars that were not there, in the car's own lane:
@@ -1005,7 +1118,8 @@ On the test car the sensors reported in normal traffic, not only when parking.
 - The road-user lists of the separate events line up entry by entry.
 - Where the camera's list counts from: the middle of the rear axle, to the
   middle of the road user. Judged from three photos, good to about a metre
-  and a half (see "Distances, from 0.8.2"). For the lane lines and for BMW's
+  and a half (see "Distances, from 0.8.2"). Whether its number is metres at
+  all is what 0.9.7 measures on the road. For the lane lines and for BMW's
   scene the zero point is not known; they are drawn as before.
 - BMW's scene: speeds are metres per second over the ground, a road user's
   position is its middle, and a speed against your direction means oncoming.
@@ -1474,6 +1588,8 @@ a square. No key and no account.
    which, and says so when neither is.
 4. **Settings > Also fetch new map squares while driving** (off by default)
    fetches the squares the road leads into as you go.
+5. **Settings > Fetch the map for 100 miles round the car** (from 0.9.7, off
+   by default): see below.
 
 A square is about 180 KB on the way in and about 50 KB on the head unit (a
 suburban square, measured). The public server is shared: a square has taken
@@ -1481,6 +1597,46 @@ between a few seconds and 40 seconds, and it sometimes answers with an error
 when it is overloaded (the app then tries that square again later). On the
 Map data page **Remove map** (the button called "Live only" elsewhere),
 pressed twice, removes the downloaded map.
+
+**The map for 100 miles round the car, from 0.9.7.** The owner asked for it
+on 2026-12-04. It is a setting, off by default, and needs "Allow map
+downloads" as every download does. Switched on, it runs by itself whenever
+the app runs and knows where the car is: every square whose middle lies
+within 100 miles (161 km) of the car's square, the nearest first. It goes on
+where it stopped, on the next drive too: a square that is on the head unit
+is not fetched again.
+
+| | |
+|---|---|
+| Squares | about 3400 at the latitude of Madrid or Denver (fewer near the equator, more further north) |
+| Questions to the server | about 400: nine squares (a block of three by three, on a fixed grid) are asked for in one, where up to 0.9.6 every square was a question of its own |
+| One block, measured | the middle of a large city in Ohio, far from the test car (2026-12-04, from the build PC): 13350 roads, lights and signs, 1.6 MB on the way in, 10 MB unpacked, 427 KB kept (26 to 77 KB a square); the server took 36 s. Of three tries that day two were refused: the server was at capacity |
+| Time | 36 s a block and a pause after each would be about five hours of the app running if every block were a city's and the server always answered. It does not always: the app waits and tries again, so reckon with more, over several drives |
+| Mobile data | at a city's 1.6 MB a block, about 650 MB; open country and water are a small part of that. Somewhere between 150 and 650 MB; not measured |
+| On the head unit | at a city's 47 KB a square, about 160 MB; less in open country. The app keeps at most 512 MB of map (96 MB up to 0.9.6). How much room the head unit gives an app is not known: when writing fails, the download stops and the Map data page says so |
+| In one day | no more than 300 MB from the server; it goes on the next day. The server is free and shared, and asks its users to stay well under 1 GB a day |
+
+On the Map data page **Stop** holds it and **Get map** lets it go on.
+**Remove map** holds it too, so that the head unit is not filled again at
+once. When the car has moved more than two squares from where the list of
+squares was made, the list is made afresh round it. When the server refuses
+or cannot be reached five times running, the app waits ten minutes and tries
+again. A block the server cannot answer in one, or whose answer is larger
+than the app takes (8 MB packed, 32 MB unpacked), is asked for square by
+square; a square that fails twice by itself is passed over until the app is
+started again.
+
+**While it runs the picture should not stutter, and that is not measured.**
+An answer for nine squares is ten million letters. Reading it took 43 ms on
+the build PC, and the head unit is slower, by how much is not known: the
+picture may stand still for a moment when an answer arrives, every minute
+or so. The rest of the work is spread out: the answer is shared out to its
+squares and written one square each second.
+
+**What the server sees** is what it saw before: which squares are asked for,
+now in blocks of nine and in the order from the car outwards, which says
+where the car is to within a few kilometres, as "Get map" always did. The
+car's position itself is never part of a question.
 
 Up to 0.9.1 the two buttons kept their usual names on this page, "More lines"
 and "Live only". The renaming uses a function of the app kit that its own
@@ -1498,7 +1654,7 @@ page.
 
 **What is kept.** Drivable roads only, with their line, class, one-way,
 lane counts, arrows and level; and traffic lights, stop and give-way signs.
-No names, no buildings, nothing else. At most 96 MB.
+No names, no buildings, nothing else. At most 512 MB (96 MB up to 0.9.6).
 
 ### The Map data page
 
@@ -1515,8 +1671,9 @@ or the map is in use.
 | Road ahead | whose it is: the navigation's course (with its points, its squares and whether the car's place on it is known), or the app's own from this map (how far it reaches and why it ends); or why there is none |
 | Along the road | how much of the road ahead lies on roads of the map, for how much of it lanes are mapped, how many stretches have arrows |
 | On it | how many side roads, traffic lights and signs the map has along the road |
-| Download | what it is doing, how many squares were fetched or failed, the last error |
+| Download | what it is doing (from 0.9.7 also: asking for several squares in one question, writing an answer a square at a time), how many squares were fetched or failed, the last error |
 | While driving | whether squares are fetched as you go |
+| 100 miles round (from 0.9.7, in place of the row above while that setting is on) | how many of its squares are on the head unit, of how many; whether it is being fetched, is held, waits (and for what), or is complete; how much was received today |
 
 A photo of this page tells whether the whole chain works, standing or
 driving. Up to 0.9.1 the page said "line" for the course of the road and
@@ -1528,6 +1685,11 @@ The same page where the navigation sends no course of the road, and the road
 ahead is worked out from the map:
 
 ![Map data page, the road ahead worked out from the map](preview/mapdata-own.png)
+
+While the map for 100 miles round the car is being fetched (0.9.7; the
+numbers are invented):
+
+![Map data page, the map for 100 miles round the car being fetched](preview/mapdata-wide.png)
 
 ### What it can and cannot know
 
@@ -1714,9 +1876,9 @@ Also drawn with invented values.
 | Previous / Next | move through the pages: the scene, the Map page, the Map data page, the overview, one page per service |
 | Overview | the list of services |
 | Live only | hide services that have sent nothing. On the Map data page it is named **Remove map**: pressed twice, removes the downloaded map |
-| More rows ("More lines" up to 0.9.1) | next part of a long service page. On the Map data page it is named **Get map**: fetches the map round the car; **Stop** while that runs |
+| More rows ("More lines" up to 0.9.1) | next part of a long service page. On the Map data page it is named **Get map**: fetches the map round the car; **Stop** while that runs. With the map for 100 miles switched on (0.9.7), Stop holds that download and Get map lets it go on |
 | Log all | write every latest value to the log |
-| Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed |
+| Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed; from 0.9.7 one of them, "Distances to road users", is a choice of four |
 
 **Where Settings is.** The app kit puts it in one of two places. Where the
 head unit's graphics renderer draws the page (the slim bar at the bottom, as
@@ -1912,7 +2074,17 @@ SDK. Install the `.tgz` through MGU Store.
   are used only once the car itself has confirmed a reading of them.
 - **Distances** over road users rest on three photos, not on a measurement:
   the gap shown can be off by a metre or two, most for long vehicles, whose
-  length the camera has to guess from behind.
+  length the camera has to guess from behind. The owner has reported them as
+  about double, three times. From 0.9.7 the app measures the camera's scale
+  against the car's speed and applies it once sure; until then, and where
+  that measurement says metres, the picture is as before. The measuring has
+  not run on a car.
+- **The map for 100 miles (0.9.7)** has not been fetched by a head unit. It
+  is hours of running, some hundreds of MB of mobile data and up to some
+  hundreds of MB on the head unit; whether the head unit gives an app that
+  much room, and whether the picture stays smooth while answers arrive, is
+  not known. The public server refuses when it is busy; the app waits and
+  tries again.
 - **Ahead of the car only the camera's list is drawn.** A vehicle ahead that
   only BMW's list has (seen by the radar, not by the camera) is missing from
   the picture, except in your own lane once the camera has had nothing there
@@ -1926,6 +2098,20 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.7** Two things of 2026-12-04. **Distances:** the owner reported road
+  users at about half the distance shown, for the third time and now judged
+  by the distance marks. No sum of the app doubles a distance. The app now
+  measures what the camera's number counts in, against the car's own speed
+  (a parked or stopped road user nears as fast as the car drives), applies
+  the scale it finds once it is sure, keeps it for the next drive, and says
+  so in the small print; a setting chooses by hand between measured, as
+  sent, half and a third. **The map for 100 miles round the car,** a
+  setting, off by default: about 3400 squares in about 400 questions (nine
+  squares in one), the nearest first, over as many drives as it takes;
+  hours of running and some hundreds of MB of mobile data. The app keeps up
+  to 512 MB of map. Also mended: the Map data page counted one square too
+  many "to go" while a question was out. One block was fetched from the
+  real server from the build PC. Nothing of it has run on a car.
 - **0.9.6** The owner said on 2026-12-02 that the cars still looked bad and
   asked for real 3D graphics. **New vehicle models** (`body.js`): a body
   with cut-out wheel arches, a cabin of glass standing on it, wheels with

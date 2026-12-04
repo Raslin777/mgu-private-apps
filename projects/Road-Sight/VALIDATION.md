@@ -1,14 +1,17 @@
 # Validation
 
-Version 0.9.6, 2026-12-02.
+Version 0.9.7, 2026-12-04.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 121 of 121 pass |
+| `node --test tests/*.test.cjs` | 139 of 139 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models (0.9.6: the new ones, 14210 shapes where 0.9.5 had 8190), with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read; the map's lanes laid out as the road, and a road without paint drawn from the map (0.9.3); the map only: every lane the map's and 3.5 m wide, the small print, the note where the map has no road; the distance marks drawn, and not drawn when switched off (0.9.4) |
-| `python tools/build.py` | `dist/road_sight@0.9.6.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| `python tools/build.py` | `dist/road_sight@0.9.7.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| The distances measured against the car's speed (0.9.7) (`tests/gauge.test.cjs`, 7 tests; invented drives past parked road users) | a camera that sends metres measures as 1, one that sends twice the metres as 2, one that sends feet as 3.28, each within a few in a hundred with the noise of a camera on its numbers, and whatever point the number counts from; **sure** only with 12 samples from 5 road users that agree: three road users are too few, samples from three different scales are not a measurement, and an old reading gives way to a new one after 60 samples; **left out:** moving road users and those of no stated movement, the camera's own guesses, crossing ones, those far to the side, a car that stands, crawls or goes faster than 70 m/s, a picture without a new message from the camera, a stretch over a jump of the number, samples below 0.3 or above 5.5; standing drops what was being measured and keeps the samples; **the scale used:** a setting wins; else this drive's sure measurement (within 0.15 of 1: 1; outside 0.4 to 4: not applied, and said); else an earlier drive's; else 1; what is kept for the next drive; **the picture:** with a scale of 1 or none, every road user where 0.9.6 has it; halved, the car sent as 27.5 stands 12.25 m ahead where it stood 21.15 m, sideways nothing moves, the number as sent is kept, nothing is drawn into the own car's nose; the small print's rows; a broken scale is no scale; the memory between pictures measures from the numbers as sent and keeps its samples over a pause; without BMW's scene there is no speed and nothing is measured; the setting and its four choices. **All of it with invented data. Whether the camera calls parked cars parked, keeps their names, and what its number counts in, only the car can say** |
+| The map for 100 miles (0.9.7) (`tests/wide.test.cjs`, 11 tests; invented answers) | blocks of three by three squares on a fixed grid, also west of Greenwich and south of the equator; the box round some squares; the squares within a distance, the nearest first: about 3400 in about 400 blocks for 100 miles at 40 degrees north; an answer for a box shared out to its squares: a road whole in every square it touches, also one it crosses without a point in it, an empty square where there is none, each square what asking for it alone would give (with invented roads); the question for a block goes to the one server, names the box and nothing else, and is waited for longer; too large an answer is told apart from a refusal and from a question the server could not finish; **the download:** one question for nine squares, never two at once, the answer written one square at each tick and counted when the last is written, a longer pause after a block; a block too large, or failed three times, is asked for square by square; a full head unit stops it and it is not started again by itself; told to stop while writing, what is written stays; **the job:** nothing until switched on and allowed; then the block the car's square is in, and on outwards, every block once, no square by itself, until every square of the list is there (tried with a reach of 20 km in place of 100 miles); the list made afresh when the car has moved on; Stop holds it and Get map lets it go on; ten minutes' wait after the downloader has given up; no more than its share in a day, and on the next day; removing the map holds it; a square that fails twice by itself is passed over; nothing without the car's place; the Map data page's row, first line and footnotes, with no square's name and no coordinate in the page or in what it is made from |
+| A block against the real server (2026-12-04, from the build PC, the middle of a large city in Ohio, far from the test car) | three tries with the app's own request code: two refused at once (502, the server at capacity), one answered after 36 s: 13350 roads, lights and signs for nine squares, 1.57 MB on the wire, 10.1 MB unpacked, 427 KB as kept (26 to 77 KB a square). On the PC: reading the answer 43 ms, sharing it out and slimming it 61 ms, packing the nine squares 38 ms. **Not done:** comparing a real block's share for one square with the server's answer for that square alone (the server refused that question); any of this from the head unit |
 | Remembered road users (0.9.5), with an invented camera (`tests/keep.test.cjs`, 6 tests; also under Node 8.16.2) | **a car being passed** in the next lane, reported down to 5 m ahead and then left out of the camera's list: still drawn two seconds later, beside the car, falling back at the speed it had, less sure by the second, under a key that is no longer the camera's number, and gone once it is 14 m behind; the view angle learnt from it (about 28 degrees where 23 were assumed). **In plain view and not reported:** fading after 0.7 s as before; a lorry behind a car is not hidden by it; one followed for under a second and one crossing are not remembered. **The car in front of the one ahead:** kept while hidden (6 s, then given up; given up within a second once the one in front moves aside), and the same car, with the same tag, when reported again under another number 2.5 m further on: no fading in, a slide without a jump. **The tag:** a van of nearly the same size is taken for it; a lorry, a motorbike, a pedestrian, a car coming the other way, a car in the next lane and one 25 m off are not; the camera's number given to another road user elsewhere starts a new one; a road user reported where the remembered one would be replaces it. **The road and the own speed:** a remembered car follows a bend, and falls back 3 m in a second when the own car speeds up by 3 m/s. **The camera's "predicted" mark** is read as a name and as the number 2. The small print rows. |
 | The models (0.9.6) (`tests/mesh.test.cjs`, 9 tests) | every vehicle model in its three levels of detail is well formed (every triangle in a part, every edge naming its triangles), the same on its left as on its right, with two lamps at each end, and has more triangles the finer it is asked for; a car's wheel arches are cut out of its body; the parts are painted in their order (wheels before the body, lamps last; a lorry's cab before or after its box, whichever is farther); every outline has a see-through rim 0.8 to 1.3 px wide in the colours of its edge, and a far model only along its outline; drawn onto pixels, the own car's boot lid is light, its tail less so and darker towards the road, its panes dark and the roof beside the roof pane paint; the governor steps down above 22 ms, up again below 8 ms only after its hold, waits twice as long after a step up that failed, and the drive view then draws fewer triangles (about 13700, 8300 and 7600 in the test's scene). **Measured on the PC** (Node 8.16.2, the drive view drawn into the kit's recorder, 200 pictures each): 4.1 ms a picture, 2.4 ms one step simpler, 2.1 ms two steps; 0.9.5 the same way: 1.9 ms. The instructions for one picture are 1.7 times as long as in 0.9.5. **By eye:** `preview/models.png` and the drive-view pictures. A hairline down the middle of a van's rear window was found that way and mended; no test would have found it. No test says a model looks good. |
 | The light (0.9.5) (`tests/light.test.cjs`, 3 tests) | a model drawn see-through has every corner at the opacity asked for (from 0.9.6: or clear, along its outline) and no lit lamp; a glow, a ring and a shade are strongest inside and fully see-through at their rim; nothing is drawn where a part would be behind the viewpoint; in the drive view a reported car has shade and glowing brake lamps and a remembered one has a ring and neither; without the renderer no triangle is drawn, the remembered one has no shadow, and a road user is drawn in the shade its tag gives. **By eye:** the preview pictures, drawn on the PC with invented values. No test says a picture looks good. |
@@ -242,7 +245,16 @@ factor.
 
 ## Seen on a car
 
-**Nothing of 0.9.6, 0.9.5, 0.9.4, 0.9.3 or 0.9.2.** None has been on the car.
+**Nothing of 0.9.7, 0.9.6, 0.9.5, 0.9.4, 0.9.3 or 0.9.2** is known to have
+run on the car: no photo and no small print of any of them has come back.
+
+**The owner's report of 2026-12-04, after 0.9.6 was published** (in words):
+"the distances are still double even based on your graph". Taken as: road
+users stand about half as far away as the picture and its distance marks
+have them. Which version it was seen with, and at what distances, is not
+said. It is the third report of its kind (see the two below). 0.9.7 does
+not take it as a number to divide by: it measures (see the README,
+"Distances measured against the car's speed").
 
 **The owner's report of 2026-12-02, after 0.9.3 was published** (in words):
 "the object distance is way off it says 70ft and it's like 20ft". Whether
@@ -462,6 +474,32 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
+- **Version 0.9.7:** none of it has run on a car. Not seen:
+  - **what the camera's number counts in.** That is what the version is
+    for. Until a drive has measured it, the picture is that of 0.9.6;
+  - whether the measuring works on a road: whether the camera calls
+    parked and stopped road users that (the names are the interface
+    description's), keeps one name for one road user while the car
+    nears, and whether BMW's scene sends the car's speed all the time.
+    If any of these fails the small print stays at "not measured yet"
+    or "not sure yet", and nothing changes;
+  - whether 10 m, 12 samples, 5 road users and a quarter's spread are the
+    right marks. Too strict, and it is never sure; too loose, and a wrong
+    scale is applied and kept. A wrong one can be overridden in the
+    settings and is replaced by the next sure measurement;
+  - the zero point for a scale other than 1. It is set by two photos of
+    vehicles 4 to 6 m away;
+  - whether the sideways number needs the same scale. It is drawn as sent;
+  - the choice in the settings (the first setting of this app that is not
+    a switch): the app kit draws it, and its own apps use the same kind;
+  - **the map for 100 miles on a head unit:** how long it takes, how much
+    mobile data it uses, how much room the head unit gives the app,
+    whether the picture stands still for a moment when an answer for
+    nine squares arrives (reading it takes 43 ms on a PC), and whether
+    the head unit has the memory for such an answer (10 MB of text). The
+    figures in the README are reckoned from one block of a city;
+  - how often the public server refuses. On the day of the one try, two
+    questions of three.
 - **Version 0.9.6:** none of it has run on a car. Not seen:
   - how long a picture takes to make on the head unit with the new models
     (on a PC twice as long as with 0.9.5), and so whether the app steps the

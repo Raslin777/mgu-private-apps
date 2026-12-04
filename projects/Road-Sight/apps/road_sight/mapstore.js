@@ -4,7 +4,9 @@
 const path = require('path');
 const osm = require('./osm');
 const KEEP = 8;                          // squares held open at once
-const MOST_BYTES = 96 * 1024 * 1024;     // the app never keeps more map than this
+// The app never keeps more map than this. 96 MB up to 0.9.6; the map for 100 miles round the car (0.9.7) is some
+// 3400 squares, about 50 KB each where there are many roads and next to nothing over water.
+const MOST_BYTES = 512 * 1024 * 1024;
 const NAME = /^(-?\d{1,4}_-?\d{1,4})\.json\.gz$/;
 // An error by its kind only (ENOSPC, EACCES, Z_DATA_ERROR, SyntaxError). Its text would hold the file's path, and a
 // square's file is named after the square: shown on the Map data page, that would say where the car is.

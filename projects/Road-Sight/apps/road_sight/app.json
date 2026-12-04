@@ -2,7 +2,7 @@
  "id": "road_sight",
  "title": "Road Sight",
  "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its course ahead from the navigation's map or a downloaded one, and lists every value. Read-only.",
- "version": "0.9.6",
+ "version": "0.9.7",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
@@ -327,6 +327,30 @@
    "default": true
   },
   {
+   "key": "gapScale",
+   "label": "Distances to road users",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "Measured by the app (against the car's speed)"
+    ],
+    [
+     "sent",
+     "As the camera sends them"
+    ],
+    [
+     "half",
+     "Half of what the camera sends"
+    ],
+    [
+     "feet",
+     "A third of it (as if the camera counted in feet)"
+    ]
+   ]
+  },
+  {
    "key": "ownPlace",
    "label": "Read the car's position for the downloaded map (stays in the app)",
    "type": "bool",
@@ -341,6 +365,12 @@
   {
    "key": "mapFetch",
    "label": "Also fetch new map squares while driving",
+   "type": "bool",
+   "default": false
+  },
+  {
+   "key": "mapWide",
+   "label": "Fetch the map for 100 miles round the car (a long download)",
    "type": "bool",
    "default": false
   }
