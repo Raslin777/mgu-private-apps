@@ -158,11 +158,30 @@ async function run() {
     const again = feed(2056 + 99 * 66, 2, () => [lone(kept.users[0].x - 0.3, 9)]);
     assert.ok(again.users.length === 1 && again.users[0].held === 0 && again.users[0].found === 1 && again.users[0].tag === kept.users[0].tag && again.users[0].key === 'camera:9',
         'found again as the same one');
+    // 0.9.8: a car park of the (invented) downloaded map: made slim, kept beside its square's roads, laid out round the
+    // car and drawn; and the map's room: a nearer square takes the place of the furthest one
+    const there = preview.inventedLot(5000), lotOnly = stubCanvas(), lotView = stubCanvas(), lotPage = stubCanvas();
+    assert.deepStrictEqual([there.lot.view.on, there.lot.view.inside.spaces, there.lot.view.near.lots, there.lot.view.near.aisles, there.lot.why], [true, 240, 2, 5, '']);
+    require(path.join(app, 'drive')).drawLot(lotOnly, there.lot.view);
+    assert.ok(lotOnly.calls.length > 60 && lotOnly.calls.every(c => c[0] === 'quad'), 'ground, aisles and edges as four-cornered shapes');
+    view.draw(lotView, { snapshot: noPaint, liveOnly: false, page: 0, scroll: 0, now: 5000, trail: [], steady: new Steady(), details: false, lot: there.lot });
+    assert.ok(lotView.texts.some(t => t.text === 'Car park, 240 spaces, for customers (from the map)'));
+    view.draw(lotPage, { snapshot: road, liveOnly: false, page: 2, scroll: 0, now: 5000, mapData: () => there.status });
+    assert.ok(lotPage.texts.some(t => /^1 square, \d+ KB of the 64 MB the map may take {3}\| {3}car parks for 1 square \(\d+ KB\)/.test(t.text)), 'the room and the car parks on the Map data page');
+    const { Store, DECLARED } = require(path.join(app, 'mapstore')), osmOf = require(path.join(app, 'osm'));
+    let cap = Infinity;
+    const small = new Store(fs.mkdtempSync(path.join(require('os').tmpdir(), 'road-sight-node8-')), { most: () => cap }), blank = k => osmOf.slim({ elements: [] }, k, 20424);
+    small.centre = '200_400'; ['200_400', '200_402', '205_400'].forEach(k => assert.strictEqual(small.save(k, blank(k)), ''));
+    cap = small.size() + 10;
+    assert.strictEqual(small.save('201_400', blank('201_400')), ''); assert.strictEqual(small.save('209_400', blank('209_400')), 'the room for the map is used up (0 MB)');
+    assert.deepStrictEqual([small.has('205_400'), small.has('201_400'), small.count(), small.removed], [false, true, 3, 1]);
+    assert.strictEqual(require(path.join(app, 'app.json')).maxDiskUsage, DECLARED);
     console.log('Node ' + process.version + ': all modules compile; ' + services.length + ' services, ' + total +
         ' subscriptions, ' + list.length + ' pages drawn, details view drawn with ' + picture.calls.length + ' shapes, drive view with ' + calm.calls.length + ', with rounded models ' + round.calls.length +
         ', with the map\'s road ' + far.calls.length + ', with the downloaded map ' + withMap.calls.length + ', with the road worked out from it ' + ownView.calls.length +
         ', a road without paint from the map ' + bareView.calls.length + ' (map first off: ' + offView.calls.length + '), the map only ' + onlyView.calls.length +
         ' (no map for the place: ' + noneView.calls.length + '), ' + marksOf(calm).length + ' distance marks, one road user remembered and found again (' +
-        ghostView.calls.length + ' shapes with its light)');
+        ghostView.calls.length + ' shapes with its light), a car park from the map ' + lotOnly.calls.length + ' shapes (the drive view in it ' + lotView.calls.length +
+        '), the map\'s room kept by removing the furthest square');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

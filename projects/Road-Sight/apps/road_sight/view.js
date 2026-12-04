@@ -121,9 +121,11 @@ function megabytes(n) { return n >= 1048576 ? Math.round(n / 104857.6) / 10 + ' 
 function drawOsm(cv, st, road, where) {
     cv.text('MAP DATA', 44, TOP + 24, 26, C.text, { font: 'bold' });
     if (!st) { cv.text('Not available.', 230, TOP + 24, 21, C.dim); return; }
-    const d = st.down, busy = d.state === 'working' || d.state === 'waiting', w = where || null, known = !!(w && w.known);
+    const d = st.down, pk = st.parks || null, pd = pk ? pk.down : null, parking = !!pd && (pd.state === 'working' || pd.state === 'waiting');
+    const busy = d.state === 'working' || d.state === 'waiting' || parking, w = where || null, known = !!(w && w.known);
     const wd = st.wide || null, share = wd && wd.total ? Math.floor(100 * wd.have / wd.total) : 0;
-    const head = busy ? [wd && wd.total ? 'Fetching the map for 100 miles round the car: ' + wd.have + ' of ' + wd.total + ' squares.' : 'Fetching the map: ' + d.done + ' of ' + d.total + ' squares.', C.live]
+    const head = busy ? [wd && wd.total && !parking ? 'Fetching the map for 100 miles round the car: ' + wd.have + ' of ' + wd.total + ' squares.'
+        : parking && !(d.state === 'working' || d.state === 'waiting') ? 'Fetching the car parks of the squares near the car.' : 'Fetching the map: ' + d.done + ' of ' + d.total + ' squares.', C.live]
         : !st.squares ? [known || st.path.line ? 'No map on the head unit yet. The app knows where the car is: "Get map" fetches it.' : 'No map on the head unit yet.', C.warn]
             : st.path.line ? (st.path.own || st.path.have ? ['The map is in use.', C.live] : ['There is a map on the head unit, but not for the roads here.', C.warn])
                 : !known ? ['The map is on the head unit. Waiting to learn where the car is.', C.warn]
@@ -144,7 +146,10 @@ function drawOsm(cv, st, road, where) {
     const reached = st.reached ? (st.reached.ok ? 'the map server answers (' + st.reached.ms + ' ms)' : 'the map server was not reached: ' + st.reached.note) : st.trying ? 'trying the map server' : st.allowed ? 'the map server has not been tried yet' : 'not tried';
     line('Internet', [st.allowed ? 'map downloads are allowed in the settings' : 'map downloads are switched off in the settings', st.uplink, reached],
         !st.allowed ? C.dim : st.reached && st.reached.ok ? C.live : st.reached ? C.bad : C.text);
-    line('On the head unit', [st.squares + (st.squares === 1 ? ' square, ' : ' squares, ') + megabytes(st.bytes),
+    // how much room the map takes of what it may (a setting, and never more than the head unit allows the app less a reserve)
+    line('On the head unit', [st.squares + (st.squares === 1 ? ' square, ' : ' squares, ') + megabytes(st.bytes) + (typeof st.room === 'number' ? ' of the ' + megabytes(st.room) + ' the map may take' : ''),
+        pk ? (pk.on ? 'car parks for ' + pk.squares + (pk.squares === 1 ? ' square' : ' squares') + (pk.bytes ? ' (' + megabytes(pk.bytes) + ')' : '') : 'car parks are not fetched (a setting)') : '',
+        st.removed ? st.removed + (st.removed === 1 ? ' far square' : ' far squares') + ' removed to make room' : '',
         st.written === null ? 'storage not tried yet' : st.written === '' ? 'the app can write to its data folder' : 'the app cannot write to its data folder: ' + st.written, st.storeError], st.written ? C.bad : C.text, 10);
     // where the car is: from which source, never the place itself
     const seconds = ms => (ms < 10000 ? Math.round(ms / 100) / 10 + ' s' : ms < 120000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min');
@@ -177,7 +182,9 @@ function drawOsm(cv, st, road, where) {
     } else line('Along the road', [st.path.line && !st.path.own && !st.path.have ? 'no square of this road is on the head unit' : 'nothing to say yet'], C.dim, 10);
     line('Download', [d.landing ? 'writing the answer to the head unit, a square at a time' : d.state === 'working' ? (d.asking > 1 ? 'asking the server for ' + d.asking + ' squares in one question' : 'asking the server for a square') : d.state === 'waiting' ? 'waiting before the next question' : d.state,
         d.total ? d.done + ' fetched, ' + d.failed + ' failed, ' + d.left + ' to go, ' + megabytes(d.wire) + ' received' : '',
-        d.lastMs !== null ? 'the last answer took ' + Math.round(d.lastMs / 100) / 10 + ' s' : '', d.note],
+        d.lastMs !== null ? 'the last answer took ' + Math.round(d.lastMs / 100) / 10 + ' s' : '', d.note,
+        // the car parks' own download, which takes turns with the roads'
+        pd && pk.on && (parking || (pd.note && (pd.state === 'failed' || pd.state === 'stopped'))) ? 'car parks: ' + (pd.state === 'working' ? 'asking the server for a square' : pd.state === 'waiting' ? 'waiting for their turn' : pd.state) + (pd.left ? ', ' + pd.left + ' to go' : '') + (pd.note ? ', ' + pd.note : '') : ''],
         d.state === 'failed' ? C.bad : busy ? C.live : C.dim);
     // the map for 100 miles round the car (a setting) takes the place of the row on fetching while driving
     if (wd) line('100 miles round', [wd.total === null ? 'its squares are counted once the app knows where the car is' : wd.have + ' of ' + wd.total + ' squares are on the head unit (' + share + ' %)',
@@ -193,7 +200,7 @@ function drawOsm(cv, st, road, where) {
         y += tall(pitch, q);
     });
     if (st.note) cv.text(scene.fit(cv, st.note, 19, 1500), 44, Math.min(y + 12, 412), 19, C.warn);
-    if (wd) cv.text('The map for 100 miles round the car is fetched while the app runs, and goes on where it stopped: many hours, and some hundreds of MB of mobile data. "Stop" holds it, "Get map" goes on.', 44, 440, 17, C.dim);
+    if (wd) cv.text('The map for 100 miles round the car is fetched while the app runs, the nearest squares first: many hours, and much mobile data. It ends where the room the map may take (a setting) is used up. "Stop" holds it.', 44, 440, 17, C.dim);
     else cv.text('Two buttons change their names on this page. "Get map" fetches the 12 nearest squares that are missing (each about 5 km across); it is "Stop" while that runs.', 44, 440, 17, C.dim);
     cv.text('"Remove map", pressed twice, removes the map. Before the first download: Settings, "Allow map downloads from OpenStreetMap". The head unit needs the Store\'s internet uplink.', 44, 462, 17, C.dim);
     cv.text('A download names squares of the map to OpenStreetMap\'s public server, never the car\'s place. The car\'s position stays in the app: it is not sent, not shown and not logged.', 44, 484, 17, C.faint);
@@ -202,7 +209,8 @@ function drawOsm(cv, st, road, where) {
 // What the two buttons with a job of their own on the Map data page are called there, and everywhere else.
 function buttonNames(kind, st) {
     if (kind !== 'osm') return { BTN_MORE: 'More rows', BTN_LIVE: 'Live only' };
-    const busy = st && st.down && (st.down.state === 'working' || st.down.state === 'waiting');
+    const going = down => !!down && (down.state === 'working' || down.state === 'waiting');
+    const busy = !!st && (going(st.down) || going(st.parks && st.parks.down));
     return { BTN_MORE: busy ? 'Stop' : 'Get map', BTN_LIVE: 'Remove map' };
 }
 function drawService(cv, svc, scroll) {
@@ -236,6 +244,8 @@ function draw(cv, model) {
         const picture = scene.build(model.snapshot, { gap: model.gap || null });
         picture.trail = model.trail || [];   // how long each traffic-light colour code lasted
         picture.asked = model.asked || null; picture.frame = model.frame || '';
+        // the car park the car is in, from the downloaded map and the car's own position (maps.lot)
+        picture.lot = model.lot && model.lot.view ? model.lot.view : null; picture.lotWhy = model.lot ? model.lot.why || '' : '';
         // the road ahead as the map has it: named in the small print, and drawn from unless that is switched off
         // The map only (a setting, from 0.9.4): every lane, line and bend of the road is the downloaded map's, and the
         // camera only says which lane the car is in and where the road users are (steady.js). It takes the three

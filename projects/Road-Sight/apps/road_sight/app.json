@@ -2,11 +2,12 @@
  "id": "road_sight",
  "title": "Road Sight",
  "description": "Draws the road as the car sees it: lanes (two each side, with their direction), road users, signs and traffic lights from the front camera, the parking sensors and the head unit's own driving-view scene, with the kind of road and its course ahead from the navigation's map or a downloaded one, and lists every value. Read-only.",
- "version": "0.9.7",
+ "version": "0.9.8",
  "vendor": "Raslin777",
  "loggingId": "RDST",
  "iconGlyph": "RS",
  "autostart": false,
+ "maxDiskUsage": 104857600,
  "screens": [
   {
    "name": "MAIN",
@@ -373,6 +374,36 @@
    "label": "Fetch the map for 100 miles round the car (a long download)",
    "type": "bool",
    "default": false
+  },
+  {
+   "key": "mapParking",
+   "label": "Car parks from the map, for the squares near the car",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "mapRoom",
+   "label": "Room the map may take on the head unit",
+   "type": "choice",
+   "default": "64",
+   "options": [
+    [
+     "16",
+     "16 MB"
+    ],
+    [
+     "32",
+     "32 MB"
+    ],
+    [
+     "64",
+     "64 MB"
+    ],
+    [
+     "80",
+     "80 MB"
+    ]
+   ]
   }
  ]
 }

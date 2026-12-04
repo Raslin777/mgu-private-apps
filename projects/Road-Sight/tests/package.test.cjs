@@ -34,6 +34,14 @@ test('archive holds the current source, licences and a read-only manifest, and n
         }
         for (const file of ['NOTICE.md', 'LICENSE', 'LICENSE-app-kit', 'LICENSES/MIT-app-kit.txt']) assert.ok(files.has('package/' + file), file);
         assert.ok(![...files.keys()].some(name => /node_modules\/oap-sdk|\.pem$|\.key$|schema\.json|someip-interfaces|\.exe$/.test(name)));
+        // 0.9.8: the room the package asks the head unit for is the one the map keeps within (mapstore.js)
+        assert.equal(pkg.oapAppSettings.maxDiskUsage, require('../apps/road_sight/mapstore').DECLARED);
+        // and the app kit's translation tables for all of its apps are not packed: this app is English, and the
+        // running kit reads kit/locale.json alone
+        assert.ok(![...files.keys()].some(name => /^package\/javascript\/kit\/locales(\/|$)/.test(name)), 'no translation tables');
+        const locale = JSON.parse(files.get('package/javascript/kit/locale.json'));
+        assert.equal(locale.language, 'en'); assert.deepEqual(locale.strings || {}, {});
+        for (const [name, bytes] of files) if (/^package\/javascript\/.*\.js$/.test(name)) assert.ok(bytes.toString().indexOf('locales') < 0, name + ' asks for no translation table');
         // the settings can be opened: the built screen holds the Settings button, the settings screen and every setting
         const built = files.get('package/rhmiData/uiDescriptions/ID7/uiDescription.json').toString();
         const spec = require('../apps/road_sight/app.json');

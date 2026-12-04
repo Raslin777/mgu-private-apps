@@ -182,19 +182,19 @@ test('a block the server cannot answer, or whose answer is too large, is asked f
     t.down.add(['7_7'], true); t.tick(); t.finish(); assert.deepEqual([t.down.bad['7_7'], t.down.status().failed, t.down.pending()], [1, 1, 0]);
 });
 
-test('the head unit is full: the download stops, says so, and is not started again by itself', () => {
+test('the head unit refuses a write: the download stops, says so, and is not started again by itself', () => {
     let saves = 0;
-    const t = rig(store => { const save = store.save.bind(store); store.save = (k, tile) => (++saves > 3 ? 'the map on the head unit is full (512 MB)' : save(k, tile)); return store; });
+    const t = rig(store => { const save = store.save.bind(store); store.save = (k, tile) => (++saves > 3 ? 'writing failed (ENOSPC)' : save(k, tile)); return store; });
     t.down.addJobs([osm.blockOf(KEY), osm.blockOf('210_410')], true); t.tick(); t.finish();
     for (let i = 0; i < 6; i++) t.tick();
-    assert.deepEqual([t.store.count(), t.down.status().state, t.down.status().note, t.down.refused, t.down.pending(), t.down.status().landing], [3, 'failed', 'the map on the head unit is full (512 MB)', 'the map on the head unit is full (512 MB)', 0, false]);
+    assert.deepEqual([t.store.count(), t.down.status().state, t.down.status().note, t.down.refused, t.down.pending(), t.down.status().landing], [3, 'failed', 'writing failed (ENOSPC)', 'writing failed (ENOSPC)', 0, false]);
     assert.equal(t.blocks.length, 1, 'the second block is not asked for');
-    assert.equal(MOST_BYTES, 512 * 1024 * 1024);
+    assert.equal(MOST_BYTES, 84 * 1024 * 1024);   // what the package asks the head unit for, less the reserve (0.9.8)
 });
 
 // The map in the running app, the car standing in square 200_400, with a reach of 20 km in place of 100 miles.
 function app(more) {
-    const t = { clock: 86400000 * 20500 + 3600000, settings: { mapOnline: false, mapWide: false, mapFetch: false }, singles: [], blocks: [], waiting: [], wire: 200000, fail: null };
+    const t = { clock: 86400000 * 20500 + 3600000, settings: { mapOnline: false, mapWide: false, mapFetch: false, mapParking: false }, singles: [], blocks: [], waiting: [], wire: 200000, fail: null };
     const answer = (list, what, done, make) => { list.push(what); t.waiting.push(() => (t.fail ? done(t.fail) : done(null, make(), { wire: t.wire, ms: 800 }))); return { destroy() {} }; };
     t.maps = new Maps(Object.assign({ dir: tmp(), get: k => t.settings[k], now: () => t.clock, uplink: () => 'uplink ready', wideMetres: 20000,
         fetch: (key, day, opts, done) => answer(t.singles, key, done, () => osm.slim({ elements: [] }, key, day)),
@@ -270,8 +270,8 @@ test('the wide download can be held and started again, waits after a refusal, an
     // the head unit is full: stopped for good, until the owner presses "Get map"
     const full = app(); full.settings.mapOnline = true; full.settings.mapWide = true;
     const save = full.maps.store.save.bind(full.maps.store); let saves = 0;
-    full.maps.store.save = (k, tile) => (++saves > 4 ? 'the map on the head unit is full (512 MB)' : save(k, tile));
-    full.run(40); assert.deepEqual([full.blocks.length, full.st().wide.why, full.st().wide.have], [1, 'stopped: the map on the head unit is full (512 MB)', 4]);
+    full.maps.store.save = (k, tile) => (++saves > 4 ? 'writing failed (ENOSPC)' : save(k, tile));
+    full.run(40); assert.deepEqual([full.blocks.length, full.st().wide.why, full.st().wide.have], [1, 'stopped: writing failed (ENOSPC)', 4]);
     full.run(900); assert.equal(full.blocks.length, 1, 'not tried again by itself');
 });
 
@@ -299,7 +299,7 @@ test('the Map data page with the wide download: how far it is, why it waits, and
     assert.ok(p.indexOf('100 miles round') >= 0 && p.indexOf('6 of ' + total + ' squares are on the head unit (' + Math.floor(600 / total) + ' %)') >= 0, p);
     assert.ok(p.indexOf('being fetched, the nearest first') >= 0 && p.indexOf('KB received today') >= 0);
     assert.ok(p.indexOf('writing the answer to the head unit, a square at a time') >= 0, 'the download row says what it is doing');
-    assert.ok(p.indexOf('many hours, and some hundreds of MB of mobile data') >= 0 && p.indexOf('"Stop" holds it, "Get map" goes on.') >= 0);
+    assert.ok(p.indexOf('many hours, and much mobile data') >= 0 && p.indexOf('It ends where the room the map may take (a setting) is used up. "Stop" holds it.') >= 0);
     assert.ok(p.indexOf('While driving') < 0 && p.indexOf('12 nearest') < 0, 'its row and footnote take the place of the ones for single presses');
     assert.ok(p.indexOf('never the car\'s place') >= 0 && p.indexOf('OpenStreetMap contributors') >= 0);
     assert.ok(!/\d{2,3}_\d{2,3}/.test(p) && !/\d{1,3}\.\d{4,}/.test(p), 'no square\'s name and no coordinate');
@@ -319,6 +319,6 @@ test('the setting: the wide download is off unless switched on, and still needs 
     const s = spec.settings.find(x => x.key === 'mapWide');
     assert.ok(s && s.type === 'bool' && s.default === false && /100 miles/.test(s.label));
     assert.equal(spec.settings.find(x => x.key === 'mapOnline').default, false);
-    assert.equal(spec.version, '0.9.7');
+    assert.equal(spec.version, '0.9.8');
     assert.ok(WIDE_RETRY_MS >= 300000 && WIDE_DAY_BYTES <= 400 * 1048576 && net.BLOCK_PAUSE_MS >= net.PAUSE_MS);
 });

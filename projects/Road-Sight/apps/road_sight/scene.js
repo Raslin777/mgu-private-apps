@@ -7,6 +7,7 @@
 // x points ahead of the car and y to its left, and the entries of the object
 // events line up by list position.
 const { gapFor, text: gaugeText } = require('./gauge');
+const { words: lotWords } = require('./lots');
 const FRESH_MS = 1500;        // lanes and objects arrive about 17 times a second; older values are not drawn
 const SIGN_HOLD_MS = 2500;    // signs are only sent while one is in view
 const LAST_SIGN_MS = 120000;  // how long the panel still names the last sign
@@ -1255,6 +1256,10 @@ function navText(m) {
     if (m.twins) m.twins.split(' | ').forEach((t, i) => rows.push(i ? t : 'BMW road users: ' + t));
     // the road users drawn from memory after the camera stopped reporting them (steady.js, KEEP)
     if (m.kept) m.kept.split(' | ').forEach(t => rows.push(t));
+    // the car park the car is in, from the downloaded map and the car's own position (lots.js): a sketch, never seen by the camera
+    if (m.lot) rows.push(m.lot.on ? 'car park (from the map): ' + (m.lot.inside ? lotWords(m.lot.inside) : 'on an aisle of one') + ' | ' + m.lot.near.lots + (m.lot.near.lots === 1 ? ' outline' : ' outlines') + ' and ' +
+        m.lot.near.aisles + (m.lot.near.aisles === 1 ? ' aisle' : ' aisles') + ' round the car' + (m.lotWhy ? ' | not drawn: ' + m.lotWhy : '')
+        : 'car park: the car is in none of the map (' + m.lot.near.lots + (m.lot.near.lots === 1 ? ' outline' : ' outlines') + ' round the car)');
     // the scale of the camera's distances: what is used, and what the app has measured against the car's speed (gauge.js)
     if (m.gap) gaugeText(m.gap).split(' | ').forEach(t => rows.push(t));
     if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +

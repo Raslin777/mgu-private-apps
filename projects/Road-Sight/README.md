@@ -117,6 +117,17 @@ And the downloaded map can be fetched **for 100 miles round the car**, a
 setting, off by default: a long download, and what it costs is in
 [Getting the map](#getting-the-map). **None of 0.9.7 has run on a car.**
 
+**0.9.8 answers two more of 2026-12-04.** The owner asked for parking lots
+from the map, and that the app be mindful of the head unit's space when it
+downloads. **Car parks** of the squares near the car are fetched as a small
+layer of their own and drawn where the car is in one: the outline as ground,
+the aisles as road (see [Car parks](#car-parks-from-098)). **The map now keeps
+to a room on the head unit** that the package asks for and the owner can make
+smaller; when it is used up, the squares furthest from the car go first (see
+[The map's room](#the-maps-room-on-the-head-unit-from-098)). That section also
+says what was wrong with 0.9.7 here: its package asked the head unit for 20 MB
+while its map was allowed 512 MB. **None of 0.9.8 has run on a car.**
+
 ## The scene page
 
 The scene has two views. "Scene" opens it; pressed there, it changes between
@@ -1590,6 +1601,12 @@ a square. No key and no account.
    fetches the squares the road leads into as you go.
 5. **Settings > Fetch the map for 100 miles round the car** (from 0.9.7, off
    by default): see below.
+6. **Settings > Car parks from the map, for the squares near the car** (from
+   0.9.8, on by default; like everything here it fetches nothing without
+   "Allow map downloads"): see [Car parks](#car-parks-from-098).
+7. **Settings > Room the map may take on the head unit** (from 0.9.8: 16, 32,
+   64 or 80 MB; 64 unless you choose): see
+   [The map's room](#the-maps-room-on-the-head-unit-from-098).
 
 A square is about 180 KB on the way in and about 50 KB on the head unit (a
 suburban square, measured). The public server is shared: a square has taken
@@ -1613,7 +1630,7 @@ is not fetched again.
 | One block, measured | the middle of a large city in Ohio, far from the test car (2026-12-04, from the build PC): 13350 roads, lights and signs, 1.6 MB on the way in, 10 MB unpacked, 427 KB kept (26 to 77 KB a square); the server took 36 s. Of three tries that day two were refused: the server was at capacity |
 | Time | 36 s a block and a pause after each would be about five hours of the app running if every block were a city's and the server always answered. It does not always: the app waits and tries again, so reckon with more, over several drives |
 | Mobile data | at a city's 1.6 MB a block, about 650 MB; open country and water are a small part of that. Somewhere between 150 and 650 MB; not measured |
-| On the head unit | at a city's 47 KB a square, about 160 MB; less in open country. The app keeps at most 512 MB of map (96 MB up to 0.9.6). How much room the head unit gives an app is not known: when writing fails, the download stops and the Map data page says so |
+| On the head unit | at a city's 47 KB a square, about 160 MB; less in open country. From 0.9.8 the map keeps to the room it may take, 64 MB unless you choose otherwise and 80 at most: where the whole area does not fit, the nearest squares are kept (see [The map's room](#the-maps-room-on-the-head-unit-from-098)). 0.9.7 let the map grow to 512 MB while its package asked the head unit for 20 MB |
 | In one day | no more than 300 MB from the server; it goes on the next day. The server is free and shared, and asks its users to stay well under 1 GB a day |
 
 On the Map data page **Stop** holds it and **Get map** lets it go on.
@@ -1644,7 +1661,8 @@ apps use; it has not been seen on a car with this app. If the names do not
 change on your car, the buttons still do these two things on this page.
 
 **What is sent.** The request names a square of the map and the kinds of road
-asked for. Nothing else: not the car's place in the square, no identifier, no
+asked for (from 0.9.8 a second kind of request names a square and asks for its
+car parks). Nothing else: not the car's place in the square, no identifier, no
 value from the car. That is unchanged in 0.9.2: the car's position is used
 inside the app to choose the squares and to find the road, and is never part
 of a request. The server sees the head unit's internet address, as any
@@ -1654,7 +1672,147 @@ page.
 
 **What is kept.** Drivable roads only, with their line, class, one-way,
 lane counts, arrows and level; and traffic lights, stop and give-way signs.
-No names, no buildings, nothing else. At most 512 MB (96 MB up to 0.9.6).
+No names, no buildings, nothing else. From 0.9.8 also the car parks of the
+squares near the car: their outlines and aisles, without names. All of it
+within the map's room (below); up to 0.9.7 at most 512 MB, up to 0.9.6 96 MB.
+
+### The map's room on the head unit, from 0.9.8
+
+The owner asked on 2026-12-04 that the app be mindful of the head unit's
+space when it downloads. Looking into it showed that 0.9.7 was not.
+
+**What is known about the room an app has.** Little, and none of it from a
+car. The app kit's guide says that every app gets CPU, memory and disk limits
+from the `oapAppSettings` of its `package.json`. The kit writes
+`maxDiskUsage` there: 20 MB (20971520) unless the app asks for another
+figure. Every app runs as a user of its own, and the head unit's software
+carries the usual Linux tool for limits per user. Whether the limit is
+enforced, what happens at it (most likely a write fails), and whether a
+larger figure is accepted, has not been seen. One of the kit's own apps asks
+for 100 MB (104857600), so that figure has been shipped before.
+
+**What 0.9.7 did.** Its package asked for the kit's usual 20 MB, and the app
+let the map grow to 512 MB. If the head unit holds an app to what its package
+asks for, the 100-mile download of 0.9.7 stops at about 20 MB with "writing
+failed" on the Map data page. That is harmless (the app stops the download
+and keeps what is written), but the download cannot finish. If the head unit
+does not hold apps to that figure, 0.9.7 would take up to 512 MB of the head
+unit's storage, which is not mindful either.
+
+**What 0.9.8 does.**
+
+| | |
+|---|---|
+| The package asks for | 100 MB (`maxDiskUsage` in `app.json`): the one figure above 20 MB known to have been shipped |
+| Left alone of it | 16 MB. The installed app is 2.5 MB, its log is kept to about half a MB, its settings are a few KB; the rest is margin |
+| The map may take | what you choose in **Settings > Room the map may take on the head unit**: 16, 32, 64 or 80 MB; 64 unless you choose. Never more than the package's figure less the 16 MB, whatever that figure is on the car: the app reads it from its installed package |
+| When a square does not fit | squares further from the car than it are removed, the furthest first, each with its car parks. When none is further, it is not written and the download ends there: "the room for the map is used up" on the Map data page, which is not an error |
+| So | the map on the head unit is always the squares nearest the car that fit |
+| The room made smaller | within a minute the furthest squares are removed until the rest fits |
+| Left-overs | a file left half written by an app that was stopped is removed at the next start |
+
+**For the map for 100 miles this means:** in open country all of it fits. In
+a built-up region it does not. At a city's 47 KB a square throughout, 64 MB
+is about 1400 squares, the nearest 64 miles or so; 80 MB is about 1700, 71
+miles. A real region is not city throughout, so the map reaches further than
+that; how far is not measured. A question to the server is for a box of nine
+squares, so a few squares beyond the 100 miles come with it and count too.
+When the room is used up the download stops and the page says "as much as
+fits is here, the nearest squares". It goes on when the car has moved on
+(far squares behind go, near ones ahead come), when the room is made larger,
+or when "Get map" is pressed.
+
+**What the app cannot do** is ask the head unit how much room is free: the
+head unit's Node (8.16) has no call for it. So the app counts its own files
+and keeps to its own figure. When the head unit refuses a write all the same,
+the download stops and the page says "writing failed", as before.
+
+**Not verified:** whether the head unit enforces the figure at all, whether
+it accepts 100 MB, whether updating from 0.9.7 changes the limit of an app
+that is installed already, and whether the limit counts the app's code as
+well as its data. The app cannot tell what the head unit holds it to. If the
+car still holds it to the old 20 MB after an update, a download stops at
+about 20 MB with "writing failed" on the Map data page; removing the app and
+installing it again would then be the thing to try.
+
+### Car parks, from 0.9.8
+
+The owner asked on 2026-12-04 whether the map can give parking lots. It can:
+OpenStreetMap has the outline of a car park and the aisles driven in it, and
+for some of them what kind it is, for whom, how many spaces and whether it
+costs.
+
+**Measured** (the block of nine squares in the middle of a large city used
+above, 2026-12-04, from the build PC): 3956 outlines and 5264 aisles; 1.2 MB
+on the way in, 7.4 MB unpacked, 38 s. Of the outlines 2513 say for whom they
+are, 480 whether they cost, 238 how many spaces, 125 have a name. Also there,
+and not fetched: 3847 driveways, 1078 single parking spaces, 215 garage
+entrances. The app keeps 3591 outlines and 5264 aisles of it in 138 KB: 15 KB
+a square, a third of what the square's roads take.
+
+**What is fetched, and when.** A layer of its own: its own question to the
+server, its own file beside the square's roads. Only for squares near the
+car, never for the 100-mile area, to which it would add a third.
+
+- **Get map** also fetches the car parks of the car's own square and the
+  eight round it (about 16 by 12 km), each once its roads are on the head
+  unit.
+- With **Also fetch new map squares while driving** or the map for 100 miles
+  switched on, the car parks of the square the car is in come by themselves,
+  and those of a neighbouring square when the car is within 400 m of it.
+- The two downloads take turns: there is never more than one question out.
+- A square whose car parks the server will not give is tried twice and then
+  left until "Get map" is pressed.
+- **Settings > Car parks from the map** switches it off.
+
+**What is kept.** The outline of each car park to about a metre, and where
+the map says so its kind (surface, multi-storey, underground, on a roof,
+carports, garages), for whom it is (customers, private, permit, residents,
+staff, deliveries), the number of spaces and whether it costs; and the line
+of each aisle with its one-way direction. No names, no operators. Not kept:
+parking along a street, single spaces, driveways, and an outline of more than
+400 corners.
+
+**In the picture.** When the car's own position lies inside an outline, or
+within 5 m of an aisle, the drive view draws the car park under everything
+else: its ground a little lighter than the surroundings with a pale edge, its
+aisles as road 6 m wide (the map gives no width), to about 80 m ahead. A line
+of words at the top says what the map says of it: "Car park, 240 spaces, for
+customers (from the map)". The road users are the camera's, as everywhere.
+
+![In a car park of the downloaded map](preview/scene-car-park.png)
+
+(Invented values: an L-shaped car park with five aisles, and cars standing on
+both sides of the aisle the car is on.)
+
+**What this is, and is not.**
+
+- **A sketch placed by the car's position,** which is good to a few metres at
+  best, and by the direction the car drives in. An aisle is six metres wide.
+  So the picture shows that you are in this car park and roughly how its
+  aisles run; it does not show where the car stands in it to a space. Under a
+  roof or in a multi-storey car park the position is worse or gone, and
+  nothing says which level the car is on.
+- **Not which spaces are free,** and not the spaces at all. The camera does
+  not report them to the app, and the map has single spaces only here and
+  there.
+- **Nothing is drawn until the direction is known,** which it is once the car
+  moves; until then only the line of words shows. Where the direction comes
+  from the car's movement it is wrong while reversing: the picture is then
+  turned round.
+- **Coverage varies.** A shop's car park in a city is usually there with its
+  aisles; a small or a new one often is not. The small print of the details
+  view says how many outlines and aisles lie round the car, or that the car
+  is in none.
+- **The outline is the map's.** One mapped wrongly is drawn wrongly. An
+  outline of more than 120 corners is drawn as its edge only, and one that
+  crosses itself is filled in part (2 of the 3267 tried).
+- Every real car park of the measured block that has its middle inside it was
+  drawn with the car in that middle, in four directions (13068 pictures): no
+  failure; 203 shapes typically, 423 for one in ten, 896 at most. Whether the
+  head unit's picture stays smooth with them is not known.
+
+Nothing of this has run on a car.
 
 ### The Map data page
 
@@ -1665,15 +1823,15 @@ or the map is in use.
 | Row | Says |
 |---|---|
 | Internet | whether downloads are allowed, whether the uplink is there, whether the server answers |
-| On the head unit | how many squares, their size, whether the app can write to its data folder |
+| On the head unit | how many squares and their size; from 0.9.8 also the room the map may take, for how many squares the car parks are there, and how many far squares were removed to make room; whether the app can write to its data folder |
 | Where the car is (from 0.9.2) | whether the car's position is known, from which source, how old it is, and where the direction of travel is from. Never the place itself |
 | Its sources (from 0.9.2) | a word on each position source: in use, stands by, set aside, left behind, sends no position (and why), or what a source of unknown form is doing. Those that are silent or not offered are named together |
 | Road ahead | whose it is: the navigation's course (with its points, its squares and whether the car's place on it is known), or the app's own from this map (how far it reaches and why it ends); or why there is none |
 | Along the road | how much of the road ahead lies on roads of the map, for how much of it lanes are mapped, how many stretches have arrows |
 | On it | how many side roads, traffic lights and signs the map has along the road |
-| Download | what it is doing (from 0.9.7 also: asking for several squares in one question, writing an answer a square at a time), how many squares were fetched or failed, the last error |
+| Download | what it is doing (from 0.9.7 also: asking for several squares in one question, writing an answer a square at a time), how many squares were fetched or failed, the last error; from 0.9.8 also the car parks' own download, while it runs or after it stopped |
 | While driving | whether squares are fetched as you go |
-| 100 miles round (from 0.9.7, in place of the row above while that setting is on) | how many of its squares are on the head unit, of how many; whether it is being fetched, is held, waits (and for what), or is complete; how much was received today |
+| 100 miles round (from 0.9.7, in place of the row above while that setting is on) | how many of its squares are on the head unit, of how many; whether it is being fetched, is held, waits (and for what), has as much as fits (0.9.8), or is complete; how much was received today |
 
 A photo of this page tells whether the whole chain works, standing or
 driving. Up to 0.9.1 the page said "line" for the course of the road and
@@ -1690,6 +1848,11 @@ While the map for 100 miles round the car is being fetched (0.9.7; the
 numbers are invented):
 
 ![Map data page, the map for 100 miles round the car being fetched](preview/mapdata-wide.png)
+
+With the room the map may take used up (0.9.8; the numbers are invented): the
+nearest squares are on the head unit, and far ones were removed for them.
+
+![Map data page, the map's room used up](preview/mapdata-room.png)
 
 ### What it can and cannot know
 
@@ -1876,9 +2039,9 @@ Also drawn with invented values.
 | Previous / Next | move through the pages: the scene, the Map page, the Map data page, the overview, one page per service |
 | Overview | the list of services |
 | Live only | hide services that have sent nothing. On the Map data page it is named **Remove map**: pressed twice, removes the downloaded map |
-| More rows ("More lines" up to 0.9.1) | next part of a long service page. On the Map data page it is named **Get map**: fetches the map round the car; **Stop** while that runs. With the map for 100 miles switched on (0.9.7), Stop holds that download and Get map lets it go on |
+| More rows ("More lines" up to 0.9.1) | next part of a long service page. On the Map data page it is named **Get map**: fetches the map round the car; **Stop** while that runs. With the map for 100 miles switched on (0.9.7), Stop holds that download and Get map lets it go on. From 0.9.8 Get map also fetches the car parks of the squares round the car |
 | Log all | write every latest value to the log |
-| Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed; from 0.9.7 one of them, "Distances to road users", is a choice of four |
+| Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed; from 0.9.7 one of them, "Distances to road users", is a choice of four; from 0.9.8 "Room the map may take on the head unit" is another |
 
 **Where Settings is.** The app kit puts it in one of two places. Where the
 head unit's graphics renderer draws the page (the slim bar at the bottom, as
@@ -2080,11 +2243,18 @@ SDK. Install the `.tgz` through MGU Store.
   that measurement says metres, the picture is as before. The measuring has
   not run on a car.
 - **The map for 100 miles (0.9.7)** has not been fetched by a head unit. It
-  is hours of running, some hundreds of MB of mobile data and up to some
-  hundreds of MB on the head unit; whether the head unit gives an app that
-  much room, and whether the picture stays smooth while answers arrive, is
-  not known. The public server refuses when it is busy; the app waits and
-  tries again.
+  is hours of running and some hundreds of MB of mobile data; whether the
+  picture stays smooth while answers arrive is not known. The public server
+  refuses when it is busy; the app waits and tries again. From 0.9.8 it
+  keeps to the map's room, so in a built-up region it is the nearest squares
+  that fit and not the whole 100 miles.
+- **The map's room (0.9.8)** rests on what the app kit's guide says of the
+  limit an app has, not on a car: whether the head unit enforces the figure
+  the package asks for, and whether it accepts 100 MB, is not known.
+- **Car parks (0.9.8)** have not been drawn on a car. They are a sketch
+  placed by the car's position: a few metres off at best, worse under a
+  roof, turned round while reversing where the direction is taken from the
+  car's movement. Spaces, free or taken, are not shown.
 - **Ahead of the car only the camera's list is drawn.** A vehicle ahead that
   only BMW's list has (seen by the radar, not by the camera) is missing from
   the picture, except in your own lane once the camera has had nothing there
@@ -2098,6 +2268,19 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
+- **0.9.8** Two more of 2026-12-04. **Car parks:** the owner asked whether
+  the map can give parking lots. It can; they are fetched as a layer of
+  their own for the squares near the car (15 KB a square, measured), and
+  where the car is in one the drive view draws its ground and its aisles and
+  says what the map says of it. **The map's room:** the owner asked that the
+  app be mindful of the head unit's space. The package of 0.9.7 asked the
+  head unit for 20 MB while the map was allowed 512 MB; now the package asks
+  for 100 MB, the map takes 64 MB of it unless the owner chooses 16, 32 or
+  80, and when a square does not fit the squares furthest from the car go
+  first. The 100-mile download therefore keeps the nearest squares that fit
+  where the whole area does not. Also: the package no longer carries the app
+  kit's translation tables for all its apps, which this English app never
+  read (120 KB less). Nothing of it has run on a car.
 - **0.9.7** Two things of 2026-12-04. **Distances:** the owner reported road
   users at about half the distance shown, for the third time and now judged
   by the distance marks. No sum of the app doubles a distance. The app now

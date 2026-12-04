@@ -10,6 +10,7 @@
 const https = require('https');
 const zlib = require('zlib');
 const osm = require('./osm');
+const { FULL } = require('./mapstore');
 const HOST = 'overpass-api.de';
 const LEASE = '/run/mgu-uplink/lease.json';
 const MOST_WIRE = 8 * 1024 * 1024, MOST_TEXT = 32 * 1024 * 1024;   // an answer larger than this is not taken
@@ -124,6 +125,11 @@ function fetchBlock(keys, day, opts, done) {
     return send('POST', '/api/interpreter', 'data=' + encodeURIComponent(osm.queryBox(b.box, BLOCK_S)), Object.assign({ timeoutMs: BLOCK_MS }, opts),
         (error, r) => answered(error, r, reply => osm.blockTiles(reply, b.keys, day), done));
 }
+// The car parks of one square (from 0.9.8): `done(error, slimSquare, { wire, ms })`.
+function fetchLots(key, day, opts, done) {
+    if (!osm.isKey(key)) { done(new Error('not a square')); return { destroy() {} }; }
+    return send('POST', '/api/interpreter', 'data=' + encodeURIComponent(osm.lotQuery(key)), opts, (error, r) => answered(error, r, reply => osm.lotSlim(reply, key, day), done));
+}
 // Fetches squares one after another and puts them in the store. Driven by tick(now); nothing happens
 // without `allowed()` saying yes. What is asked for at a time is a job: one square, or (from 0.9.7) the squares of a
 // box in one question. A box the server cannot answer in one, or whose answer is too large, is asked for square by square.
@@ -208,7 +214,8 @@ class Downloader {
             let tile = null, refused = '';
             try { tile = l.squares && typeof l.squares.take === 'function' ? l.squares.take(key) : null; } catch (e) { tile = null; }
             if (tile) refused = this.store.save(key, tile);
-            if (refused) { this.landing = null; this.busy = null; this.failed += this.pending(); this.queue = []; this.state = 'failed'; this.note = refused; this.refused = refused; return; }
+            // not written: the download ends here. Where the map's room is used up that is no failure: the nearest squares are there
+            if (refused) { const full = refused.indexOf(FULL) === 0; this.landing = null; this.busy = null; if (!full) this.failed += this.pending(); this.queue = []; this.state = full ? 'stopped' : 'failed'; this.note = refused; this.refused = refused; return; }
             if (l.i < job.length) return;
         }
         this.landing = null; this.busy = null;
@@ -218,4 +225,4 @@ class Downloader {
     }
     status() { return { state: this.state, done: this.done, failed: this.failed, total: this.total, left: this.pending(), wire: this.wire, note: this.note, lastMs: this.lastMs, asking: this.busy ? this.busy.length : 0, landing: !!this.landing }; }
 }
-module.exports = { HOST, LEASE, send, reach, fetchSquare, fetchBlock, leaseLookup, uplink, Downloader, PAUSE_MS, BLOCK_PAUSE_MS, WAIT_MS, TRIES, GIVE_UP };
+module.exports = { HOST, LEASE, send, reach, fetchSquare, fetchBlock, fetchLots, leaseLookup, uplink, Downloader, PAUSE_MS, BLOCK_PAUSE_MS, WAIT_MS, TRIES, GIVE_UP };

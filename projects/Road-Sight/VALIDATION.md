@@ -1,14 +1,19 @@
 # Validation
 
-Version 0.9.7, 2026-12-04.
+Version 0.9.8, 2026-12-04.
 
 ## Checked offline
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 139 of 139 pass |
+| `node --test tests/*.test.cjs` | 157 of 157 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all modules compile; 27 services, 70 subscriptions, 32 pages drawn, details view and drive view drawn, the drive view also with the rounded models (0.9.6: the new ones, 14210 shapes where 0.9.5 had 8190), with the map's road, with a downloaded map and with the road worked out from it; the Map data page drawn both ways; the position reader's forms read; the map's lanes laid out as the road, and a road without paint drawn from the map (0.9.3); the map only: every lane the map's and 3.5 m wide, the small print, the note where the map has no road; the distance marks drawn, and not drawn when switched off (0.9.4) |
-| `python tools/build.py` | `dist/road_sight@0.9.7.tgz` built, SDK-free, with the Store's flag for the internet uplink |
+| `python tools/build.py` | `dist/road_sight@0.9.8.tgz` built (970635 bytes; 0.9.7 was 1091769), SDK-free, with the Store's flag for the internet uplink |
+| Car parks (0.9.8) (`tests/parking.test.cjs`, 11 tests; invented answers, every question to the server answered by the test) | the question names a square's box and what is asked for, nothing within the square; an answer made slim: outlines and aisles as whole numbers to about a metre with kind, for whom, spaces and fee where said, the outer part of one mapped in parts, and **left out:** names, operators, parking along a street, an outline that does not close, driveways, entrances, an outline of more than 400 corners; what is no answer is refused. **Kept** as a file of its own beside the square's roads, counted with them, removed with them, and a file left half written is taken away at the next start. **Laid out:** an outline cut into triangles that cover all of it and no more, whichever way round it was drawn; the car park the car is in (the smallest, where one lies in another), or the aisle it is on; everything in metres ahead of and beside the car, with no place in it; nothing laid out while the direction is not known. **Fetched:** by "Get map" for the car's square and the eight round it, each once its roads are there and each once; never with another question out (answers that take two seconds, so that two could overlap); by itself only with fetching by itself switched on, for the car's square and a neighbour within 400 m; not with their setting off, not without "Allow map downloads", and dropped when that is switched off meanwhile; a square the server will not give is tried twice; **a full room** stops them without a failure, and they are not asked for again until "Get map". **For the picture:** why there is none (five reasons, each in words), and the car's place carried on at its speed for two seconds at most. **Drawn:** only four-cornered shapes with finite numbers; nothing for a car park wholly behind or far ahead; the line of words; the row in the small print |
+| The map's room (0.9.8) (`tests/room.test.cjs`, 7 tests) | the package's figure is the one the map reckons with, and no choice in the settings is larger than it leaves; the figure is read from the installed package and is the package's own where that cannot be read; the room is the owner's choice and never more than the limit less the reserve (20 MB allowed: 4 MB; 10 MB: none); **a square that does not fit** drives out the furthest square and never a nearer one, car parks go with their square, a square further off than all that is there is refused with nothing removed and nothing half written left, and nothing is removed while the car's square is not known; **the room made smaller:** within a minute the furthest go until the rest fits, and the page says how many; a download that meets the end of the room is "stopped" with no failure counted, one the head unit refuses to write is "failed"; **the map for 100 miles in a small room:** as much as fits, the car's square among it, the page says so, nothing is asked for again in the next quarter of an hour, a press tries once more, and with more room it goes on to the end |
+| The package (0.9.8) (`tests/package.test.cjs`) | asks the head unit for 104857600 bytes; holds none of the app kit's translation tables, an English `kit/locale.json` with no strings, and no code that asks for a table |
+| Car parks against the real server (2026-12-04, from the build PC, the same block of nine squares) | one question in the app's own words: 14360 things in 38 s, 1.18 MB on the wire, 7.4 MB unpacked: 3956 outlines, 5264 aisles, 3847 driveways, 1078 single spaces, 215 entrances. As the app asks and keeps: 3591 outlines and 5264 aisles, 138 KB packed for the nine squares (15 KB a square; 21 KB at a tenth of a metre), made slim in 13 ms. **Every one of the 3267 outlines with its middle inside it** was drawn with the car in that middle, in four directions, on a canvas that refuses anything but finite numbers: 13068 pictures, no failure, 203 shapes typically, 423 for one in ten, 896 at most; laying out all nine squares 16 ms, a look round the car 0.07 ms. Two outlines (74 and 78 corners) are filled only in part. **Not done:** fetching car parks through the app's download on a head unit |
+| Car parks and the room under Node 8.16.2 (`tools/check-node8.cjs`) | an invented car park made slim, kept, laid out and drawn (91 shapes; the drive view in it 212), the Map data page with the room and the car parks, and a nearer square taking the place of the furthest |
 | The distances measured against the car's speed (0.9.7) (`tests/gauge.test.cjs`, 7 tests; invented drives past parked road users) | a camera that sends metres measures as 1, one that sends twice the metres as 2, one that sends feet as 3.28, each within a few in a hundred with the noise of a camera on its numbers, and whatever point the number counts from; **sure** only with 12 samples from 5 road users that agree: three road users are too few, samples from three different scales are not a measurement, and an old reading gives way to a new one after 60 samples; **left out:** moving road users and those of no stated movement, the camera's own guesses, crossing ones, those far to the side, a car that stands, crawls or goes faster than 70 m/s, a picture without a new message from the camera, a stretch over a jump of the number, samples below 0.3 or above 5.5; standing drops what was being measured and keeps the samples; **the scale used:** a setting wins; else this drive's sure measurement (within 0.15 of 1: 1; outside 0.4 to 4: not applied, and said); else an earlier drive's; else 1; what is kept for the next drive; **the picture:** with a scale of 1 or none, every road user where 0.9.6 has it; halved, the car sent as 27.5 stands 12.25 m ahead where it stood 21.15 m, sideways nothing moves, the number as sent is kept, nothing is drawn into the own car's nose; the small print's rows; a broken scale is no scale; the memory between pictures measures from the numbers as sent and keeps its samples over a pause; without BMW's scene there is no speed and nothing is measured; the setting and its four choices. **All of it with invented data. Whether the camera calls parked cars parked, keeps their names, and what its number counts in, only the car can say** |
 | The map for 100 miles (0.9.7) (`tests/wide.test.cjs`, 11 tests; invented answers) | blocks of three by three squares on a fixed grid, also west of Greenwich and south of the equator; the box round some squares; the squares within a distance, the nearest first: about 3400 in about 400 blocks for 100 miles at 40 degrees north; an answer for a box shared out to its squares: a road whole in every square it touches, also one it crosses without a point in it, an empty square where there is none, each square what asking for it alone would give (with invented roads); the question for a block goes to the one server, names the box and nothing else, and is waited for longer; too large an answer is told apart from a refusal and from a question the server could not finish; **the download:** one question for nine squares, never two at once, the answer written one square at each tick and counted when the last is written, a longer pause after a block; a block too large, or failed three times, is asked for square by square; a full head unit stops it and it is not started again by itself; told to stop while writing, what is written stays; **the job:** nothing until switched on and allowed; then the block the car's square is in, and on outwards, every block once, no square by itself, until every square of the list is there (tried with a reach of 20 km in place of 100 miles); the list made afresh when the car has moved on; Stop holds it and Get map lets it go on; ten minutes' wait after the downloader has given up; no more than its share in a day, and on the next day; removing the map holds it; a square that fails twice by itself is passed over; nothing without the car's place; the Map data page's row, first line and footnotes, with no square's name and no coordinate in the page or in what it is made from |
 | A block against the real server (2026-12-04, from the build PC, the middle of a large city in Ohio, far from the test car) | three tries with the app's own request code: two refused at once (502, the server at capacity), one answered after 36 s: 13350 roads, lights and signs for nine squares, 1.57 MB on the wire, 10.1 MB unpacked, 427 KB as kept (26 to 77 KB a square). On the PC: reading the answer 43 ms, sharing it out and slimming it 61 ms, packing the nine squares 38 ms. **Not done:** comparing a real block's share for one square with the server's answer for that square alone (the server refused that question); any of this from the head unit |
@@ -245,7 +250,7 @@ factor.
 
 ## Seen on a car
 
-**Nothing of 0.9.7, 0.9.6, 0.9.5, 0.9.4, 0.9.3 or 0.9.2** is known to have
+**Nothing of 0.9.8, 0.9.7, 0.9.6, 0.9.5, 0.9.4, 0.9.3 or 0.9.2** is known to have
 run on the car: no photo and no small print of any of them has come back.
 
 **The owner's report of 2026-12-04, after 0.9.6 was published** (in words):
@@ -474,6 +479,29 @@ does show an Assisted Driving View:**
 
 ## Not verified
 
+- **Version 0.9.8:** none of it has run on a car. Not seen:
+  - **the limit the head unit gives the app.** That it comes from the
+    package's `maxDiskUsage` is what the app kit's guide says; whether
+    the head unit enforces it, accepts 100 MB, applies a changed figure
+    when an installed app is updated, and counts the app's code in it,
+    is not known. The app keeps to its own figure whatever the answer;
+    if the head unit allows less, a write fails and the download stops
+    with "writing failed";
+  - **whether 0.9.7's map download met that limit.** Its package asked
+    for 20 MB. Nobody has reported a download that stopped;
+  - **the car's position in a car park:** how far off it is between
+    buildings, whether it is there at all under a roof, and whether the
+    direction the app works out from the car's movement holds at walking
+    pace. While reversing it is turned round;
+  - whether the picture stays smooth with a car park in it (up to 896
+    more shapes in the worst real case tried), and how it looks on the
+    car's screen: the ground is only a little lighter than its
+    surroundings;
+  - whether the public server gives a square's car parks as readily as
+    its roads. One question was asked from the PC, and answered;
+  - how far the map for 100 miles reaches in a real region within 64 MB.
+    The 64 miles in the README are reckoned for city throughout;
+  - the two new settings on the car's screen (a switch and a choice).
 - **Version 0.9.7:** none of it has run on a car. Not seen:
   - **what the camera's number counts in.** That is what the version is
     for. Until a drive has measured it, the picture is that of 0.9.6;

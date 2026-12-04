@@ -38,6 +38,13 @@ const USERS = [
     [22, -9.6, 'PEDESTRIAN', 'STATIONARY_OR_PARKING_OBJECT_UNKNOWN', 'INITIALIZATION_UNKNOWN', 0.1, 0, 'NO_BRAKING', 'NO_FLASHING'],
     [80, 0.4, 'CAR_WITH_OR_WITHOUT_TRAILER', 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 15.2, 0.03, 'NO_BRAKING', 'NO_FLASHING']
 ];
+// In a car park (0.9.8): cars standing in the spaces on both sides of the aisle, one driving ahead along it, and a
+// pedestrian between the cars.
+const STANDS = 'STATIONARY_OR_PARKING_OBJECT_UNKNOWN', NO_LANE = 'INITIALIZATION_UNKNOWN', A_CAR = 'CAR_WITH_OR_WITHOUT_TRAILER';
+const PARKED = [[9, 5.7, 1.57], [11.8, 5.7, 1.57], [17.4, 5.7, 1.57], [23, 5.7, -1.57], [8, -5.7, -1.57], [13.6, -5.7, 1.57], [16.4, -5.7, -1.57], [24.8, -5.7, -1.57]]
+    .map(c => [c[0], c[1], A_CAR, STANDS, NO_LANE, 0, c[2], 'NO_BRAKING', 'NO_FLASHING'])
+    .concat([[33, 0.2, A_CAR, 'MOVING_OBJECT_MOVEMENT_DIRECTION_SAME_AS_EGOVEHICLE', 'OBJECT_IN_EGO_LANE', 3.1, 0, 'REGULAR_BRAKING', 'NO_FLASHING'],
+        [20.4, 4.1, 'PEDESTRIAN', STANDS, NO_LANE, 0.1, 0, 'NO_BRAKING', 'NO_FLASHING']]);
 const pad = (items, blank) => items.concat(new Array(20 - items.length).fill(blank));
 const stamp = { nanoseconds: 31250000, seconds: 4821, sync_state: 'KSTDTIMESTAMPSYNCSTATE_INSYNC' };
 // The camera's four lists of road users, for a list like USERS. `ids`: the camera's numbers for them, where a list is
@@ -289,6 +296,32 @@ function inventedWhere(made, now, by) {
     }
     return where.status(now);
 }
+// A car park of the invented downloaded map (0.9.8), with the car in it: an L-shaped one of some 110 m by 70 m with
+// its aisles, and a multi-storey one beside it. Kept as the app keeps it and looked at as the app looks at it.
+// Returns what the picture is given (maps.lot), why nothing is drawn where nothing is, and the Map data page's rows.
+function inventedLot(now) {
+    const os = require('os');
+    const osm = require('../apps/road_sight/osm'), mm = require('../apps/road_sight/mapmatch'), { Maps } = require('../apps/road_sight/maps');
+    const LAT = 10.02, LON = 20.02, K = Math.cos(LAT * Math.PI / 180), key = osm.keyOf(LAT, LON);
+    const at = (east, north) => ({ lat: LAT + north / mm.NORTH, lon: LON + east / (mm.EAST * K) });
+    const ring = pts => pts.concat([pts[0]]).map(p => at(p[0], p[1]));
+    const way = (id, tags, geometry) => ({ type: 'way', id: id, tags: tags, geometry: geometry });
+    const reply = { elements: [
+        way(1, { amenity: 'parking', parking: 'surface', access: 'customers', capacity: '240' }, ring([[-14, -34], [96, -34], [96, 12], [70, 12], [70, 36], [-14, 36]])),
+        way(2, { amenity: 'parking', parking: 'multi-storey', fee: 'yes' }, ring([[108, -30], [150, -30], [150, 10], [108, 10]])),
+        way(3, { highway: 'service', service: 'parking_aisle' }, [at(-10, 0), at(92, 0)]),
+        way(4, { highway: 'service', service: 'parking_aisle' }, [at(-10, -22), at(92, -22)]),
+        way(5, { highway: 'service', service: 'parking_aisle' }, [at(-10, 24), at(66, 24)]),
+        way(6, { highway: 'service', service: 'parking_aisle', oneway: 'yes' }, [at(-10, -22), at(-10, 24)]),
+        way(7, { highway: 'service', service: 'parking_aisle' }, [at(60, -22), at(60, 24)])] };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-sight-preview-lot-'));
+    const maps = new Maps({ dir: dir, get: name => ({ mapOnline: false, mapFetch: false, osmDraw: true })[name], uplink: () => 'no uplink', now: () => now });
+    maps.store.save(key, osm.slim({ elements: [] }, key, 20424)); maps.store.saveLots(key, osm.lotSlim(reply, key, 20424));
+    // on the middle aisle, 18 m inside the car park and pointing along it
+    const pos = Object.assign(at(4, 0), { at: now - 300, heading: 0 }), seen = maps.lot(pos, now, 0);
+    maps.watch();
+    return { lot: { view: seen, why: maps.lotWhy }, status: maps.status(null, pos), pos: pos, maps: maps, key: key };
+}
 async function main() {
     const { Canvas } = require(path.join(root, '.cache', 'idrive-kit', 'kit', 'runtime', 'canvas'));
     const drive = await simulatedDrive(), snap = drive.snapshot;
@@ -376,6 +409,19 @@ async function main() {
     const wideStatus = Object.assign({}, made.status, { allowed: true, uplink: 'uplink ready', reached: { ok: true, note: '', ms: 420 }, squares: 648, bytes: 23.4 * 1048576, wide: { total: 3419, have: 612, why: '', bytes: 71.2 * 1048576 },
         down: { state: 'working', done: 612, failed: 0, total: 621, left: 9, wire: 71.2 * 1048576, note: '', lastMs: 36300, asking: 9, landing: false } });
     shot('mapdata-wide', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { mapData: () => wideStatus, where: () => byNav });
+    // 0.9.8. In a car park of the downloaded map: its ground and its aisles round the car, from the map and the car's
+    // own position, with the cars the camera sees; its small print; and the Map data page with the room the map may
+    // take used up while the map for 100 miles is fetched: the nearest squares are there, far ones went for them
+    const parked = await simulatedDrive(null, Object.assign({}, SAMPLES, cameraUsers(PARKED)));
+    const inLot = parked.snapshot.filter(svc => ['ObjectRecognitionFrontCamera2', 'Weather', 'ParkDistanceInformation'].indexOf(svc.name) >= 0), there = inventedLot(5000);
+    shot('scene-car-park', inLot, 0, false, true, false, true, { lot: there.lot });
+    shot('details-car-park', inLot, 0, true, true, false, true, { lot: there.lot });
+    const fullText = 'the room for the map is used up (64 MB)';
+    const roomStatus = Object.assign({}, made.status, { allowed: true, uplink: 'uplink ready', reached: { ok: true, note: '', ms: 420 }, squares: 1466, bytes: 63.8 * 1048576, room: 64 * 1048576, allow: 100 * 1048576, removed: 37,
+        parks: { on: true, squares: 9, bytes: 141 * 1024, waiting: 0, down: { state: 'idle', done: 9, failed: 0, total: 9, left: 0, wire: 0, note: '', lastMs: 2100, asking: 0, landing: false }, why: '' },
+        wide: { total: 3419, have: 1438, why: 'as much as fits is here, the nearest squares: ' + fullText, bytes: 38.6 * 1048576 },
+        down: { state: 'stopped', done: 1466, failed: 0, total: 1475, left: 0, wire: 171.4 * 1048576, note: fullText, lastMs: 41200, asking: 0, landing: false } });
+    shot('mapdata-room', snap, list.findIndex(p => p.kind === 'osm'), true, false, true, true, { mapData: () => roomStatus, where: () => byNav });
     // the vehicle models close up (0.9.6), larger than the drive view ever shows them. Above: a car from behind with the
     // own car's band of light, the same from the side and behind, and from the front. Below: a van, a lorry, a bus
     const mesh = require('../apps/road_sight/mesh'), sheet = new Canvas(1600, 1000);
@@ -392,4 +438,4 @@ async function main() {
     console.log('Simulated previews (invented values): ' + dir + ' (' + list.length + ' pages in the app)');
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
-module.exports = { SAMPLES, QUIET, cameraUsers, simulated, simulatedDrive, inventedMap, inventedOwn, inventedWhere };
+module.exports = { SAMPLES, QUIET, PARKED, cameraUsers, simulated, simulatedDrive, inventedMap, inventedOwn, inventedWhere, inventedLot };

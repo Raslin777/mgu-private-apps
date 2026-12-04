@@ -155,7 +155,7 @@ function roadOf(s) {
 }
 
 test('the map only on the page: the setting, what it takes with it, the small print, and the note where the map has no road', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-sight-only-')), settings = { mapOnline: false, mapFetch: false, osmDraw: true };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-sight-only-')), settings = { mapOnline: false, mapFetch: false, osmDraw: true, mapParking: false };
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => 9000, uplink: () => 'no uplink' });
     maps.store.save(KEY, osm.slim(reply(), KEY, 1));
     const big = maps.look(roadOf(400));

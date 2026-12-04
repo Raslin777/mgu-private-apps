@@ -296,7 +296,7 @@ test('what the picture takes from it: the lanes here as a lane row, the rows fur
 });
 
 test('the map in the running app: nothing is fetched until it is allowed and asked for; then the squares round the car; and no place is ever shown', () => {
-    const dir = tmp(); let clock = 5000; const settings = { mapOnline: false, mapFetch: false, osmDraw: true }, fetched = [];
+    const dir = tmp(); let clock = 5000; const settings = { mapOnline: false, mapFetch: false, osmDraw: true, mapParking: false }, fetched = [];
     let pending = [];
     const fetch = (key, day, opts, done) => { fetched.push(key); pending.push(() => done(null, osm.slim(key === KEY ? town() : { elements: [] }, key, day), { wire: 1000, ms: 300 })); return { destroy() {} }; };
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => clock, fetch: fetch, uplink: () => 'uplink ready', reach: (opts, done) => done(null, { status: 200, ms: 120 }) });
@@ -395,7 +395,7 @@ test('the road ahead from the map alone: the road the car is on by its place and
 });
 
 test('the map in the running app with the car\'s own position: the squares are fetched by it, and the road ahead comes from the map', () => {
-    const dir = tmp(); let clock = 5000; const settings = { mapOnline: true, mapFetch: false, osmDraw: true }, fetched = [];
+    const dir = tmp(); let clock = 5000; const settings = { mapOnline: true, mapFetch: false, osmDraw: true, mapParking: false }, fetched = [];
     let pending = [];
     const fetch = (key, day, opts, done) => { fetched.push(key); pending.push(() => done(null, osm.slim(key === KEY ? widerTown() : { elements: [] }, key, day), { wire: 1000, ms: 300 })); return { destroy() {} }; };
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => clock, fetch: fetch, uplink: () => 'uplink ready', reach: (opts, done) => done(null, { status: 200, ms: 120 }) });
@@ -455,7 +455,7 @@ test('the map in the running app with the car\'s own position: the squares are f
 });
 
 test('the Map data page with the car\'s own position: which source says where the car is, where the road ahead is from, and no place', () => {
-    const dir = tmp(), settings = { mapOnline: true, mapFetch: false, osmDraw: true };
+    const dir = tmp(), settings = { mapOnline: true, mapFetch: false, osmDraw: true, mapParking: false };
     let clock = 9000;
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => clock, uplink: () => 'uplink ready', reach: (o, done) => done(null, { status: 200, ms: 90 }) });
     const none = { state: 'no path', line: null, origin: null, key: '', s: null };
@@ -507,7 +507,7 @@ test('the Map data page with the car\'s own position: which source says where th
 });
 
 test('the Map data page says how things stand, and the drive view draws what the map places ahead', () => {
-    const dir = tmp(), settings = { mapOnline: true, mapFetch: false, osmDraw: true };
+    const dir = tmp(), settings = { mapOnline: true, mapFetch: false, osmDraw: true, mapParking: false };
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => 9000, uplink: () => 'no uplink', reach: (o, done) => done(new Error('getaddrinfo ENOTFOUND overpass-api.de')) });
     maps.store.save(KEY, osm.slim(town(), KEY, 1));
     const road = roadOf(300), osmView = maps.look(road); maps.watch();

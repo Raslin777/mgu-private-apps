@@ -85,6 +85,8 @@ mgu.run({
             // the downloaded map: what it says along a road; what the Map data page shows; and that page's two buttons
             osm: r => careful(() => maps.look(r), null), mapStatus: r => careful(() => { maps.watch(); return maps.status(r, spot(Date.now())); }, null),
             mapPress: r => careful(() => maps.press(r, spot(Date.now())), null), mapRemove: () => careful(() => maps.remove(), null),
+            // the car parks round the car, for the picture: turned into the car's frame, so that no place is in them
+            lot: now => careful(() => { const pos = spot(now), seen = maps.lot(pos, now, pace(now, pos)); return { view: seen, why: maps.lotWhy }; }, null),
             // which source says where the car is, for the Map data page: never the place itself. Null while that is switched off.
             where: () => (ownPlace() ? careful(() => where.status(Date.now()), null) : null) };
     },
@@ -155,6 +157,8 @@ mgu.run({
                 mapOnly: ctx.settings.get('mapOnly') === true,
                 // distance marks on the road ahead, in the car's lane
                 marks: ctx.settings.get('marks') !== false,
+                // the car park the car is in, from the downloaded map
+                lot: background.lot ? background.lot(now) : null,
                 mapData: () => (background.mapStatus ? background.mapStatus(ahead) : null), where: () => (background.where ? background.where() : null),
                 // the lanes and arrows of the navigation's lane row, which shows while route guidance runs
                 navLanes: ctx.settings.get('navLanes') !== false });

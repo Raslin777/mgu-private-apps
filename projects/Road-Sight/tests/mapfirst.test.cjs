@@ -200,7 +200,7 @@ function roadOf(s) {
 }
 
 test('the drive view with a downloaded map and a camera that sees no lines: the road is drawn; the small print says where it is from; a setting turns it back', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-sight-first-')), settings = { mapOnline: false, mapFetch: false, osmDraw: true };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-sight-first-')), settings = { mapOnline: false, mapFetch: false, osmDraw: true, mapParking: false };
     const maps = new Maps({ dir: dir, get: k => settings[k], now: () => 9000, uplink: () => 'no uplink' });
     maps.store.save(KEY, osm.slim(reply(), KEY, 1));
     const small = maps.look(roadOf(100)), big = maps.look(roadOf(400));
