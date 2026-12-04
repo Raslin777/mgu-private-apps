@@ -15,7 +15,7 @@ says which is which.
 
 | | |
 |---|---|
-| App package | `dist/camera_cluster@0.1.0.tgz` (built) |
+| App package | `dist/camera_cluster@0.1.1.tgz` (built) |
 | Feed tool | `dist/camera-cluster-feed@0.1.0.tgz` (built; contains the GPL-3.0 Waze on cluster decoder, see [NOTICE.md](NOTICE.md)) |
 | Local catalog | `dist/catalog.json` (unpublished) |
 | Also needed on the car | Cluster renderer (`cluster-render` 0.5.3 or newer) from `robertnisipeanu/idrive-apps`, through MGU Store |
@@ -217,11 +217,15 @@ Python 3.11+ and Node.js 18+ on the PC; application sources use Node 8 syntax.
 ```powershell
 npm test                                # offline tests
 .cache\node8.exe tools\check-node8.cjs  # the app's modules under Node 8.16.2
-npm run build                           # dist\camera_cluster@0.1.0.tgz
+npm run build                           # dist\camera_cluster@0.1.1.tgz
 npm run preview                         # preview\*.png (simulated states)
 npm run build:feed                      # dist\camera-cluster-feed@0.1.0.tgz, see below
 npm run catalog                         # dist\catalog.json, needs both packages
 ```
+
+From 0.1.1 the app's build leaves out the app kit's translation tables for
+all of the kit's apps, which this English app never reads. Nothing else
+differs from 0.1.0; the feed tool is unchanged at 0.1.0.
 
 `npm run build:feed` reads the decoder from the Waze on cluster release file
 `.cache\waze-on-cluster@0.9.14.tgz` (2,383,309 bytes, downloaded from

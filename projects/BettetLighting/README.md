@@ -178,7 +178,9 @@ python tools/build.py
 
 clones the kit at its pinned commit into `.cache/idrive-kit` (from a sibling project's copy if there is one,
 else from GitHub), builds with the kit's builder with BMW's SDK left out, and writes
-`dist/better_lighting@0.1.0.tgz`. MGU Store supplies the SDK on the head unit.
+`dist/better_lighting@0.1.1.tgz`. MGU Store supplies the SDK on the head unit. From 0.1.1 the build also leaves
+out the kit's translation tables for all of its apps, which this English app never reads; nothing else differs
+from 0.1.0, and a package without the tables has not run on a car.
 
 ```bash
 npm test
@@ -204,7 +206,7 @@ published. `preview.cjs` draws the four tabs to `preview/` with the kit's stub h
 ## First try on the car (when you decide to)
 
 1. Stop or remove the kit's Ambient config if it is installed.
-2. Install `dist/better_lighting@0.1.0.tgz` through MGU Store. Ignition on, ambient light on in BMW's menu.
+2. Install `dist/better_lighting@0.1.1.tgz` through MGU Store. Ignition on, ambient light on in BMW's menu.
 3. Colour tab, pick a colour. Expected: the whole car changes within about half a second. Read the
    "… ms a write" line: that is this car's real round trip.
 4. Animations tab: Breathe, Pulse, Rainbow with one colour. Read "writes and frames a second".

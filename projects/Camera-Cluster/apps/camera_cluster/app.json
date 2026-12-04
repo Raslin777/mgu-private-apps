@@ -2,7 +2,7 @@
   "id": "camera_cluster",
   "title": "Camera Cluster",
   "description": "Shows the front or the rear camera in the instrument cluster's centre map area. Needs the Camera Cluster feed tool and Cluster renderer. Not car-tested.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "vendor": "custom",
   "loggingId": "CAMC",
   "iconGlyph": "CC",

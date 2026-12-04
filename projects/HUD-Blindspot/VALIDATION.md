@@ -1,3 +1,18 @@
+# HUD Blindspot 0.1.9 validation — December 4, 2026
+
+0.1.9 changes nothing in the app (README, "The package"): its package leaves
+out the app kit's translation tables. Built and tested offline; **nothing was
+run on the car, and no package without the tables has run on one.**
+
+- 53 tests, 51 pass, 2 skipped (the two that need local BMW files). Node
+  8.16.2 check passes. `dist/hud_blindspot@0.1.9.tgz` builds SDK-free, 829,438
+  bytes (0.1.8: 961,258).
+- New test: the package holds no translation table, its `kit/locale.json` is
+  the English one with no strings, and no packed script names the tables.
+- The package was compared with the published 0.1.8 one file by file: the
+  four tables are gone, four files differ in the version number alone, and
+  the other 89 are the same.
+
 # HUD Blindspot 0.1.8 validation — December 1, 2026
 
 0.1.8 adds the Settings button and nothing else (README, "Settings"). The

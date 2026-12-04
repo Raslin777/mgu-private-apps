@@ -1,6 +1,6 @@
 {
   "name": "mgu-camera-cluster",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Front or rear camera in the BMW MGU (iDrive 7) instrument cluster's centre map area",
   "scripts": {

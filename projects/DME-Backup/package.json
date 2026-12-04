@@ -1,6 +1,6 @@
 {
   "name": "mgu-dme-backup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Read-only backup of the engine control unit's readable flash from the iDrive 7 head unit, with a temporary phone page to download it and to compare it with a stock file",
   "scripts": {

@@ -2,7 +2,7 @@
  "id": "dme_backup",
  "title": "DME Backup",
  "description": "Reads the engine control unit's readable flash into a file, with memory reads only and the car parked, and serves a temporary phone page to download the file and to compare it with a stock file. Read only. Not car-tested.",
- "version": "0.1.0",
+ "version": "0.1.1",
  "vendor": "Raslin777",
  "loggingId": "DMEB",
  "iconGlyph": "DB",

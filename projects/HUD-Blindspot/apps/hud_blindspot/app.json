@@ -2,7 +2,7 @@
  "id": "hud_blindspot",
  "title": "HUD Blindspot",
  "description": "Small translucent left and right blind-spot warnings on the HUD, and the traffic light's red or green beside the left one. Supplemental, read-only, not car-tested.",
- "version": "0.1.8",
+ "version": "0.1.9",
  "vendor": "Raslin777",
  "loggingId": "HDBS",
  "iconGlyph": "BS",

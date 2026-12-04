@@ -4,6 +4,17 @@ App 0.1.0; feed tool 0.1.0. All work was done offline from the car. The head
 unit was not connected to, probed or changed. Nothing was committed, pushed or
 published.
 
+## App 0.1.1 — December 4, 2026
+
+App 0.1.1 changes nothing in the app: its package leaves out the app kit's
+translation tables, which this English app never read. The feed tool is
+unchanged at 0.1.0. `npm test`: 27 tests, 26 pass, 1 skipped. The Node 8.16.2
+check passes. `dist/camera_cluster@0.1.1.tgz` is 802,172 bytes; compared with
+the published 0.1.0 package (934,209 bytes) file by file, the four tables are
+gone, four files differ in the version number alone, and the other 80 are the
+same. Nothing was run on a car or a head unit. What follows is the validation
+of 0.1.0.
+
 ## Verified on the development PC
 
 - `npm test`: 26 tests, 25 pass and 1 is skipped unless

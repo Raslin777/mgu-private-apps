@@ -63,6 +63,15 @@ def main():
     # The app is useless without the feed tool, so the Store installs both.
     package.update(mguHmi=['ID7'], requires={feed['id']: feed['version']})
     package_file.write_text(json.dumps(package, indent=2) + '\n', encoding='utf-8')
+    # The kit's build copies the kit's own translation tables for all its apps into every package. The running app
+    # never reads them (it reads kit/locale.json, which is made for English here), so they stay out of this package.
+    tables = stage / 'javascript' / 'kit' / 'locales'
+    if tables.is_symlink() or not tables.resolve().is_relative_to(stage.resolve()):
+        raise SystemExit('The translation tables are not where they are expected: ' + str(tables))
+    shutil.rmtree(tables, ignore_errors=True)
+    locale = json.loads((stage / 'javascript' / 'kit' / 'locale.json').read_text(encoding='utf-8'))
+    if locale.get('language') != 'en' or locale.get('strings'):
+        raise SystemExit('The package is not the English one: its translation tables may be needed')
     shutil.copy2(kit / 'LICENSE', stage / 'LICENSE-app-kit')
     shutil.copy2(ROOT / 'NOTICE.md', stage / 'NOTICE.md')
     for path in (stage / 'javascript').glob('*.js'):

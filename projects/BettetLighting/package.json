@@ -1,6 +1,6 @@
 {
   "name": "mgu-better-lighting",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Faster ambient light app for the BMW MGU (iDrive 7): any colour, breathe, pulse and rainbow",
   "scripts": {

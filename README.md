@@ -15,15 +15,24 @@ What we learned about the car's firmware along the way is written up under
 |---|---|---|---|---|
 | AI Terminal | 0.3.0 | Ask Claude/OpenAI, create files and run approved commands; QR phone setup and chat. | [Guide](docs/AI_TERMINAL.md) · [Source](apps/mgu_ai_terminal) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ai-terminal-v0.3.0) |
 | AWD Diagnostic | 0.1.0 | Read AWD status and run the temporary PAD diagnostic for the G12 750i xDrive. | [Procedure](#awd-diagnostic) · [Source](apps/awd_diag) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/awd-diag-v0.1.0) |
-| Better Lighting | 0.1.0 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
-| Camera Cluster | 0.1.0 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
-| DME Backup | 0.1.0 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.0) |
-| External Lights | 0.2.9 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.9) |
-| HUD Blindspot | 0.1.8 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.8) |
+| Better Lighting | 0.1.1 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/better-lighting-v0.1.1) |
+| Camera Cluster | 0.1.1 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/camera-cluster-v0.1.1) |
+| DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
+| External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
+| HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
 | Road Sight (KAFAS viewer) | 0.9.8 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone, and another fetches it for 100 miles round the car, within a set room on the head unit. In a car park of that map, its ground and aisles are drawn. Distances to road users are checked against the car's own speed. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.8) |
 
 These are the **published downloads**, not unreleased local builds. Look for
 **Road Sight** in the Store when looking for the KAFAS app.
+
+**Smaller packages, December 4, 2026.** Better Lighting 0.1.1, Camera Cluster
+0.1.1, DME Backup 0.1.1, External Lights 0.2.10 and HUD Blindspot 0.1.9 change
+nothing in the apps. The app kit's build put the kit's own translation tables,
+for all of the kit's apps, into every package; these English apps never read
+them, so the builds now leave them out, as Road Sight does from 0.9.8. Each
+package is about 130 KB smaller, and every other file in it is the one of the
+version before, apart from the version number. AI Terminal and AWD Diagnostic
+are as they were. No package without the tables has run on a car.
 
 ## Supporting tools
 
@@ -178,7 +187,9 @@ See the [camera setup and evidence](projects/Camera-Cluster/README.md).
 
 ### External Lights
 
-Version **0.2.9** includes corrected TASU session-request framing and displays
+Version **0.2.10** is 0.2.9 in a smaller package (see [Apps](#apps)).
+
+Version 0.2.9 includes corrected TASU session-request framing and displays
 outgoing request details and raw replies. A successful read does not establish
 that a lamp write will be accepted.
 
@@ -188,7 +199,9 @@ for the exact behavior and remaining limits.
 
 ### HUD Blindspot
 
-Version **0.1.8** adds the way to the settings. Up to 0.1.7 the app had its
+Version **0.1.9** is 0.1.8 in a smaller package (see [Apps](#apps)).
+
+Version 0.1.8 added the way to the settings. Up to 0.1.7 the app had its
 settings and no button that opens them, so the traffic light's switch and the
 choice of the data source could not be reached. Settings is now a tab at the
 top of the screen, beside the app's name (or the last button of the bar,

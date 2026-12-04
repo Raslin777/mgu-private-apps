@@ -1,4 +1,4 @@
-# DME Backup (0.1.0)
+# DME Backup (0.1.1)
 
 An iDrive 7 (MGU) head-unit app that copies the readable flash of the engine
 control unit (DME) into a file on the head unit, using memory reads only, and
@@ -106,9 +106,14 @@ When the last byte is in, the file is renamed from `dme-backup.part` to
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **DME Backup 0.1.0** (or use the
+select **Releases**, refresh, and install **DME Backup 0.1.1** (or use the
 `catalog.json` attached to the release). The app needs nothing else
 installed. It does not start by itself; it runs only while it is open.
+
+0.1.1 is the app of 0.1.0 in a smaller package: the build now leaves out the
+app kit's translation tables for all of the kit's apps, which this English
+app never read. Nothing else differs. A package without the tables has not
+run on a car.
 
 ## Use
 
@@ -239,9 +244,9 @@ Needs Node (any current version), Python 3, and git for the first build
 (the app kit is fetched once into `.cache/`).
 
 ```
-node --test tests/*.test.cjs     # 52 tests
+node --test tests/*.test.cjs     # 53 tests
 node tools/check-node8.cjs       # the same code under Node 8.16.2, the head unit's version
-python tools/build.py            # dist/dme_backup@0.1.0.tgz
+python tools/build.py            # dist/dme_backup@0.1.1.tgz
 node tools/preview.cjs           # simulated screens in preview/
 node tools/demo.cjs              # the phone page on this PC, against a made-up control unit
 ```

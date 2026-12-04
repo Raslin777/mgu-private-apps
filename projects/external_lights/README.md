@@ -1,4 +1,19 @@
-# External Lights 0.2.9
+# External Lights 0.2.10
+
+## A smaller package — December 4, 2026
+
+0.2.10 changes nothing in the app. The app kit's build puts the kit's own
+translation tables, for all of the kit's apps, into every package it makes.
+This app is in English, and the kit that runs in the car reads its one
+`locale.json` and never those tables, so the build now leaves them out. The
+package is about 130 KB smaller; every other file in it is the one of 0.2.9,
+apart from the version number in four of them. A package without the tables
+has not been installed or run on the HU.
+
+69 tests: 67 pass, 2 optional checks skipped (ISTA file, HU catalog). Node
+8.16.2 compatibility passes.
+
+## 0.2.9
 
 ## Session request framing candidate — November 15, 2026
 

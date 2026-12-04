@@ -1,4 +1,4 @@
-# HUD Blindspot 0.1.8
+# HUD Blindspot 0.1.9
 
 A faint amber outline on each side of the **windshield HUD**, filling when the
 car reports a blind-spot/lane-change warning on that side. The default icons
@@ -13,6 +13,7 @@ its red or its green lamp lit, while the car's front camera follows a light
 of that colour. It has its own switch in Settings (see "The traffic light").
 **Up to 0.1.7 the settings could not be opened:** the app listed no Settings
 button. 0.1.8 adds it (see "Settings").
+0.1.9 is the same app in a smaller package (see "The package").
 The app draws nothing else: no speed, MPH/km/h, gauges, labels or other
 readouts. Settings and diagnostic text stay on the center screen.
 
@@ -28,7 +29,7 @@ factory mirror warnings or checking before changing lanes.
    instructions. This app uses the existing renderer; it does not install a
    second RAMSES participant or patch firmware.
 2. Add `Raslin777/mgu-private-apps` as a **Releases** source, refresh, and
-   install **HUD Blindspot 0.1.8**. Alternatively use the release's `catalog.json`.
+   install **HUD Blindspot 0.1.9**. Alternatively use the release's `catalog.json`.
    The catalog and package declare the renderer dependency.
 3. Open **HUD Blindspot**, then press **Enable**. It is disabled on first
    install. **Disable** removes this app's HUD layers and closes its renderer
@@ -64,6 +65,16 @@ UDS reads; SOME/IP-only mode sends no UDS requests. There is no fake live-data m
 This package targets **iDrive 7 only**. The upstream renderer also supports
 iDrive 8, but this app's RHMI package and the owner's checked signal schema
 are ID7; this is not an ID8 release.
+
+## The package (0.1.9, December 4, 2026)
+
+0.1.9 changes nothing in the app. The app kit's build puts the kit's own
+translation tables, for all of the kit's apps, into every package it makes.
+This app is in English, and the kit that runs in the car reads its one
+`locale.json` and never those tables, so the build now leaves them out. The
+package is about 130 KB smaller. Every other file in it is the one of 0.1.8,
+apart from the version number in four of them. **A package without the
+tables has not run on a car.**
 
 ## Settings (0.1.8, December 1, 2026)
 

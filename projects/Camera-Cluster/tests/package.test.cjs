@@ -140,3 +140,25 @@ test('packer: verified release in, Store tool artifact out', { skip: !python && 
     assert.deepEqual(result.manifest.units.map((u) => u.name), ['camera-cluster-feed.socket', 'camera-cluster-feed.service']);
     fs.rmSync(work, { recursive: true, force: true });
 });
+
+// The app kit's build copies its own translation tables, for all of the kit's apps, into every package it makes.
+// This app is in English and the running kit reads kit/locale.json alone, so tools/build.py leaves the tables out.
+const tablesArchive = path.join(root, 'dist', 'camera_cluster@' + JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version + '.tgz');
+test('the package leaves out the app kit\'s translation tables', { skip: !fs.existsSync(tablesArchive) && 'no built package' }, () => {
+    const bytes = require('node:zlib').gunzipSync(fs.readFileSync(tablesArchive));
+    const packed = new Map();
+    for (let at = 0; at + 512 <= bytes.length;) {
+        const name = bytes.subarray(at, at + 100).toString().replace(/\0.*$/, '');
+        if (!name) break;
+        const size = parseInt(bytes.subarray(at + 124, at + 136).toString().replace(/\0.*$/, '').trim() || '0', 8);
+        if (bytes[at + 156] === 48 || bytes[at + 156] === 0) packed.set(name, bytes.subarray(at + 512, at + 512 + size));
+        at += 512 + Math.ceil(size / 512) * 512;
+    }
+    assert.ok(packed.has('package/javascript/kit/mgu.js'), 'the running kit is in the package');
+    assert.ok(![...packed.keys()].some(name => /^package\/javascript\/kit\/locales(\/|$)/.test(name)), 'no translation tables');
+    const locale = JSON.parse(packed.get('package/javascript/kit/locale.json'));
+    assert.equal(locale.language, 'en');
+    assert.deepEqual(locale.strings || {}, {});
+    for (const [name, data] of packed)
+        if (/^package\/javascript\/.*\.js$/.test(name)) assert.ok(data.toString().indexOf('locales') < 0, name + ' asks for no translation table');
+});

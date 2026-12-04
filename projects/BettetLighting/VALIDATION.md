@@ -3,6 +3,15 @@
 Nothing here was run on a car or a head unit. The head unit was not contacted. Every timing below comes from a
 simulated car whose answer times are assumptions.
 
+## 0.1.1 — December 4, 2026
+
+0.1.1 changes nothing in the app: its package leaves out the app kit's translation tables, which this English app
+never read. `npm test`: 38 tests, 37 pass, 1 skipped (the catalog-file check). The Node 8.16.2 check passes.
+`dist/better_lighting@0.1.1.tgz` is 835,907 bytes (0.1.0: 967,688); compared with the published 0.1.0 package file
+by file, the four tables are gone, four files differ in the version number alone, and the other 82 are the same.
+Nothing was run on a car or a head unit, and no package without the tables has run on one. What follows is the
+validation of 0.1.0.
+
 ## Verified on the development PC
 
 **Tests** (`npm test`, Node 26.13.1): 37 tests, 36 pass, 1 skipped (the catalog-file check, which needs

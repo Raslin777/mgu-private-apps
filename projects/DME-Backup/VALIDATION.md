@@ -1,4 +1,4 @@
-# Validation: DME Backup 0.1.0
+# Validation: DME Backup 0.1.1
 
 **No backup has been made on a car.** The app has run once, on one car whose
 engine control unit is tuned, and the control unit refused the first read
@@ -6,6 +6,10 @@ engine control unit is tuned, and the control unit refused the first read
 else below was checked on a PC, against a control unit and a relay made up
 in the tests from what was read in the real ones' code. The made-up ones can
 only be as right as that reading.
+
+0.1.1 is the app of 0.1.0 with a smaller package: it leaves out the app
+kit's translation tables, which this English app never read. The run on the
+car below was with 0.1.0; no package without the tables has run on a car.
 
 ## On the car (one run, December 2026)
 
@@ -34,9 +38,9 @@ Small flaw seen on that run: the line "This run" counts the refusal as
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 52 of 52 pass |
+| `node --test tests/*.test.cjs` | 53 of 53 pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | passes; run 8 times in a row after the last change to saving |
-| `python tools/build.py` | `dist/dme_backup@0.1.0.tgz`, built without BMW's SDK |
+| `python tools/build.py` | `dist/dme_backup@0.1.1.tgz` (833,642 bytes), built without BMW's SDK and without the app kit's translation tables. Compared file by file with the published 0.1.0 package (965,372 bytes): the four tables are gone, four files differ in the version number alone, the other 86 are the same |
 | The phone page in a desktop browser (Chromium) at phone width, against `tools/demo.cjs`, once by hand | linked by the scanned address; progress updated live; download gave 8,388,608 bytes with the SHA-256 the page showed; an identical file compared as identical; a file with 5 bytes changed gave 5 bytes in 3 areas at the right addresses; a file of another size was refused with the reason |
 
 What the Node 8 check does in one go: compiles every module, reads all

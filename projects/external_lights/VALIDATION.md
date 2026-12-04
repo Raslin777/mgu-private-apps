@@ -1,4 +1,18 @@
-# External Lights 0.2.9 validation — November 15, 2026
+# External Lights 0.2.10 validation — December 4, 2026
+
+0.2.10 changes nothing in the app: its package leaves out the app kit's
+translation tables, which this English app never read. No live ECU requests
+were made, and no package without the tables has run on the HU.
+
+Offline result: 69 tests, 67 passed, two optional ISTA/HU-catalog checks
+skipped; Node 8.16.2 compatibility passed. The new test checks that the
+package holds no translation table, that its `kit/locale.json` is the English
+one with no strings, and that no packed script names the tables. The SDK-free
+0.2.10 package (811,721 bytes; 0.2.9: 943,650) was compared with the published
+0.2.9 one file by file: the four tables are gone, four files differ in the
+version number alone, and the other 84 are the same.
+
+## Previous 0.2.9 validation
 
 The supplied HU screenshot confirms that F4 identity and D542 reads succeeded,
 but extended-session setup and default cleanup returned `7F 10 13`. No lamp
