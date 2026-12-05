@@ -1,0 +1,175 @@
+# My Cluster (0.1.0)
+
+An iDrive 7 (MGU) head-unit app that draws your own
+[idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
+cluster, **only in the driving modes you choose** (Comfort by default), and
+serves a small web page on the car's own network to send themes to it from a
+phone or PC.
+
+It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
+is **not** an idv7lol release, and questions about it do not belong with that
+project. `apps/my_cluster/NOTICE` lists what was changed.
+
+**Status: not car-tested.** The app was built and tested on a PC, including
+under the head unit's Node 8. It has not run on a car. See
+[What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## What is different from idv7lol
+
+| | idv7lol 0.2.34 | My Cluster 0.1.0 |
+|---|---|---|
+| When the layout shows | whenever Show is on | Show on **and** the car in a driving mode that the setting *Show in* allows: Comfort only (default), Comfort and Adaptive, or any mode. In every other mode, and until the car has named its mode, the factory cluster shows |
+| Bottom strip of the cluster | covered by the layout by default | the **car's own** by default (the layout leaves it free: no black boxes); *Bottom strip: covered by the layout* is the other choice |
+| Getting themes onto the car | its online store, or a USB stick | the **theme page** (below), or a USB stick. No store, and the app asks for no internet |
+| Themes that come with it | sixteen | one (Night Minimal), so the package is small (1.1 MB) |
+| Runs | while Show is on | starts with the head unit, so the layout comes up without opening the app |
+| Engine unit | asked for boost and fuel percentage over the diagnostic link | **not asked** unless the setting *Boost and fuel % from the engine unit* is switched on (read-only requests when it is) |
+| Clock in a theme | a time zone picked from a list | the **car's own clock** by default; a fixed offset or one of idv7lol's listed zones are the other choices |
+
+Everything else is idv7lol's: the theme format, the theme check, the engine
+that draws the layers, the units, the palettes.
+
+## What it needs on the car
+
+- iDrive 7 (MGU) with **MGU Store**.
+- **Cluster renderer** (`cluster-render` 0.8.7 or newer, from
+  `robertnisipeanu/idrive-apps`), installed through MGU Store. It is the
+  service that draws on the cluster; My Cluster only tells it what to draw.
+  Whether it draws on a given cluster is decided by that service.
+- The store's deploy tool `mgu-deploy` 0.8.27 or newer (the catalog asks for
+  it, as idv7lol's does).
+
+If idv7lol itself is also installed, switch its **Show** off (or remove it):
+two apps drawing on the cluster at once is not something either was made for.
+
+## Install
+
+Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
+select **Releases**, refresh, and install **My Cluster 0.1.0** (or use the
+`catalog.json` attached to the release `my-cluster-v0.1.0`).
+
+Then open the app once and go to **Settings**:
+
+1. **Show on the cluster**: On. (It is off after the install.)
+2. **Show in**: leave on *Comfort only*, or pick another choice.
+
+## Use
+
+The app's page on the central display has seven tabs and five buttons.
+
+| Button | What it does |
+|---|---|
+| Show | switches the layout on or off (the same as the setting) |
+| Theme | the next theme |
+| Theme page | switches the theme page on, and off again |
+| Page | the next tab (where the tabs cannot be tapped) |
+| Settings | all settings |
+
+The **Themes** tab shows the theme on show with its state: *On the cluster*,
+*Hidden: the car is in Sport*, *Hidden: no driving mode yet*, *Off*, and so
+on, with the reason underneath. The **Data**, **Status**, **Signals** and
+**Renderer** tabs show what the app reads and what the render service says.
+
+### Your own themes
+
+A theme is made in **idv7lol Studio** and saved as a `.idv7theme` file. The
+car app does not read that file. In the Studio choose **Build & Deploy**, then
+**Compile theme**: that gives a `.idv7pkg` file, which is what the car takes.
+The app checks every package the way idv7lol does and refuses one that does
+not pass, with the reason.
+
+**With the theme page** (parked):
+
+1. Press **Theme page**. The tab shows an address, a QR code and a six-digit
+   code.
+2. Join the car's Wi-Fi hotspot with a phone or PC and open the address (or
+   scan the code).
+3. Enter the code if the page asks for it.
+4. Choose the `.idv7pkg` file and send it. The page lists the themes on the
+   car; pick the one to show, or remove one you sent.
+5. Press **Theme page** again to switch the page off. It also switches
+   itself off after 15 minutes without use.
+
+The page is plain HTTP on the car's own network, behind the code. It takes
+changes only while the car stands still, takes `.idv7pkg` files only (up to
+32 MiB), and sends nothing anywhere: it has no connection out of the car.
+
+**With a USB stick**: copy the `.idv7pkg` files to a folder `idv7lol/themes`
+on the stick and plug it in. That is idv7lol's own way and still works.
+
+Themes you send stay on the head unit (at most 20) until you remove them with
+the page or with the setting *Theme on show (sent or from USB)*.
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| Show on the cluster | Off | the main switch |
+| Show in | Comfort only | Comfort only, Comfort and Adaptive, Any driving mode |
+| Theme | Night Minimal | the themes that come with the app; sent themes are picked with the Theme button or the theme page |
+| Palette | Automatic | Automatic takes the theme's palette for the driving mode; or one fixed palette of the theme |
+| Theme on show (sent or from USB) | Keep | Remove deletes the theme on show from the head unit |
+| Bottom strip | The car's own | or covered by the layout |
+| Units | Auto | Auto follows the car's own units |
+| Start-up sweep | On | |
+| Map in the theme | On | for themes with a map window |
+| Texts drawn by the renderer | Off | |
+| Boost and fuel % from the engine unit | Off | On asks the engine unit over the diagnostic link (read-only requests) |
+| Time zone | The car's clock | or a fixed offset from UTC, or one of idv7lol's listed zones |
+| Demo data | Auto | made-up values until the car answers; they never go to the cluster by themselves |
+| Fuel tank size | 0 (not set) | for themes that show litres |
+
+## Read only
+
+The app reads signals the head unit already offers and watches them. It sets
+nothing on the car. With *Boost and fuel % from the engine unit* on, it sends
+read requests to the engine unit through the head unit's diagnostic relay,
+with the kit's read-only filter in front; with it off (the default) nothing
+is sent there at all. Drawing on the cluster goes through Cluster renderer;
+switching Show off, leaving the allowed driving mode, the kit's *Stop all*,
+or removing the app gives the cluster back to the car.
+
+Factory warnings and the car's own tell-tales are the car's. Keep them in
+view; do not cover the bottom strip unless your theme was made for it.
+
+## What is not verified on a car
+
+Nothing here has run on a car. In particular:
+
+- whether the head unit **starts the app by itself** and the layout comes up
+  without opening the app (the package asks for it the way the kit's builder
+  writes it; if it does not, open the app once after the car starts);
+- what the car **sends for the driving mode** in each mode. The rule uses
+  idv7lol's decoder as it is. If the mode never arrives, the layout stays
+  hidden (the Themes tab says *Hidden: no driving mode yet*); *Show in: Any
+  driving mode* shows it regardless;
+- whether **Cluster renderer** draws the whole panel on a given cluster;
+- whether a phone on the car's **hotspot reaches the theme page**, and the
+  page in a real phone browser (it was driven on a PC over HTTP);
+- whether MGU Store accepts the catalog's `requires` on components from other
+  sources;
+- the car's clock as the source of the time zone.
+
+## Build and test
+
+```
+node --test tests/*.test.cjs      # 51 tests; the package tests need a build
+node tools/check-node8.cjs        # the app's modules and three passes under Node 8.16.2
+python tools/build.py             # dist/my_cluster@0.1.0.tgz, without BMW's SDK
+node tools/preview.cjs            # simulated pictures of the app's page (preview/)
+node tools/demo.cjs               # the theme page on this PC, to look at in a browser
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.1.0
+```
+
+`tools/build.py` fetches the app kit from idv7lol's repository at one fixed
+commit (the commit the unchanged modules are from), takes BMW's SDK out of
+the kit's build steps, and leaves the kit's translation tables and its
+dictionary of log words (both made for all of the kit's apps) out of the
+package. BMW's `oap-sdk` is neither in this repository nor in the package:
+the head unit has its own.
+
+## Licence
+
+GPL-3.0-or-later, as idv7lol. See `LICENSE`, `NOTICE.md` and
+`apps/my_cluster/NOTICE` (which goes into the package). Not affiliated with,
+endorsed by or supported by BMW AG or by the idv7lol project.

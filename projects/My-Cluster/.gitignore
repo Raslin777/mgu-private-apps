@@ -1,0 +1,11 @@
+.cache/
+dist/
+preview/
+node_modules/
+__pycache__/
+*.log
+*.pem
+*.key
+*.idv7theme
+*.idv7pkg
+.local/

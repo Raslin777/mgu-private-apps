@@ -1,0 +1,262 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { tempDir, removeDir, ask } = require('./helpers.cjs');
+const fakes = require('./fakes.cjs');
+const { makeCore, BASE_VERSION, APP_ID } = require(path.join(fakes.APP, 'core'));
+const { STRIP_Y } = require(path.join(fakes.APP, 'engine'));
+
+// One app core on stand-ins, with its own data folder and a clock the test moves.
+function setup(t, overrides, deps) {
+    const dir = tempDir('core');
+    const lines = [];
+    const settings = fakes.settings(overrides);
+    const vehicle = fakes.vehicle();
+    const client = fakes.client();
+    let now = 1000000;
+    const core = makeCore(
+        { settings: settings, log: fakes.logTo(lines), spec: { version: '0.1.0' }, dataDir: dir, signals: {} },
+        Object.assign({
+            startVehicle: () => vehicle, client: client, carOffset: () => null, usbRoots: [path.join(dir, 'no-sticks')],
+            settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] }
+        }, deps || {})
+    );
+    t.after(() => { core.stop(); removeDir(dir); });
+    // the engine's own loop, by hand: a second of frames
+    const run = () => { for (let i = 0; i < 60; i++) { now += 1000 / 60; vehicle.store.set('engine.rpm', 900, now); core.engine.tick(); } };
+    const mode = value => vehicle.store.set('drive.mode', value, now);
+    return { core: core, settings: settings, vehicle: vehicle, client: client, lines: lines, dir: dir, run: run, mode: mode };
+}
+
+// Hand a file to the theme page's receiver the way the page does.
+async function send(core, bytes, name) {
+    const receiver = core.themePage.handlers.receive(name || 'theme.idv7pkg', bytes.length);
+    for (let i = 0; i < bytes.length; i += 4096) receiver.write(bytes.slice(i, i + 4096));
+    return receiver.end();
+}
+
+test('it is its own app to the render service, made from a known idv7lol', () => {
+    assert.equal(APP_ID, 'my_cluster');
+    assert.equal(BASE_VERSION, '0.2.34');
+});
+
+test('off by default: nothing goes to the cluster, whatever the mode', t => {
+    const s = setup(t);
+    s.mode('COMFORT');
+    s.run();
+    assert.equal(s.core.showing(), false);
+    assert.equal(s.core.engine.shown, false);
+});
+
+test('Comfort only by default: up in Comfort, down in any other mode, up again in Comfort', t => {
+    const s = setup(t, { show: 'on' });
+    assert.equal(s.settings.get('showIn'), 'comfort');
+    s.run();
+    assert.equal(s.core.engine.shown, false, 'no mode named yet');
+    assert.deepEqual(s.core.modeNow(), { ok: false, mode: '', why: 'unknown' });
+    s.mode('COMFORT');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    for (const other of ['SPORT', 'SPORT_PLUS', 'ECO_PRO', 'ADAPTIVE']) {
+        s.mode(other);
+        s.run();
+        assert.equal(s.core.engine.shown, false, other);
+        s.mode('COMFORT');
+        s.run();
+        assert.equal(s.core.engine.shown, true, 'back from ' + other);
+    }
+});
+
+test('the Show in setting widens it', t => {
+    const s = setup(t, { show: 'on' });
+    s.mode('ADAPTIVE');
+    s.run();
+    assert.equal(s.core.engine.shown, false);
+    s.settings.set('showIn', 'comfort-adaptive');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    s.mode('SPORT');
+    s.run();
+    assert.equal(s.core.engine.shown, false);
+    s.settings.set('showIn', 'any');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+});
+
+test('Any driving mode needs no mode from the car', t => {
+    const s = setup(t, { show: 'on', showIn: 'any' });
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+});
+
+test('Stop all takes the layout down in Comfort too', t => {
+    let panic = null;
+    const dir = tempDir('panic');
+    const vehicle = fakes.vehicle();
+    let now = 5000000;
+    const core = makeCore(
+        { settings: fakes.settings({ show: 'on' }), log: fakes.quiet, spec: { version: '0.1.0' }, dataDir: dir, onPanic: fn => { panic = fn; } },
+        { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, usbRoots: [], settleMs: 0, now: () => now, pageOptions: { port: 0 } }
+    );
+    t.after(() => { core.stop(); removeDir(dir); });
+    const run = () => { for (let i = 0; i < 60; i++) { now += 1000 / 60; core.engine.tick(); } };
+    vehicle.store.set('drive.mode', 'COMFORT', now);
+    run();
+    assert.equal(core.engine.shown, true);
+    panic(true);
+    run();
+    assert.equal(core.engine.shown, false);
+    panic(false);
+    run();
+    assert.equal(core.engine.shown, true);
+});
+
+test('the bottom strip is the car\'s own by default (no black boxes)', t => {
+    const s = setup(t);
+    assert.equal(s.settings.get('bottomStrip'), 'car');
+    assert.equal(s.core.engine.stripY(), STRIP_Y);
+    s.settings.set('bottomStrip', 'layout');
+    assert.equal(s.core.engine.stripY(), null);
+});
+
+test('the clock follows the car\'s clock, and the fixed offset until the car has told it', t => {
+    let car = null;
+    const s = setup(t, { utcOffset: '60' }, { carOffset: () => car });
+    assert.equal(s.settings.get('timeZone'), 'car');
+    assert.equal(s.core.engine.utcOffsetMinutes(), 60);
+    car = -300;
+    assert.equal(s.core.engine.utcOffsetMinutes(), -300);
+    s.settings.set('timeZone', 'utc');
+    assert.equal(s.core.engine.utcOffsetMinutes(), 0);
+});
+
+test('a theme sent to the theme page is checked, saved, listed, chosen and removed', async t => {
+    const s = setup(t);
+    const handlers = s.core.themePage.handlers;
+    assert.deepEqual(handlers.state().themes.map(x => x.key), ['idv7lol-night-minimal']);
+    const got = await send(s.core, fakes.themePackage({ id: 'my-theme', name: 'My Theme' }));
+    assert.deepEqual(got, { key: 'usb:my-theme', name: 'My Theme', already: false });
+    assert.ok(fs.existsSync(path.join(s.dir, 'themes', 'my-theme', 'theme.json')));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(s.dir, 'themes', 'my-theme', 'meta.json'), 'utf8')).source, 'page');
+    assert.match(s.core.note(), /Sent from the theme page: My Theme/);
+    assert.deepEqual(handlers.state().themes, [
+        { key: 'idv7lol-night-minimal', name: 'Night Minimal', uploaded: false, current: true },
+        { key: 'usb:my-theme', name: 'My Theme', uploaded: true, current: false }
+    ]);
+    // the same file again changes nothing
+    assert.equal((await send(s.core, fakes.themePackage({ id: 'my-theme', name: 'My Theme' }))).already, true);
+    assert.equal(handlers.choose('usb:my-theme'), '');
+    assert.equal(s.settings.get('clusterTheme'), 'usb:my-theme');
+    assert.equal(s.core.current().key, 'usb:my-theme');
+    assert.equal(s.core.current().theme.name, 'My Theme');
+    assert.equal(handlers.choose('usb:gone'), 'That theme is not in the car any more.');
+    // removing the theme on show puts the built-in one back first
+    assert.equal(handlers.remove('usb:my-theme'), '');
+    assert.equal(s.core.current().key, 'idv7lol-night-minimal');
+    assert.equal(fs.existsSync(path.join(s.dir, 'themes', 'my-theme')), false);
+    assert.match(handlers.remove('idv7lol-night-minimal'), /comes with the app/);
+    assert.equal(handlers.remove('usb:my-theme'), 'That theme is not in the car any more.');
+});
+
+test('a chosen theme is drawn with its own layers', async t => {
+    const s = setup(t, { show: 'on' });
+    s.mode('COMFORT');
+    await send(s.core, fakes.themePackage({ id: 'second', name: 'Second' }));
+    s.core.themePage.handlers.choose('usb:second');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    assert.equal(s.core.engine.status().theme, 'second');
+    assert.ok(s.core.engine.status().layers > 0);
+});
+
+test('a package is measured against the idv7lol this app is made from, not against its own version', async t => {
+    const s = setup(t);
+    assert.equal((await send(s.core, fakes.themePackage({ id: 'fits', minAppVersion: '0.2.34' }))).key, 'usb:fits');
+    await assert.rejects(send(s.core, fakes.themePackage({ id: 'newer', minAppVersion: '0.3.0' })), /needs idv7lol 0\.3\.0 or newer/);
+    assert.equal(s.core.library.list().length, 1);
+});
+
+test('what is not a theme this app can draw is refused with the reason, and nothing is kept', async t => {
+    const s = setup(t);
+    await assert.rejects(send(s.core, Buffer.from('not a package at all, just text')), /not a theme package \(not gzip\)/);
+    await assert.rejects(send(s.core, fakes.themePackage({ change: pkg => { pkg.idv7pkg = 9; } })), /unknown package format/);
+    await assert.rejects(send(s.core, fakes.themePackage({ change: pkg => { pkg.theme.pieces[0].shader = 'made-up'; } })), /unknown shader/);
+    await assert.rejects(send(s.core, fakes.themePackage({ change: pkg => { pkg.theme.id = '../../etc'; } })), /bad theme id/);
+    await assert.rejects(send(s.core, fakes.themePackage({ change: pkg => { pkg.theme.target.width = 800; } })), /not 1920x720/);
+    assert.equal(s.core.library.list().length, 0);
+    assert.equal(fs.existsSync(path.join(s.dir, 'themes')) ? fs.readdirSync(path.join(s.dir, 'themes')).length : 0, 0);
+});
+
+test('a file larger than a theme may be is not taken', t => {
+    const s = setup(t);
+    assert.throws(() => s.core.themePage.handlers.receive('big.idv7pkg', 32 * 1024 * 1024 + 1), /file too large/);
+});
+
+test('a receiver that was told to stop keeps nothing', async t => {
+    const s = setup(t);
+    const receiver = s.core.themePage.handlers.receive('theme.idv7pkg', 100);
+    receiver.write(Buffer.alloc(50));
+    receiver.abort();
+    await assert.rejects(receiver.end(), /nothing was kept/);
+    assert.equal(s.core.library.list().length, 0);
+});
+
+test('while the car moves the theme page takes no change', async t => {
+    const s = setup(t);
+    await send(s.core, fakes.themePackage({ id: 'parked' }));
+    const handlers = s.core.themePage.handlers;
+    assert.equal(handlers.allowed(), '');
+    s.vehicle.store.set('vehicle.speed', 20);
+    assert.match(handlers.allowed(), /car is moving/);
+    assert.match(handlers.choose('usb:parked'), /car is moving/);
+    assert.match(handlers.remove('usb:parked'), /car is moving/);
+    assert.equal(s.core.current().key, 'idv7lol-night-minimal');
+    assert.equal(s.core.library.list().length, 1);
+    s.vehicle.store.set('vehicle.speed', 0);
+    assert.equal(handlers.allowed(), '');
+});
+
+test('the theme page is off until it is switched on, and a whole theme goes through it over HTTP', async t => {
+    const s = setup(t);
+    const page = s.core.themePage;
+    assert.equal(page.running, false);
+    await s.core.togglePage();
+    assert.equal(page.running, true);
+    const paired = await ask(page, 'POST', '/api/pair', { body: { code: page.code } });
+    assert.equal(paired.status, 200);
+    const bytes = fakes.themePackage({ id: 'over-http', name: 'Over HTTP' });
+    const sent = await ask(page, 'POST', '/api/theme', {
+        token: paired.json.token, body: bytes,
+        headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent('over http.idv7pkg') }
+    });
+    assert.equal(sent.status, 200);
+    assert.deepEqual(sent.json.installed, { key: 'usb:over-http', name: 'Over HTTP' });
+    assert.equal(sent.json.state.themes.length, 2);
+    const refused = await ask(page, 'POST', '/api/theme', {
+        token: paired.json.token, body: Buffer.from('nothing like a theme'),
+        headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'bad.idv7pkg' }
+    });
+    assert.equal(refused.status, 422);
+    assert.match(refused.json.error, /The car did not take this theme: not a theme package/);
+    const chosen = await ask(page, 'POST', '/api/choose', { token: paired.json.token, body: { key: 'usb:over-http' } });
+    assert.equal(chosen.status, 200);
+    assert.equal(s.core.current().key, 'usb:over-http');
+    await s.core.togglePage();
+    assert.equal(page.running, false);
+});
+
+test('the page hears of what changes', async t => {
+    const s = setup(t);
+    const heard = [];
+    s.core.onChange(what => heard.push(what));
+    await send(s.core, fakes.themePackage({ id: 'heard' }));
+    s.settings.set('showIn', 'any');
+    await s.core.togglePage();
+    await s.core.togglePage();
+    assert.ok(heard.includes('themes'));
+    assert.ok(heard.includes('settings'));
+    assert.ok(heard.includes('page'));
+});

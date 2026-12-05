@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">
+  <!-- My Cluster's menu icon: two dials and a strip, drawn for this app. Drawn to apps/my_cluster/icon.png (140 x 140). -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232a36"/>
+      <stop offset="1" stop-color="#0c0f15"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#2f8cff"/>
+      <stop offset="1" stop-color="#7fd4ff"/>
+    </linearGradient>
+    <linearGradient id="right" x1="1" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff7a2f"/>
+      <stop offset="1" stop-color="#ffd27f"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="26" width="112" height="88" rx="16" fill="url(#tile)" stroke="#c9d2de" stroke-width="3"/>
+  <!-- left dial -->
+  <path d="M 30 90 A 20 20 0 1 1 62 90" fill="none" stroke="#39424f" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 30 90 A 20 20 0 0 1 46 58" fill="none" stroke="url(#left)" stroke-width="6" stroke-linecap="round"/>
+  <!-- right dial -->
+  <path d="M 78 90 A 20 20 0 1 1 110 90" fill="none" stroke="#39424f" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 110 90 A 20 20 0 0 0 94 58" fill="none" stroke="url(#right)" stroke-width="6" stroke-linecap="round"/>
+  <!-- the strip under the dials -->
+  <rect x="40" y="99" width="60" height="5" rx="2.5" fill="#c9d2de"/>
+</svg>
