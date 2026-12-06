@@ -18,7 +18,7 @@ This app is a changed copy of the car app of idv7lol, version 0.2.34
 (https://github.com/ALMSTRA/idv7lol, folder apps/idv7lol, commit
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
 The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2) and on 2026-12-06
-(version 0.2.0):
+(versions 0.2.0 and 0.2.1):
 
 - main.js: written anew from idv7lol's main.js. The work moved to core.js so that it runs
   without the app's screen; the Store tab and the classic text screen are gone; the Palette

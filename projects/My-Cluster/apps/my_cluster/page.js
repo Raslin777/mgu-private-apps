@@ -453,6 +453,7 @@ function offerWords(status) {
  * offer (the theme in the middle is on offer online, not in the car): { source (the library's
  *   name), unchecked (a library the driver added), author, version, size, status ('', 'update',
  *   'other'), progress (0..1 or null), bad (the note is an error) },
+ * alsoIn (a theme of the car: the names of the libraries that list it too, online.alsoIn),
  * jump: { label, run } and act: { label, run, primary, busy } (the two buttons under the
  *   neighbours, where the kit runs the screen),
  * skip(d) (a long list: the buttons over the neighbours go d = -10 or 10 themes on) }.
@@ -540,13 +541,18 @@ function themesPage(cv, t, m) {
   } else {
     const sub =
       m.layers + ' layers  ·  ' + m.at + ' of ' + m.count + '  ·  Palette: ' + m.paletteName;
-    const subW = cv.textWidth((m.format || ascii)(sub).slice(0, 140), 19, { literal: true });
-    const sx = W / 2 - (subW + 96) / 2;
+    // a theme of the car that a library lists as well: it is not offered again, so say where it is
+    const also = m.alsoIn && m.alsoIn.length ? '·   Also in ' + m.alsoIn.join(' and ') : '';
+    const width = (s) => cv.textWidth((m.format || ascii)(s).slice(0, 140), 19, { literal: true });
+    const subW = width(sub);
+    const alsoW = also ? width(also) + 20 : 0;
+    const sx = W / 2 - (subW + 96 + alsoW) / 2;
     drawLabel(cv, sub, sx, cy + ch + 84, 19, t.dim);
     const pal = paletteOf(cur.theme, cur.palette);
     ['accent', 'text', 'danger'].forEach((tok, i) => {
       cv.circle(sx + subW + 26 + i * 28, cy + ch + 78, 9, kitColour(pal[tok], '#808080'));
     });
+    if (also) drawLabel(cv, also, sx + subW + 116, cy + ch + 84, 19, ACCENT);
     if (m.line) drawLabel(cv, m.line, W / 2, BOTTOM - 34, 16, ACCENT, { align: 'center' });
   }
   if (!dx) {
@@ -580,6 +586,19 @@ function themesPage(cv, t, m) {
   );
 }
 
+/**
+ * What a library lists, as the Libraries tab says it: "2 themes", and how many of them the car has
+ * already. Those are not offered in the Themes tab, which would otherwise seem to miss them.
+ */
+function countWords(count, inCar) {
+  const all = count + (count === 1 ? ' theme' : ' themes');
+  const have = Math.max(0, Math.min(count, inCar || 0));
+  if (!have) return all;
+  if (have < count) return all + ', ' + have + ' of them already in the car';
+  if (count === 1) return all + ', already in the car';
+  return all + (count === 2 ? ', both' : ', all') + ' already in the car';
+}
+
 /** Where the Libraries tab draws: the list on the left, the phone's code or the keys beside it. */
 const LIBRARIES = { x: 40, y: TOP + 16, w: 900, row: 50, side: 980, qr: 200 };
 /** The keys a repository's name is typed with: GitHub takes these letters in any case. */
@@ -587,8 +606,8 @@ const KEY_ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm._/'];
 
 /**
  * The Libraries tab. `m`: { format, on (online themes are switched on), blocked ('' or why
- * nothing can be asked now), libraries: [{ id, name, repo, added, signed, loaded, count, busy,
- * error }], qr: { size, get(x, y) } or null (idv7lol.com's page for this car), note, bad,
+ * nothing can be asked now), libraries: [{ id, name, repo, added, signed, loaded, count, inCar,
+ * busy, error }], qr: { size, get(x, y) } or null (idv7lol.com's page for this car), note, bad,
  * typing: null or { text, key(ch), back(), done(), cancel() } (a name is being typed),
  * add() (start typing), remove(id), armed (the id of the library Remove was pressed on once) }.
  */
@@ -600,7 +619,8 @@ function librariesPage(cv, t, m) {
   drawLabel(
     cv,
     m.on
-      ? m.blocked || 'Online themes are on. They show in the Themes tab after the ones in the car.'
+      ? m.blocked ||
+          'Online themes are on. Those not in the car yet show in the Themes tab, after the ones in the car.'
       : 'Online themes are off. Turn them on in Settings > Online themes.',
     x,
     y + 50,
@@ -624,7 +644,7 @@ function librariesPage(cv, t, m) {
         : lib.error
           ? lib.error
           : lib.loaded
-            ? lib.count + (lib.count === 1 ? ' theme' : ' themes')
+            ? countWords(lib.count, lib.inCar)
             : 'Not asked yet';
     drawLabel(
       cv,

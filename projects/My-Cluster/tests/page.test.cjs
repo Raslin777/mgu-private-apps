@@ -208,8 +208,39 @@ test('the Libraries tab lists where themes come from, what each is and how it st
     assert.ok(seen.texts.indexOf('You added it: nobody checked what it lists  ·  1 theme') >= 0);
     assert.ok(seen.texts.indexOf('Its list is signed  ·  The catalog did not load: timed out') >= 0);
     assert.ok(seen.texts.indexOf('Add a library') >= 0);
+    assert.ok(seen.texts.indexOf('Online themes are on. Those not in the car yet show in the Themes tab, after the ones in the car.') >= 0);
     // only a library the driver added can be taken off
     assert.deepEqual(Object.keys(seen.keys).sort(), ['lib-add', 'lib-remove-gh:someone/their-themes']);
+});
+
+test('a library whose themes the car has already says so, since the Themes tab does not offer them again', () => {
+    const libs = [
+        Object.assign({}, LIBS[0], { count: 2, inCar: 2 }),
+        Object.assign({}, LIBS[1], { count: 12, inCar: 3 }),
+        Object.assign({}, LIBS[2], { loaded: true, error: '', count: 1, inCar: 1 }),
+    ];
+    const { cv, seen } = canvas(true);
+    page.librariesPage(cv, colours, librariesModel({ libraries: libs }));
+    assert.ok(seen.texts.indexOf('Its list is signed  ·  2 themes, both already in the car') >= 0, seen.texts.join(' | '));
+    assert.ok(seen.texts.indexOf('You added it: nobody checked what it lists  ·  12 themes, 3 of them already in the car') >= 0, seen.texts.join(' | '));
+    assert.ok(seen.texts.indexOf('Its list is signed  ·  1 theme, already in the car') >= 0, seen.texts.join(' | '));
+    const many = canvas(true);
+    page.librariesPage(many.cv, colours, librariesModel({ libraries: [Object.assign({}, LIBS[0], { count: 5, inCar: 5 })] }));
+    assert.ok(many.seen.texts.indexOf('Its list is signed  ·  5 themes, all already in the car') >= 0, many.seen.texts.join(' | '));
+});
+
+test('a theme of the car that a library lists too says so on the Themes tab, and one no library lists does not', () => {
+    const listed = canvas();
+    page.themesPage(listed.cv, colours, themesModel({ alsoIn: ['My Cluster library'] }));
+    assert.ok(listed.seen.texts.indexOf('·   Also in My Cluster library') >= 0, listed.seen.texts.join(' | '));
+    const two = canvas();
+    page.themesPage(two.cv, colours, themesModel({ alsoIn: ['My Cluster library', 'idv7lol.com'] }));
+    assert.ok(two.seen.texts.indexOf('·   Also in My Cluster library and idv7lol.com') >= 0, two.seen.texts.join(' | '));
+    for (const none of [undefined, null, []]) {
+        const plain = canvas();
+        page.themesPage(plain.cv, colours, themesModel({ alsoIn: none }));
+        assert.ok(!plain.seen.texts.some(text => /Also in/.test(text)), plain.seen.texts.join(' | '));
+    }
 });
 
 test('the Libraries tab, online themes off: it says where to turn them on and gives no states', () => {

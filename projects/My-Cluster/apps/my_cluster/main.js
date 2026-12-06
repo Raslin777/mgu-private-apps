@@ -296,6 +296,8 @@ mgu.run({
           jump: groups.length > 1 ? { label: next.name + ' (' + next.count + ')', run: jumpGroup } : null,
           // a long list (a library may offer dozens): ten at a time too
           skip: n > page.THEMES.long ? stepTheme : null,
+          // a theme of the car that a library lists too is not offered again: say where it is
+          alsoIn: !here.entry && core.onlineOn() ? online.alsoIn(here.key) : null,
         };
         if (here.entry) {
           const e = here.entry;

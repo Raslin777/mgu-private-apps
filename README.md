@@ -20,7 +20,7 @@ What we learned about the car's firmware along the way is written up under
 | DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
 | External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
 | HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
-| My Cluster | 0.2.0 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. 0.1.1 ran on one car; 0.2.0 is not car-tested. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.0) |
+| My Cluster | 0.2.1 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. 0.1.1 ran on one car; 0.2.1 is not car-tested. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.1) |
 | Road Sight (KAFAS viewer) | 0.9.8 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone, and another fetches it for 100 miles round the car, within a set room on the head unit. In a car park of that map, its ground and aisles are drawn. Distances to road users are checked against the car's own speed. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.8) |
 
 These are the **published downloads**, not unreleased local builds. Look for
@@ -241,7 +241,7 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### My Cluster
 
-Version **0.2.0**, not car-tested (0.1.1 ran on one car, below). The owner's
+Version **0.2.1**, not car-tested (0.1.1 ran on one car, below). The owner's
 own app for idv7lol themes: it
 draws a theme made with idv7lol Studio on the whole instrument cluster, but
 only while the car is in a driving mode the setting *Show in* allows (Comfort
@@ -258,8 +258,10 @@ library ([gallery](https://raslin777.github.io/Cluster-Github-Themes/)),
 whose list is signed and which takes new themes by pull request; libraries
 you add by their GitHub name (*Libraries > Add a library*), which nobody
 checked and which the app marks so; and idv7lol.com, the original
-project's own store. On the day of 0.2.0 the Cluster-Github-Themes library
-holds only the two themes that also come with the app. The app no longer
+project's own store. For now the Cluster-Github-Themes library holds only
+the two themes that also come with the app, so it has nothing to offer yet;
+since 0.2.1 the app says so (*2 themes, both already in the car*) and marks
+those two in the Themes tab (*Also in My Cluster library*). The app no longer
 takes themes from a USB stick. A **Theme page** button still switches on a
 small web page on the car's own network that takes a theme as idv7lol
 Studio saves it (`.idv7theme`) or a compiled one, behind a code shown on

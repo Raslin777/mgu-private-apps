@@ -196,7 +196,7 @@ async function onlinePass() {
     const vehicle = fakes.vehicle();
     let now = 1000000;
     const core = makeCore(
-        { settings: settings, log: fakes.quiet, spec: { version: '0.2.0' }, dataDir: dir, signals: {} },
+        { settings: settings, log: fakes.quiet, spec: { version: '0.2.1' }, dataDir: dir, signals: {} },
         { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, get: web.get, lease: () => ({ dns: ['10.0.0.1'], interface: 'wlan0' }),
             sources: added => [library].concat(added.map(repo => sources.githubSource(repo))),
             settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }

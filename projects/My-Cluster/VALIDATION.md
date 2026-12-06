@@ -1,6 +1,6 @@
-# Validation: My Cluster 0.2.0
+# Validation: My Cluster 0.2.1
 
-**Neither 0.2.0 nor 0.1.2 has run on a car.** Version 0.1.1 ran on one car on
+**None of 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
 2026-12-05; what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
 else below was checked on a PC, against stand-ins for the car's signals, for
 the render service, for the kit's start-up and, since 0.2.0, for the online
@@ -13,10 +13,10 @@ sport display.
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 110 tests pass |
+| `node --test tests/*.test.cjs` | 112 tests pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all 28 app modules compile; the theme page pass, the core pass, the online pass, the page pass and the built-in themes pass succeed |
-| `python tools/build.py` | `my_cluster@0.2.0.tgz`, 1.8 MB packed, about 3.9 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words; no private key in any file |
-| `node tools/preview.cjs` | the built app's entry file starts on stand-ins and draws its thirteen screens, the online ones from made-up libraries |
+| `python tools/build.py` | `my_cluster@0.2.1.tgz`, 1.8 MB packed, about 3.9 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words; no private key in any file |
+| `node tools/preview.cjs` | the built app's entry file starts on stand-ins and draws its fourteen screens, the online ones from made-up libraries (one of them lists a theme that comes with the app, as the real My Cluster library does) |
 
 What the tests cover:
 
@@ -236,7 +236,7 @@ That is one browser engine on a PC. No phone was used.
 
 ## Next run on a car
 
-1. Parked. Install My Cluster 0.2.0 over 0.1.1 (Cluster renderer is on the
+1. Parked. Install My Cluster 0.2.1 over the version in the car (Cluster renderer is on the
    car already). If idv7lol is installed, its Show stays off.
 2. Settings: *Show on the cluster* On, *Show in* on *Comfort only*.
 3. In Comfort the cluster should show the chosen theme and the Themes tab
@@ -253,8 +253,10 @@ That is one browser engine on a PC. No phone was used.
    is anything shown twice?
 7. Online themes (parked, the phone's hotspot on, `mgu-uplink` installed):
    Settings, *Online themes* On. Libraries tab: what does each library say?
-   Themes tab: do themes marked *Not in the car* follow the three in the
-   car? Are there buttons on the page (*Install*, *10 back*), or only the
+   (The My Cluster library should say *2 themes, both already in the car*;
+   in the Themes tab, Arrowhead Serif and Chicane should say *Also in My
+   Cluster library*.) Themes tab: do themes marked *Not in the car* follow
+   the three in the car? Are there buttons on the page (*Install*, *10 back*), or only the
    bar's? Install one from idv7lol.com: does it come on show? Note any
    message as written.
 8. Switch the car off and on again without opening the app: does the layout

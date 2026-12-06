@@ -363,8 +363,16 @@ test('what is in the car decides what is on offer: the same file once, another v
     // (a catalog lists an id once: the added library's second entry of the same id is dropped)
     assert.deepEqual(s.online.entries().map(e => [e.source.id, e.item.name, e.status]), [['library', 'Shared', '']],
         'the same file from two libraries is offered once, and a theme that comes with the app not at all');
+    // what is not offered because the car has it is told: the Libraries tab counts it, the Themes tab names the library
+    assert.deepEqual(s.online.summary().map(x => [x.id, x.count, x.inCar]), [['library', 2, 1], ['gh:someone/their-themes', 1, 0], ['idv7lol', 0, 0]]);
+    assert.deepEqual(s.online.alsoIn(index.themes[0].id), ['My Cluster library']);
+    assert.deepEqual(s.online.alsoIn(index.themes[1].id), [], 'a theme no library lists');
+    assert.deepEqual(s.online.alsoIn(''), []);
     await new Promise(resolve => s.online.install(s.online.entries()[0], resolve));
     assert.deepEqual(s.online.entries(), []);
+    const installed = s.library.list().find(x => x.id === 'shared');
+    assert.deepEqual(s.online.alsoIn(installed.key), ['My Cluster library', 'someone/their-themes'], 'both list the very file that was installed');
+    assert.deepEqual(s.online.summary().map(x => [x.id, x.count, x.inCar]), [['library', 2, 2], ['gh:someone/their-themes', 1, 1], ['idv7lol', 0, 0]]);
     // the library now lists another version: an update. The added library lists a different file of that id: another theme.
     files[k.library.base + 'catalog.json'] = fakes.catalogFile([fakes.catalogItem(v2, { id: 'shared', name: 'Shared v2' })], { sign: k.lib.sign, seq: 2 });
     files[k.added.base + 'catalog.json'] = fakes.catalogFile([fakes.catalogItem(builtIn, { id: 'shared', name: 'Not the same' })]);

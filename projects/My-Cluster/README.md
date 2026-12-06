@@ -1,4 +1,4 @@
-# My Cluster (0.2.0)
+# My Cluster (0.2.1)
 
 An iDrive 7 (MGU) head-unit app that draws your own
 [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
@@ -12,12 +12,24 @@ It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: 0.2.0 is not car-tested.** Version 0.1.1 ran on one car on
+**Status: 0.2.1 is not car-tested.** Version 0.1.1 ran on one car on
 2026-12-05: it drew its themes on the cluster and followed the driving mode,
-and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes.
-Both were built and tested on a PC only, including under the head unit's
+and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes,
+0.2.1 says where a library's themes are when the car has them already.
+These were built and tested on a PC only, including under the head unit's
 Node 8. See [What a car has shown](#what-a-car-has-shown),
 [What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## Changes in 0.2.1
+
+- **A library's themes that are in the car already are named, not left
+  out without a word.** The Themes tab offers only themes the car does not
+  have, so a library that lists only themes the car has (the My Cluster
+  library lists Arrowhead Serif and Chicane, which come with the app)
+  seemed to offer nothing although the Libraries tab counted its themes.
+  Now the Libraries tab says how many of a library's themes are in the car
+  already (*2 themes, both already in the car*), and the Themes tab marks a
+  theme of the car that a library lists too: *Also in My Cluster library*.
 
 ## Changes in 0.2.0
 
@@ -89,8 +101,8 @@ two apps drawing on the cluster at once is not something either was made for.
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **My Cluster 0.2.0** (or use the
-`catalog.json` attached to the release `my-cluster-v0.2.0`).
+select **Releases**, refresh, and install **My Cluster 0.2.1** (or use the
+`catalog.json` attached to the release `my-cluster-v0.2.1`).
 
 Then open the app once and go to **Settings**:
 
@@ -313,7 +325,7 @@ it, with two photos of the cluster:
 
 ## What is not verified on a car
 
-Neither 0.1.2 nor 0.2.0 has run on a car. In particular:
+None of 0.1.2, 0.2.0 and 0.2.1 has run on a car as far as these notes go. In particular:
 
 - **online themes as a whole**: whether the head unit gives this app
   internet through `mgu-uplink` and a phone hotspot (the package asks for it
@@ -358,14 +370,14 @@ Neither 0.1.2 nor 0.2.0 has run on a car. In particular:
 
 ```
 npm ci --ignore-scripts --prefix tools/compiler   # once: the two libraries the compiler's build needs
-node --test tests/*.test.cjs      # 110 tests; the package and compiler tests need a build
+node --test tests/*.test.cjs      # 112 tests; the package and compiler tests need a build
 node tools/check-node8.cjs        # the app's modules and five passes under Node 8.16.2
-python tools/build.py             # dist/my_cluster@0.2.0.tgz, without BMW's SDK
-node tools/preview.cjs            # 13 simulated pictures of the app's page (preview/), online ones from made-up libraries
+python tools/build.py             # dist/my_cluster@0.2.1.tgz, without BMW's SDK
+node tools/preview.cjs            # 14 simulated pictures of the app's page (preview/), online ones from made-up libraries
 node tools/demo.cjs               # the theme page on this PC, to look at in a browser
 node .cache/compiler/compile-theme.cjs <theme.idv7theme> --out <folder>   # compile a theme file on this PC
 node tools/check-package.cjs <file.idv7pkg>   # would the app take this compiled theme?
-python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.0
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.1
 ```
 
 No test reaches the network: the libraries are stand-ins served from memory,

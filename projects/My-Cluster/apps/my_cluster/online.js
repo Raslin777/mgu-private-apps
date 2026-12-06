@@ -15,7 +15,11 @@
 const fs = require('fs');
 const path = require('path');
 const { Store, NO_INTERNET, PARKED_ONLY } = require('./store');
+const { PREFIX } = require('./usb_themes');
 const sources = require('./sources');
+
+/** What statusOf says of a theme a library lists that the car already has as the library has it. */
+const IN_CAR = ['installed', 'bundled'];
 
 const LIBRARIES_FILE = 'libraries.json';
 /** While a tab with online themes shows: look again this often (an inbox, a catalog that failed). */
@@ -213,7 +217,7 @@ class Online {
     this.stores.forEach((s) => {
       s.items.forEach((item) => {
         const status = s.statusOf(item);
-        if (status === 'installed' || status === 'bundled') return;
+        if (IN_CAR.indexOf(status) >= 0) return;
         const file = item.id + ' ' + item.sha256;
         if (seen[file]) return;
         seen[file] = true;
@@ -244,7 +248,29 @@ class Online {
     });
   }
 
-  /** The libraries as the Libraries tab lists them. */
+  /**
+   * The names of the libraries whose list also has a theme of the car (its key, core.themeKeys):
+   * one that came with the app under its id, or one that was installed as the very file the
+   * library lists. Only libraries whose list is loaded count. The Themes tab says so, because a
+   * theme the car has is not offered again and would otherwise seem to be missing.
+   */
+  alsoIn(key) {
+    const k = String(key === undefined || key === null ? '' : key);
+    const id = k.indexOf(PREFIX) === 0 ? k.slice(PREFIX.length) : k;
+    if (!id) return [];
+    return this.stores
+      .filter(
+        (s) =>
+          s.loaded &&
+          s.items.some((item) => item.id === id && IN_CAR.indexOf(s.statusOf(item)) >= 0),
+      )
+      .map((s) => s.src.name);
+  }
+
+  /**
+   * The libraries as the Libraries tab lists them. count: the themes a library lists; inCar: how
+   * many of them the car has already (they are not offered in the Themes tab).
+   */
   summary() {
     return this.stores.map((s) => ({
       id: s.src.id,
@@ -254,6 +280,7 @@ class Online {
       signed: s.src.signed !== false,
       loaded: s.loaded,
       count: s.items.length,
+      inCar: s.items.filter((item) => IN_CAR.indexOf(s.statusOf(item)) >= 0).length,
       busy: !!s.busy,
       error: s.error,
     }));

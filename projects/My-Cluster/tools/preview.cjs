@@ -52,7 +52,10 @@ function madeUp(dir) {
         });
         files[src.base + 'catalog.json'] = fakes.catalogFile(items, sign ? { sign: sign } : {});
     };
-    shelf(library, own.sign, [['example-amber', 'Amber Example', 'amber', 'An example author', '1.2.0'], ['example-red', 'Red Example', 'sport', 'An example author', '1.0.1'], ['example-night', 'Night Example', 'night', 'Another author', '2.0.0']]);
+    // (as the real library does, it also lists a theme that comes with the app: not offered, but named)
+    const builtIn = require(path.join(stage, 'themes_index.js')).themes[0];
+    shelf(library, own.sign, [['example-amber', 'Amber Example', 'amber', 'An example author', '1.2.0'], ['example-red', 'Red Example', 'sport', 'An example author', '1.0.1'], ['example-night', 'Night Example', 'night', 'Another author', '2.0.0'],
+        [builtIn.id, builtIn.name || 'Night Minimal', 'night', 'idv7lol', '1.0.0']]);
     shelf(added, null, [['their-theme', 'Their Theme', 'sport', 'someone', '0.3.0']]);
     // (the real site lists dozens: enough here for the list to be a long one, with its skip buttons)
     const numbers = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
@@ -186,7 +189,9 @@ const shots = [
     { name: '10-theme-page-on', on: { show: 'on' }, prepare: a => { driving(a, 'COMFORT', true); pageOn(a.core, false); }, tab: 'Theme page' },
     { name: '11-data', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Data' },
     { name: '12-status', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Status' },
-    { name: '13-about', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'About' }
+    { name: '13-about', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'About' },
+    // online themes on: the theme on show comes with the app and a library lists it too, so it is not offered but named
+    { name: '14-themes-online-in-car', on: { show: 'on', online: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true) }
 ];
 
 // (as the head unit's Node 8 has it: no fs.rmSync, no recursive mkdir)

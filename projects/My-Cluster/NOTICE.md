@@ -8,7 +8,7 @@ It is a changed copy of the car app of **idv7lol** 0.2.34
 `28098e2965a56a27e43cd6008da9665658d2185d`), Copyright (C) 2026 idv7lol
 contributors, GPL-3.0-or-later. The changes are Copyright (C) 2026 Raslin777
 and were made on 2026-12-05 (versions 0.1.0 to 0.1.2) and 2026-12-06
-(version 0.2.0). My Cluster is not idv7lol and not a release of that project.
+(versions 0.2.0 and 0.2.1). My Cluster is not idv7lol and not a release of that project.
 
 `apps/my_cluster/NOTICE` is the notice that goes into the package. It lists,
 file by file, what is new, what was changed, what was left out and what is
