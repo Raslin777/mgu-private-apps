@@ -17,15 +17,27 @@ What this app is made from, and what was changed
 This app is a changed copy of the car app of idv7lol, version 0.2.34
 (https://github.com/ALMSTRA/idv7lol, folder apps/idv7lol, commit
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
-The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2):
+The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2) and on 2026-12-06
+(version 0.2.0):
 
 - main.js: written anew from idv7lol's main.js. The work moved to core.js so that it runs
-  without the app's screen; the online store, its tab and the classic text screen are gone;
-  the Palette button is the Theme page button.
+  without the app's screen; the Store tab and the classic text screen are gone; the Palette
+  button is the Theme page button. Since version 0.2.0 the Themes tab also shows the themes
+  on offer online and installs one, and there is a Libraries tab.
 - core.js: new, made from idv7lol's main.js. The layout shows only in the driving modes the
-  setting "Show in" names (Comfort only by default); themes come from a USB stick or from
-  the theme page; the clock can follow the car's own clock; since version 0.1.1 a theme
-  that comes with the app takes its pictures from its picture file (pictures.js).
+  setting "Show in" names (Comfort only by default); themes come from the theme page and,
+  since version 0.2.0, from online libraries, and a USB stick is no longer looked at; the
+  clock can follow the car's own clock; since version 0.1.1 a theme that comes with the app
+  takes its pictures from its picture file (pictures.js).
+- store.js: changed, since version 0.2.0 (versions 0.1.x left it out). idv7lol's read one
+  library, idv7lol.com. Here it reads a library that online.js hands it: where it is, whose
+  keys sign its list or that nobody signs it, and whether it has a page for a phone. A list
+  may name a theme by its place in the library; a theme with the id of one from somewhere
+  else is told apart; a request names My Cluster, not idv7lol's own app.
+- online.js, sources.js, library_keys.js: new, since version 0.2.0. The libraries the app
+  knows (the My Cluster library, the ones a driver adds by their GitHub name, idv7lol.com),
+  one store.js for each with one request under way at a time, and the public keys of the
+  My Cluster library (one: the key of github.com/Raslin777/Cluster-Github-Themes).
 - mode.js: new. The rule for the driving modes.
 - pictures.js: new, since version 0.1.1. Reads the packed pictures of a theme that comes
   with the app.
@@ -35,7 +47,8 @@ The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2):
   page compiles in the browser with page_compiler.js (part 5 below) before it is sent.
 - page.js: changed. The Store tab is the Theme page tab; the status knows the driving modes;
   the texts name this app; since version 0.1.2 the status says when the layout is held down
-  after flashing.
+  after flashing; since version 0.2.0 the Themes tab draws a theme that is on offer online
+  with its buttons, and the Libraries tab is new.
 - vehicle.js: changed. The engine unit is asked for boost and fuel percentage only with a
   setting that is off by default. Since version 0.1.2 the driving mode is no longer guessed
   from the sport display, which names none (the guess was always Sport).
@@ -47,12 +60,21 @@ The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2):
 - themes_index.js: changed. Three themes come with the app instead of sixteen: Night Minimal
   of idv7lol and two made for this app (see below). Version 0.1.1 brought a third, Red Team,
   as a changed copy of its author's file; since version 0.1.2 it is not brought along.
-- app.json: changed. This app's name, settings and buttons; no internet.
-- Left out: store.js, net.js, certs.js, store_keys.js, fifteen themes and their pictures,
-  the tests written in TypeScript, the app's icon (this app has its own).
-- Unchanged: cluster_render_client.js, conditions.js, etc2.js, font_sans.js,
-  font_sans.wad, fuel.js, shaders.js, text.js, theme_idv7lol_night_minimal.js,
-  tz.js, units.js, usb_themes.js.
+- app.json: changed. This app's name, settings and buttons. Versions 0.1.x asked for no
+  internet; since version 0.2.0 the app asks for it, for the online themes, which are off
+  until their setting is switched on.
+- Left out: fifteen themes and their pictures, the tests written in TypeScript, the app's
+  icon (this app has its own).
+- Unchanged: certs.js, cluster_render_client.js, conditions.js, etc2.js, font_sans.js,
+  font_sans.wad, fuel.js, net.js, shaders.js, store_keys.js, text.js,
+  theme_idv7lol_night_minimal.js, tz.js, units.js, usb_themes.js. (net.js, certs.js and
+  store_keys.js are in the package since version 0.2.0. usb_themes.js is the check of a
+  theme and the themes kept on the head unit; its watcher for USB sticks is not used since
+  version 0.2.0.)
+
+The app gets internet from mgu-uplink, a service of the MGU Store that is installed on its
+own and is not part of this package. idv7lol.com is the store of the idv7lol project and is
+run by that project, not by this app.
 
 This app includes third-party material, each part under its own licence:
 

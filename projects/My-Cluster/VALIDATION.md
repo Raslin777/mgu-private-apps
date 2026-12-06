@@ -1,9 +1,10 @@
-# Validation: My Cluster 0.1.2
+# Validation: My Cluster 0.2.0
 
-**0.1.2 has not run on a car.** Version 0.1.1 ran on one car on 2026-12-05;
-what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
+**Neither 0.2.0 nor 0.1.2 has run on a car.** Version 0.1.1 ran on one car on
+2026-12-05; what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
 else below was checked on a PC, against stand-ins for the car's signals, for
-the render service and for the kit's start-up. The stand-ins can only be as
+the render service, for the kit's start-up and, since 0.2.0, for the online
+libraries and the head unit's internet. The stand-ins can only be as
 right as the reading of the code they stand in for: the false *Sport* of
 0.1.1 passed every test of 0.1.1, because the stand-in car never sent its
 sport display.
@@ -12,10 +13,10 @@ sport display.
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 76 tests pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all 21 app modules compile; the theme page pass, the core pass, the page pass and the built-in themes pass succeed |
-| `python tools/build.py` | `my_cluster@0.1.2.tgz`, 1.8 MB packed, about 3.8 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words |
-| `node tools/preview.cjs` | the built app's entry file starts on stand-ins and draws its eight screens |
+| `node --test tests/*.test.cjs` | 110 tests pass |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all 28 app modules compile; the theme page pass, the core pass, the online pass, the page pass and the built-in themes pass succeed |
+| `python tools/build.py` | `my_cluster@0.2.0.tgz`, 1.8 MB packed, about 3.9 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words; no private key in any file |
+| `node tools/preview.cjs` | the built app's entry file starts on stand-ins and draws its thirteen screens, the online ones from made-up libraries |
 
 What the tests cover:
 
@@ -26,7 +27,7 @@ What the tests cover:
   the rule uses; a message that is not the driving-mode message names no
   mode, the sport display with "Sport" in its field names included; a bare
   value is still read.
-- **The core** (`core.js`, 24 tests): off by default; with Show on the
+- **The core** (`core.js`, 31 tests): off by default; with Show on the
   layout goes up in Comfort, down in Sport, Sport Plus, Eco Pro and Adaptive
   and up again in Comfort; the setting widens it; the kit's *Stop all* takes
   it down; the bottom strip is left to the car by default; the clock follows
@@ -42,8 +43,29 @@ What the tests cover:
   Show and with a picked theme; a layout that flashes again at the try
   after the hold stays down, ten minutes on too, until the driving mode
   changes; one that stayed up for a minute after that try starts counting
-  anew; no Red Team comes with the app, and one the driver sends is listed
-  and chosen like any other.
+  anew; no Red Team comes with the app, and one the driver sends to the
+  theme page is the only one. Since 0.2.0: online themes are off by default
+  and then nothing is asked; a theme installed from a library goes on show
+  and can be removed with the setting; a theme that comes with the app is
+  not removed; another version of the theme on show takes its place on the
+  cluster; a download ends when the car moves or the setting goes off;
+  without the uplink's lease the app says *No internet*; no USB stick is
+  looked at.
+- **Online themes** (`online.js`, `store.js`, `sources.js`, 18 tests): the
+  three kinds of library and what is read from each; the name of a
+  repository as a driver may type it, and what is refused; a signed list
+  with a wrong, a missing or a changed signature is refused, and an older
+  list than the last one seen; an added library is read without a
+  signature and marked; a list names a theme by its place in the library
+  or, for idv7lol.com, by its address, and nothing outside either; one
+  request at a time across all libraries; a library that fails says so and
+  the others go on; a theme is taken only with the size and checksum of the
+  list, then through the app's check; a download is cut off when the car
+  moves or the setting goes off; another version and a theme of the same id
+  from elsewhere are told apart; libraries are added, removed and kept, five
+  at most; what somebody sent from idv7lol.com's page is taken only when the
+  signed list names it; the request code refuses plain HTTP, other hosts,
+  redirects and a file over its limit.
 - **The picture file** (`pictures.js`, 3 tests): the pictures of a theme
   that comes with the app go into one file and come out as they went in,
   each on its own; a name that is no picture is refused; a file that is
@@ -72,14 +94,20 @@ What the tests cover:
   only; switching it off stops it; the driving mode the car names reaches
   the app; the sport display never changes the driving mode, in Comfort for
   five minutes of its messages, and its boost value still arrives.
-- **The page** (`page.js`, 7 tests): the tabs; what the status says in each
+- **The page** (`page.js`, 16 tests): the tabs; what the status says in each
   state, *Held off after flashing* included; the Theme page tab off and on;
-  the Themes tab.
+  the Themes tab, with a theme on offer (where it is from, a library nobody
+  checked, a download under way, another version), its buttons where the
+  kit runs the screen and none where the car draws it, *10 back* and *10
+  ahead* for a long list only; the Libraries tab off, on, with an added
+  library, while a name is typed (its 43 keys) and with idv7lol.com's code.
 - **The package** (8 tests): it is this app and version; it starts with the
-  head unit and asks for no internet; it holds the current source, the
-  licences and the notice; it leaves out the SDK, the kit's translation
-  tables and dictionary of log words, the store and every theme but the
-  three that come with it; each of the two themes made for this app is,
+  head unit and asks for internet; online themes are off as it comes; it
+  holds the current source, the licences and the notice; no file of it holds
+  a private key; of its own files only `net.js` reaches for the network, and
+  the hosts it names are GitHub's file host and idv7lol.com; it leaves out
+  the SDK, the kit's translation tables and dictionary of log words and
+  every theme but the three that come with it; each of the two themes made for this app is,
   layer for layer and picture for picture, what the theme page would take
   from its file in `themes/`; each of the three goes on the cluster of the
   stand-in car with all its layers, the engine takes every picture from the
@@ -89,7 +117,32 @@ What the tests cover:
   every signal it takes from the car is read or watched only.
 
 No test reaches the network beyond this PC's own loopback address, and none
-reaches a car.
+reaches a car. The online libraries are stand-ins served from memory, their
+lists signed with keys made for each run; a stand-in that is asked for
+anything it does not hold fails the test.
+
+## Asked once by hand: the real hosts (2026-12-06)
+
+Not a test and not part of the build: one run on a PC of the app's own
+request code (`net.js`, `certs.js`) and list check (`store.js`) under Node
+8.16.2, with a plain client name instead of the app's and nothing about a
+car.
+
+| Asked | Result |
+|---|---|
+| a public file on `raw.githubusercontent.com` (idv7lol's licence text) | 35,149 bytes; the host's certificate passes with the roots Node 8 brings |
+| a file that is not there, same host | `HTTP 404`, reported as an error |
+| idv7lol.com's list (`www.idv7lol.com/car/v1/catalog.json`) | 166,019 bytes, signed with idv7lol's key; 79 themes listed and all 79 pass the app's check of a list; packages of 1 KB to 1.0 MB, all on that host |
+
+| the My Cluster library, `Raslin777/Cluster-Github-Themes`, read as the app reads it: signed, with the key built into the app | list of 3,863 bytes, signature good, 2 themes, both pass the app's check of a list; both packages fetched (549,743 and 297,531 bytes), size and checksum as listed, both pass the app's check of a package; the same list without its signature is refused |
+| the same repository named in small letters, read as a library a driver added | the same list and packages |
+
+No theme was fetched from idv7lol.com and none was installed in these runs.
+They say nothing about the head unit's internet, and idv7lol.com may answer
+the app's own name differently, or not at all, whenever its author decides
+so. The list the library signed that day is kept with the tests
+(`tests/fixtures/`), so the tests show without a network that the key in the
+app is the one the library signs with.
 
 ## The two themes made for this app
 
@@ -120,7 +173,7 @@ photos of the cluster. Nobody read the app's log or its Status tab.
 | Left alone for a few minutes, the app names *Sport* in every mode, and goes back to it after each switch | cause found in the code: with no mode message for 60 s, 0.1.1 asked the sport display for the mode and read "Sport" out of the names of its fields. Changed in 0.1.2 (`signals.js`, `vehicle.js`); **not yet seen gone on the car** |
 | With the car in Sport the cluster flashes between its own Sport display and the theme, several times a second. The driver, later: the cluster has a standard display and an M Sport display; the layout stays on the standard one and flashes whenever the M Sport one is up | the flashing goes with the **M Sport display**, not with the app's reading of the mode. Why that display does not keep a layout is not known: the app waits 1.2 s before it draws and does not contend for the slot, so it is the cluster's doing. What *Show in* was set to is not known; for the layout to be asked for in Sport it cannot have been *Comfort only*. 0.1.2: nothing but the driving-mode message names the mode, so *Comfort only* asks for no layout in Sport; and a layout the cluster takes off five times in five seconds is taken down for five minutes, then, if it flashes again at the next try, until the driving mode changes (`engine.js`). Whether the render service reports each of those take-offs is not known |
 | Photo in Sport: the car's own Sport instruments inside the theme, a black box round the gear, range, time and temperature twice | a theme made for Comfort over the Sport display. Comfort was not photographed |
-| A phone on the car's hotspot cannot open the theme page | the head unit does not let the page's port through. A USB stick is the other way in; not tried |
+| A phone on the car's hotspot cannot open the theme page | the head unit does not let the page's port through. In 0.1.x a USB stick was the other way in (not tried); 0.2.0 takes none, and online libraries are the other way |
 
 ## Tried in a browser on the PC
 
@@ -170,7 +223,11 @@ That is one browser engine on a PC. No phone was used.
 | Does leaving the bottom strip to the car look right with a given theme? | set *Bottom strip* to *Covered by the layout* |
 | Do the two themes made for this app look on the cluster as they were drawn (see-through pictures over gauges, the speed numerals)? | choose Night Minimal, or change the theme's file in `themes/` with idv7lol Studio and send it through the theme page |
 | Does unpacking a theme's pictures hold up the head unit when the theme is chosen (about 4 MB a theme, a few ms on a PC)? | the layout comes up a moment later; Night Minimal has no pictures |
-| Does the app take a theme from a USB stick (`idv7lol/themes`)? | no other way in is known to work on the car that was tried: its head unit does not let a phone reach the theme page |
+| Does the head unit give the app internet (`mgu-uplink`, a phone hotspot, `mguInternet` in the package)? | the Themes and Libraries tabs say *No internet*; no theme can be added on a car whose head unit also keeps a phone from the theme page |
+| Do the lists and a theme arrive over a phone's connection within the app's waits? | a library says it did not load, or a download fails with the reason; the app asks again while the tab is open |
+| Does idv7lol.com answer the app (it names itself *My-Cluster*)? | that library says it did not load; the others are not affected |
+| Which screen does the car give the app: the kit's own (buttons on the page) or the car's (bar buttons only)? | on the car's own there is no *10 back/ahead* and no jump to the next library: a long list is walked with Theme, one at a time |
+| Does a theme from idv7lol.com made for idv7lol's own app draw as intended here? | the app refuses what it cannot draw, with the reason; what it takes may still differ in the bottom strip, which this app leaves to the car by default |
 | Does the page work in a phone's browser, where a phone can reach it? | it was driven in a desktop browser at phone width, not on a phone |
 | Does a phone's browser compile a theme file (Safari on an iPhone, Chrome on Android)? | send the compiled theme instead: the `.idv7pkg` from the Studio (*Build & Deploy*, *Compile theme*) or from `compile-theme.cjs` on a PC |
 | Does MGU Store fetch `cluster-render` and `mgu-deploy` from other sources when the catalog's `requires` names them? | install Cluster renderer first, by hand |
@@ -179,7 +236,7 @@ That is one browser engine on a PC. No phone was used.
 
 ## Next run on a car
 
-1. Parked. Install My Cluster 0.1.2 over 0.1.1 (Cluster renderer is on the
+1. Parked. Install My Cluster 0.2.0 over 0.1.1 (Cluster renderer is on the
    car already). If idv7lol is installed, its Show stays off.
 2. Settings: *Show on the cluster* On, *Show in* on *Comfort only*.
 3. In Comfort the cluster should show the chosen theme and the Themes tab
@@ -194,8 +251,12 @@ That is one browser engine on a PC. No phone was used.
    Status tab, then switch Show off.
 6. In Comfort, a photo of each theme: is there a black box round the gear,
    is anything shown twice?
-7. A USB stick with a compiled theme in `idv7lol/themes`: does the theme
-   appear in the app's list? Pick it.
+7. Online themes (parked, the phone's hotspot on, `mgu-uplink` installed):
+   Settings, *Online themes* On. Libraries tab: what does each library say?
+   Themes tab: do themes marked *Not in the car* follow the three in the
+   car? Are there buttons on the page (*Install*, *10 back*), or only the
+   bar's? Install one from idv7lol.com: does it come on show? Note any
+   message as written.
 8. Switch the car off and on again without opening the app: does the layout
    come up in Comfort by itself?
 9. Settings: *Show on the cluster* Off gives the cluster back to the car at

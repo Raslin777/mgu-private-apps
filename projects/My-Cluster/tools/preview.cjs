@@ -6,6 +6,8 @@
 // These are simulated pictures, not captures from a head unit: the numbers are made up, and the
 // row of buttons the car draws beside the page (Show, Theme, Theme page, Page, Settings) is not
 // in them. What the instrument cluster shows is not drawn here at all.
+// The libraries in the pictures of online themes are made up here too and served from memory:
+// nothing in this file asks a network, and no theme in them exists anywhere.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,9 +20,10 @@ const built = fs.existsSync(entry);
 if (!built && require.main === module) { console.error('No built app here yet: run `python tools/build.py` first.'); process.exit(1); }
 
 const fakes = require('../tests/fakes.cjs');
-let Canvas, Recorder, play, kitThemes, realCore, spec;
+let Canvas, Recorder, play, kitThemes, realCore, spec, sources;
 function parts() {
     if (realCore) return;
+    sources = require(path.join(stage, 'sources.js'));
     Canvas = require(path.join(stage, 'kit', 'canvas.js')).Canvas;
     const record = require(path.join(stage, 'kit', 'record.js'));
     Recorder = record.Recorder;
@@ -30,13 +33,50 @@ function parts() {
     spec = JSON.parse(fs.readFileSync(path.join(stage, 'kit', 'app-spec.json'), 'utf8'));
 }
 
+// Libraries made up for the pictures: the My Cluster library with a signed list, one a driver
+// added, and idv7lol.com. Their themes are copies of Night Minimal under other names and colours.
+function madeUp(dir) {
+    const night = require(path.join(stage, 'theme_idv7lol_night_minimal.js'));
+    const own = fakes.signer();
+    const site = fakes.signer();
+    const library = Object.assign(sources.librarySource(), { keys: [own.publicKey] });
+    const added = sources.githubSource('someone/their-themes');
+    const idv7lol = Object.assign(sources.idv7lolSource(), { keys: [site.publicKey] });
+    const files = {};
+    const shelf = (src, sign, themes) => {
+        const items = themes.map(th => {
+            const bytes = fakes.themePackage({ id: th[0], name: th[1] });
+            const address = src.paths ? { path: 'themes/' + th[0] + '.idv7pkg' } : { url: src.base + 't/' + th[0] + '.idv7pkg' };
+            files[address.url || src.base + address.path] = bytes;
+            return fakes.catalogItem(bytes, Object.assign({ id: th[0], name: th[1], author: th[3], version: th[4], sketch: { theme: night, palette: th[2] } }, address));
+        });
+        files[src.base + 'catalog.json'] = fakes.catalogFile(items, sign ? { sign: sign } : {});
+    };
+    shelf(library, own.sign, [['example-amber', 'Amber Example', 'amber', 'An example author', '1.2.0'], ['example-red', 'Red Example', 'sport', 'An example author', '1.0.1'], ['example-night', 'Night Example', 'night', 'Another author', '2.0.0']]);
+    shelf(added, null, [['their-theme', 'Their Theme', 'sport', 'someone', '0.3.0']]);
+    // (the real site lists dozens: enough here for the list to be a long one, with its skip buttons)
+    const numbers = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+    shelf(idv7lol, site.sign, numbers.map((word, i) => ['site-' + word.toLowerCase(), 'Site Example ' + word, ['night', 'amber', 'sport'][i % 3], 'A third author', '1.' + (i % 4) + '.0']));
+    fs.writeFileSync(path.join(dir, 'libraries.json'), JSON.stringify({ v: 1, libraries: ['someone/their-themes'] }));
+    const web = fakes.network(files);
+    return {
+        web: web,
+        deps: { get: web.get, lease: () => ({ dns: ['10.0.0.1'], interface: 'wlan0' }), sources: list => [library].concat(list.map(repo => sources.githubSource(repo)), [idv7lol]) }
+    };
+}
+// Without made-up libraries the app has no network at all here.
+const offline = { get: () => { throw new Error('the preview reached for the network'); }, lease: () => null };
+
 // One start of the app: its own entry file, with the kit's start-up and the car replaced.
-function start(overrides, prepare) {
+// opts: { online (the made-up libraries are there), own (the kit runs the screen: the page draws its own buttons) }.
+function start(overrides, prepare, opts) {
     parts();
+    const o = opts || {};
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-cluster-preview-'));
     const settings = fakes.settings(overrides);
     const vehicle = fakes.vehicle();
     const client = fakes.client();
+    const made = o.online ? madeUp(dir) : null;
     let now = Date.now();
     let impl = null;
     const load = Module._load;
@@ -44,33 +84,46 @@ function start(overrides, prepare) {
         if (parent && parent.filename === entry) {
             if (request === './kit/mgu') return { run(x) { impl = x; } };
             if (request === './core') return Object.assign({}, realCore, {
-                makeCore: ctx => realCore.makeCore(ctx, {
-                    startVehicle: () => vehicle, client: client, carOffset: () => -300, usbRoots: [path.join(dir, 'no-sticks')],
+                makeCore: ctx => realCore.makeCore(ctx, Object.assign({
+                    startVehicle: () => vehicle, client: client, carOffset: () => -300,
                     settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => [] }
-                })
+                }, made ? made.deps : offline))
             });
         }
         return load.apply(this, arguments);
     };
     try { delete require.cache[entry]; require(entry); } finally { Module._load = load; }
     const clicks = {};
+    const bar = {};
     let frame = null;
     let onTab = null;
+    let again = null;
     const base = { settings: settings, log: fakes.quiet, spec: spec, dataDir: dir, signals: {} };
     return Promise.resolve(impl.background(base)).then(core => {
         const set = (id, value) => vehicle.store.set(id, value, now);
         const run = () => { for (let i = 0; i < 60; i++) { now += 1000 / 60; set('engine.rpm', 1450); core.engine.tick(); } };
         const ctx = Object.assign({}, base, {
             background: core,
-            ui: { image(name, cv) { frame = cv; return Promise.resolve(); }, onClick(name, fn) { clicks[name] = fn; }, onVisible() {}, onFocus() {} },
+            ui: { image(name, cv) { frame = cv; return Promise.resolve(); }, text(name, words) { bar[name] = words; return Promise.resolve(); },
+                onClick(name, fn) { clicks[name] = fn; }, onVisible() {}, onFocus() {} },
             theme: () => kitThemes.theme(settings.get('theme')),
-            canvas: (w, h) => new Recorder(w, h),
-            onTab(fn) { onTab = fn; }, onTouch() {}, onLayout() {}, loop() {}
+            canvas: (w, h) => { const cv = new Recorder(w, h); if (o.own) cv.own = true; return cv; },
+            onTab(fn) { onTab = fn; }, onTouch() {}, onLayout() {}, loop(name, hz, fn) { again = fn; }
         });
+        // what the libraries were asked has come, and the page has drawn it
+        const settled = () => (made ? fakes.until(() => !core.online.busy && made.web.open === 0, 'the made-up libraries') : Promise.resolve())
+            .then(() => new Promise(resolve => setImmediate(resolve))).then(() => again && again());
         return Promise.resolve(prepare ? prepare({ core: core, set: set, run: run, settings: settings }) : null)
             .then(() => impl.start(ctx))
+            .then(settled)
             .then(() => ({
-                core: core, clicks: clicks, tab: i => onTab(i), set: set, run: run,
+                core: core, clicks: clicks, bar: bar, tab: i => onTab(i), set: set, run: run, settled: settled,
+                // press what the page marked as a place to press, by its name
+                press(key) {
+                    const hit = frame.targets.filter(target => target.key === key)[0];
+                    if (!hit) throw new Error('nothing to press named ' + key + ' (there is: ' + frame.targets.map(target => target.key).join(', ') + ')');
+                    return Promise.resolve(hit.run()).then(settled);
+                },
                 png() {
                     const cv = new Canvas(frame.w, frame.h);
                     play(frame.words(), cv);
@@ -110,16 +163,30 @@ function pageOn(core, paired) {
     core.themePage.info = () => info;
 }
 
-const TABS = ['Themes', 'Theme page', 'Data', 'Status', 'Signals', 'Renderer', 'About'];
+const TABS = ['Themes', 'Libraries', 'Theme page', 'Data', 'Status', 'Signals', 'Renderer', 'About'];
+// Type a library's name on the page's own keys.
+async function type(app, text) {
+    for (const ch of text.split('')) await app.press('lib-key-' + ch);
+}
 const shots = [
     { name: '1-themes-comfort', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), then: a => send(a.core, 'Example theme') },
     { name: '2-themes-sport-hidden', on: { show: 'on' }, prepare: a => driving(a, 'SPORT') },
     { name: '3-themes-off', on: {}, prepare: a => driving(a, 'COMFORT') },
-    { name: '4-theme-page-off', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT', true), tab: 'Theme page' },
-    { name: '5-theme-page-on', on: { show: 'on' }, prepare: a => { driving(a, 'COMFORT', true); pageOn(a.core, false); }, tab: 'Theme page' },
-    { name: '6-data', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Data' },
-    { name: '7-status', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Status' },
-    { name: '8-about', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'About' }
+    // online themes on, parked: a theme of the library in the middle, Install pressed once (the kit runs the screen)
+    { name: '4-themes-online-offer', on: { show: 'on', online: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true),
+        act: async app => { await app.press('theme-jump'); await app.press('theme-next'); await app.press('theme-act'); } },
+    // the same on a screen the car draws: no buttons on the page, the bar's Theme page button is Install
+    { name: '5-themes-online-bar', on: { show: 'on', online: 'on' }, online: true, prepare: a => driving(a, 'COMFORT', true),
+        act: async app => { for (let i = 0; i < 4; i++) { await app.clicks.BTN_THEME(); await app.settled(); } } },
+    { name: '6-libraries-off', on: { show: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true), tab: 'Libraries' },
+    { name: '7-libraries-on', on: { show: 'on', online: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true), tab: 'Libraries' },
+    { name: '8-libraries-typing', on: { show: 'on', online: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true), tab: 'Libraries',
+        act: async app => { await app.press('lib-add'); await type(app, 'another/cluster-th'); } },
+    { name: '9-theme-page-off', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT', true), tab: 'Theme page' },
+    { name: '10-theme-page-on', on: { show: 'on' }, prepare: a => { driving(a, 'COMFORT', true); pageOn(a.core, false); }, tab: 'Theme page' },
+    { name: '11-data', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Data' },
+    { name: '12-status', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Status' },
+    { name: '13-about', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'About' }
 ];
 
 // (as the head unit's Node 8 has it: no fs.rmSync, no recursive mkdir)
@@ -136,9 +203,10 @@ async function draw(dir) {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir);
     const written = [];
     for (const shot of shots) {
-        const app = await start(shot.on, async a => { await shot.prepare(a); if (shot.then) await shot.then(a); });
+        const app = await start(shot.on, async a => { await shot.prepare(a); if (shot.then) await shot.then(a); }, { online: shot.online, own: shot.own });
         try {
-            if (shot.tab) { app.tab(TABS.indexOf(shot.tab)); await new Promise(resolve => setImmediate(resolve)); }
+            if (shot.tab) { app.tab(TABS.indexOf(shot.tab)); await new Promise(resolve => setImmediate(resolve)); await app.settled(); }
+            if (shot.act) await shot.act(app);
             const file = path.join(dir, 'screen-' + shot.name + '.png');
             fs.writeFileSync(file, app.png());
             written.push(file);
@@ -147,7 +215,7 @@ async function draw(dir) {
     return written;
 }
 
-module.exports = { draw, built };
+module.exports = { draw, built, shots: shots.length };
 if (require.main === module)
     draw(path.join(root, 'preview'))
         .then(() => console.log('Simulated screens (' + shots.map(s => s.name).join(', ') + '): ' + path.join(root, 'preview')))

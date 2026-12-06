@@ -8,6 +8,10 @@ const { tempDir, removeDir, ask } = require('./helpers.cjs');
 const fakes = require('./fakes.cjs');
 const { makeCore, BASE_VERSION, APP_ID } = require(path.join(fakes.APP, 'core'));
 const { STRIP_Y, FLAP_COUNT, FLAP_WINDOW_MS, FLAP_HOLD_MS, FLAP_CALM_MS } = require(path.join(fakes.APP, 'engine'));
+const sources = require(path.join(fakes.APP, 'sources'));
+
+// No test reaches a network: a core that is given no stand-in for its requests has this one.
+const noNetwork = () => { throw new Error('a test reached for the network'); };
 
 // One app core on stand-ins, with its own data folder and a clock the test moves.
 function setup(t, overrides, deps) {
@@ -20,7 +24,7 @@ function setup(t, overrides, deps) {
     const core = makeCore(
         { settings: settings, log: fakes.logTo(lines), spec: { version: '0.1.0' }, dataDir: dir, signals: {} },
         Object.assign({
-            startVehicle: () => vehicle, client: client, carOffset: () => null, usbRoots: [path.join(dir, 'no-sticks')],
+            startVehicle: () => vehicle, client: client, carOffset: () => null, get: noNetwork, lease: () => null,
             settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] }
         }, deps || {})
     );
@@ -99,7 +103,7 @@ test('Stop all takes the layout down in Comfort too', t => {
     let now = 5000000;
     const core = makeCore(
         { settings: fakes.settings({ show: 'on' }), log: fakes.quiet, spec: { version: '0.1.0' }, dataDir: dir, onPanic: fn => { panic = fn; } },
-        { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, usbRoots: [], settleMs: 0, now: () => now, pageOptions: { port: 0 } }
+        { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, get: noNetwork, lease: () => null, settleMs: 0, now: () => now, pageOptions: { port: 0 } }
     );
     t.after(() => { core.stop(); removeDir(dir); });
     const run = () => { for (let i = 0; i < 60; i++) { now += 1000 / 60; core.engine.tick(); } };
@@ -300,7 +304,7 @@ test('a theme sent to the theme page is checked, saved, listed, chosen and remov
     assert.equal(handlers.remove('usb:my-theme'), 'That theme is not in the car any more.');
 });
 
-test('no Red Team comes with the app since 0.1.2: one the driver sends or brings on USB is the only one', async t => {
+test('no Red Team comes with the app since 0.1.2: one the driver sends to the theme page is the only one', async t => {
     const s = setup(t);
     const handlers = s.core.themePage.handlers;
     assert.equal(s.core.themeKeys().indexOf('g12-red-team'), -1);
@@ -429,4 +433,150 @@ test('the page hears of what changes', async t => {
     assert.ok(heard.includes('themes'));
     assert.ok(heard.includes('settings'));
     assert.ok(heard.includes('page'));
+});
+
+/* ---------- themes online: a library on stand-ins, its catalog signed with a key made here ---------- */
+const LEASE = { dns: ['10.0.0.1'], interface: 'wlan0' };
+
+// A core with one signed library and what a test adds to it. files(src, key) gives what the library serves.
+function onlineSetup(t, files, overrides) {
+    const key = fakes.signer();
+    const src = Object.assign(sources.librarySource(), { keys: [key.publicKey] });
+    const web = fakes.network(files ? files(src, key) : {});
+    const state = { lease: LEASE };
+    const s = setup(t, Object.assign({ online: 'on' }, overrides || {}), {
+        get: web.get, lease: () => state.lease, sources: added => [src].concat(added.map(repo => sources.githubSource(repo)))
+    });
+    const settle = () => fakes.until(() => !s.core.online.busy && web.open === 0, 'the library to be done');
+    return Object.assign(s, { src: src, key: key, web: web, state: state, settle: settle });
+}
+const oneTheme = (id, name) => (src, key) => {
+    const bytes = fakes.themePackage({ id: id, name: name });
+    const files = {};
+    files[src.base + 'catalog.json'] = fakes.catalogFile([fakes.catalogItem(bytes, { id: id, name: name })], { sign: key.sign });
+    files[src.base + 'themes/' + id + '.idv7pkg'] = bytes;
+    return files;
+};
+
+test('online themes are off until the driver switches them on: nothing is asked', async t => {
+    const s = onlineSetup(t, oneTheme('wanted', 'Wanted'), { online: 'off' });
+    assert.equal(s.settings.item('online').default, 'off');
+    assert.equal(s.core.onlineOn(), false);
+    assert.equal(s.core.online.look(true), false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(s.web.asked, []);
+    assert.deepEqual(s.core.online.entries(), []);
+    s.settings.set('online', 'on');
+    assert.equal(s.core.online.look(true), true);
+    await s.settle();
+    assert.deepEqual(s.core.online.entries().map(e => e.item.name), ['Wanted']);
+    assert.match(s.web.asked[0].userAgent, /^My-Cluster\/0\.1\.0 \(from idv7lol 0\.2\.34\)$/, 'it does not call itself idv7lol');
+});
+
+test('a theme from a library is installed, stands with the themes in the car, goes on show and can be removed', async t => {
+    const s = onlineSetup(t, oneTheme('wanted', 'Wanted'));
+    const heard = [];
+    s.core.onChange(what => heard.push(what));
+    s.core.online.look(true);
+    await s.settle();
+    assert.equal(s.core.themeKeys().indexOf('usb:wanted'), -1, 'on offer, not in the car');
+    const entry = s.core.online.entries()[0];
+    const meta = await new Promise((resolve, reject) => s.core.online.install(entry, (err, m) => (err ? reject(err) : resolve(m))));
+    assert.equal(meta.key, 'usb:wanted');
+    assert.ok(s.core.themeKeys().indexOf('usb:wanted') >= 0);
+    assert.ok(heard.includes('themes') && heard.includes('online'));
+    assert.deepEqual(s.core.online.entries(), []);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(s.dir, 'themes', 'wanted', 'meta.json'), 'utf8')).source, 'library');
+    // the theme page lists it with the others
+    assert.deepEqual(s.core.themePage.handlers.state().themes.filter(x => x.uploaded), [{ key: 'usb:wanted', name: 'Wanted', uploaded: true, current: false }]);
+    // on show
+    s.core.chooseTheme('usb:wanted');
+    assert.equal(s.core.current().key, 'usb:wanted');
+    s.core.chooseTheme('usb:not-there');
+    assert.equal(s.core.current().key, 'usb:wanted', 'a key that is not in the car changes nothing');
+    // Settings > Theme on show > Remove it from the car: it goes, the setting goes back to Keep
+    s.settings.set('themeRemove', 'remove');
+    assert.equal(s.settings.get('themeRemove'), 'keep');
+    assert.equal(s.core.current().key, 'idv7lol-night-minimal');
+    assert.equal(fs.existsSync(path.join(s.dir, 'themes', 'wanted')), false);
+    // and it is on offer again
+    assert.deepEqual(s.core.online.entries().map(e => e.key), ['library/wanted']);
+});
+
+test('a theme that comes with the app is not removed by the setting', t => {
+    const s = setup(t);
+    s.settings.set('themeRemove', 'remove');
+    assert.equal(s.settings.get('themeRemove'), 'keep');
+    assert.match(s.core.note(), /comes with the app/);
+    assert.equal(s.core.current().key, 'idv7lol-night-minimal');
+});
+
+test('a newer copy of the theme on show is drawn as soon as it is installed', async t => {
+    const s = onlineSetup(t, oneTheme('wanted', 'Wanted'), { show: 'on' });
+    s.mode('COMFORT');
+    s.core.online.look(true);
+    await s.settle();
+    await new Promise(resolve => s.core.online.install(s.core.online.entries()[0], resolve));
+    s.core.chooseTheme('usb:wanted');
+    s.run();
+    assert.equal(s.core.current().theme.name, 'Wanted');
+    // the library now lists another file under that id
+    const next = fakes.themePackage({ id: 'wanted', name: 'Wanted Two' });
+    s.web.files[s.src.base + 'catalog.json'] = fakes.catalogFile([fakes.catalogItem(next, { id: 'wanted', name: 'Wanted Two' })], { sign: s.key.sign, seq: 2 });
+    s.web.files[s.src.base + 'themes/wanted.idv7pkg'] = next;
+    s.core.online.stores.forEach(st => { st.loadedAt = 0; });
+    s.core.online.look(true);
+    await s.settle();
+    const update = s.core.online.entries()[0];
+    assert.equal(update.status, 'update');
+    await new Promise(resolve => s.core.online.install(update, resolve));
+    assert.equal(s.core.current().key, 'usb:wanted');
+    assert.equal(s.core.current().theme.name, 'Wanted Two');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+});
+
+test('online themes switched off, or a car that moves off, ends a download; nothing is kept', async t => {
+    const s = onlineSetup(t, oneTheme('slow', 'Slow'));
+    s.core.online.look(true);
+    await s.settle();
+    for (const stop of [() => s.settings.set('online', 'off'), () => { s.vehicle.store.set('vehicle.speed', 20); s.core.online.tick(); }]) {
+        s.settings.set('online', 'on');
+        s.vehicle.store.set('vehicle.speed', 0);
+        s.web.hold = [];
+        const done = new Promise(resolve => s.core.online.install(s.core.online.entries()[0], err => resolve(err)));
+        assert.equal(s.core.online.busy, true);
+        stop();
+        assert.ok(await done, 'not installed');
+        s.web.hold = null;
+        assert.equal(s.core.library.list().length, 0);
+    }
+    assert.equal(s.web.aborted, 2);
+    // while it moves nothing is asked either
+    assert.equal(s.core.online.look(true), false);
+    assert.match(s.core.online.blocked(), /only while the car is parked/);
+});
+
+test('without the uplink there is no internet for the app, and it says what is needed', async t => {
+    const s = onlineSetup(t, oneTheme('wanted', 'Wanted'));
+    s.state.lease = null;
+    assert.equal(s.core.online.look(true), false);
+    assert.match(s.core.online.blocked(), /No internet\. The app needs mgu-uplink/);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(s.web.asked, []);
+    // a core that is given no stand-in reads the lease the uplink leaves in the data folder: none here
+    const plain = setup(t, { online: 'on' }, { lease: undefined });
+    assert.equal(plain.core.online.look(true), false);
+    assert.match(plain.core.online.blocked(), /No internet/);
+});
+
+test('the app no longer looks for themes on a USB stick', t => {
+    const source = fs.readFileSync(path.join(fakes.APP, 'core.js'), 'utf8');
+    assert.doesNotMatch(source, /UsbWatcher|usbRoots/);
+    assert.doesNotMatch(fs.readFileSync(path.join(fakes.APP, 'main.js'), 'utf8'), /UsbWatcher|usb\.status|usb\.scan/);
+    // a core that is handed the old option ignores it: no folder is read
+    const s = setup(t, {}, { usbRoots: [path.join(__dirname, 'no-such-folder')] });
+    assert.equal(s.core.usb, undefined);
+    assert.equal(s.settings.item('usbRemove'), undefined, 'the setting is named for what it does now');
+    assert.equal(s.settings.item('themeRemove').default, 'keep');
 });

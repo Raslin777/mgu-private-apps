@@ -7,14 +7,18 @@
  * loads a theme compiled by the idv7lol Studio and draws it through the cluster-render service
  * while the car is in a driving mode the setting "Show in" allows (Comfort only by default). It
  * starts with the head unit, with or without this screen. This file is the app's own page on the
- * central display (drawn by page.js): the themes, the theme page's address and code, the car's
- * data and diagnostics. Everything else is in the Settings the kit builds from app.json.
+ * central display (drawn by page.js): the themes in the car and the ones on offer online, the
+ * libraries they come from, the theme page's address and code, the car's data and diagnostics.
+ * Everything else is in the Settings the kit builds from app.json.
  *
  * Made on 2026-12-05 for My Cluster from main.js of idv7lol 0.2.34
  * (https://github.com/ALMSTRA/idv7lol, Copyright (C) 2026 idv7lol contributors,
  * GPL-3.0-or-later). What is different: the work moved to core.js so that it runs without the
  * screen; the online store, its tab and the classic text screen are gone; the Palette button is
  * the Theme page button (the palette stays in Settings).
+ * Changed on 2026-12-06: the Themes tab goes through the themes in the car and then the ones the
+ * libraries offer online (core.js online); while one of those is in the middle the Theme page
+ * button is Install. The Libraries tab lists the libraries and takes the name of one more.
  *
  * Safety: off by default; see core.js. Nothing is written to the vehicle.
  */
@@ -28,6 +32,7 @@ const { makeCore, REDLINE } = require('./core');
 const W = page.W,
   H = page.H;
 const formatLabel = page.ascii;
+const LIB_TAB = page.MODERN_TABS.indexOf('Libraries');
 const UPLOAD_TAB = page.MODERN_TABS.indexOf('Theme page');
 const DATA_TAB = page.MODERN_TABS.indexOf('Data');
 
@@ -41,7 +46,7 @@ mgu.run({
     const { ui, settings, log } = ctx;
     // (no background: a start in the kit's safe mode, where Show is off)
     const core = ctx.background || makeCore(ctx);
-    const { vehicle, engine, library, themePage } = core;
+    const { vehicle, engine, library, themePage, online } = core;
     const version = core.version;
 
     let tab = 0; // index into page.MODERN_TABS
@@ -49,6 +54,13 @@ mgu.run({
     let dragX = 0; // Themes tab: how far a finger has pulled the sketches sideways (page px)
     let touchDown = null; // where that finger went down
     let dragBusy = false; // a frame of that pull is being drawn
+    let browse = null; // Themes tab: the theme on offer online that is in the middle (its key), or null: the theme on show
+    let armed = false; // Install was pressed once: the next press installs
+    let wasOnline = false; // a tab with online themes was the one on show at the last frame
+    let typing = null; // Libraries tab: the name of a library as typed so far, or null
+    let libArmed = ''; // the id of the library Remove was pressed on once
+    let libNote = '';
+    let libBad = false;
     const redraw = () => {
       drawn = null;
     };
@@ -90,21 +102,122 @@ mgu.run({
         ? 'covered by the layout'
         : "the car's own (no black boxes)") +
       '   ·   Theme page: ' +
-      (themePage.running ? 'on' : 'off');
+      (themePage.running ? 'on' : 'off') +
+      '   ·   Online themes: ' +
+      (core.onlineOn() ? 'on' : 'off');
+
+    /* ---------- the Themes tab: the themes in the car, then the ones on offer online ---------- */
+    const picker = () => {
+      const keys = core.themeKeys();
+      const offers = core.onlineOn() ? online.entries() : [];
+      const items = keys
+        .map((key) => ({ key }))
+        .concat(offers.map((entry) => ({ key: 'online:' + entry.key, entry })));
+      let at = browse ? items.findIndex((it) => it.key === browse) : -1;
+      if (at < 0) {
+        // (the theme that was on offer is in the car now, or its library is gone)
+        browse = null;
+        armed = false;
+        at = Math.max(0, keys.indexOf(core.current().key));
+      }
+      return { items, at, keys };
+    };
+    /** The groups the Themes tab goes through: the car's themes, then each library with an offer. */
+    const groupsOf = (p) => {
+      const groups = [{ id: '', name: 'In the car', first: -1, count: p.keys.length }];
+      p.items.forEach((it, i) => {
+        if (!it.entry) return;
+        const last = groups[groups.length - 1];
+        if (last.id === it.entry.source.id) last.count++;
+        else groups.push({ id: it.entry.source.id, name: it.entry.source.name, first: i, count: 1 });
+      });
+      return groups;
+    };
+    const groupAt = (p, groups) => {
+      const it = p.items[p.at];
+      return it && it.entry ? Math.max(0, groups.findIndex((g) => g.id === it.entry.source.id)) : 0;
+    };
 
     /* ---------- the Theme page tab ---------- */
-    let codeFor = '';
-    let codeQr = null;
-    /** The page's address with its code as a QR code, the smallest that holds it. */
+    const codes = {};
+    /** An address as a QR code, the smallest that holds it (kept: there are two of them at most). */
     const pageCode = (url) => {
-      if (url !== codeFor) {
+      if (!codes[url]) {
         const bytes = Buffer.from(url, 'utf8');
         let v = 1;
         while (v < 40 && qr.capacity(v, 'M') < bytes.length) v++;
-        codeQr = qr.encode(bytes, { version: v, ecl: 'M' });
-        codeFor = url;
+        codes[url] = qr.encode(bytes, { version: v, ecl: 'M' });
       }
-      return codeQr;
+      return codes[url];
+    };
+
+    /* ---------- the Libraries tab ---------- */
+    const STANDING = 'A library is added or removed only while the car stands still.';
+    const librariesModel = () => {
+      const on = core.onlineOn();
+      const say = (text, bad) => {
+        libNote = text;
+        libBad = !!bad;
+        return show();
+      };
+      return {
+        format: formatLabel,
+        on,
+        blocked: on ? online.blocked() : '',
+        libraries: online.summary(),
+        // idv7lol.com's page for this car: its code is made the first time it is shown
+        qr: on && typing === null && online.phoneUrl() ? pageCode(online.phoneUrl()) : null,
+        note: libNote || (on ? online.note : ''),
+        bad: libBad,
+        armed: libArmed,
+        add: () => {
+          libArmed = '';
+          if (core.moving()) return say(STANDING, true);
+          typing = '';
+          return say('');
+        },
+        remove: (id) => {
+          if (core.moving()) return say(STANDING, true);
+          if (libArmed !== id) {
+            libArmed = id;
+            return say('Take it off the list? Its themes in the car stay. Press Yes, remove.');
+          }
+          libArmed = '';
+          const why = online.remove(id);
+          return say(why || 'Taken off the list.', !!why);
+        },
+        typing:
+          typing === null
+            ? null
+            : {
+                text: typing,
+                key: (ch) => {
+                  if (typing !== null && typing.length < 141) typing += ch;
+                  return say('');
+                },
+                back: () => {
+                  if (typing) typing = typing.slice(0, -1);
+                  return say('');
+                },
+                cancel: () => {
+                  typing = null;
+                  return say('');
+                },
+                done: () => {
+                  if (core.moving()) {
+                    typing = null;
+                    return say(STANDING, true);
+                  }
+                  const why = online.add(typing || '');
+                  if (why) return say(why, true);
+                  typing = null;
+                  return say(
+                    'Added. Its themes show in the Themes tab once its list has come.' +
+                      (on ? '' : ' Online themes are off (Settings).'),
+                  );
+                },
+              },
+      };
     };
     const uploadModel = () => {
       const info = themePage.info();
@@ -127,7 +240,6 @@ mgu.run({
           "A phone or PC on the car's Wi-Fi hotspot can then send a theme from idv7lol Studio to this app,",
           'pick the theme on show and remove a theme you sent. Nothing leaves the car.',
           'The page takes a theme file (.idv7theme) or a compiled theme (.idv7pkg).',
-          'Themes also install from a USB stick: copy them to idv7lol/themes and plug it in.',
         ];
         m.note = core.pageError() || info.note || '';
         m.bad = !!core.pageError();
@@ -154,26 +266,70 @@ mgu.run({
       const current = core.current();
       const pid = core.paletteId();
       if (tab === 0) {
-        const keys = core.themeKeys();
-        const i = Math.max(0, keys.indexOf(current.key));
-        const side = (step) => {
-          if (keys.length < 2 || (keys.length === 2 && step < 0)) return null;
-          const th = core.sketchOf(keys[(i + step + keys.length) % keys.length]);
+        const p = picker();
+        const n = p.items.length;
+        const sketch = (it) => {
+          if (it.entry) return { theme: it.entry.item.theme, palette: 'store' };
+          if (it.key === current.key) return { theme: current.theme, palette: pid };
+          const th = core.sketchOf(it.key);
           return th ? { theme: th, palette: th.paletteSelection.default } : null;
         };
-        page.themesPage(cv, t, {
+        const side = (step) => {
+          if (n < 2 || (n === 2 && step < 0)) return null;
+          return sketch(p.items[(p.at + step + n) % n]);
+        };
+        const here = p.items[p.at];
+        const groups = groupsOf(p);
+        const next = groups[(groupAt(p, groups) + 1) % groups.length];
+        const m = {
           format: formatLabel,
-          themes: [side(-1), { theme: current.theme, palette: pid }, side(1)],
+          themes: [side(-1), sketch(here), side(1)],
           state,
           layers: current.theme.layers,
           paletteName: settings.get('palette') === 'auto' ? 'Auto (' + pid + ')' : pid,
-          note: core.note(),
+          note: core.note() || (core.onlineOn() ? online.note : ''),
           line: settingsLine(),
-          count: keys.length,
-          at: i + 1,
+          count: n,
+          at: p.at + 1,
           dx: dragX,
           go: stepTheme,
-        });
+          jump: groups.length > 1 ? { label: next.name + ' (' + next.count + ')', run: jumpGroup } : null,
+          // a long list (a library may offer dozens): ten at a time too
+          skip: n > page.THEMES.long ? stepTheme : null,
+        };
+        if (here.entry) {
+          const e = here.entry;
+          const wrong = e.store.error || online.blocked();
+          m.layers = e.item.layers;
+          m.offer = {
+            source: e.source.name,
+            unchecked: !!e.source.added,
+            author: e.item.author,
+            version: e.item.version,
+            size: e.item.size,
+            status: e.status,
+            progress: online.progressOf(e),
+            bad: !!wrong,
+          };
+          m.note =
+            wrong ||
+            (armed
+              ? (e.status === 'other'
+                  ? 'This takes the place of the theme with the same id that is in the car. '
+                  : 'Install ' + e.item.name + '? ') + 'Press Yes, install. Theme leaves it.'
+              : e.status === 'update'
+                ? 'Another version of this theme is in the car. Install fetches this one.'
+                : 'Install fetches this theme and puts it on show. Theme goes to the next one.');
+          m.act = {
+            label: armed ? 'Yes, install' : 'Install',
+            run: installOffer,
+            primary: true,
+            busy: online.busy,
+          };
+        }
+        page.themesPage(cv, t, m);
+      } else if (tab === LIB_TAB) {
+        page.librariesPage(cv, t, librariesModel());
       } else if (tab === UPLOAD_TAB) {
         page.uploadPage(cv, t, uploadModel());
       } else if (tab === DATA_TAB) {
@@ -243,13 +399,15 @@ mgu.run({
             .filter(Boolean)
             .join('  ·  '),
           providers: vs.providers,
-          usb:
+          themesLine:
             library.list().length +
-            ' sent or from USB  ·  ' +
+            ' sent or downloaded  ·  ' +
             (core.note() ||
               (storage
                 ? 'Themes cannot be saved: ' + storage
-                : 'Send themes with the Theme page tab, or copy them to idv7lol/themes on a USB stick.')),
+                : core.onlineOn()
+                  ? 'Online themes: ' + (online.blocked() || online.firstError() || 'on')
+                  : 'Online themes are off (Settings). The Theme page tab takes themes too.')),
           demo: vs.demo,
           signals: signals
             .ids()
@@ -309,7 +467,32 @@ mgu.run({
         const v = signals.number(id);
         return page.isNum(v) ? Math.round(v / step) * step : '-';
       };
-      if (tab === 0) parts.push(core.themeKeys().length, settingsLine());
+      if (tab === 0) {
+        const p = picker();
+        const e = p.items[p.at].entry;
+        const far = e ? online.progressOf(e) : null;
+        parts.push(
+          p.items.length,
+          p.at,
+          browse,
+          armed,
+          settingsLine(),
+          online.note,
+          online.busy,
+          e ? e.status + '|' + e.store.error + '|' + online.blocked() : '',
+          far === null ? '' : Math.round(far * 20),
+        );
+      } else if (tab === LIB_TAB)
+        parts.push(
+          JSON.stringify(online.summary()),
+          typing,
+          libArmed,
+          libNote,
+          core.onlineOn(),
+          online.blocked(),
+          online.note,
+          core.moving(),
+        );
       else if (tab === UPLOAD_TAB) {
         const info = themePage.info();
         parts.push(
@@ -341,7 +524,39 @@ mgu.run({
       return parts.join('|');
     }
 
+    // While a theme on offer is in the middle of the Themes tab, the bar's Theme page button
+    // installs it.
+    let barShown = '';
+    const offering = () => {
+      if (tab !== 0) return false;
+      const p = picker();
+      return !!p.items[p.at].entry;
+    };
+    const syncBar = () => {
+      const want = offering() ? (armed ? 'armed' : 'offer') : 'main';
+      if (want === barShown) return;
+      barShown = want;
+      if (!ui.text) return;
+      const words = want === 'main' ? 'Theme page' : want === 'armed' ? 'Yes, install' : 'Install';
+      Promise.resolve(ui.text('BTN_UPLOAD', words)).catch((e) => log.warn('bar: ' + e));
+    };
+
     function render(force) {
+      // the libraries are asked only while a tab that shows their themes is up (online.js look)
+      const onlineTab = (tab === 0 || tab === LIB_TAB) && core.onlineOn();
+      if (onlineTab) online.look(!wasOnline);
+      wasOnline = onlineTab;
+      // away from the Themes tab: back there, the theme on show is in the middle again
+      if (tab !== 0) {
+        armed = false;
+        browse = null;
+      }
+      if (tab !== LIB_TAB) {
+        typing = null;
+        libArmed = '';
+        libNote = '';
+      }
+      syncBar();
       const now = shownNow();
       if (!force && now === drawn) return Promise.resolve();
       drawn = now;
@@ -356,18 +571,62 @@ mgu.run({
       settings.set('show', core.showing() ? 'off' : 'on');
       return show();
     });
+    /** The theme `step` places on, round the themes in the car and the ones on offer. */
     function stepTheme(step) {
-      core.stepTheme(step);
+      const p = picker();
+      armed = false;
+      online.note = '';
+      const n = p.items.length;
+      if (n < 2) return show();
+      const next = p.items[(p.at + step + n) % n];
+      if (next.entry) browse = next.key;
+      else {
+        // a theme of the car in the middle is the theme on show
+        browse = null;
+        if (next.key !== core.current().key) core.chooseTheme(next.key);
+      }
+      return show();
+    }
+    /** The first theme of the next group: the car's own, then each library with themes on offer. */
+    function jumpGroup() {
+      const p = picker();
+      const groups = groupsOf(p);
+      if (groups.length < 2) return show();
+      const next = groups[(groupAt(p, groups) + 1) % groups.length];
+      armed = false;
+      online.note = '';
+      browse = next.first < 0 ? null : p.items[next.first].key;
+      return show();
+    }
+    /** Install the theme on offer in the middle: asked once more first, then fetched and put on show. */
+    function installOffer() {
+      const p = picker();
+      const it = p.items[p.at];
+      if (!it.entry || online.busy) return show();
+      if (!armed) {
+        armed = true;
+        return show();
+      }
+      armed = false;
+      online.install(it.entry, (err, meta) => {
+        if (!err && meta) {
+          browse = null;
+          if (meta.key !== core.current().key) core.chooseTheme(meta.key);
+        }
+        show();
+      });
       return show();
     }
     ui.onClick('BTN_THEME', () => stepTheme(1));
-    // Theme page: on (and its tab comes up), or off again
-    ui.onClick('BTN_UPLOAD', () =>
-      core.togglePage().then(() => {
+    // Theme page: on (and its tab comes up), or off again. With a theme on offer in the middle
+    // of the Themes tab the button is Install.
+    ui.onClick('BTN_UPLOAD', () => {
+      if (offering()) return installOffer();
+      return core.togglePage().then(() => {
         if (themePage.running) tab = UPLOAD_TAB;
         return show();
-      }),
-    );
+      });
+    });
     // Themes tab, where the kit hands the page a finger's whole gesture: the sketches follow it,
     // far enough sideways is the next theme (to the left) or the one before, and a tap on a
     // neighbour's sketch is that theme. Anywhere else the kit keeps the touch.
@@ -376,6 +635,8 @@ mgu.run({
         if (phase === 1) {
           touchDown = null;
           if (tab !== 0 || y < page.TOP || y > page.BOTTOM) return false;
+          // the tab's two buttons are the kit's to press
+          if (page.themeButtonAt(x, y)) return false;
           touchDown = { x, y, far: 0 };
           return true;
         }
@@ -414,7 +675,10 @@ mgu.run({
     });
     if (ctx.onLayout) ctx.onLayout(redraw);
     ui.onVisible((name, on) => {
-      if (name === 'MAIN' && on) redraw();
+      if (name !== 'MAIN') return;
+      // the screen comes up again: the libraries are asked as when a tab opens
+      wasOnline = false;
+      if (on) redraw();
     });
     if (ui.onFocus)
       ui.onFocus((name, on) => {

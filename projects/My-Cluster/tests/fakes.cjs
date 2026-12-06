@@ -76,4 +76,96 @@ function themePackage(options) {
     return zlib.gzipSync(Buffer.from(JSON.stringify(pkg), 'utf8'));
 }
 
-module.exports = { APP, settings, client, vehicle, quiet, logTo, themePackage };
+/* ---------- libraries online: made here, served from memory, never asked on a network ---------- */
+const crypto = require('crypto');
+const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+// One theme of a catalog for a package's bytes. o: { id, name, author, version, path | url,
+// sketch: { theme, palette } (the catalog's small picture is this theme's, in that palette) }.
+function catalogItem(bytes, o) {
+    const item = { id: o.id, name: o.name || o.id, author: o.author || 'tests', version: o.version || '1.0.0', layers: 17,
+        size: bytes.length, sha256: sha256(bytes), background: '#000000', colors: { accent: '#22d3ee', text: '#ffffff' },
+        preview: [['r', 0, 0, 1920, 720, 0, '#101820'], ['c', 960, 360, 200, '$accent']] };
+    if (o.sketch) {
+        const theme = o.sketch.theme;
+        item.background = theme.background;
+        item.colors = theme.palettes[o.sketch.palette || theme.paletteSelection.default].colors;
+        item.preview = theme.preview;
+        item.layers = theme.layers;
+    }
+    if (o.url) item.url = o.url; else item.path = o.path || 'themes/' + o.id + '.idv7pkg';
+    return item;
+}
+
+// A catalog.json as a library serves it: { sig, body }. `sign(body)` returns the signature
+// (base64) or is left out for a catalog nobody signed.
+function catalogFile(items, o) {
+    const opts = o || {};
+    const body = JSON.stringify(Object.assign({ v: 1, seq: opts.seq === undefined ? 1 : opts.seq, themes: items }, opts.more || {}));
+    return Buffer.from(JSON.stringify({ sig: opts.sign ? opts.sign(body) : '', body: body }), 'utf8');
+}
+
+// A key pair for a catalog, made anew at every call and never written anywhere:
+// { publicKey (PEM), sign(body) }. Node 8 has no generateKeyPairSync, so the pair comes from
+// createECDH and is put into the two standard wrappings by hand (P-256: SubjectPublicKeyInfo for
+// the public half, RFC 5915 for the other), which every Node reads.
+function signer() {
+    const pair = crypto.createECDH('prime256v1');
+    pair.generateKeys();
+    const point = pair.getPublicKey();
+    let scalar = pair.getPrivateKey();
+    if (scalar.length < 32) scalar = Buffer.concat([Buffer.alloc(32 - scalar.length), scalar]);
+    const pem = (label, der) => '-----BEGIN ' + label + '-----\n' + der.toString('base64').replace(/(.{64})/g, '$1\n').replace(/\n$/, '') + '\n-----END ' + label + '-----\n';
+    const curve = '06082a8648ce3d030107';
+    const open = pem('PUBLIC KEY', Buffer.concat([Buffer.from('3059301306072a8648ce3d0201' + curve + '034200', 'hex'), point]));
+    const kept = pem('EC ' + 'PRIVATE KEY', Buffer.concat([Buffer.from('30770201010420', 'hex'), scalar, Buffer.from('a00a' + curve + 'a144034200', 'hex'), point]));
+    return {
+        publicKey: open,
+        sign: body => crypto.createSign('SHA256').update(body, 'utf8').sign(kept).toString('base64')
+    };
+}
+
+// The request the app makes (net.js get), answered from `files`: { url: Buffer | Error | function }.
+// It keeps net.js's own rules (https, the host list, a size limit) and notes every request.
+function network(files) {
+    const state = { files: files || {}, asked: [], open: 0, most: 0, aborted: 0, hold: null };
+    state.get = (url, opts, cb) => {
+        state.asked.push({ url: url, hosts: opts.hosts, maxBytes: opts.maxBytes, userAgent: opts.userAgent, dns: opts.dns });
+        state.open++;
+        state.most = Math.max(state.most, state.open);
+        let settled = false;
+        const settle = (err, buf) => { if (settled) return; settled = true; state.open--; cb(err, buf); };
+        const answer = () => {
+            const host = (/^https:\/\/([^/]+)\//.exec(url) || [])[1];
+            if (!host) return settle(new Error('only https addresses are fetched'));
+            if (!opts.hosts || opts.hosts.indexOf(host) < 0) return settle(new Error('not a store address: ' + host));
+            if (!(opts.maxBytes > 0)) return settle(new Error('no size limit given'));
+            let file = state.files[url];
+            if (typeof file === 'function') file = file(url, opts);
+            if (file === undefined) { const e = new Error('HTTP 404 from ' + host); e.status = 404; return settle(e); }
+            if (file instanceof Error) return settle(file);
+            if (file.length > opts.maxBytes) return settle(new Error('too large'));
+            if (opts.onProgress) opts.onProgress(file.length, file.length);
+            return settle(null, file);
+        };
+        // `hold`: a test lets the answer go when it wants to (state.hold = []; ...; state.hold.shift()())
+        if (state.hold) state.hold.push(answer); else setImmediate(answer);
+        return { abort() { if (!settled) state.aborted++; settle(new Error('cancelled')); } };
+    };
+    return state;
+}
+
+// Wait until fn() is true (the stand-in network answers on the next turn of the loop).
+function until(fn, what) {
+    return new Promise((resolve, reject) => {
+        let turns = 0;
+        const look = () => {
+            if (fn()) return resolve();
+            if (++turns > 2000) return reject(new Error('never happened: ' + (what || 'the wait')));
+            return setImmediate(look);
+        };
+        look();
+    });
+}
+
+module.exports = { APP, settings, client, vehicle, quiet, logTo, themePackage, sha256, catalogItem, catalogFile, signer, network, until };

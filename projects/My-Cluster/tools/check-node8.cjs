@@ -2,7 +2,9 @@
 // The head unit runs Node 8.16.2. This runs the app's own modules under that
 // version: every module must compile, one whole pass is made of the theme
 // page over real HTTP - pair, send a file, choose it, remove it, switch off -
-// and one of the app's core: the driving-mode rule, and a theme taken in.
+// one of the app's core: the driving-mode rule, and a theme taken in, and one of
+// the themes online on stand-ins (no network is asked): a signed list, a theme
+// fetched, checked and put on show, a library added and taken off again.
 // With a build, the built app's page is drawn and each theme that comes with
 // the app is put on the cluster from the built app's own files.
 const fs = require('fs');
@@ -97,6 +99,7 @@ async function run() {
     assert.strictEqual(page.running, false);
     console.log('Node ' + process.version + ': ' + own.length + ' module(s) compile; theme page pass OK (compiler file handed out, pair, 2 MiB file, choose, remove, refuse, off)');
     await corePass();
+    await onlinePass();
     await pagePass();
     await builtInPass();
 }
@@ -109,7 +112,8 @@ async function pagePass() {
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'my-cluster-node8-page-'));
     try {
         const files = await preview.draw(dir);
-        assert.strictEqual(files.length, 8);
+        assert.strictEqual(files.length, preview.shots);
+        assert.ok(files.length >= 13, 'the screens of online themes and of the libraries are among them');
         files.forEach(file => assert.ok(fs.statSync(file).size > 20000, path.basename(file) + ' is a drawn picture'));
         console.log('Node ' + process.version + ': page pass OK (the built app started and drew ' + files.length + ' screens)');
     } finally { removeDir(dir); }
@@ -137,7 +141,7 @@ async function builtInPass() {
         const started = Date.now();
         const core = built.makeCore(
             { settings: settings, log: fakes.logTo(lines), spec: { version: '0.1.2' }, dataDir: dir, signals: {} },
-            { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, usbRoots: [path.join(dir, 'no-sticks')],
+            { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, get: noNetwork, lease: () => null,
                 settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
         );
         try {
@@ -165,6 +169,84 @@ async function builtInPass() {
         (bytes / 1048576).toFixed(1) + ' MiB of pixels unpacked from their picture files; slowest start ' + slowest + ' ms on this PC)');
 }
 
+// No pass here asks a network: a core that is given no stand-in for its requests has this one.
+function noNetwork() { throw new Error('the check reached for the network'); }
+
+// Themes online as the head unit's Node runs them, on a stand-in for the network: the list of a
+// library is taken only with the signature of its key (checked by this Node's own crypto), a
+// theme is fetched, checked, saved and put on show, a library is added by name and taken off, and
+// the app's own request refuses what is not https or not a library's host before it connects.
+async function onlinePass() {
+    const fakes = require(path.join(__dirname, '..', 'tests', 'fakes.cjs'));
+    const sources = require(path.join(app, 'sources'));
+    const net = require(path.join(app, 'net'));
+    const certs = require(path.join(app, 'certs'));
+    const makeCore = require(path.join(app, 'core')).makeCore;
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'my-cluster-node8-online-'));
+    const key = fakes.signer();
+    const other = fakes.signer();
+    const library = Object.assign(sources.librarySource(), { keys: [key.publicKey] });
+    const bytes = fakes.themePackage({ id: 'node8-online', name: 'Node 8 online' });
+    const item = fakes.catalogItem(bytes, { id: 'node8-online', name: 'Node 8 online' });
+    const files = {};
+    files[library.base + 'catalog.json'] = fakes.catalogFile([item], { sign: other.sign });
+    files[library.base + 'themes/node8-online.idv7pkg'] = bytes;
+    const web = fakes.network(files);
+    const settings = fakes.settings({ online: 'on' });
+    const vehicle = fakes.vehicle();
+    let now = 1000000;
+    const core = makeCore(
+        { settings: settings, log: fakes.quiet, spec: { version: '0.2.0' }, dataDir: dir, signals: {} },
+        { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, get: web.get, lease: () => ({ dns: ['10.0.0.1'], interface: 'wlan0' }),
+            sources: added => [library].concat(added.map(repo => sources.githubSource(repo))),
+            settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
+    );
+    const online = core.online;
+    const settle = () => fakes.until(() => !online.busy && web.open === 0, 'the library to be done');
+    const again = () => { online.stores.forEach(store => { store.triedAt = 0; store.loadedAt = 0; }); online.look(true); return settle(); };
+    try {
+        online.look(true);
+        await settle();
+        assert.ok(/not signed by the My Cluster library/.test(online.summary()[0].error), 'a list signed with another key is refused: ' + online.summary()[0].error);
+        assert.strictEqual(online.entries().length, 0);
+        files[library.base + 'catalog.json'] = fakes.catalogFile([item], { sign: key.sign, seq: 2 });
+        await again();
+        assert.strictEqual(online.summary()[0].error, '');
+        assert.strictEqual(online.entries().length, 1);
+        const meta = await new Promise((resolve, reject) => online.install(online.entries()[0], (err, m) => (err ? reject(err) : resolve(m))));
+        core.chooseTheme(meta.key);
+        assert.strictEqual(core.current().theme.name, 'Node 8 online');
+        assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'themes', 'node8-online', 'meta.json'), 'utf8')).source, 'library');
+        assert.strictEqual(online.entries().length, 0);
+        // a library a driver adds: no signature, the same check of every theme
+        assert.strictEqual(online.add('https://github.com/Someone/Their-Themes'), '');
+        const theirs = sources.githubSource('Someone/Their-Themes');
+        const second = fakes.themePackage({ id: 'node8-theirs', name: 'Node 8 theirs' });
+        files[theirs.base + 'catalog.json'] = fakes.catalogFile([fakes.catalogItem(second, { id: 'node8-theirs', name: 'Node 8 theirs' }),
+            fakes.catalogItem(second, { id: 'node8-elsewhere', url: 'https://example.com/x.idv7pkg' })]);
+        await again();
+        assert.deepStrictEqual(online.entries().map(e => [e.item.id, e.source.added]), [['node8-theirs', true]], 'a theme kept on another host is not listed');
+        assert.strictEqual(online.remove(theirs.id), '');
+        assert.strictEqual(online.summary().length, 1);
+        assert.strictEqual(web.most, 1, 'one request at a time');
+        assert.ok(web.asked.every(r => r.hosts.length === 1 && r.hosts[0] === 'raw.githubusercontent.com'));
+        // switched off: nothing more is asked
+        const asked = web.asked.length;
+        settings.set('online', 'off');
+        assert.strictEqual(online.look(true), false);
+        assert.strictEqual(web.asked.length, asked);
+        // the request itself, with no connection made
+        const refuse = (url, opts) => new Promise(resolve => net.get(url, Object.assign({ connect: () => { throw new Error('a connection was opened'); } }, opts), err => resolve(err ? err.message : '')));
+        assert.ok(/only https/.test(await refuse('http://raw.githubusercontent.com/a/b/HEAD/catalog.json', { hosts: ['raw.githubusercontent.com'], maxBytes: 10 })));
+        assert.ok(/not a store address/.test(await refuse('https://example.com/a', { hosts: ['raw.githubusercontent.com'], maxBytes: 10 })));
+        assert.ok(certs.nodeRoots().length > 50, 'this Node carries the roots a certificate is checked against');
+    } finally {
+        core.stop();
+        removeDir(dir);
+    }
+    console.log('Node ' + process.version + ': online pass OK (a list with the wrong signature refused, a signed one read, a theme fetched, checked and put on show, a library added and taken off; no network asked)');
+}
+
 // Node 8 has no fs.rmSync.
 function removeDir(dir) {
     try {
@@ -187,7 +269,7 @@ async function corePass() {
     let now = 1000000;
     const core = makeCore(
         { settings: settings, log: fakes.quiet, spec: { version: '0.1.0' }, dataDir: dir, signals: {} },
-        { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => -300, usbRoots: [path.join(dir, 'no-sticks')],
+        { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => -300, get: noNetwork, lease: () => null,
             settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
     );
     try {

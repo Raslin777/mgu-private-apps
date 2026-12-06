@@ -7,8 +7,8 @@ It is a changed copy of the car app of **idv7lol** 0.2.34
 (`https://github.com/ALMSTRA/idv7lol`, folder `apps/idv7lol`, commit
 `28098e2965a56a27e43cd6008da9665658d2185d`), Copyright (C) 2026 idv7lol
 contributors, GPL-3.0-or-later. The changes are Copyright (C) 2026 Raslin777
-and were made on 2026-12-05 (versions 0.1.0 to 0.1.2). My Cluster is not idv7lol and not a release of
-that project.
+and were made on 2026-12-05 (versions 0.1.0 to 0.1.2) and 2026-12-06
+(version 0.2.0). My Cluster is not idv7lol and not a release of that project.
 
 `apps/my_cluster/NOTICE` is the notice that goes into the package. It lists,
 file by file, what is new, what was changed, what was left out and what is
@@ -18,9 +18,9 @@ short:
 | Part | From | Licence |
 |---|---|---|
 | `main.js`, `core.js` | written for this app from idv7lol's `main.js` | GPL-3.0-or-later |
-| `mode.js`, `upload.js`, `pictures.js` | new, written for this app | GPL-3.0-or-later |
-| `page.js`, `vehicle.js`, `signals.js`, `engine.js`, `themes_index.js`, `app.json` | idv7lol's, changed (each file says how, at its top; `signals.js` and `engine.js` since 0.1.2) | GPL-3.0-or-later |
-| `conditions.js`, `etc2.js`, `fuel.js`, `shaders.js`, `text.js`, `tz.js`, `units.js`, `usb_themes.js`, `theme_idv7lol_night_minimal.js` | idv7lol's, unchanged | GPL-3.0-or-later |
+| `mode.js`, `upload.js`, `pictures.js`; since 0.2.0 `online.js`, `sources.js`, `library_keys.js` | new, written for this app | GPL-3.0-or-later |
+| `page.js`, `vehicle.js`, `signals.js`, `engine.js`, `themes_index.js`, `app.json`; since 0.2.0 `store.js` | idv7lol's, changed (each file says how, at its top; `signals.js` and `engine.js` since 0.1.2) | GPL-3.0-or-later |
+| `conditions.js`, `etc2.js`, `fuel.js`, `shaders.js`, `text.js`, `tz.js`, `units.js`, `usb_themes.js`, `theme_idv7lol_night_minimal.js`; since 0.2.0 `net.js`, `certs.js`, `store_keys.js` | idv7lol's, unchanged | GPL-3.0-or-later |
 | `cluster_render_client.js` | Robert Nisipeanu, `robertnisipeanu/idrive-apps` (`native/cluster-render/js`), unchanged, as idv7lol ships it | MPL-2.0 |
 | `font_sans.js`, `font_sans.wad` | atlases baked from the Barlow font family, as idv7lol ships them | SIL OFL 1.1 (`LICENSES/OFL-1.1-Barlow.txt`) |
 | the app kit in the package (`javascript/kit`) | `cauliflowermossgrape/idrive7-apps`, as it is in idv7lol's repository at the commit above; fetched by `tools/build.py`, not kept in this repository | MIT (`LICENSES/MIT-app-kit.txt`) |
@@ -32,9 +32,17 @@ short:
 | `icon.png`, `tools/icon.svg` | drawn for this app | GPL-3.0-or-later |
 | the tools and tests here | written for this app (`tools/build.py` and `tools/catalog.py` follow the owner's other apps) | GPL-3.0-or-later |
 
-Left out of idv7lol's app: its online store (`store.js`, `net.js`,
-`certs.js`, `store_keys.js`), fifteen of its sixteen themes with their
-pictures, and its icon.
+Left out of idv7lol's app: fifteen of its sixteen themes with their pictures,
+and its icon. Versions 0.1.x also left out its online store (`store.js`,
+`net.js`, `certs.js`, `store_keys.js`); 0.2.0 brings those back, `store.js`
+changed to read more than one library.
+
+Since 0.2.0 the app can fetch themes, when its driver switches that on, from
+public repositories on GitHub and from idv7lol.com. idv7lol.com is the store
+of the idv7lol project and is run by that project; a theme there is its
+author's, under the terms that site gives. The app gets internet from
+`mgu-uplink`, a service of the MGU Store that is installed on its own and is
+not part of this repository or of the package.
 
 The app talks to **Cluster renderer** (`cluster-render`), a separate service
 by Robert Nisipeanu that is installed on its own through MGU Store. That
@@ -52,7 +60,8 @@ picture in them was drawn for them, and they carry no maker's badge or logo.
 Version 0.1.1 also brought a theme called Red Team, as a changed copy of its
 author's file. Its author wants it as made, so since 0.1.2 it is not part of
 this repository or of the package.
-Themes you make or send stay yours and stay on your car.
+Themes you make or send stay yours and stay on your car. A theme you put in
+a library is public.
 
 Not affiliated with, endorsed by or supported by BMW AG or by the idv7lol
 project.

@@ -1,22 +1,40 @@
-# My Cluster (0.1.2)
+# My Cluster (0.2.0)
 
 An iDrive 7 (MGU) head-unit app that draws your own
 [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
 cluster, **only in the driving modes you choose** (Comfort by default). More
-themes come from a USB stick, or from a small web page the app serves on the
-car's own network (which the one car it was tried on does not let a phone
-reach: see [Your own themes](#your-own-themes)).
+themes come **from online libraries**, picked and installed in the app
+itself (see [Online themes](#online-themes)), or from a small web page the
+app serves on the car's own network (which the one car it was tried on does
+not let a phone reach: see [Your own themes](#your-own-themes)).
 
 It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: 0.1.2 is not car-tested.** Version 0.1.1 ran on one car on
+**Status: 0.2.0 is not car-tested.** Version 0.1.1 ran on one car on
 2026-12-05: it drew its themes on the cluster and followed the driving mode,
-and two faults showed (below). 0.1.2 changes both and was built and tested on
-a PC only, including under the head unit's Node 8. See
-[What a car has shown](#what-a-car-has-shown),
+and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes.
+Both were built and tested on a PC only, including under the head unit's
+Node 8. See [What a car has shown](#what-a-car-has-shown),
 [What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## Changes in 0.2.0
+
+- **Online themes.** With *Settings > Online themes* on, internet in the car
+  and the car parked, the Themes tab shows the themes of the libraries after
+  the ones in the car, and installs the one you pick. It is off until you
+  switch it on. Three kinds of library are read:
+  the **My Cluster library** (a public repository on GitHub, its list
+  signed), **libraries you add** by their GitHub name, and **idv7lol.com**,
+  the original project's own store.
+- **A Libraries tab**: the libraries with what each one lists, *Add a
+  library*, *Remove*, and idv7lol.com's code for a phone.
+- **Themes no longer come from a USB stick.** The app does not look at
+  sticks any more. See [Your own themes](#your-own-themes) for what that
+  means for a theme that is not public.
+- The app now asks the head unit for internet (`mguInternet`), which 0.1.x
+  did not.
 
 ## Changes in 0.1.2
 
@@ -43,7 +61,7 @@ a PC only, including under the head unit's Node 8. See
 |---|---|---|
 | When the layout shows | whenever Show is on | Show on **and** the car in a driving mode that the setting *Show in* allows: Comfort only (default), Comfort and Adaptive, or any mode. In every other mode, and until the car has named its mode, the factory cluster shows |
 | Bottom strip of the cluster | covered by the layout by default | the **car's own** by default (the layout leaves it free: no black boxes); *Bottom strip: covered by the layout* is the other choice |
-| Getting themes onto the car | its online store, or a USB stick | a USB stick, or the **theme page** (below), which takes a theme file as the Studio saves it (`.idv7theme`) or a compiled one (`.idv7pkg`) where the head unit lets a phone reach it. No store, and the app asks for no internet |
+| Getting themes onto the car | its online store (idv7lol.com), or a USB stick | **online libraries**: the My Cluster library, libraries you add by their GitHub name, and idv7lol.com, all in one list in the Themes tab; or the **theme page** (below), which takes a theme file as the Studio saves it (`.idv7theme`) or a compiled one (`.idv7pkg`) where the head unit lets a phone reach it. No USB stick |
 | Themes that come with it | sixteen | three: idv7lol's Night Minimal and two made for this app (below). The package is 1.8 MB, of which 0.6 MB is those two themes' pictures |
 | Runs | while Show is on | starts with the head unit, so the layout comes up without opening the app |
 | Engine unit | asked for boost and fuel percentage over the diagnostic link | **not asked** unless the setting *Boost and fuel % from the engine unit* is switched on (read-only requests when it is) |
@@ -61,6 +79,9 @@ that draws the layers, the units, the palettes.
   Whether it draws on a given cluster is decided by that service.
 - The store's deploy tool `mgu-deploy` 0.8.27 or newer (the catalog asks for
   it, as idv7lol's does).
+- For online themes only: **`mgu-uplink`** from MGU Store and a phone
+  hotspot, which is how an app on the head unit gets internet. Without them
+  the app says *No internet* and everything else works as before.
 
 If idv7lol itself is also installed, switch its **Show** off (or remove it):
 two apps drawing on the cluster at once is not something either was made for.
@@ -68,8 +89,8 @@ two apps drawing on the cluster at once is not something either was made for.
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **My Cluster 0.1.2** (or use the
-`catalog.json` attached to the release `my-cluster-v0.1.2`).
+select **Releases**, refresh, and install **My Cluster 0.2.0** (or use the
+`catalog.json` attached to the release `my-cluster-v0.2.0`).
 
 Then open the app once and go to **Settings**:
 
@@ -78,20 +99,80 @@ Then open the app once and go to **Settings**:
 
 ## Use
 
-The app's page on the central display has seven tabs and five buttons.
+The app's page on the central display has eight tabs and five buttons.
 
 | Button | What it does |
 |---|---|
 | Show | switches the layout on or off (the same as the setting) |
-| Theme | the next theme |
-| Theme page | switches the theme page on, and off again |
+| Theme | the next theme: first the ones in the car, then the ones on offer online |
+| Theme page | switches the theme page on, and off again. While a theme that is not in the car is in the middle of the Themes tab, this button is **Install** |
 | Page | the next tab (where the tabs cannot be tapped) |
 | Settings | all settings |
 
 The **Themes** tab shows the theme on show with its state: *On the cluster*,
 *Hidden: the car is in Sport*, *Hidden: no driving mode yet*, *Held off
-after flashing*, *Off*, and so on, with the reason underneath. The **Data**, **Status**, **Signals** and
-**Renderer** tabs show what the app reads and what the render service says.
+after flashing*, *Off*, and so on, with the reason underneath. A theme that
+is on offer online is marked *Not in the car* and says where it is from.
+The **Libraries** tab lists where themes come from. The **Data**,
+**Status**, **Signals** and **Renderer** tabs show what the app reads and
+what the render service says.
+
+### Online themes
+
+Off until you turn on *Settings > Online themes*. Then, while the car is
+parked and the Themes or the Libraries tab is open, the app reads the list
+of each library and shows their themes in the Themes tab, after the ones in
+the car: a sketch of the theme, its name, author, version and size, and the
+library it is from.
+
+- **Install** asks once more (*Yes, install*), fetches the theme, checks it
+  and puts it on show. Driving off or switching Online themes off ends a
+  download. A theme the app already has, and the three that come with it,
+  are not offered again; another version of one in the car is offered as
+  such.
+- Where the list is long, *10 back* and *10 ahead* skip through it, and the
+  button under the left neighbour jumps to the next library (on a screen the
+  car draws by itself there are only the bar's buttons: Theme and Install).
+- **The My Cluster library** is a public repository on GitHub,
+  [Raslin777/Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes)
+  ([gallery](https://raslin777.github.io/Cluster-Github-Themes/)), with a
+  list signed by its owner's key. The app is built with the public half of
+  that key, takes the list only with a good signature, and never an older one
+  than it saw last. A theme gets there by pull request and the owner's merge;
+  the library's README says how. *On the day of this version the library
+  holds the two themes that also come with the app, so the app has nothing to
+  offer from it until another theme is merged there.*
+- **Libraries you add**: Libraries tab, *Add a library*, then the name of a
+  public GitHub repository as `owner/repository` (five at most). Its themes
+  are marked *a library you added: nobody checked it*, because nobody signs
+  its list. *Remove* takes the library off the list and leaves its themes in
+  the car.
+- **idv7lol.com**, the store of the project this app is made from. Its list
+  is signed with idv7lol's key, which the app checks. The Libraries tab also
+  shows a code to scan with a phone: on the site's page for your car, pick a
+  theme and send it, and the app installs it while it is open. That site
+  belongs to idv7lol's author, not to this app: whether it keeps serving a
+  changed copy of its app is its author's choice, and themes there are made
+  for idv7lol itself.
+
+Every theme, whichever library it is from, is taken only when its size and
+checksum are the ones its list names, and is then put through the same check
+as a theme sent to the theme page. A theme is data for the app's own drawing
+code; it brings no program.
+
+**What leaves the car.** Requests for files, and nothing about the car in
+them: no vehicle number, no position, no signal. GitHub
+(`raw.githubusercontent.com`) and idv7lol.com (`www.idv7lol.com`) see the
+address of the phone's connection and the app's name and version, as any
+web server does. idv7lol.com is also asked, each time the app looks, whether
+anything was sent to this car, with a 20-character random code the app made
+once (the one in the QR code). With Online themes off the app asks nothing.
+
+**Room and data.** A theme may be 8 MiB compiled at most; its size is shown
+before you install it and is what the download costs in mobile data. The
+head unit keeps at most 20 themes that were sent or downloaded; one with
+many pictures takes about 4 MB there. Remove the one on show with the
+setting *Theme on show (sent or downloaded)*.
 
 ### The themes that come with it
 
@@ -129,13 +210,16 @@ Deploy*). A `.idv7pkg` the Studio saved (*Build & Deploy*, then *Compile
 theme*) is taken as well. Either way the app checks what arrives the way
 idv7lol does and refuses a theme that does not pass, with the reason.
 
-**With a USB stick**: copy `.idv7pkg` files to a folder `idv7lol/themes` on
-the stick and plug it in. The app takes them in by itself; nothing on the
-cluster changes until you pick the theme (Theme button, or the Themes tab).
-That is idv7lol's own way. A stick takes compiled themes only: compile in
-the Studio (*Build & Deploy*, then *Compile theme*), or on a PC with
-`node .cache/compiler/compile-theme.cjs my-theme.idv7theme --out <folder>`
-(after a build of this project). Not tried on a car with this app yet.
+**Through a library.** Put the theme file in a library (the My Cluster
+library by pull request, or a public repository of your own made from it)
+and install it in the car from the Themes tab. Anything in a library is
+public.
+
+**Not from a USB stick any more.** 0.1.x took compiled themes from a stick;
+0.2.0 does not look at sticks. On a head unit that does not let a phone
+reach the theme page, a theme therefore reaches the car only through a
+library, which means it is public. A theme that must stay private has no
+way into such a car with this version.
 
 **With the theme page** (parked). On the one car this was tried on
 (2026-12-05) a phone on the car's hotspot could **not** open the page: the
@@ -160,8 +244,9 @@ compiled, and sends nothing anywhere: it has no connection out of the car.
 The compiler runs in the browser that opened the page, not on the head unit,
 and reads only the pictures inside the theme file.
 
-Themes you send stay on the head unit (at most 20) until you remove them with
-the page or with the setting *Theme on show (sent or from USB)*.
+Themes you send or download stay on the head unit (at most 20) until you
+remove them with the page or with the setting *Theme on show (sent or
+downloaded)*.
 
 ## Settings
 
@@ -171,7 +256,8 @@ the page or with the setting *Theme on show (sent or from USB)*.
 | Show in | Comfort only | Comfort only, Comfort and Adaptive, Any driving mode |
 | Theme | Night Minimal | the three themes that come with the app; sent themes are picked with the Theme button or the theme page |
 | Palette | Automatic | Automatic takes the theme's palette for the driving mode; or one fixed palette of the theme |
-| Theme on show (sent or from USB) | Keep | Remove deletes the theme on show from the head unit |
+| Online themes | Off | On reads the libraries while the car is parked and a tab that shows their themes is open |
+| Theme on show (sent or downloaded) | Keep | Remove deletes the theme on show from the head unit |
 | Bottom strip | The car's own | or covered by the layout |
 | Units | Auto | Auto follows the car's own units |
 | Start-up sweep | On | |
@@ -185,7 +271,10 @@ the page or with the setting *Theme on show (sent or from USB)*.
 ## Read only
 
 The app reads signals the head unit already offers and watches them. It sets
-nothing on the car. With *Boost and fuel % from the engine unit* on, it sends
+nothing on the car. With *Online themes* on it fetches files from the
+libraries' two hosts and sends nothing about the car ([Online
+themes](#online-themes)); with it off (the default) it makes no connection
+out of the car. With *Boost and fuel % from the engine unit* on, it sends
 read requests to the engine unit through the head unit's diagnostic relay,
 with the kit's read-only filter in front; with it off (the default) nothing
 is sent there at all. Drawing on the cluster goes through Cluster renderer;
@@ -224,9 +313,24 @@ it, with two photos of the cluster:
 
 ## What is not verified on a car
 
-0.1.2 has not run on a car. In particular:
+Neither 0.1.2 nor 0.2.0 has run on a car. In particular:
 
-- whether the two changes above end the false *Sport* and the flashing;
+- **online themes as a whole**: whether the head unit gives this app
+  internet through `mgu-uplink` and a phone hotspot (the package asks for it
+  the way the kit's builder writes it), how long a list or a theme takes
+  over a phone's connection, and how the Themes tab handles on the car's
+  screen with a long list. On a PC (2026-12-06) the app's own request code,
+  under the head unit's Node 8 and with the certificates it brings, fetched
+  a file from GitHub's file host and read idv7lol.com's list: 79 themes,
+  signed, all 79 pass the app's check of a list. No theme was installed from
+  either;
+- whether **idv7lol.com answers this app** as it answered that check, which
+  named itself differently. Its author can change or close it at any time;
+- the **My Cluster library** from a car: on a PC, once (2026-12-06), the
+  app's own request and checks read its signed list with the key built in,
+  and both of its themes, from GitHub. No car has read it, and no theme was
+  ever installed from it: the two it holds come with the app;
+- whether the two changes of 0.1.2 end the false *Sport* and the flashing;
 - whether the render service reports each time the cluster takes the layout
   off, which is what the five-in-five-seconds rule counts;
 - the moment of the switch from Comfort to Sport: the render service keeps
@@ -244,7 +348,6 @@ it, with two photos of the cluster:
   drawings: how the car lays see-through pictures over gauges and the speed
   numerals switched by rule are known from idv7lol's source and its compiler
   only;
-- taking a theme from a **USB stick**;
 - the theme page in a real phone browser (it was driven in a desktop browser
   at phone width), including compiling a theme file there;
 - whether MGU Store fetches the components the catalog's `requires` names
@@ -255,15 +358,18 @@ it, with two photos of the cluster:
 
 ```
 npm ci --ignore-scripts --prefix tools/compiler   # once: the two libraries the compiler's build needs
-node --test tests/*.test.cjs      # 76 tests; the package and compiler tests need a build
-node tools/check-node8.cjs        # the app's modules and four passes under Node 8.16.2
-python tools/build.py             # dist/my_cluster@0.1.2.tgz, without BMW's SDK
-node tools/preview.cjs            # simulated pictures of the app's page (preview/)
+node --test tests/*.test.cjs      # 110 tests; the package and compiler tests need a build
+node tools/check-node8.cjs        # the app's modules and five passes under Node 8.16.2
+python tools/build.py             # dist/my_cluster@0.2.0.tgz, without BMW's SDK
+node tools/preview.cjs            # 13 simulated pictures of the app's page (preview/), online ones from made-up libraries
 node tools/demo.cjs               # the theme page on this PC, to look at in a browser
 node .cache/compiler/compile-theme.cjs <theme.idv7theme> --out <folder>   # compile a theme file on this PC
 node tools/check-package.cjs <file.idv7pkg>   # would the app take this compiled theme?
-python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.1.2
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.0
 ```
+
+No test reaches the network: the libraries are stand-ins served from memory,
+with keys made for each run.
 
 `tools/build.py` fetches the app kit from idv7lol's repository at one fixed
 commit (the commit the unchanged modules are from), takes BMW's SDK out of

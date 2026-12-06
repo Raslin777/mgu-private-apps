@@ -39,7 +39,7 @@ function unpack() {
     return files;
 }
 
-test('the package is this app, starts with the head unit, and asks for no internet', { skip }, () => {
+test('the package is this app, starts with the head unit, and asks for internet (for themes online, off until switched on)', { skip }, () => {
     const files = unpack();
     const pkg = JSON.parse(files.get('package/package.json'));
     assert.equal(pkg.name, 'my_cluster');
@@ -48,7 +48,8 @@ test('the package is this app, starts with the head unit, and asks for no intern
     assert.equal(pkg.license, 'GPL-3.0-or-later');
     assert.deepEqual(pkg.mguHmi, ['ID7']);
     assert.equal(pkg.mguAppStartType, 'autostart', 'the layout comes up without opening the app');
-    assert.equal(pkg.mguInternet, undefined);
+    assert.equal(pkg.mguInternet, true, 'without it the head unit gives the app no way out, and no theme online');
+    assert.equal(spec.settings.filter(s => s.key === 'online')[0].default, 'off', 'and nothing is asked until the driver switches it on');
     assert.equal(pkg.oapAppSettings.loggingId, 'MYCL');
 });
 
@@ -72,7 +73,7 @@ test('it holds the current source, the licences and the notice', { skip }, () =>
     assert.ok(icon.equals(fs.readFileSync(path.join(app, 'icon.png'))), 'the app\'s own icon');
 });
 
-test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the store and every theme but the three that come with it', { skip }, () => {
+test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps and every theme but the three that come with it', { skip }, () => {
     const files = unpack();
     const names = [...files.keys()];
     assert.ok(!names.some(name => /node_modules/.test(name)), 'no SDK');
@@ -82,8 +83,12 @@ test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the st
     const locale = JSON.parse(files.get('package/javascript/kit/locale.json'));
     assert.equal(locale.language, 'en');
     assert.deepEqual(locale.strings, {});
-    for (const gone of ['store.js', 'net.js', 'certs.js', 'store_keys.js'])
-        assert.ok(!files.has('package/javascript/' + gone), gone + ' is not part of this app');
+    // themes online: the reader of a library, the request, the check of a certificate, the keys and the list of libraries
+    for (const part of ['online.js', 'sources.js', 'store.js', 'net.js', 'certs.js', 'store_keys.js', 'library_keys.js'])
+        assert.ok(files.has('package/javascript/' + part), part);
+    assert.ok(!names.some(name => /private|secret|\.pem$|\.key$/i.test(name)), 'no key file');
+    for (const [name, data] of files)
+        if (/\.(js|json|txt)$/.test(name)) assert.ok(data.indexOf('PRIVATE KEY') < 0, name + ' holds no private key');
     assert.deepEqual(names.filter(name => /javascript\/theme_/.test(name)).sort(), [
         'package/javascript/theme_g12_arrowhead_serif.js', 'package/javascript/theme_g12_arrowhead_serif.wad',
         'package/javascript/theme_g12_chicane.js', 'package/javascript/theme_g12_chicane.wad',
@@ -172,7 +177,7 @@ test('each theme that comes with the app goes on the cluster with all its layers
         let now = 1000000;
         const core = built.makeCore(
             { settings: settings, log: fakes.logTo(lines), spec: { version: spec.version }, dataDir: data, signals: {} },
-            { startVehicle: () => vehicle, client: client, carOffset: () => null, usbRoots: [path.join(data, 'no-sticks')], settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
+            { startVehicle: () => vehicle, client: client, carOffset: () => null, get: () => { throw new Error('a test reached for the network'); }, lease: () => null, settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
         );
         t.after(() => { core.stop(); removeDir(data); });
         // count what the engine asks the theme's picture file for
@@ -227,9 +232,12 @@ test('the settings it comes with: off, Comfort only, the car\'s own bottom strip
     assert.equal(byKey.engineUnit.default, 'off');
     assert.equal(byKey.timeZone.default, 'car');
     assert.equal(byKey.clusterTheme.default, 'idv7lol-night-minimal');
+    assert.equal(byKey.online.default, 'off');
+    assert.equal(byKey.themeRemove.default, 'keep');
+    assert.equal(byKey.usbRemove, undefined);
     assert.deepEqual(packed.screens[0].buttons.map(b => b[0]), ['BTN_SHOW', 'BTN_THEME', 'BTN_UPLOAD', 'BTN_PAGE', 'BTN_SETTINGS']);
     const built = files.get('package/rhmiData/uiDescriptions/ID7/uiDescription.json').toString();
-    for (const name of ['BTN_SHOW', 'BTN_THEME', 'BTN_UPLOAD', 'BTN_PAGE', 'BTN_SETTINGS', 'SET_SHOWIN', 'SET_BOTTOMSTRIP', 'SET_ENGINEUNIT'])
+    for (const name of ['BTN_SHOW', 'BTN_THEME', 'BTN_UPLOAD', 'BTN_PAGE', 'BTN_SETTINGS', 'SET_SHOWIN', 'SET_BOTTOMSTRIP', 'SET_ENGINEUNIT', 'SET_ONLINE', 'SET_THEMEREMOVE'])
         assert.ok(built.indexOf('"' + name + '"') >= 0, name);
 });
 
@@ -243,6 +251,18 @@ test('what it takes from the car is read or watched only, and its own code has n
             assert.match(proxy.attributes[attribute], /^[rs]+$/, name + '.' + attribute + ' is read or watched only');
     }
     assert.equal(manifest.proxies['de.bmw.infotainment.drivingexcitement.FES'].attributes.statusFESVehicleDynamicSwitchHMI, 'rs', 'the driving mode is watched');
-    const source = fs.readdirSync(app).filter(f => /\.js$/.test(f)).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
-    assert.ok(!/signals\.set\(|\.setAttribute\(|child_process|require\(['"](https|tls|dgram|dns)['"]\)/.test(source), 'no setter, no other program, no connection out of the car');
+    const own = fs.readdirSync(app).filter(f => /\.js$/.test(f));
+    const source = own.map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
+    assert.ok(!/signals\.set\(|\.setAttribute\(|child_process|require\(['"]dgram['"]\)/.test(source), 'no setter, no other program');
+    // one file opens a connection out of the car, and only to a host its caller lists (net.js); the
+    // render client's socket and the theme page's server stay inside the head unit and its own network
+    const out = own.filter(f => /require\(['"](https|http2|tls|dns)['"]\)/.test(fs.readFileSync(path.join(app, f), 'utf8')));
+    assert.deepEqual(out.sort(), ['net.js']);
+    // and every caller of it lists the hosts of the libraries: GitHub's file host and idv7lol.com
+    const hosts = new Set();
+    for (const text of own.map(f => fs.readFileSync(path.join(app, f), 'utf8')))
+        for (const m of text.match(/https:\/\/[a-z0-9.-]+/g) || []) hosts.add(m.slice(8));
+    for (const host of ['raw.githubusercontent.com', 'www.idv7lol.com']) assert.ok(hosts.has(host), host);
+    const sources = require(path.join(app, 'sources'));
+    assert.deepEqual(Array.from(new Set(sources.allSources(['a/b']).map(s => s.host))).sort(), ['raw.githubusercontent.com', 'www.idv7lol.com']);
 });

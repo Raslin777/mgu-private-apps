@@ -110,8 +110,9 @@ def main():
     package['mguHmi'] = ['ID7']
     if package.get('mguAppStartType') != 'autostart':
         raise SystemExit('The package is not marked to start with the head unit')
-    if package.get('mguInternet'):
-        raise SystemExit('The package must not ask for internet')
+    # Themes online (off until the driver switches them on) need the head unit to give the app a way out.
+    if package.get('mguInternet') is not True:
+        raise SystemExit('The package does not ask for internet, which its online themes need')
     package_file.write_text(json.dumps(package, indent=2) + '\n', encoding='utf-8', newline='\n')
     # The kit's build copies the kit's own translation tables for all its apps into every package. The running app
     # never reads them (it reads kit/locale.json, which is made for English here), so they stay out of this package.

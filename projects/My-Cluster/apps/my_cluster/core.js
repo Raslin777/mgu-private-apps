@@ -3,17 +3,18 @@
  * core.js - My Cluster: everything that goes on with or without the app's screen.
  *
  * The car's signals are read (vehicle.js), the chosen theme is loaded and drawn on the cluster
- * through the cluster-render service (engine.js), themes come in from a USB stick
- * (usb_themes.js) or from the theme page this app serves when asked to (upload.js). main.js
- * runs this once, when the head unit starts the app by itself or when the app is opened, and
- * draws the app's own page from what it returns.
+ * through the cluster-render service (engine.js), themes come in from the libraries the app
+ * reads online when asked to (online.js) or from the theme page this app serves when asked to
+ * (upload.js). main.js runs this once, when the head unit starts the app by itself or when the
+ * app is opened, and draws the app's own page from what it returns.
  *
  * Made on 2026-12-05 for My Cluster from main.js of idv7lol 0.2.34
  * (https://github.com/ALMSTRA/idv7lol, Copyright (C) 2026 idv7lol contributors,
  * GPL-3.0-or-later), which did all of this inside the app's screen. What is different:
  *  - the layout shows only in the driving modes the setting "Show in" names (mode.js),
  *    Comfort only by default;
- *  - there is no online store and no internet: themes come from a stick or the theme page;
+ *  - themes come from several libraries online (2026-12-06: the My Cluster library, libraries
+ *    the driver adds, idv7lol.com) or from the theme page; a USB stick is not looked at;
  *  - the themes that come with the app keep their pictures packed (pictures.js);
  *  - the clock can follow the car's own clock (the kit's carclock.js).
  *
@@ -32,14 +33,11 @@ const { ClusterEngine, STRIP_Y, SETTLE_MS } = require('./engine');
 const tz = require('./tz');
 const index = require('./themes_index');
 const SHADERS = require('./shaders');
-const {
-  ThemeLibrary,
-  UsbWatcher,
-  PREFIX,
-  LIMITS,
-  gunzipCapped,
-  readPackage,
-} = require('./usb_themes');
+// (usb_themes.js is idv7lol's file as it is: the check of a theme package and the themes kept in
+// the data folder. Its watcher for USB sticks is not used by this app.)
+const { ThemeLibrary, PREFIX, LIMITS, gunzipCapped, readPackage } = require('./usb_themes');
+const net = require('./net');
+const { Online } = require('./online');
 const { unitGroups, applyUnits } = require('./units');
 const { ThemePage } = require('./upload');
 const driveMode = require('./mode');
@@ -66,7 +64,7 @@ function loadFonts(theme) {
   return fonts;
 }
 
-/** A theme that comes with the app by id, or one that was sent or came from USB by its key. */
+/** A theme that comes with the app by id, or one that was sent or downloaded by its key. */
 function loadTheme(key, library) {
   if (library && String(key).indexOf(PREFIX) === 0) {
     const got = library.load(key);
@@ -83,8 +81,8 @@ function loadTheme(key, library) {
 
 /**
  * Takes one theme package from the theme page. Its bytes are kept as they come, never more
- * than a package may have; once whole it is checked and installed exactly as a package from a
- * USB stick is (usb_themes.js readPackage and ThemeLibrary.install). `size` is what the sender
+ * than a package may have; once whole it is checked and installed (usb_themes.js readPackage
+ * and ThemeLibrary.install), as a package from a library online is. `size` is what the sender
  * announced. Returns { write(chunk), end() -> a promise of { key, name, already }, abort() }.
  */
 function receiver(library, size) {
@@ -137,9 +135,10 @@ function receiver(library, size) {
 
 /**
  * Start everything. `ctx`: what the kit hands an app ({ settings, log, signals, spec, dataDir,
- * onPanic }). `deps` (tests): { startVehicle(ctx, opts), client, carOffset(), usbRoots,
- * pageOptions, settleMs, now() } in place of the car, the render service, the car's clock, the
- * sticks, the theme page's network and the engine's clock.
+ * onPanic }). `deps` (tests): { startVehicle(ctx, opts), client, carOffset(), pageOptions,
+ * settleMs, now(), get(url, opts, cb), lease(), sources(added) } in place of the car, the render
+ * service, the car's clock, the theme page's network, the engine's clock, and for the libraries
+ * online the request, the head unit's internet and the list of libraries.
  */
 function makeCore(ctx, deps) {
   const d = deps || {};
@@ -363,7 +362,7 @@ function makeCore(ctx, deps) {
     }
   };
 
-  /** Take a theme that was sent or came from USB out of the car; '' or why not. */
+  /** Take a theme that was sent or downloaded out of the car; '' or why not. */
   function removeTheme(key) {
     if (String(key).indexOf(PREFIX) !== 0)
       return 'This theme comes with the app and cannot be removed.';
@@ -373,6 +372,7 @@ function makeCore(ctx, deps) {
     if (key === current.key) settings.set(THEME, index.themes[0].id);
     library.remove(key);
     forgetSketches();
+    online.forget();
     storage = library.storage();
     note = 'Removed ' + listed.name + '.';
     log.info('themes: removed ' + key);
@@ -406,13 +406,22 @@ function makeCore(ctx, deps) {
     // Show pressed or another theme picked: a layout held down after flashing is tried again
     if (k === 'show' || k === THEME) engine.release();
     // "Theme on show > Remove it from the car" is a one-off: it goes back to Keep
-    if (k === 'usbRemove' && settings.get('usbRemove') === 'remove') {
+    if (k === 'themeRemove' && settings.get('themeRemove') === 'remove') {
       const why = removeTheme(current.key);
       if (why) note = why;
-      settings.set('usbRemove', 'keep');
+      settings.set('themeRemove', 'keep');
     }
+    // online themes switched off: nothing more is asked, a download under way ends
+    if (k === 'online' && !onlineOn()) online.cancel();
     changed('settings');
   });
+
+  /** Put a theme of the car on show by its key (themeKeys). */
+  function chooseTheme(key) {
+    if (themeKeys().indexOf(key) < 0) return;
+    note = '';
+    settings.set(THEME, key);
+  }
 
   /** The theme d places on (1: the next, -1: the one before), round the list. */
   function stepTheme(step) {
@@ -466,6 +475,7 @@ function makeCore(ctx, deps) {
               end: () =>
                 r.end().then((got) => {
                   forgetSketches();
+                  online.forget();
                   storage = library.storage();
                   // a new copy of the theme on show replaced its files
                   if (got.key === current.key && !got.already) reload();
@@ -510,31 +520,44 @@ function makeCore(ctx, deps) {
     );
   }
 
-  // Themes on a USB stick install by themselves; the driver picks them with Theme.
-  const usb = new UsbWatcher({
+  /* ---------- themes online (online.js): off until the driver switches them on ---------- */
+  const onlineOn = () => settings.get('online') === 'on';
+  // the uplink's lease, read once a second at most
+  let leaseRead = { at: 0, lease: null };
+  const online = new Online({
+    dataDir,
     library,
     log,
+    // a package says which idv7lol it needs: that is what it is measured against
     appVersion: BASE_VERSION,
+    // what a library sees of this app: its name and version, and that it is not idv7lol's own
+    userAgent: 'My-Cluster/' + version + ' (from idv7lol ' + BASE_VERSION + ')',
     shaders: SHADERS,
     fonts: FONTS,
-    roots: d.usbRoots,
-    onChange: (results) => {
-      const ok = results.filter((r) => r.ok).map((r) => r.theme.name);
-      const bad = results.filter((r) => !r.ok);
+    get: d.get || net.get,
+    lease:
+      d.lease ||
+      (() => {
+        const now = Date.now();
+        if (now - leaseRead.at > 1000 || now < leaseRead.at)
+          leaseRead = { at: now, lease: net.readLease(dataDir) };
+        return leaseRead.lease;
+      }),
+    moving,
+    bundled: index.themes.map((t) => t.id),
+    enabled: onlineOn,
+    sources: d.sources,
+    onChange: () => changed('online'),
+    onInstalled: (meta) => {
       forgetSketches();
       storage = library.storage();
-      if (results.some((r) => r.ok && r.theme.key === current.key)) reload();
-      note =
-        (ok.length ? 'Installed from USB: ' + ok.join(', ') + '. Press Theme to pick it.' : '') +
-        (bad.length
-          ? (ok.length ? '  ' : '') +
-            'Refused ' +
-            bad.map((r) => r.file + ' (' + r.reason + ')').join(', ')
-          : '');
+      // a new copy of the theme on show replaced its files
+      if (meta.key === current.key) reload();
       changed('themes');
     },
   });
-  usb.start();
+  // a car that moves off ends a download, whatever is on screen by then
+  timers.push(setInterval(() => online.tick(), 1000));
 
   return {
     version,
@@ -545,6 +568,8 @@ function makeCore(ctx, deps) {
     client,
     library,
     themePage,
+    online,
+    onlineOn,
     showing,
     modeNow,
     /** What the 1 s timer does: one log line when the mode or "Show in" changed (tests call it). */
@@ -554,6 +579,7 @@ function makeCore(ctx, deps) {
     groups,
     themeKeys,
     sketchOf,
+    chooseTheme,
     stepTheme,
     removeTheme,
     togglePage,
@@ -566,7 +592,7 @@ function makeCore(ctx, deps) {
     /** Tests: everything stopped. */
     stop: () => {
       timers.forEach(clearInterval);
-      usb.stop();
+      online.cancel();
       if (themePage.running) themePage.stop('');
       engine.stop();
     },

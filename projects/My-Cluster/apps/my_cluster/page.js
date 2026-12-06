@@ -17,6 +17,9 @@
  * tab (uploadPage: how to open the page this app serves, with its address and code); stateOf
  * knows the driving modes the layout is hidden in; the Themes tab has a line with the settings
  * that decide what shows; the text pages carry this app's name and where it comes from.
+ * Changed on 2026-12-06: the Themes tab also shows a theme that is on offer online and not in
+ * the car yet (where it comes from, Install); the Libraries tab (librariesPage) lists where the
+ * app looks for themes online and takes the name of one more, typed on keys drawn on the page.
  */
 const { parseColor } = require('./engine');
 
@@ -28,9 +31,18 @@ const BOTTOM = 512;
 /** idv7lol's own accent, the cyan of its logo. */
 const ACCENT = '#22d3ee';
 const GOOD = '#34d378';
-const MODERN_TABS = ['Themes', 'Theme page', 'Data', 'Status', 'Signals', 'Renderer', 'About'];
+const MODERN_TABS = [
+  'Themes',
+  'Libraries',
+  'Theme page',
+  'Data',
+  'Status',
+  'Signals',
+  'Renderer',
+  'About',
+];
 /** How many tabs come before the four text pages (Status, Signals, Renderer, About). */
-const TEXT_TABS_FROM = 3;
+const TEXT_TABS_FROM = 4;
 const CLASSIC_PAGES = 4;
 
 const FOLD = {
@@ -146,7 +158,7 @@ function paletteOf(theme, pid) {
 
 /**
  * The sketch of `theme` in palette `pid`, w wide (16:6) with its top-left at x, y. Returns its
- * height. A theme without a sketch (an older USB package) shows its name on its background.
+ * height. A theme without a sketch (an older package) shows its name on its background.
  */
 function drawPreview(cv, theme, pid, x, y, w) {
   const k = w / 1920;
@@ -376,6 +388,15 @@ const THEMES = (() => {
     centre: { x: (W - cw) / 2, y: cy, w: cw, h: ch },
     prev: { x: 40, y: sy, w: sw, h: sh },
     next: { x: W - 40 - sw, y: sy, w: sw, h: sh },
+    /** Two buttons under the neighbours: another group of themes, and what to do with this one. */
+    jump: { x: 40, y: sy + sh + 62, w: sw, h: 50 },
+    act: { x: W - 40 - sw, y: sy + sh + 62, w: sw, h: 50 },
+    /** Two more over the neighbours when the list is long: ten themes back, ten ahead. */
+    back: { x: 40, y: sy - 62, w: sw, h: 44 },
+    ahead: { x: W - 40 - sw, y: sy - 62, w: sw, h: 44 },
+    /** A list longer than this gets them (idv7lol.com alone lists dozens of themes). */
+    long: 12,
+    skip: 10,
     /** A finger moved this far sideways changes the theme. */
     swipe: 90,
   };
@@ -387,11 +408,54 @@ function themeAt(x, y) {
   return inside(THEMES.prev) ? -1 : inside(THEMES.next) ? 1 : 0;
 }
 
+/** Whether a point of the Themes tab is on one of its buttons (themesPage jump, act, skip). */
+function themeButtonAt(x, y) {
+  const inside = (r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  return inside(THEMES.jump) || inside(THEMES.act) || inside(THEMES.back) || inside(THEMES.ahead);
+}
+
+/**
+ * A button drawn on the page, where the kit runs the screen (cv.own) and a tap or the
+ * controller can press it. o: { key, primary, busy }. Nothing is drawn elsewhere: the car's own
+ * bar has the buttons there.
+ */
+function press(cv, t, r, text, run, o) {
+  if (!cv.own || !cv.target) return false;
+  const opt = o || {};
+  const c = opt.primary ? ACCENT : t.panelEdge;
+  cv.roundRect(r.x, r.y, r.w, r.h, 8, withAlpha(opt.primary ? ACCENT : t.bg, opt.primary ? 0.16 : 0.6));
+  cv.strokeRoundRect(r.x, r.y, r.w, r.h, 8, opt.primary ? 2 : 1, withAlpha(c, opt.busy ? 0.4 : 0.9));
+  const size = Math.min(22, r.h * 0.46);
+  cv.text(
+    (opt.format || ascii)(text).slice(0, 60),
+    r.x + r.w / 2,
+    r.y + r.h / 2 + size * 0.36,
+    size,
+    opt.busy ? t.dim : t.text,
+    { align: 'center', font: 'bold', literal: true },
+  );
+  if (run && !opt.busy) cv.target(r.x, r.y, r.w, r.h, run, opt.key || text, 8);
+  return true;
+}
+
+/** What the Themes tab says of a theme that is on offer online: [the pill's words, its tone]. */
+function offerWords(status) {
+  if (status === 'update') return ['Update on offer', 'wait'];
+  if (status === 'other') return ['Would replace one in the car', 'wait'];
+  return ['Not in the car', 'off'];
+}
+
 /**
  * The Themes tab. `m`: { themes: [prev, current, next] as { theme, palette } (prev and next may
  * be null), state (stateOf), layers, paletteName, note, count, at, dx (the sketches follow a
  * finger this far, page px), go(d) (the neighbour's sketch is a place to press: the theme before
- * or after), line (the settings that decide what shows, one line) }.
+ * or after), line (the settings that decide what shows, one line),
+ * offer (the theme in the middle is on offer online, not in the car): { source (the library's
+ *   name), unchecked (a library the driver added), author, version, size, status ('', 'update',
+ *   'other'), progress (0..1 or null), bad (the note is an error) },
+ * jump: { label, run } and act: { label, run, primary, busy } (the two buttons under the
+ *   neighbours, where the kit runs the screen),
+ * skip(d) (a long list: the buttons over the neighbours go d = -10 or 10 themes on) }.
  */
 function themesPage(cv, t, m) {
   const drawLabel = labels(m.format);
@@ -437,24 +501,224 @@ function themesPage(cv, t, m) {
       );
   });
   const ch = drawPreview(cv, cur.theme, cur.palette, cx, cy, cw);
-  const on = m.state.tone === 'on';
+  const offer = m.offer || null;
+  const on = !offer && m.state.tone === 'on';
   cv.strokeRoundRect(cx - 3, cy - 3, cw + 6, ch + 6, 6, on ? 3 : 1.5, on ? ACCENT : t.panelEdge);
-  pill(cv, t, cx + 14, cy + 12, m.state.label, m.state.tone, m.format);
+  if (offer) {
+    // a theme on offer is not on the cluster: the pill says where it stands, not the cluster's state
+    const words = offerWords(offer.status);
+    pill(cv, t, cx + 14, cy + 12, words[0], words[1], m.format);
+    if (typeof offer.progress === 'number') {
+      meter(cv, t, cx + 14, cy + ch - 24, cw - 100, offer.progress, ACCENT);
+      drawLabel(cv, Math.round(offer.progress * 100) + ' %', cx + cw - 72, cy + ch - 13, 17, t.text);
+    }
+  } else pill(cv, t, cx + 14, cy + 12, m.state.label, m.state.tone, m.format);
   label(cv, cur.theme.name, W / 2 + dx, cy + ch + 50, 40, t.text, {
     align: 'center',
     font: 'bold',
   });
-  const sub =
-    m.layers + ' layers  ·  ' + m.at + ' of ' + m.count + '  ·  Palette: ' + m.paletteName;
-  const subW = cv.textWidth((m.format || ascii)(sub).slice(0, 140), 19, { literal: true });
-  const sx = W / 2 - (subW + 96) / 2;
-  drawLabel(cv, sub, sx, cy + ch + 84, 19, t.dim);
-  const pal = paletteOf(cur.theme, cur.palette);
-  ['accent', 'text', 'danger'].forEach((tok, i) => {
-    cv.circle(sx + subW + 26 + i * 28, cy + ch + 78, 9, kitColour(pal[tok], '#808080'));
+  if (offer) {
+    const sub =
+      (offer.author ? 'by ' + offer.author + '  ·  ' : '') +
+      (offer.version ? 'Version ' + offer.version + '  ·  ' : '') +
+      (m.layers ? m.layers + ' layers  ·  ' : '') +
+      Math.max(1, Math.round((offer.size || 0) / 1024)) +
+      ' KB  ·  ' +
+      m.at +
+      ' of ' +
+      m.count;
+    drawLabel(cv, sub, W / 2, cy + ch + 84, 19, t.dim, { align: 'center' });
+    drawLabel(
+      cv,
+      'From ' + offer.source + (offer.unchecked ? '  ·  a library you added: nobody checked it' : ''),
+      W / 2,
+      BOTTOM - 34,
+      16,
+      offer.unchecked ? t.warn : ACCENT,
+      { align: 'center' },
+    );
+  } else {
+    const sub =
+      m.layers + ' layers  ·  ' + m.at + ' of ' + m.count + '  ·  Palette: ' + m.paletteName;
+    const subW = cv.textWidth((m.format || ascii)(sub).slice(0, 140), 19, { literal: true });
+    const sx = W / 2 - (subW + 96) / 2;
+    drawLabel(cv, sub, sx, cy + ch + 84, 19, t.dim);
+    const pal = paletteOf(cur.theme, cur.palette);
+    ['accent', 'text', 'danger'].forEach((tok, i) => {
+      cv.circle(sx + subW + 26 + i * 28, cy + ch + 78, 9, kitColour(pal[tok], '#808080'));
+    });
+    if (m.line) drawLabel(cv, m.line, W / 2, BOTTOM - 34, 16, ACCENT, { align: 'center' });
+  }
+  if (!dx) {
+    if (m.skip) {
+      press(cv, t, THEMES.back, THEMES.skip + ' back', () => m.skip(-THEMES.skip), {
+        key: 'theme-back',
+        format: m.format,
+      });
+      press(cv, t, THEMES.ahead, THEMES.skip + ' ahead', () => m.skip(THEMES.skip), {
+        key: 'theme-ahead',
+        format: m.format,
+      });
+    }
+    if (m.jump) press(cv, t, THEMES.jump, m.jump.label, m.jump.run, { key: 'theme-jump', format: m.format });
+    if (m.act)
+      press(cv, t, THEMES.act, m.act.label, m.act.run, {
+        key: 'theme-act',
+        primary: m.act.primary,
+        busy: m.act.busy,
+        format: m.format,
+      });
+  }
+  drawLabel(
+    cv,
+    m.note || (offer ? '' : m.state.detail),
+    W / 2,
+    BOTTOM - 8,
+    16,
+    offer && offer.bad ? t.crit : t.dim,
+    { align: 'center' },
+  );
+}
+
+/** Where the Libraries tab draws: the list on the left, the phone's code or the keys beside it. */
+const LIBRARIES = { x: 40, y: TOP + 16, w: 900, row: 50, side: 980, qr: 200 };
+/** The keys a repository's name is typed with: GitHub takes these letters in any case. */
+const KEY_ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm._/'];
+
+/**
+ * The Libraries tab. `m`: { format, on (online themes are switched on), blocked ('' or why
+ * nothing can be asked now), libraries: [{ id, name, repo, added, signed, loaded, count, busy,
+ * error }], qr: { size, get(x, y) } or null (idv7lol.com's page for this car), note, bad,
+ * typing: null or { text, key(ch), back(), done(), cancel() } (a name is being typed),
+ * add() (start typing), remove(id), armed (the id of the library Remove was pressed on once) }.
+ */
+function librariesPage(cv, t, m) {
+  const drawLabel = labels(m.format);
+  const x = LIBRARIES.x;
+  const y = LIBRARIES.y;
+  drawLabel(cv, 'Where themes come from', x, y + 22, 26, t.text, { font: 'bold' });
+  drawLabel(
+    cv,
+    m.on
+      ? m.blocked || 'Online themes are on. They show in the Themes tab after the ones in the car.'
+      : 'Online themes are off. Turn them on in Settings > Online themes.',
+    x,
+    y + 50,
+    17,
+    m.on && m.blocked ? t.warn : t.dim,
+  );
+  const top = y + 68;
+  (m.libraries || []).slice(0, 7).forEach((lib, i) => {
+    const ry = top + i * LIBRARIES.row;
+    card(cv, t, x, ry, LIBRARIES.w, LIBRARIES.row - 8);
+    drawLabel(cv, lib.name, x + 18, ry + 19, 19, t.text, { font: 'bold' });
+    const kind = lib.added
+      ? 'You added it: nobody checked what it lists'
+      : lib.signed
+        ? 'Its list is signed'
+        : '';
+    const state = !m.on
+      ? ''
+      : lib.busy
+        ? 'Loading...'
+        : lib.error
+          ? lib.error
+          : lib.loaded
+            ? lib.count + (lib.count === 1 ? ' theme' : ' themes')
+            : 'Not asked yet';
+    drawLabel(
+      cv,
+      (kind + (kind && state ? '  ·  ' : '') + state).slice(0, 96),
+      x + 18,
+      ry + 36,
+      14,
+      m.on && lib.error ? t.crit : lib.added ? t.warn : t.dim,
+    );
+    if (lib.added && m.remove && !m.typing)
+      press(
+        cv,
+        t,
+        { x: x + LIBRARIES.w - 196, y: ry + 5, w: 184, h: LIBRARIES.row - 18 },
+        m.armed === lib.id ? 'Yes, remove' : 'Remove',
+        () => m.remove(lib.id),
+        { key: 'lib-remove-' + lib.id, primary: m.armed === lib.id, format: m.format },
+      );
   });
-  if (m.line) drawLabel(cv, m.line, W / 2, BOTTOM - 34, 16, ACCENT, { align: 'center' });
-  drawLabel(cv, m.note || m.state.detail, W / 2, BOTTOM - 8, 16, t.dim, { align: 'center' });
+  const sx = LIBRARIES.side;
+  if (m.typing) {
+    // the name so far, then the keys
+    drawLabel(cv, 'A library on GitHub: owner/repository', sx, y + 22, 20, t.text, { font: 'bold' });
+    cv.roundRect(sx, y + 34, W - 40 - sx, 46, 8, withAlpha(t.bg, 0.6));
+    cv.strokeRoundRect(sx, y + 34, W - 40 - sx, 46, 8, 1.5, ACCENT);
+    label(cv, (m.typing.text || '') + '_', sx + 14, y + 66, 24, t.text, { font: 'bold' });
+    const kw = Math.floor((W - 40 - sx - 9 * 6) / 10);
+    const kh = 52;
+    KEY_ROWS.forEach((row, r) => {
+      row.split('').forEach((ch, c) => {
+        press(
+          cv,
+          t,
+          { x: sx + c * (kw + 6), y: y + 92 + r * (kh + 6), w: kw, h: kh },
+          ch,
+          () => m.typing.key(ch),
+          { key: 'lib-key-' + ch },
+        );
+      });
+    });
+    const by = y + 92 + KEY_ROWS.length * (kh + 6);
+    const bw = Math.floor((W - 40 - sx - 12) / 3);
+    press(cv, t, { x: sx, y: by, w: bw, h: kh }, 'Delete', () => m.typing.back(), {
+      key: 'lib-back',
+      format: m.format,
+    });
+    press(cv, t, { x: sx + bw + 6, y: by, w: bw, h: kh }, 'Cancel', () => m.typing.cancel(), {
+      key: 'lib-cancel',
+      format: m.format,
+    });
+    press(cv, t, { x: sx + 2 * (bw + 6), y: by, w: bw, h: kh }, 'Add', () => m.typing.done(), {
+      key: 'lib-done',
+      primary: true,
+      format: m.format,
+    });
+  } else {
+    const added = press(
+      cv,
+      t,
+      { x: sx, y: y + 4, w: W - 40 - sx, h: 52 },
+      'Add a library',
+      m.add,
+      { key: 'lib-add', primary: true, format: m.format },
+    );
+    let ty = y + (added ? 84 : 22);
+    [
+      'A library is a public repository on GitHub with',
+      'themes in it, named as owner/repository.',
+      added ? '' : 'One cannot be added from this screen.',
+    ]
+      .filter(Boolean)
+      .forEach((line) => {
+        drawLabel(cv, line, sx, ty, 17, t.dim);
+        ty += 24;
+      });
+    if (m.qr) {
+      const side = LIBRARIES.qr;
+      const quiet = 3;
+      const cell = Math.max(1, Math.floor(side / (m.qr.size + quiet * 2)));
+      const used = cell * (m.qr.size + quiet * 2);
+      const qy = ty + 10;
+      cv.fillRect(sx, qy, used, used, [255, 255, 255, 255]);
+      for (let j = 0; j < m.qr.size; j++)
+        for (let i = 0; i < m.qr.size; i++)
+          if (m.qr.get(i, j))
+            cv.fillRect(sx + (i + quiet) * cell, qy + (j + quiet) * cell, cell, cell, [0, 0, 0, 255]);
+      const tx = sx + used + 20;
+      drawLabel(cv, 'idv7lol.com on your phone', tx, qy + 24, 20, t.text, { font: 'bold' });
+      drawLabel(cv, 'Scan, pick a theme there and', tx, qy + 52, 16, t.dim);
+      drawLabel(cv, 'tap Send to my car. It installs', tx, qy + 74, 16, t.dim);
+      drawLabel(cv, 'here while this app is open.', tx, qy + 96, 16, t.dim);
+    }
+  }
+  if (m.note) drawLabel(cv, m.note, x, BOTTOM - 10, 17, m.bad ? t.crit : t.text);
 }
 
 /** Where the Theme page tab draws: the code to scan on the left, how to open the page beside it. */
@@ -606,7 +870,7 @@ function statusPage(cv, t, m) {
     ['Drive mode', m.modeLine],
     ['Fuel', m.fuel || '-'],
     ['Providers', m.providers || '-'],
-    ['Themes', m.usb],
+    ['Themes', m.themesLine],
     [
       'Safety',
       'Experimental software. Factory warnings stay on top. Deactivate here or uninstall from the MGU Store to restore everything.',
@@ -677,6 +941,7 @@ function aboutPage(cv, t, m) {
     'Themes are made with idv7lol Studio and compiled to one GPU layer per piece.',
     'Drawing by cluster-render (Robert Nisipeanu, MPL-2.0 client). Fonts: Barlow (SIL OFL 1.1).',
     'App kit: cauliflowermossgrape/idrive7-apps (MIT).',
+    'Online themes (off until switched on): the My Cluster library, libraries you add, idv7lol.com.',
     m.versions,
   ].forEach((l, i) => drawLabel(cv, l, 48, 160 + i * 34, 17, t.text));
 }
@@ -697,6 +962,10 @@ module.exports = {
   BOTTOM,
   THEMES,
   themeAt,
+  themeButtonAt,
+  offerWords,
+  LIBRARIES,
+  KEY_ROWS,
   MODERN_TABS,
   TEXT_TABS_FROM,
   CLASSIC_PAGES,
@@ -708,6 +977,7 @@ module.exports = {
   drawPreview,
   stateOf,
   themesPage,
+  librariesPage,
   uploadPage,
   dataPage,
   textPage,
