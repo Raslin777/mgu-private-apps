@@ -14,6 +14,7 @@
  *  - the layout shows only in the driving modes the setting "Show in" names (mode.js),
  *    Comfort only by default;
  *  - there is no online store and no internet: themes come from a stick or the theme page;
+ *  - the themes that come with the app keep their pictures packed (pictures.js);
  *  - the clock can follow the car's own clock (the kit's carclock.js).
  *
  * Safety, as in idv7lol: off by default. The layout exists only while "Show on the cluster" is
@@ -42,6 +43,7 @@ const {
 const { unitGroups, applyUnits } = require('./units');
 const { ThemePage } = require('./upload');
 const driveMode = require('./mode');
+const pictures = require('./pictures');
 
 /** The name the cluster-render service knows this app by. */
 const APP_ID = 'my_cluster';
@@ -73,7 +75,10 @@ function loadTheme(key, library) {
   const entry = index.themes.find((t) => t.id === key) || index.themes[0];
   if (!entry) throw new Error('no themes bundled');
   const theme = require('./' + entry.module);
-  return { key: entry.id, theme, fonts: loadFonts(theme), imageDir: __dirname };
+  const loaded = { key: entry.id, theme, fonts: loadFonts(theme), imageDir: __dirname };
+  // My Cluster: a theme that comes with the app keeps its pictures packed in one file (pictures.js)
+  if (entry.pictures) loaded.picture = pictures.open(path.join(__dirname, entry.pictures));
+  return loaded;
 }
 
 /**
@@ -261,7 +266,10 @@ function makeCore(ctx, deps) {
     enabled: () => showing() && !stopAll && modeNow().ok,
     live: vehicle.live,
     signals: vehicle.store,
-    loadImage: (img) => fs.readFileSync(path.join(current.imageDir, img.file)),
+    loadImage: (img) =>
+      current.picture
+        ? current.picture(img.file)
+        : fs.readFileSync(path.join(current.imageDir, img.file)),
     sweep: () => settings.get('sweep') !== 'off',
     // a theme's map window shows the map another app draws, unless switched off
     map: () => settings.get('map') !== 'off',

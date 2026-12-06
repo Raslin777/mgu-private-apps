@@ -489,7 +489,7 @@ function uploadPage(cv, t, m) {
     );
     drawLabel(
       cv,
-      'The page sends a compiled theme (.idv7pkg) to this app, picks the theme on show and removes one you sent.',
+      'The page sends a theme (.idv7theme or .idv7pkg) to this app, picks the theme on show and removes one you sent.',
       tx,
       y + 322,
       18,

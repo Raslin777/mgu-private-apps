@@ -12,8 +12,11 @@ APP = 'my_cluster'
 # The kit is taken from the same commit of idv7lol that the app's unchanged modules are from.
 REPOSITORY = 'https://github.com/ALMSTRA/idv7lol.git'
 REVISION = '28098e2965a56a27e43cd6008da9665658d2185d'
-# All the build needs of that repository: its kit and its licence files.
-NEEDED = ['/kit/', '/LICENSES/', '/LICENSE', '/.gitattributes']
+# All the build needs of that repository: its kit, its licence files, and its theme compiler (four
+# packages of TypeScript), which the theme page uses to take a theme file as the Studio saves it
+# and which this build uses to make the themes that come with the app from the files in themes/.
+COMPILER = ['theme-compiler', 'theme-schema', 'theme-engine', 'vehicle-signals']
+NEEDED = ['/kit/', '/LICENSES/', '/LICENSE', '/.gitattributes', '/tsconfig.base.json'] + ['/packages/' + name + '/' for name in COMPILER]
 
 
 def fetch(kit):
@@ -27,6 +30,37 @@ def fetch(kit):
     subprocess.run(git + ['-C', str(kit), 'checkout', '--quiet', '--detach', REVISION], check=True)
 
 
+def complete(kit):
+    """A folder fetched by an older build gets the files this build needs as well."""
+    listed = kit / '.git' / 'info' / 'sparse-checkout'
+    have = listed.read_text(encoding='utf-8').splitlines() if listed.exists() else []
+    missing = [line for line in NEEDED if line not in have]
+    if not missing:
+        return
+    listed.write_text('\n'.join(have + missing) + '\n', encoding='utf-8', newline='\n')
+    subprocess.run(['git', '-c', 'core.autocrlf=false', '-c', 'credential.helper=', '-C', str(kit), 'sparse-checkout', 'reapply'], check=True)
+
+
+def compiler(kit, web):
+    """idv7lol's theme compiler as the one file the theme page loads, and the same for this PC."""
+    tool = ROOT / 'tools' / 'compiler'
+    if not (tool / 'node_modules' / 'esbuild').is_dir() or not (tool / 'node_modules' / 'zod').is_dir():
+        raise SystemExit('The compiler needs its two build libraries once: npm ci --ignore-scripts (in tools/compiler)')
+    subprocess.run(['node', str(tool / 'bundle.mjs'), str(kit), '--web', str(web),
+                    '--node', str(ROOT / '.cache' / 'compiler' / 'compile-theme.cjs'), '--revision', REVISION], check=True)
+    text = web.read_text(encoding='utf-8')
+    if 'MyClusterCompiler' not in text or 'require(' in text or 'node:' in text:
+        raise SystemExit('The compiler file is not one a browser can load: ' + str(web))
+
+
+def themes(app):
+    """The themes that come with the app, made from their theme files into the build's copy of the app."""
+    for made in sorted((ROOT / 'apps' / APP).glob('theme_g12_*')):
+        raise SystemExit(made.name + ' is made by the build; it must not be among the app\'s own files')
+    subprocess.run(['node', str(ROOT / 'tools' / 'builtin-themes.cjs'), str(ROOT / '.cache' / 'compiler' / 'compile-theme.cjs'),
+                    str(ROOT / 'themes'), str(ROOT / 'apps' / APP), str(app)], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--kit', type=Path, default=ROOT / '.cache' / 'idv7lol')
@@ -37,8 +71,9 @@ def main():
     revision = subprocess.check_output(['git', '-C', str(kit), 'rev-parse', 'HEAD'], text=True).strip()
     if revision != REVISION:
         raise SystemExit('Unexpected idv7lol revision: ' + revision)
-    if subprocess.check_output(['git', '-C', str(kit), 'status', '--porcelain', '--', 'kit'], text=True).strip():
-        raise SystemExit('The kit in ' + str(kit) + ' is not as it is at ' + REVISION)
+    complete(kit)
+    if subprocess.check_output(['git', '-C', str(kit), 'status', '--porcelain', '--', 'kit', 'packages', 'tsconfig.base.json'], text=True).strip():
+        raise SystemExit('The kit or the compiler in ' + str(kit) + ' is not as it is at ' + REVISION)
     for target in (kit / 'apps' / APP, kit / 'dist' / APP):
         if target.is_symlink() or not target.resolve().is_relative_to(kit):
             raise SystemExit('Build cleanup would leave the kit: ' + str(target))
@@ -47,6 +82,10 @@ def main():
     if spec.get('assets'):
         raise SystemExit('The app must not name files to download at build time')
     shutil.copytree(ROOT / 'apps' / APP, kit / 'apps' / APP)
+    if (kit / 'apps' / APP / 'page_compiler.js').exists():
+        raise SystemExit('page_compiler.js is made by the build; it must not be among the app\'s own files')
+    compiler(kit, kit / 'apps' / APP / 'page_compiler.js')
+    themes(kit / 'apps' / APP)
     sys.path.insert(0, str(kit / 'kit' / 'tools'))
     source = (kit / 'kit' / 'tools' / 'build.py').read_text(encoding='utf-8')
     # The kit's builder copies BMW's SDK into the package. That part is taken

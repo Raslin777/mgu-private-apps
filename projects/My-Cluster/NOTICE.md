@@ -18,12 +18,17 @@ short:
 | Part | From | Licence |
 |---|---|---|
 | `main.js`, `core.js` | written for this app from idv7lol's `main.js` | GPL-3.0-or-later |
-| `mode.js`, `upload.js` | new, written for this app | GPL-3.0-or-later |
+| `mode.js`, `upload.js`, `pictures.js` | new, written for this app | GPL-3.0-or-later |
 | `page.js`, `vehicle.js`, `themes_index.js`, `app.json` | idv7lol's, changed (each file says how, at its top) | GPL-3.0-or-later |
 | `conditions.js`, `engine.js`, `etc2.js`, `fuel.js`, `shaders.js`, `signals.js`, `text.js`, `tz.js`, `units.js`, `usb_themes.js`, `theme_idv7lol_night_minimal.js` | idv7lol's, unchanged | GPL-3.0-or-later |
 | `cluster_render_client.js` | Robert Nisipeanu, `robertnisipeanu/idrive-apps` (`native/cluster-render/js`), unchanged, as idv7lol ships it | MPL-2.0 |
 | `font_sans.js`, `font_sans.wad` | atlases baked from the Barlow font family, as idv7lol ships them | SIL OFL 1.1 (`LICENSES/OFL-1.1-Barlow.txt`) |
 | the app kit in the package (`javascript/kit`) | `cauliflowermossgrape/idrive7-apps`, as it is in idv7lol's repository at the commit above; fetched by `tools/build.py`, not kept in this repository | MIT (`LICENSES/MIT-app-kit.txt`) |
+| `page_compiler.js` in the package (made by the build, not kept in this repository) | idv7lol's theme compiler: `packages/theme-compiler`, `theme-schema`, `theme-engine` and `vehicle-signals` at the commit above, unchanged, made into one file for a browser; fetched by `tools/build.py` | GPL-3.0-or-later |
+| zod 4.6.7, inside `page_compiler.js` | `colinhacks/zod`, the library idv7lol's theme schema is written with; installed by `npm ci` in `tools/compiler`, not kept in this repository | MIT (`LICENSES/MIT-zod.txt`) |
+| `tools/compiler` (`pack.js`, `web.js`, `cli.js`, `bundle.mjs`, `zod-locales.js`) | written for this app: the few lines that hand the compiler a theme file, and its build | GPL-3.0-or-later |
+| esbuild 0.28.2 | used by the build only; not in the package and not in this repository | MIT |
+| `themes/g12-arrowhead-serif.idv7theme`, `themes/g12-chicane.idv7theme`, `themes/g12-red-team.idv7theme`, and what the build makes of them in the package (`theme_g12_*.js`, `theme_g12_*.wad`) | three themes made for this app, with their pictures, which were drawn for them. Copyright (C) 2026 Raslin777. Saved by idv7lol Studio; compiled by the build with idv7lol's theme compiler | CC BY 4.0, as each file says (`https://creativecommons.org/licenses/by/4.0/`) |
 | `icon.png`, `tools/icon.svg` | drawn for this app | GPL-3.0-or-later |
 | the tools and tests here | written for this app (`tools/build.py` and `tools/catalog.py` follow the owner's other apps) | GPL-3.0-or-later |
 
@@ -41,8 +46,10 @@ uses the one already on the head unit. No BMW file, no key and no BMW picture
 or logo is included. The kit's translation tables and its dictionary of log
 words, both made for all of the kit's apps, are not in the package.
 
-No theme other than idv7lol's Night Minimal is included. Themes you make or
-send stay yours and stay on your car.
+Four themes are included: idv7lol's Night Minimal and the three made for this
+app. The three were each drawn after a picture their author chose; every
+picture in them was drawn for them, and they carry no maker's badge or logo.
+Themes you make or send stay yours and stay on your car.
 
 Not affiliated with, endorsed by or supported by BMW AG or by the idv7lol
 project.

@@ -3,6 +3,8 @@
 // version: every module must compile, one whole pass is made of the theme
 // page over real HTTP - pair, send a file, choose it, remove it, switch off -
 // and one of the app's core: the driving-mode rule, and a theme taken in.
+// With a build, the built app's page is drawn and each theme that comes with
+// the app is put on the cluster from the built app's own files.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -47,8 +49,10 @@ function ask(port, method, url, headers, body) {
 async function run() {
     const shelf = [{ key: 'night', name: 'Night', uploaded: false, current: true }];
     const got = [];
+    const compilerFile = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'my-cluster-node8-')), 'page_compiler.js');
+    fs.writeFileSync(compilerFile, crypto.randomBytes(300000));
     const page = new ThemePage({
-        port: 0, addresses: () => [],
+        port: 0, addresses: () => [], compilerFile: compilerFile,
         handlers: {
             state: () => ({ status: 'ok', themes: shelf }),
             allowed: () => '',
@@ -67,6 +71,10 @@ async function run() {
     await page.start();
     const port = page.port;
     assert.strictEqual((await ask(port, 'GET', '/')).status, 200);
+    // the compiler for theme files is handed to the browser as a file (it never runs here)
+    const handed = await ask(port, 'GET', '/compiler.js');
+    assert.strictEqual(handed.status, 200);
+    assert.ok(handed.raw.equals(fs.readFileSync(compilerFile)));
     assert.strictEqual((await ask(port, 'GET', '/api/state')).status, 401);
     const code = JSON.stringify({ code: page.code });
     const paired = await ask(port, 'POST', '/api/pair', { 'content-type': 'application/json', 'content-length': Buffer.byteLength(code) }, code);
@@ -87,9 +95,10 @@ async function run() {
     assert.strictEqual(source.status, 415);
     page.stop();
     assert.strictEqual(page.running, false);
-    console.log('Node ' + process.version + ': ' + own.length + ' module(s) compile; theme page pass OK (pair, 2 MiB file, choose, remove, refuse, off)');
+    console.log('Node ' + process.version + ': ' + own.length + ' module(s) compile; theme page pass OK (compiler file handed out, pair, 2 MiB file, choose, remove, refuse, off)');
     await corePass();
     await pagePass();
+    await builtInPass();
 }
 
 // The built app's entry file and its page, drawn on the kit's software canvas (tools/preview.cjs),
@@ -104,6 +113,56 @@ async function pagePass() {
         files.forEach(file => assert.ok(fs.statSync(file).size > 20000, path.basename(file) + ' is a drawn picture'));
         console.log('Node ' + process.version + ': page pass OK (the built app started and drew ' + files.length + ' screens)');
     } finally { removeDir(dir); }
+}
+
+// The themes that come with the app, from the built app's own files: each one chosen, started
+// and put on the cluster in Comfort on the tests' stand-ins, and every picture of the three
+// that carry pictures unpacked from its picture file (pictures.js) at the size its layer needs.
+async function builtInPass() {
+    const stage = path.join(__dirname, '..', '.cache', 'idv7lol', 'dist', 'my_cluster', 'source', 'javascript');
+    if (!fs.existsSync(path.join(stage, 'core.js'))) { console.log('Node ' + process.version + ': built-in themes pass skipped (no build yet: python tools/build.py)'); return; }
+    const fakes = require(path.join(__dirname, '..', 'tests', 'fakes.cjs'));
+    const built = require(path.join(stage, 'core'));
+    const index = require(path.join(stage, 'themes_index'));
+    assert.strictEqual(index.themes.filter(entry => entry.pictures).length, 3);
+    let pictures = 0;
+    let bytes = 0;
+    let slowest = 0;
+    for (const entry of index.themes) {
+        const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'my-cluster-node8-theme-'));
+        const lines = [];
+        const settings = fakes.settings({ show: 'on', clusterTheme: entry.id });
+        const vehicle = fakes.vehicle();
+        let now = 1000000;
+        const started = Date.now();
+        const core = built.makeCore(
+            { settings: settings, log: fakes.logTo(lines), spec: { version: '0.1.1' }, dataDir: dir, signals: {} },
+            { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, usbRoots: [path.join(dir, 'no-sticks')],
+                settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
+        );
+        try {
+            vehicle.store.set('drive.mode', 'COMFORT', now);
+            for (let i = 0; i < 60; i++) { now += 1000 / 60; vehicle.store.set('engine.rpm', 900, now); vehicle.store.set('vehicle.speed', 0, now); core.engine.tick(); }
+            slowest = Math.max(slowest, Date.now() - started);
+            assert.strictEqual(core.current().key, entry.id);
+            assert.strictEqual(core.engine.shown, true, entry.name + ' is on the cluster in Comfort');
+            assert.strictEqual(core.engine.status().theme, entry.id);
+            assert.deepStrictEqual(lines.filter(line => /^(warn|error) /.test(line)), [], entry.name + ' loads without a complaint');
+            const theme = core.current().theme;
+            if (entry.pictures) theme.images.forEach(image => {
+                const pixels = core.current().picture(image.file);
+                assert.strictEqual(pixels.length, image.iw * image.ih * 4, image.file);
+                pictures += 1;
+                bytes += pixels.length;
+            });
+            assert.ok(!fs.existsSync(path.join(dir, 'themes')), 'nothing is unpacked into the data folder');
+        } finally {
+            core.stop();
+            removeDir(dir);
+        }
+    }
+    console.log('Node ' + process.version + ': built-in themes pass OK (' + index.themes.length + ' themes on the cluster from the built app, ' + pictures + ' picture layers, ' +
+        (bytes / 1048576).toFixed(1) + ' MiB of pixels unpacked from their picture files; slowest start ' + slowest + ' ms on this PC)');
 }
 
 // Node 8 has no fs.rmSync.
@@ -152,11 +211,11 @@ async function corePass() {
         for (let i = 0; i < bytes.length; i += 4096) receiver.write(bytes.slice(i, i + 4096));
         const got = await receiver.end();
         assert.strictEqual(got.name, 'Node 8 theme');
-        assert.strictEqual(handlers.state().themes.length, 2);
+        assert.strictEqual(handlers.state().themes.length, 5);
         assert.strictEqual(handlers.choose(got.key), '');
         assert.strictEqual(core.current().key, got.key);
         assert.strictEqual(handlers.remove(got.key), '');
-        assert.strictEqual(handlers.state().themes.length, 1);
+        assert.strictEqual(handlers.state().themes.length, 4);
         assert.strictEqual(core.current().theme.name, 'Night Minimal');
         const bad = handlers.receive('bad.idv7pkg', 10);
         bad.write(Buffer.alloc(10));

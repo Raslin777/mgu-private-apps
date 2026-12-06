@@ -7,6 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
+const { tempDir, removeDir } = require('./helpers.cjs');
+const fakes = require('./fakes.cjs');
+
 const root = path.join(__dirname, '..');
 const app = path.join(root, 'apps', 'my_cluster');
 const spec = JSON.parse(fs.readFileSync(path.join(app, 'app.json'), 'utf8'));
@@ -56,18 +59,20 @@ test('it holds the current source, the licences and the notice', { skip }, () =>
         assert.ok(files.has(packaged), packaged);
         assert.ok(files.get(packaged).equals(fs.readFileSync(path.join(app, file))), file + ' is the current source');
     }
-    for (const file of ['LICENSE', 'NOTICE', 'LICENSES/MIT-app-kit.txt', 'LICENSES/OFL-1.1-Barlow.txt'])
+    for (const file of ['LICENSE', 'NOTICE', 'LICENSES/MIT-app-kit.txt', 'LICENSES/MIT-zod.txt', 'LICENSES/OFL-1.1-Barlow.txt'])
         assert.ok(files.has('package/' + file), file);
     const notice = files.get('package/NOTICE').toString();
     assert.match(notice, /changed copy of the car app of idv7lol, version 0\.2\.34/);
     assert.match(notice, /28098e2965a56a27e43cd6008da9665658d2185d/);
     assert.match(notice, /Mozilla Public License 2\.0/);
+    assert.match(notice, /page_compiler\.js/);
+    assert.match(notice, /zod 4\.6\.7/);
     assert.match(files.get('package/LICENSE').toString(), /GNU GENERAL PUBLIC LICENSE\s+Version 3/);
     const icon = files.get('package/rhmiData/variantGroups/Common/images/my_cluster_icon.png');
     assert.ok(icon.equals(fs.readFileSync(path.join(app, 'icon.png'))), 'the app\'s own icon');
 });
 
-test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the store and every theme but the one that comes with it', { skip }, () => {
+test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the store and every theme but the four that come with it', { skip }, () => {
     const files = unpack();
     const names = [...files.keys()];
     assert.ok(!names.some(name => /node_modules/.test(name)), 'no SDK');
@@ -79,18 +84,135 @@ test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the st
     assert.deepEqual(locale.strings, {});
     for (const gone of ['store.js', 'net.js', 'certs.js', 'store_keys.js'])
         assert.ok(!files.has('package/javascript/' + gone), gone + ' is not part of this app');
-    assert.deepEqual(names.filter(name => /javascript\/theme_/.test(name)), ['package/javascript/theme_idv7lol_night_minimal.js']);
+    assert.deepEqual(names.filter(name => /javascript\/theme_/.test(name)).sort(), [
+        'package/javascript/theme_g12_arrowhead_serif.js', 'package/javascript/theme_g12_arrowhead_serif.wad',
+        'package/javascript/theme_g12_chicane.js', 'package/javascript/theme_g12_chicane.wad',
+        'package/javascript/theme_g12_red_team.js', 'package/javascript/theme_g12_red_team.wad',
+        'package/javascript/theme_idv7lol_night_minimal.js'
+    ]);
     assert.ok(!names.some(name => /\.(idv7theme|idv7pkg|pem|key|exe|bin)$/i.test(name)), 'no theme file, key or program');
-    // the list of themes names that one theme and no other
+    // the list of themes names those four and no other, and the Theme setting offers the same four
     const listed = require(path.join(app, 'themes_index')).themes.map(t => t.id);
-    assert.deepEqual(listed, ['idv7lol-night-minimal']);
+    assert.deepEqual(listed, ['idv7lol-night-minimal', 'g12-arrowhead-serif', 'g12-chicane', 'g12-red-team']);
+    assert.deepEqual(spec.settings.filter(s => s.key === 'clusterTheme')[0].options.map(o => o[0]), listed);
     const index = files.get('package/javascript/themes_index.js');
     assert.ok(index.equals(fs.readFileSync(path.join(app, 'themes_index.js'))));
     // the head unit has little room: the whole package stays small
-    assert.ok(fs.statSync(archive).size < 1536 * 1024, 'under 1.5 MiB packed');
+    assert.ok(fs.statSync(archive).size < 3 * 1024 * 1024, 'under 3 MiB packed');
     let unpacked = 0;
     for (const data of files.values()) unpacked += data.length;
-    assert.ok(unpacked < 4 * 1024 * 1024, 'under 4 MiB on the head unit');
+    assert.ok(unpacked < 6 * 1024 * 1024, 'under 6 MiB on the head unit');
+});
+
+// The app as the package holds it, in a folder of its own, so its modules can be loaded here.
+function unpackedApp(t) {
+    const dir = tempDir('package');
+    t.after(() => removeDir(dir));
+    for (const [name, data] of unpack()) {
+        if (name.indexOf('package/javascript/') !== 0) continue;
+        const target = path.join(dir, name.slice('package/javascript/'.length));
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, data);
+    }
+    return dir;
+}
+const compileTool = path.join(root, '.cache', 'compiler', 'compile-theme.cjs');
+
+test('each theme made for this app is the theme the theme page would take from its file, pictures and all', { skip: skip || (!fs.existsSync(compileTool) && 'no compiler built') }, async t => {
+    const dir = unpackedApp(t);
+    const built = require(path.join(dir, 'core'));
+    const { ThemeLibrary } = require(path.join(dir, 'usb_themes'));
+    const index = require(path.join(dir, 'themes_index'));
+    const own = index.themes.filter(entry => entry.pictures);
+    assert.deepEqual(own.map(entry => entry.name), ['Arrowhead Serif', 'Chicane', 'Red Team']);
+    assert.deepEqual(fs.readdirSync(path.join(root, 'themes')).sort(), own.map(entry => entry.id + '.idv7theme').sort(), 'their sources, and nothing else, are in themes/');
+    const compiler = require(compileTool);
+    const data = tempDir('sent');
+    t.after(() => removeDir(data));
+    const library = new ThemeLibrary({ dataDir: data, log: fakes.quiet });
+    for (const entry of own) {
+        assert.ok(!fs.existsSync(path.join(app, entry.module + '.js')) && !fs.existsSync(path.join(app, entry.pictures)), 'made by the build, not kept among the app\'s own files');
+        const loaded = built.loadTheme(entry.id);
+        assert.equal(loaded.key, entry.id);
+        assert.equal(loaded.theme.name, entry.name);
+        assert.deepEqual(Object.keys(loaded.theme.palettes), entry.palettes);
+        // the same file, compiled as the theme page compiles it and taken in as the page's upload is
+        const compiled = await compiler.compileFile(path.join(root, 'themes', entry.id + '.idv7theme'), { now: () => new Date('2026-12-05T00:00:00Z') });
+        assert.equal(compiled.ok, true);
+        assert.deepEqual(compiled.warnings, [], 'no warning: a theme with one is not built in');
+        const receiver = built.receiver(library, compiled.bytes.length);
+        receiver.write(compiled.bytes);
+        const sent = built.loadTheme((await receiver.end()).key, library);
+        assert.deepEqual(loaded.theme, sent.theme);
+        const pictures = loaded.theme.images.map(image => [image.file, image.iw * image.ih * 4])
+            .concat(loaded.theme.pieces.filter(piece => piece.texture).map(piece => [piece.texture.file, piece.texture.w * piece.texture.h * (piece.texture.format === 'r8' ? 1 : 4)]));
+        assert.ok(pictures.length >= 10, entry.name + ' has pictures');
+        for (const [file, bytes] of pictures) {
+            const pixels = loaded.picture(file);
+            assert.equal(pixels.length, bytes, file);
+            assert.ok(pixels.equals(fs.readFileSync(path.join(sent.imageDir, file))), file + ' is the picture the page would have unpacked');
+        }
+        assert.throws(() => loaded.picture('images/none.rgba'), /no picture/);
+        assert.throws(() => loaded.picture('constructor'), /no picture/);
+    }
+    // packed, the three take a fraction of the room their pixels would take in the data folder
+    const packed = own.reduce((sum, entry) => sum + fs.statSync(path.join(dir, entry.pictures)).size, 0);
+    assert.ok(packed < 1600 * 1024, 'under 1.6 MiB of pictures for the three');
+});
+
+test('each theme that comes with the app goes on the cluster with all its layers and every picture', { skip }, t => {
+    const dir = unpackedApp(t);
+    const built = require(path.join(dir, 'core'));
+    const index = require(path.join(dir, 'themes_index'));
+    for (const entry of index.themes) {
+        const data = tempDir('built-in');
+        const lines = [];
+        const settings = fakes.settings({ show: 'on', clusterTheme: entry.id });
+        const vehicle = fakes.vehicle();
+        const client = fakes.client();
+        let now = 1000000;
+        const core = built.makeCore(
+            { settings: settings, log: fakes.logTo(lines), spec: { version: spec.version }, dataDir: data, signals: {} },
+            { startVehicle: () => vehicle, client: client, carOffset: () => null, usbRoots: [path.join(data, 'no-sticks')], settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
+        );
+        t.after(() => { core.stop(); removeDir(data); });
+        // count what the engine asks the theme's picture file for
+        const loaded = core.current();
+        const asked = [];
+        if (loaded.picture) { const real = loaded.picture; loaded.picture = name => { asked.push(name); return real(name); }; }
+        assert.equal(typeof loaded.picture, entry.pictures ? 'function' : 'undefined');
+        vehicle.store.set('drive.mode', 'COMFORT', now);
+        for (let i = 0; i < 60; i++) { now += 1000 / 60; vehicle.store.set('engine.rpm', 900, now); vehicle.store.set('vehicle.speed', 0, now); core.engine.tick(); }
+        assert.equal(core.current().key, entry.id, entry.name);
+        assert.equal(core.engine.shown, true, entry.name + ' is on the cluster in Comfort');
+        const status = core.engine.status();
+        assert.equal(status.theme, entry.id);
+        const theme = core.current().theme;
+        assert.ok(status.layers >= theme.pieces.length + theme.images.length, entry.name + ': ' + status.layers + ' layers');
+        if (entry.pictures) {
+            const wanted = theme.images.map(image => image.file).concat(theme.pieces.filter(piece => piece.texture).map(piece => piece.texture.file));
+            assert.deepEqual(Array.from(new Set(asked)).sort(), Array.from(new Set(wanted)).sort(), entry.name + ': the engine took every picture from the picture file');
+        }
+        assert.deepEqual(lines.filter(line => /^(warn|error) /.test(line)), [], entry.name + ' loads without a complaint');
+        // the built-in themes take no room in the data folder
+        assert.ok(!fs.existsSync(path.join(data, 'themes')));
+    }
+});
+
+test('it holds the theme compiler for the theme page: one file a browser loads, made by the build', { skip }, () => {
+    const files = unpack();
+    const compiler = files.get('package/javascript/page_compiler.js');
+    assert.ok(compiler, 'page_compiler.js');
+    assert.ok(!fs.existsSync(path.join(app, 'page_compiler.js')), 'it is made by the build, not kept among the app\'s own files');
+    const text = compiler.toString('utf8');
+    assert.match(text.slice(0, 800), /theme compiler of idv7lol[\s\S]*28098e2965a56a27e43cd6008da9665658d2185d[\s\S]*zod 4\.6\.7/);
+    assert.match(text, /var MyClusterCompiler=/);
+    assert.ok(!/require\(|node:|XMLHttpRequest|WebSocket|\bfetch\(/.test(text), 'browser code that calls nowhere');
+    assert.ok(compiler.length < 400 * 1024, 'under 400 KiB on the head unit');
+    // the app serves it and never loads it itself
+    const own = fs.readdirSync(app).filter(f => /\.js$/.test(f)).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
+    assert.ok(!/require\(['"]\.\/page_compiler/.test(own));
+    assert.match(fs.readFileSync(path.join(app, 'upload.js'), 'utf8'), /paths\.join\(__dirname, 'page_compiler\.js'\)/);
 });
 
 test('the settings it comes with: off, Comfort only, the car\'s own bottom strip, no questions to the engine unit', { skip }, () => {

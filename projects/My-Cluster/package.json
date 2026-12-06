@@ -1,6 +1,6 @@
 {
   "name": "mgu-my-cluster",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "Your own idv7lol themes on the instrument cluster of an iDrive 7 car, only in the driving modes you choose (Comfort by default), with a page on the head unit for sending themes",
@@ -9,6 +9,9 @@
     "check:node8": "node tools/check-node8.cjs",
     "build": "python tools/build.py",
     "preview": "node tools/preview.cjs",
-    "demo": "node tools/demo.cjs"
+    "demo": "node tools/demo.cjs",
+    "compiler:setup": "npm ci --ignore-scripts --prefix tools/compiler",
+    "compile-theme": "node .cache/compiler/compile-theme.cjs",
+    "check-package": "node tools/check-package.cjs"
   }
 }

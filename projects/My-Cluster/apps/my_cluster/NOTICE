@@ -24,15 +24,21 @@ The changes were made on 2026-12-05:
   the Palette button is the Theme page button.
 - core.js: new, made from idv7lol's main.js. The layout shows only in the driving modes the
   setting "Show in" names (Comfort only by default); themes come from a USB stick or from
-  the theme page; the clock can follow the car's own clock.
+  the theme page; the clock can follow the car's own clock; since version 0.1.1 a theme
+  that comes with the app takes its pictures from its picture file (pictures.js).
 - mode.js: new. The rule for the driving modes.
+- pictures.js: new, since version 0.1.1. Reads the packed pictures of a theme that comes
+  with the app.
 - upload.js: new. The theme page: a small web page the app serves on the car's own network
-  when it is switched on, to send a compiled theme to the app.
+  when it is switched on, to send a theme to the app. It takes a compiled theme (.idv7pkg)
+  and, since version 0.1.1, a theme file as idv7lol Studio saves it (.idv7theme), which the
+  page compiles in the browser with page_compiler.js (part 5 below) before it is sent.
 - page.js: changed. The Store tab is the Theme page tab; the status knows the driving modes;
   the texts name this app.
 - vehicle.js: changed. The engine unit is asked for boost and fuel percentage only with a
   setting that is off by default.
-- themes_index.js: changed. One theme comes with the app (Night Minimal) instead of sixteen.
+- themes_index.js: changed. Four themes come with the app instead of sixteen: Night Minimal
+  of idv7lol and, since version 0.1.1, three made for this app (see below).
 - app.json: changed. This app's name, settings and buttons; no internet.
 - Left out: store.js, net.js, certs.js, store_keys.js, fifteen themes and their pictures,
   the tests written in TypeScript, the app's icon (this app has its own).
@@ -60,6 +66,32 @@ This app includes third-party material, each part under its own licence:
 4. theme_idv7lol_night_minimal.js
    The theme Night Minimal of idv7lol, Copyright (C) 2026 idv7lol contributors, GNU General
    Public License, version 3 or later, as this app.
+
+5. page_compiler.js
+   The theme compiler of idv7lol: the packages theme-compiler, theme-schema, theme-engine and
+   vehicle-signals of its repository at the commit above, unchanged, Copyright (C) 2026
+   idv7lol contributors, GNU General Public License, version 3 or later, as this app. They
+   are written in TypeScript; the build of this app (tools/build.py and tools/compiler in
+   this app's source) makes them into this one file for a browser, together with pack.js and
+   web.js of tools/compiler, which are this app's own and hand the compiler a theme file. The
+   file is not run on the head unit: the theme page gives it to the browser that opened the
+   page, and it runs there.
+
+6. zod 4.6.7, inside page_compiler.js
+   The library idv7lol's theme schema is written with (https://github.com/colinhacks/zod).
+   Copyright (c) 2025 Colin McDonnell. MIT License, at the end of this file. Of its messages
+   only the English ones are in the file.
+
+The themes made for this app, under a licence of their own:
+
+7. theme_g12_arrowhead_serif.js and .wad, theme_g12_chicane.js and .wad,
+   theme_g12_red_team.js and .wad
+   The themes Arrowhead Serif, Chicane and Red Team, with their pictures, which were drawn
+   for them. Copyright (C) 2026 Raslin777. Creative Commons Attribution 4.0 International
+   (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), as each theme's file says.
+   Their sources are the theme files in the folder themes of this app's source, as idv7lol
+   Studio saves them; the build of this app compiles them with the theme compiler of part 5
+   (tools/builtin-themes.cjs) into a theme module (.js) and one file of packed pictures (.wad).
 
 --------------------------------------------------------------------------------
 MIT License (the MGU App Kit, kit/*)
@@ -185,3 +217,29 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+--------------------------------------------------------------------------------
+MIT License (zod, inside page_compiler.js)
+--------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2025 Colin McDonnell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -123,9 +123,9 @@ mgu.run({
         m.lines = [
           'The theme page is off',
           'Press Theme page to switch it on.',
-          "A phone or PC on the car's Wi-Fi hotspot can then send a compiled theme (.idv7pkg) to this app,",
+          "A phone or PC on the car's Wi-Fi hotspot can then send a theme from idv7lol Studio to this app,",
           'pick the theme on show and remove a theme you sent. Nothing leaves the car.',
-          'A theme is compiled in idv7lol Studio: Build & Deploy, then Compile theme.',
+          'The page takes a theme file (.idv7theme) or a compiled theme (.idv7pkg).',
           'Themes also install from a USB stick: copy them to idv7lol/themes and plug it in.',
         ];
         m.note = core.pageError() || info.note || '';

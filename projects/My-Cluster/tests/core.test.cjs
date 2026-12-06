@@ -136,7 +136,7 @@ test('the clock follows the car\'s clock, and the fixed offset until the car has
 test('a theme sent to the theme page is checked, saved, listed, chosen and removed', async t => {
     const s = setup(t);
     const handlers = s.core.themePage.handlers;
-    assert.deepEqual(handlers.state().themes.map(x => x.key), ['idv7lol-night-minimal']);
+    assert.deepEqual(handlers.state().themes.map(x => x.key), ['idv7lol-night-minimal', 'g12-arrowhead-serif', 'g12-chicane', 'g12-red-team']);
     const got = await send(s.core, fakes.themePackage({ id: 'my-theme', name: 'My Theme' }));
     assert.deepEqual(got, { key: 'usb:my-theme', name: 'My Theme', already: false });
     assert.ok(fs.existsSync(path.join(s.dir, 'themes', 'my-theme', 'theme.json')));
@@ -144,6 +144,9 @@ test('a theme sent to the theme page is checked, saved, listed, chosen and remov
     assert.match(s.core.note(), /Sent from the theme page: My Theme/);
     assert.deepEqual(handlers.state().themes, [
         { key: 'idv7lol-night-minimal', name: 'Night Minimal', uploaded: false, current: true },
+        { key: 'g12-arrowhead-serif', name: 'Arrowhead Serif', uploaded: false, current: false },
+        { key: 'g12-chicane', name: 'Chicane', uploaded: false, current: false },
+        { key: 'g12-red-team', name: 'Red Team', uploaded: false, current: false },
         { key: 'usb:my-theme', name: 'My Theme', uploaded: true, current: false }
     ]);
     // the same file again changes nothing
@@ -158,6 +161,7 @@ test('a theme sent to the theme page is checked, saved, listed, chosen and remov
     assert.equal(s.core.current().key, 'idv7lol-night-minimal');
     assert.equal(fs.existsSync(path.join(s.dir, 'themes', 'my-theme')), false);
     assert.match(handlers.remove('idv7lol-night-minimal'), /comes with the app/);
+    assert.match(handlers.remove('g12-chicane'), /comes with the app/);
     assert.equal(handlers.remove('usb:my-theme'), 'That theme is not in the car any more.');
 });
 
@@ -170,6 +174,23 @@ test('a chosen theme is drawn with its own layers', async t => {
     assert.equal(s.core.engine.shown, true);
     assert.equal(s.core.engine.status().theme, 'second');
     assert.ok(s.core.engine.status().layers > 0);
+});
+
+test('a theme whose files are not there leaves the theme on show as it is', t => {
+    // the three themes made for this app are written by the build; this source folder has only their names
+    const s = setup(t, { show: 'on' });
+    s.mode('COMFORT');
+    s.run();
+    assert.equal(s.core.engine.status().theme, 'idv7lol-night-minimal');
+    s.settings.set('clusterTheme', 'g12-chicane');
+    s.run();
+    assert.equal(s.core.current().key, 'idv7lol-night-minimal');
+    assert.equal(s.core.engine.shown, true);
+    assert.equal(s.core.engine.status().theme, 'idv7lol-night-minimal');
+    assert.ok(s.lines.some(line => /^warn theme load failed/.test(line)));
+    // and an app started with such a theme chosen starts with the one that is there
+    const again = setup(t, { clusterTheme: 'g12-red-team' });
+    assert.equal(again.core.current().key, 'idv7lol-night-minimal');
 });
 
 test('a package is measured against the idv7lol this app is made from, not against its own version', async t => {
@@ -234,7 +255,7 @@ test('the theme page is off until it is switched on, and a whole theme goes thro
     });
     assert.equal(sent.status, 200);
     assert.deepEqual(sent.json.installed, { key: 'usb:over-http', name: 'Over HTTP' });
-    assert.equal(sent.json.state.themes.length, 2);
+    assert.equal(sent.json.state.themes.length, 5, 'the four that come with the app and the one sent');
     const refused = await ask(page, 'POST', '/api/theme', {
         token: paired.json.token, body: Buffer.from('nothing like a theme'),
         headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'bad.idv7pkg' }

@@ -8,4 +8,6 @@ __pycache__/
 *.key
 *.idv7theme
 *.idv7pkg
+# the three themes that come with the app are sources
+!themes/*.idv7theme
 .local/

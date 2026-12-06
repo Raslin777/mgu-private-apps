@@ -3,6 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { ThemePage, PAGE, PORT, MAX_FILE, fileName } = require('../apps/my_cluster/upload');
 const { ask } = require('./helpers.cjs');
 
@@ -160,7 +163,7 @@ test('what is not a compiled theme is turned down with the reason, and nothing o
     const send = (name, body, extra) => ask(page, 'POST', '/api/theme', { token: token, body: body, headers: Object.assign(name === null ? Object.assign({}, octets) : named(name), extra || {}), expectError: true });
     const source = await send('my-theme.idv7theme', Buffer.alloc(3000));
     assert.equal(source.status, 415);
-    assert.match(source.json.error, /source file.*idv7lol Studio.*Compile theme.*\.idv7pkg/);
+    assert.match(source.json.error, /theme file \(\.idv7theme\) as it is\. The page compiles it before it is sent/);
     assert.equal((await send('photo.png', Buffer.alloc(100))).status, 415);
     assert.equal((await send(null, Buffer.alloc(100))).status, 400);
     assert.equal((await send('empty.idv7pkg', Buffer.alloc(0))).status, 400);
@@ -231,6 +234,48 @@ test('choosing and removing go to the app, and only for themes that are there', 
     const refused = await ask(no.page, 'POST', '/api/choose', { token: await no.pair(), body: { key: 'night' } });
     assert.equal(refused.status, 409);
     assert.match(refused.json.error, /no longer loads/);
+});
+
+test('the page hands out the theme compiler for the browser, and no other file of the app', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-cluster-page-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'page_compiler.js');
+    const code = Buffer.from('var MyClusterCompiler={compile:function(){}};\n'.repeat(4000));
+    fs.writeFileSync(file, code);
+    const { page } = await setup(t, { page: { compilerFile: file } });
+    // before any pairing: it is the same file for everyone and holds nothing of the car
+    const got = await ask(page, 'GET', '/compiler.js');
+    assert.equal(got.status, 200);
+    assert.match(got.headers['content-type'], /^text\/javascript/);
+    assert.equal(got.headers['x-content-type-options'], 'nosniff');
+    assert.ok(got.raw.equals(code));
+    // the page may load a script from the head unit itself and show pictures that are inside a theme file, nothing else
+    const policy = (await ask(page, 'GET', '/')).headers['content-security-policy'];
+    assert.match(policy, /script-src 'unsafe-inline' 'self';/);
+    assert.match(policy, /img-src data:;/);
+    assert.ok(!/https?:|\*|unsafe-eval/.test(policy));
+    for (const other of ['/upload.js', '/core.js', '/app.js', '/compiler.js/..', '/kit/mgu.js', '/page_compiler.js'])
+        assert.equal((await ask(page, 'GET', other, { expectError: true })).status, 404, other);
+    assert.equal((await ask(page, 'POST', '/compiler.js', { body: {}, expectError: true })).status, 404);
+    // an app without the file says so, and the rest of the page goes on working
+    const bare = await setup(t, { page: { compilerFile: path.join(dir, 'missing.js') } });
+    const none = await ask(bare.page, 'GET', '/compiler.js');
+    assert.equal(none.status, 404);
+    assert.match(none.json.error, /no theme compiler/);
+    assert.equal((await ask(bare.page, 'GET', '/api/state', { token: await bare.pair() })).status, 200);
+});
+
+test('the page takes a theme file or a compiled theme, and compiles a theme file before it sends it', () => {
+    const script = PAGE.split('<script>')[1].split('</script>')[0];
+    assert.match(PAGE, /the theme file it saves \(\.idv7theme\) or a compiled one \(\.idv7pkg\)/);
+    assert.ok(!/accept=/.test(PAGE), 'a phone offers every file: its picker may not know these file types');
+    assert.match(script, /s\.src="\/compiler\.js"/, 'the compiler comes from the head unit, when a theme file is chosen');
+    assert.match(script, /MyClusterCompiler\.compile\(String\(fr\.result\)\)/);
+    assert.match(script, /post\(new Blob\(\[r\.bytes\]/, 'what is sent is the compiled theme');
+    assert.match(script, /did not pass the check\. Fix this in idv7lol Studio/);
+    // a file a phone renamed is told apart by how it begins: gzip is a compiled theme, a brace a theme file
+    assert.match(script, /b\[0\]===31&&b\[1\]===139/);
+    assert.match(script, /b\[i\]===123\?"theme":""/);
 });
 
 test('off means off, and the page switches itself off when unused', async t => {

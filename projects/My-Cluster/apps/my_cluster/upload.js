@@ -4,11 +4,17 @@
 // scanning a QR code; a PC on the same network by typing the address. No
 // outside server is involved.
 //
-// The page can do three things: send a compiled theme (a .idv7pkg file saved
-// by idv7lol Studio) to the head unit, choose which theme the app draws, and
-// remove a theme that was sent earlier. Nothing it does reaches the car: the
-// app only reads the car's signals, and this page only changes the app's own
-// themes.
+// The page can do three things: send a theme to the head unit, choose which
+// theme the app draws, and remove a theme that was sent earlier. Nothing it
+// does reaches the car: the app only reads the car's signals, and this page
+// only changes the app's own themes.
+//
+// A theme is sent as idv7lol Studio saves it: its theme file (.idv7theme) or
+// a compiled one (.idv7pkg). The head unit only ever takes the compiled
+// kind. A theme file is compiled first, in the browser that opened the page,
+// by idv7lol's own compiler, which this app hands to the page as one file
+// (page_compiler.js, made by the build); what comes out is sent and checked
+// like any compiled theme.
 //
 // The page is plain HTTP on the car's own network. A pairing code shown on
 // the head-unit screen is needed before the page can do anything, and the
@@ -17,11 +23,15 @@
 // Adapted from the phone page of the owner's DME Backup app.
 //
 // Node 8: CommonJS, builtins only.
+const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
+const paths = require('path');
 
 const PORT = 8379;
+// The compiler the page loads: a file of this app, made by the build.
+const COMPILER = paths.join(__dirname, 'page_compiler.js');
 const MAX_BODY = 4 * 1024;
 const MAX_FILE = 32 * 1024 * 1024;
 const MAX_TRIES = 5;
@@ -32,7 +42,7 @@ const PACKAGE = /\.idv7pkg$/i;
 const SOURCE = /\.idv7theme$/i;
 const HEADERS = Object.freeze({
     'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
-    'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    'content-security-policy': "default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
 });
 
 function sameText(a, b) {
@@ -77,6 +87,7 @@ class ThemePage {
         this.port = options.port === undefined ? PORT : options.port;
         this.idleMs = options.idleMs === undefined ? IDLE_MS : options.idleMs;
         this.maxBytes = options.maxBytes === undefined ? MAX_FILE : options.maxBytes;
+        this.compilerFile = options.compilerFile === undefined ? COMPILER : options.compilerFile;
         this.onChange = options.onChange || (() => {});
         this.server = null;
         this.sockets = [];
@@ -195,6 +206,7 @@ class ThemePage {
         const path = String(req.url || '').split('?')[0];
         if (!this.hostAllowed(req.headers.host)) { this.turnAway(req, res, 403, 'Open the address shown on the car screen'); return; }
         if (req.method === 'GET' && path === '/') { this.send(res, 200, PAGE, 'text/html; charset=utf-8'); return; }
+        if (req.method === 'GET' && path === '/compiler.js') { this.compiler(req, res); return; }
         if (req.method === 'GET' && path === '/api/state') {
             if (!this.authorised(req)) { this.send(res, 401, { error: 'Not paired' }); return; }
             this.send(res, 200, this.state());
@@ -220,6 +232,18 @@ class ThemePage {
             if (path === '/api/pair') { this.pair(res, body); return; }
             if (!this.authorised(req)) { this.send(res, 401, { error: 'Not paired' }); return; }
             this.act(res, path === '/api/choose' ? 'choose' : 'remove', body.key);
+        });
+    }
+
+    // The compiler for theme files. It is the same file for everyone and holds
+    // nothing of this car, so it needs no pairing; it runs in the browser that
+    // asked for it, never here.
+    compiler(req, res) {
+        if (!this.compilerFile) { this.turnAway(req, res, 404, 'Not found'); return; }
+        fs.readFile(this.compilerFile, (error, data) => {
+            if (error) { this.send(res, 404, { error: 'This app has no theme compiler in it' }); return; }
+            res.writeHead(200, Object.assign({ 'content-type': 'text/javascript; charset=utf-8', 'content-length': data.length }, HEADERS));
+            res.end(data);
         });
     }
 
@@ -262,10 +286,10 @@ class ThemePage {
         const name = fileName(req.headers['x-file-name']);
         if (!name) { this.refuse(req, res, length, 400, 'The file has no usable name'); return; }
         if (SOURCE.test(name)) {
-            this.refuse(req, res, length, 415, 'This is a theme\'s source file (.idv7theme). Open it in idv7lol Studio, choose Build & Deploy, then Compile theme, and send the .idv7pkg file the Studio saves.');
+            this.refuse(req, res, length, 415, 'This is a theme file (.idv7theme) as it is. The page compiles it before it is sent: open the page again from the car screen and choose the file there.');
             return;
         }
-        if (!PACKAGE.test(name)) { this.refuse(req, res, length, 415, 'Send a compiled theme: a .idv7pkg file saved by idv7lol Studio.'); return; }
+        if (!PACKAGE.test(name)) { this.refuse(req, res, length, 415, 'Send a theme from idv7lol Studio: a .idv7theme or a .idv7pkg file.'); return; }
         if (length === 0) { this.refuse(req, res, length, 400, 'The file is empty'); return; }
         if (length > this.maxBytes) { this.refuse(req, res, length, 413, 'This file is ' + megabytes(length) + '. A theme may be ' + megabytes(this.maxBytes) + ' at most.'); return; }
         let why;
@@ -325,7 +349,7 @@ const PAGE = [
     '.card{background:#111a26;border-radius:10px;padding:12px;margin:0 0 12px}',
     '.bar{height:12px;background:#28384d;border-radius:6px;overflow:hidden;margin:8px 0}.bar div{height:12px;width:0;background:#6ddbd1}',
     '.hide{display:none}.err{color:#ff6b5e;min-height:20px}.dim{color:#7e91aa;font-size:14px}',
-    '.ok{color:#7fd9a0;font-weight:600}',
+    '.ok{color:#7fd9a0;font-weight:600}#result{white-space:pre-line}',
     '.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #1c2838}.row:first-child{border-top:0}',
     '.row .name{flex:1;min-width:0;word-break:break-word}.row .name small{display:block;color:#7e91aa}',
     '.row button{width:auto;margin:0;padding:8px 12px}.row button.del{background:#3a2430;color:#ffb3ab}.row button.sure{background:#b3261e;color:#fff}',
@@ -335,8 +359,8 @@ const PAGE = [
     '<section id="main" class="hide">',
     '<div class="card"><h2>Themes in the car</h2><div id="list"></div><p id="listNote" class="dim"></p></div>',
     '<div class="card"><h2>Add a theme</h2>',
-    '<p class="dim">Choose a compiled theme: a .idv7pkg file saved by idv7lol Studio (Build &amp; Deploy, then Compile theme). It is sent to the head unit over the car\'s Wi-Fi and checked there before it is kept.</p>',
-    '<input id="file" type="file" accept=".idv7pkg"><button id="send">Send to the car</button>',
+    '<p class="dim">Choose a theme from idv7lol Studio: the theme file it saves (.idv7theme) or a compiled one (.idv7pkg). A theme file is compiled on this device first. The theme is sent to the head unit over the car\'s Wi-Fi and checked there before it is kept.</p>',
+    '<input id="file" type="file"><button id="send">Send to the car</button>',
     '<div id="upbar" class="bar hide"><div id="upfill"></div></div><p id="result"></p></div>',
     '<p class="dim">This page only changes which themes this app has and draws. It sends nothing to the car\'s control units. Showing a theme and switching this page off are on the car screen.</p>',
     '</section><p id="err" class="err"></p></main><script>',
@@ -372,26 +396,49 @@ const PAGE = [
     'token=r.token;try{sessionStorage.setItem("t",token)}catch(e){}begin()})}',
     '$("pairBtn").onclick=function(){pair($("code").value.trim())};',
     'function fail(m){$("result").className="err";$("result").textContent=m}',
-    '$("send").onclick=function(){var f=$("file").files&&$("file").files[0];err();if(busy)return;',
-    'if(!f){fail("Choose a file first");return}',
-    'if(/\\.idv7theme$/i.test(f.name)){fail("This is the theme\'s source file. In idv7lol Studio choose Build & Deploy, then Compile theme, and send the .idv7pkg file it saves.");return}',
-    'if(!/\\.idv7pkg$/i.test(f.name)){fail("Choose a .idv7pkg file saved by idv7lol Studio.");return}',
-    'if(max&&f.size>max){fail("This file is "+mb(f.size)+". A theme may be "+mb(max)+" at most.");return}',
-    'busy=true;$("send").disabled=true;$("result").className="";$("result").textContent="Sending the theme to the head unit";$("upfill").style.width="0";$("upbar").className="bar";',
+    'function say(m){$("result").className="";$("result").textContent=m}',
     'function over(){busy=false;$("send").disabled=false;$("upbar").className="bar hide";$("result").textContent=""}',
+    'function lines(list){return list.slice(0,4).map(function(f){return "- "+f.message+(f.where?" ("+f.where+")":"")}).join("\\n")+(list.length>4?"\\n- and "+(list.length-4)+" more":"")}',
+    // the bytes go to the head unit as they are; `notes` is what the compiler remarked on, shown after the theme is in
+    'function post(body,name,notes){say("Sending the theme to the head unit");$("upfill").style.width="0";$("upbar").className="bar";',
     'var x=new XMLHttpRequest();x.open("POST","/api/theme");x.setRequestHeader("x-link-token",token);',
-    'x.setRequestHeader("content-type","application/octet-stream");x.setRequestHeader("x-file-name",encodeURIComponent(f.name));',
+    'x.setRequestHeader("content-type","application/octet-stream");x.setRequestHeader("x-file-name",encodeURIComponent(name));',
     'x.upload.onprogress=function(e){if(e.lengthComputable){$("upfill").style.width=Math.round(e.loaded*100/e.total)+"%";',
-    'if(e.loaded===e.total)$("result").textContent="The head unit is checking the theme"}};',
+    'if(e.loaded===e.total)say("The head unit is checking the theme")}};',
     'x.onload=function(){over();var r={};try{r=JSON.parse(x.responseText)}catch(e){}if(x.status===401){unpair();return}',
     'if(x.status!==200){fail(r.error||"The theme was not taken");return}',
-    '$("result").className="ok";$("result").textContent=(r.installed&&r.installed.name||"The theme")+" is in the car. Choose Use to draw it.";',
+    '$("result").className="ok";$("result").textContent=(r.installed&&r.installed.name||"The theme")+" is in the car. Choose Use to draw it."+(notes||"");',
     '$("file").value="";if(r.state)draw(r.state)};',
-    'x.onerror=function(){over();fail("The file did not get through to the head unit")};x.send(f)};',
+    'x.onerror=function(){over();fail("The file did not get through to the head unit")};x.send(body)}',
+    // the compiler is fetched from the head unit the first time a theme file is chosen
+    'function need(done){if(window.MyClusterCompiler){done("");return}var s=document.createElement("script");s.src="/compiler.js";',
+    's.onload=function(){done(window.MyClusterCompiler?"":"The compiler did not load on this device")};',
+    's.onerror=function(){done("The compiler could not be fetched from the head unit")};document.head.appendChild(s)}',
+    // a theme file is compiled here, in this browser, and what comes out is sent like any compiled theme
+    'function source(f){say("Fetching the compiler from the head unit");need(function(why){if(why){over();fail(why);return}',
+    'say("Reading the theme file");var fr=new FileReader();fr.onerror=function(){over();fail("The file could not be read on this device")};',
+    'fr.onload=function(){say("Compiling the theme on this device");setTimeout(function(){var p;',
+    'try{p=window.MyClusterCompiler.compile(String(fr.result))}catch(e){over();fail("The theme could not be compiled: "+(e&&e.message||e));return}',
+    'p.then(function(r){if(!r.ok){over();fail("The theme did not pass the check. Fix this in idv7lol Studio and send it again:\\n"+lines(r.errors||[]));return}',
+    'if(max&&r.bytes.length>max){over();fail("Compiled, this theme is "+mb(r.bytes.length)+". A theme may be "+mb(max)+" at most.");return}',
+    'post(new Blob([r.bytes],{type:"application/octet-stream"}),r.fileName,r.warnings&&r.warnings.length?"\\nNotes from the check:\\n"+lines(r.warnings):"")},',
+    'function(e){over();fail("The theme could not be compiled: "+(e&&e.message||e))})},50)};fr.readAsText(f)})}',
+    // which kind of file it is: by its name, and when a phone gave it another name, by how it begins
+    'function kind(f,done){if(/\\.idv7theme$/i.test(f.name)){done("theme");return}if(/\\.idv7pkg$/i.test(f.name)){done("package");return}',
+    'var fr=new FileReader();fr.onerror=function(){done("")};fr.onload=function(){var b=new Uint8Array(fr.result),i=0;',
+    'if(b[0]===31&&b[1]===139){done("package");return}if(b[0]===239&&b[1]===187&&b[2]===191)i=3;',
+    'while(i<b.length&&(b[i]===32||b[i]===9||b[i]===10||b[i]===13))i++;done(b[i]===123?"theme":"")};fr.readAsArrayBuffer(f.slice(0,64))}',
+    '$("send").onclick=function(){var f=$("file").files&&$("file").files[0];err();if(busy)return;',
+    'if(!f){fail("Choose a file first");return}',
+    'busy=true;$("send").disabled=true;say("");kind(f,function(k){',
+    'if(!k){over();fail("Choose a theme from idv7lol Studio: a .idv7theme or a .idv7pkg file.");return}',
+    'if(k==="theme"){if(f.size>67108864){over();fail("This file is "+mb(f.size)+". A theme file may be 64 MB at most.");return}source(f);return}',
+    'if(max&&f.size>max){over();fail("This file is "+mb(f.size)+". A theme may be "+mb(max)+" at most.");return}',
+    'post(f,/\\.idv7pkg$/i.test(f.name)?f.name:"theme.idv7pkg","")})};',
     'var h=location.hash.replace("#","");if(h){try{history.replaceState(null,"",location.pathname)}catch(e){}}',
     // a freshly scanned code wins over a token kept from an earlier visit
     'if(/^[0-9]{6}$/.test(h))pair(h);else if(token)begin();',
     '})();</script></body></html>'
 ].join('\n');
 
-module.exports = { ThemePage, addresses, fileName, PAGE, PORT, IDLE_MS, MAX_FILE };
+module.exports = { ThemePage, addresses, fileName, PAGE, PORT, IDLE_MS, MAX_FILE, COMPILER };
