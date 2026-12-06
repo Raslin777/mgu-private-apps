@@ -17,7 +17,7 @@ What this app is made from, and what was changed
 This app is a changed copy of the car app of idv7lol, version 0.2.34
 (https://github.com/ALMSTRA/idv7lol, folder apps/idv7lol, commit
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
-The changes were made on 2026-12-05:
+The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2):
 
 - main.js: written anew from idv7lol's main.js. The work moved to core.js so that it runs
   without the app's screen; the online store, its tab and the classic text screen are gone;
@@ -34,16 +34,24 @@ The changes were made on 2026-12-05:
   and, since version 0.1.1, a theme file as idv7lol Studio saves it (.idv7theme), which the
   page compiles in the browser with page_compiler.js (part 5 below) before it is sent.
 - page.js: changed. The Store tab is the Theme page tab; the status knows the driving modes;
-  the texts name this app.
+  the texts name this app; since version 0.1.2 the status says when the layout is held down
+  after flashing.
 - vehicle.js: changed. The engine unit is asked for boost and fuel percentage only with a
-  setting that is off by default.
-- themes_index.js: changed. Four themes come with the app instead of sixteen: Night Minimal
-  of idv7lol and, since version 0.1.1, three made for this app (see below).
+  setting that is off by default. Since version 0.1.2 the driving mode is no longer guessed
+  from the sport display, which names none (the guess was always Sport).
+- signals.js: changed, since version 0.1.2. The driving mode is read from the mode's own
+  member only; a payload without it is no longer searched for a mode word.
+- engine.js: changed, since version 0.1.2. When the cluster takes the layout off the screen
+  several times within seconds, the layout comes down and stays down for a while; when that
+  happens again at the next try, it stays down until the driving mode changes.
+- themes_index.js: changed. Three themes come with the app instead of sixteen: Night Minimal
+  of idv7lol and two made for this app (see below). Version 0.1.1 brought a third, Red Team,
+  as a changed copy of its author's file; since version 0.1.2 it is not brought along.
 - app.json: changed. This app's name, settings and buttons; no internet.
 - Left out: store.js, net.js, certs.js, store_keys.js, fifteen themes and their pictures,
   the tests written in TypeScript, the app's icon (this app has its own).
-- Unchanged: cluster_render_client.js, conditions.js, engine.js, etc2.js, font_sans.js,
-  font_sans.wad, fuel.js, shaders.js, signals.js, text.js, theme_idv7lol_night_minimal.js,
+- Unchanged: cluster_render_client.js, conditions.js, etc2.js, font_sans.js,
+  font_sans.wad, fuel.js, shaders.js, text.js, theme_idv7lol_night_minimal.js,
   tz.js, units.js, usb_themes.js.
 
 This app includes third-party material, each part under its own licence:
@@ -84,9 +92,8 @@ This app includes third-party material, each part under its own licence:
 
 The themes made for this app, under a licence of their own:
 
-7. theme_g12_arrowhead_serif.js and .wad, theme_g12_chicane.js and .wad,
-   theme_g12_red_team.js and .wad
-   The themes Arrowhead Serif, Chicane and Red Team, with their pictures, which were drawn
+7. theme_g12_arrowhead_serif.js and .wad, theme_g12_chicane.js and .wad
+   The themes Arrowhead Serif and Chicane, with their pictures, which were drawn
    for them. Copyright (C) 2026 Raslin777. Creative Commons Attribution 4.0 International
    (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), as each theme's file says.
    Their sources are the theme files in the folder themes of this app's source, as idv7lol

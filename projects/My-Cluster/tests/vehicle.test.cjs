@@ -70,3 +70,25 @@ test('the driving mode the car names reaches the store', t => {
     fes.statusFESVehicleDynamicSwitchHMI({ actualValueModeDrivingExperience: 'COMFORT' });
     assert.equal(s.vehicle.store.get('drive.mode').value, 'COMFORT');
 });
+
+test('the mode stays what the car named: the sport display never turns it into Sport', t => {
+    // Seen on a car with 0.1.1: a minute after every mode change the app said Sport, in Comfort too.
+    const s = start(t);
+    const Car = require('./stubs/kit/car.js');
+    const fes = Car.last.extra['de.bmw.infotainment.drivingexcitement.FES'];
+    const sportDisplay = boost => ({
+        displayLateralAcceleration: 2047, displayLongitudinalAcceleration: 2047, displayMaximumValueBoostPressure: 140,
+        displayBoostPressure: boost, displaySportTempEMachine: 255, displaySportRpmEMachineMax: 4095, reasonDegradationPowertrain: 'KEINE'
+    });
+    // before the car has named a mode there is none, however long the sport display talks
+    for (let i = 0; i < 5; i++) { t.mock.timers.tick(60000); fes.statusSwitchDriveDynamicSport2(sportDisplay(10 + i)); }
+    assert.equal(s.vehicle.store.get('drive.mode'), undefined);
+    for (const named of [['COMFORT', 'COMFORT'], ['ADAPTIVE', 'ADAPTIVE'], [4, 'COMFORT']]) {
+        fes.statusFESVehicleDynamicSwitchHMI({ actualValueModeDrivingExperience: named[0] });
+        // ten minutes of sport display values, well past the minute after which 0.1.1 guessed
+        for (let i = 0; i < 20; i++) { t.mock.timers.tick(30000); fes.statusSwitchDriveDynamicSport2(sportDisplay(20 + i)); }
+        assert.equal(s.vehicle.store.get('drive.mode').value, named[1], String(named[0]));
+    }
+    // the boost it does carry still arrives (hundredths of a bar)
+    assert.equal(s.vehicle.store.get('engine.boost').value, 0.39);
+});

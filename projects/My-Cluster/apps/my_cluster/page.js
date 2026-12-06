@@ -253,7 +253,9 @@ function drawPreview(cv, theme, pid, x, y, w) {
 
 /**
  * What the cluster is doing, in one word and one line. `s`: { showing, connected, failed, shown,
- * hold, demo, live, theme, palette, mode: { ok, why, name, where } (mode.js: whether the car's
+ * hold, held (ms the flap guard still keeps the layout down, 0: none, -1: until the driving mode
+ * changes), demo, live, theme, palette,
+ * mode: { ok, why, name, where } (mode.js: whether the car's
  * driving mode lets the layout show, the mode's name and the "Show in" setting in words) }.
  */
 function stateOf(s) {
@@ -290,6 +292,20 @@ function stateOf(s) {
           label: 'Hidden: the car is in ' + s.mode.name,
           detail: 'The factory cluster shows. Show in: ' + s.mode.where + ' (Settings).',
         };
+  if (s.held)
+    return {
+      tone: 'bad',
+      label: 'Held off after flashing',
+      detail:
+        s.held < 0
+          ? 'The cluster took the layout off the screen again at the second try, so it stays ' +
+            'down in this driving mode' +
+            (s.mode && s.mode.name ? ' (' + s.mode.name + ')' : '') +
+            '. Tried again when the driving mode changes, or with Show or another theme.'
+          : 'The cluster kept taking the layout off the screen, so it stays down. Tried again in ' +
+            Math.max(1, Math.ceil(s.held / 60000)) +
+            ' min, or when the driving mode changes.',
+    };
   if (!s.shown) {
     if (s.hold)
       return {

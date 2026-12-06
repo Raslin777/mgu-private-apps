@@ -7,7 +7,7 @@ const path = require('node:path');
 const { tempDir, removeDir, ask } = require('./helpers.cjs');
 const fakes = require('./fakes.cjs');
 const { makeCore, BASE_VERSION, APP_ID } = require(path.join(fakes.APP, 'core'));
-const { STRIP_Y } = require(path.join(fakes.APP, 'engine'));
+const { STRIP_Y, FLAP_COUNT, FLAP_WINDOW_MS, FLAP_HOLD_MS, FLAP_CALM_MS } = require(path.join(fakes.APP, 'engine'));
 
 // One app core on stand-ins, with its own data folder and a clock the test moves.
 function setup(t, overrides, deps) {
@@ -114,6 +114,142 @@ test('Stop all takes the layout down in Comfort too', t => {
     assert.equal(core.engine.shown, true);
 });
 
+// The render service's word on the panel, as its client hands it on: on the screen, then behind
+// something of the cluster's own.
+const takeOff = s => {
+    s.client.emit('target', 'panel', 'shown', '', '');
+    s.client.emit('target', 'panel', 'parked', 'stock', 'parked behind stock');
+};
+
+test('a cluster that keeps taking the layout off the screen gets it held down, not put up again and again', t => {
+    // Seen on a car in Sport with 0.1.1: the cluster went between its own display and the layout
+    // several times a second.
+    assert.ok(FLAP_COUNT >= 3 && FLAP_WINDOW_MS >= 2000 && FLAP_HOLD_MS >= 60000);
+    const s = setup(t, { show: 'on' }, { flapHoldMs: 60000 });
+    s.mode('COMFORT');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    for (let i = 0; i < FLAP_COUNT - 1; i++) takeOff(s);
+    s.run();
+    assert.equal(s.core.engine.shown, true, 'one short of the limit: still up');
+    assert.equal(s.core.engine.status().held, 0);
+    takeOff(s);
+    s.core.engine.tick();
+    assert.equal(s.core.engine.shown, false, 'down at the next frame');
+    assert.ok(s.core.engine.status().held > 0);
+    assert.ok(s.lines.some(l => /^warn the cluster took the layout off the screen/.test(l)), s.lines.join('\n'));
+    // it stays down while the hold lasts, whatever the renderer says meanwhile
+    for (let i = 0; i < 55; i++) { s.run(); takeOff(s); }
+    assert.equal(s.core.engine.shown, false);
+    // and is tried again when the hold is over
+    for (let i = 0; i < 8; i++) s.run();
+    assert.equal(s.core.engine.shown, true);
+    assert.equal(s.core.engine.status().held, 0);
+});
+
+test('flashing again at the second try keeps the layout down until the driving mode changes', t => {
+    // The M Sport display of a G12 (its owner, 2026-12-05): the standard display takes the layout,
+    // the M Sport one flashes for as long as the layout is asked for.
+    const s = setup(t, { show: 'on', showIn: 'any' }, { flapHoldMs: 60000 });
+    s.mode('SPORT');
+    s.core.followMode();
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    const flash = () => { for (let i = 0; i < FLAP_COUNT; i++) takeOff(s); s.core.engine.tick(); };
+    flash();
+    assert.ok(s.core.engine.status().held > 0, 'the first hold has an end');
+    for (let i = 0; i < 62; i++) s.run();
+    assert.equal(s.core.engine.shown, true, 'tried again when the hold was over');
+    flash();
+    assert.equal(s.core.engine.shown, false);
+    assert.equal(s.core.engine.status().held, -1, 'this one has no end');
+    assert.ok(s.lines.some(l => /again after a second try/.test(l)), s.lines.join('\n'));
+    for (let i = 0; i < 600; i++) s.run();   // ten minutes in Sport: no third try
+    assert.equal(s.core.engine.shown, false);
+    assert.equal(s.core.engine.status().held, -1);
+    // the standard display again
+    s.mode('COMFORT');
+    s.core.followMode();
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    assert.equal(s.core.engine.status().held, 0);
+    // back in Sport the count starts anew: a hold with an end first
+    s.mode('SPORT');
+    s.core.followMode();
+    s.run();
+    flash();
+    assert.ok(s.core.engine.status().held > 0);
+});
+
+test('a layout that stayed up for a while after the second try starts counting anew', t => {
+    assert.ok(FLAP_CALM_MS >= 10000 && FLAP_CALM_MS < FLAP_HOLD_MS);
+    const s = setup(t, { show: 'on' }, { flapHoldMs: 60000 });
+    s.mode('COMFORT');
+    s.run();
+    const flash = () => { for (let i = 0; i < FLAP_COUNT; i++) takeOff(s); s.core.engine.tick(); };
+    flash();
+    for (let i = 0; i < 62; i++) s.run();
+    assert.equal(s.core.engine.shown, true);
+    for (let i = 0; i < FLAP_CALM_MS / 1000 + 2; i++) s.run();   // it stays up: whatever it was has passed
+    flash();
+    assert.equal(s.core.engine.shown, false);
+    assert.ok(s.core.engine.status().held > 0, 'a hold with an end, as the first time');
+});
+
+test('the layout coming off now and then is not flashing: a door, a warning, the renderer asking again', t => {
+    const s = setup(t, { show: 'on' });
+    s.mode('COMFORT');
+    s.run();
+    // once every two seconds for a minute: never FLAP_COUNT within the window
+    for (let i = 0; i < 30; i++) { takeOff(s); s.run(); s.run(); }
+    assert.equal(s.core.engine.shown, true);
+    assert.equal(s.core.engine.status().held, 0);
+    // a take-down of the app's own (lingering, then idle) and another target's states never count
+    for (let i = 0; i < FLAP_COUNT * 2; i++) {
+        s.client.emit('target', 'panel', 'shown', '', '');
+        s.client.emit('target', 'panel', 'lingering', '', '');
+        s.client.emit('target', 'panel', 'idle', '', '');
+        s.client.emit('target', 'hud', 'shown', '', '');
+        s.client.emit('target', 'hud', 'parked', 'stock', '');
+    }
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+});
+
+test('a hold after flashing ends early when the driving mode changes, Show is pressed or another theme is picked', t => {
+    const s = setup(t, { show: 'on', showIn: 'any' });
+    s.mode('SPORT');
+    s.core.followMode();
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    const flash = () => { for (let i = 0; i < FLAP_COUNT; i++) takeOff(s); s.core.engine.tick(); };
+    flash();
+    assert.equal(s.core.engine.shown, false);
+    s.run();
+    assert.equal(s.core.engine.shown, false, 'held');
+    // the car goes to Comfort: tried again
+    s.mode('COMFORT');
+    s.core.followMode();
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    // Show pressed
+    flash();
+    assert.equal(s.core.engine.shown, false);
+    s.settings.set('show', 'off');
+    s.settings.set('show', 'on');
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+    // the same mode told again is no change: the hold stays
+    flash();
+    s.core.followMode();
+    s.run();
+    assert.equal(s.core.engine.shown, false);
+    // a theme picked in Settings (the same one too)
+    s.settings.set('clusterTheme', s.settings.get('clusterTheme'));
+    s.run();
+    assert.equal(s.core.engine.shown, true);
+});
+
 test('the bottom strip is the car\'s own by default (no black boxes)', t => {
     const s = setup(t);
     assert.equal(s.settings.get('bottomStrip'), 'car');
@@ -136,7 +272,7 @@ test('the clock follows the car\'s clock, and the fixed offset until the car has
 test('a theme sent to the theme page is checked, saved, listed, chosen and removed', async t => {
     const s = setup(t);
     const handlers = s.core.themePage.handlers;
-    assert.deepEqual(handlers.state().themes.map(x => x.key), ['idv7lol-night-minimal', 'g12-arrowhead-serif', 'g12-chicane', 'g12-red-team']);
+    assert.deepEqual(handlers.state().themes.map(x => x.key), ['idv7lol-night-minimal', 'g12-arrowhead-serif', 'g12-chicane']);
     const got = await send(s.core, fakes.themePackage({ id: 'my-theme', name: 'My Theme' }));
     assert.deepEqual(got, { key: 'usb:my-theme', name: 'My Theme', already: false });
     assert.ok(fs.existsSync(path.join(s.dir, 'themes', 'my-theme', 'theme.json')));
@@ -146,7 +282,6 @@ test('a theme sent to the theme page is checked, saved, listed, chosen and remov
         { key: 'idv7lol-night-minimal', name: 'Night Minimal', uploaded: false, current: true },
         { key: 'g12-arrowhead-serif', name: 'Arrowhead Serif', uploaded: false, current: false },
         { key: 'g12-chicane', name: 'Chicane', uploaded: false, current: false },
-        { key: 'g12-red-team', name: 'Red Team', uploaded: false, current: false },
         { key: 'usb:my-theme', name: 'My Theme', uploaded: true, current: false }
     ]);
     // the same file again changes nothing
@@ -165,6 +300,17 @@ test('a theme sent to the theme page is checked, saved, listed, chosen and remov
     assert.equal(handlers.remove('usb:my-theme'), 'That theme is not in the car any more.');
 });
 
+test('no Red Team comes with the app since 0.1.2: one the driver sends or brings on USB is the only one', async t => {
+    const s = setup(t);
+    const handlers = s.core.themePage.handlers;
+    assert.equal(s.core.themeKeys().indexOf('g12-red-team'), -1);
+    const got = await send(s.core, fakes.themePackage({ id: 'g12-red-team', name: 'Red Team' }));
+    assert.equal(got.key, 'usb:g12-red-team');
+    assert.deepEqual(handlers.state().themes.filter(x => x.name === 'Red Team'), [{ key: 'usb:g12-red-team', name: 'Red Team', uploaded: true, current: false }]);
+    assert.equal(handlers.choose('usb:g12-red-team'), '');
+    assert.equal(s.core.current().key, 'usb:g12-red-team');
+});
+
 test('a chosen theme is drawn with its own layers', async t => {
     const s = setup(t, { show: 'on' });
     s.mode('COMFORT');
@@ -177,7 +323,7 @@ test('a chosen theme is drawn with its own layers', async t => {
 });
 
 test('a theme whose files are not there leaves the theme on show as it is', t => {
-    // the three themes made for this app are written by the build; this source folder has only their names
+    // the two themes made for this app are written by the build; this source folder has only their names
     const s = setup(t, { show: 'on' });
     s.mode('COMFORT');
     s.run();
@@ -189,8 +335,11 @@ test('a theme whose files are not there leaves the theme on show as it is', t =>
     assert.equal(s.core.engine.status().theme, 'idv7lol-night-minimal');
     assert.ok(s.lines.some(line => /^warn theme load failed/.test(line)));
     // and an app started with such a theme chosen starts with the one that is there
-    const again = setup(t, { clusterTheme: 'g12-red-team' });
+    const again = setup(t, { clusterTheme: 'g12-chicane' });
     assert.equal(again.core.current().key, 'idv7lol-night-minimal');
+    // so does one started with a theme the app no longer brings (0.1.1's Red Team, chosen then)
+    const after = setup(t, { clusterTheme: 'g12-red-team' });
+    assert.equal(after.core.current().key, 'idv7lol-night-minimal');
 });
 
 test('a package is measured against the idv7lol this app is made from, not against its own version', async t => {
@@ -255,7 +404,7 @@ test('the theme page is off until it is switched on, and a whole theme goes thro
     });
     assert.equal(sent.status, 200);
     assert.deepEqual(sent.json.installed, { key: 'usb:over-http', name: 'Over HTTP' });
-    assert.equal(sent.json.state.themes.length, 5, 'the four that come with the app and the one sent');
+    assert.equal(sent.json.state.themes.length, 4, 'the three that come with the app and the one sent');
     const refused = await ask(page, 'POST', '/api/theme', {
         token: paired.json.token, body: Buffer.from('nothing like a theme'),
         headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'bad.idv7pkg' }

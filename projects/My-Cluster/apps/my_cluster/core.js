@@ -281,6 +281,7 @@ function makeCore(ctx, deps) {
     stripY: () => (settings.get('bottomStrip') === 'layout' ? null : STRIP_Y),
     hold: vehicle.hold,
     settleMs: d.settleMs === undefined ? SETTLE_MS : d.settleMs,
+    flapHoldMs: d.flapHoldMs,
     now: d.now,
   });
   client.on('ready', () =>
@@ -308,6 +309,8 @@ function makeCore(ctx, deps) {
     const m = modeNow();
     const now = (m.ok ? 'shown' : 'hidden') + ' in ' + (m.mode || 'no mode yet');
     if (now === modeTold) return;
+    // another mode, or another "Show in": a layout held down after flashing may be tried again
+    if (modeTold !== null) engine.release();
     modeTold = now;
     log.info(
       'driving mode: ' +
@@ -400,6 +403,8 @@ function makeCore(ctx, deps) {
     if (k === 'units') followUnits();
     if (k === 'palette') engine.recolour();
     if (k === 'showIn') followMode();
+    // Show pressed or another theme picked: a layout held down after flashing is tried again
+    if (k === 'show' || k === THEME) engine.release();
     // "Theme on show > Remove it from the car" is a one-off: it goes back to Keep
     if (k === 'usbRemove' && settings.get('usbRemove') === 'remove') {
       const why = removeTheme(current.key);
@@ -542,6 +547,8 @@ function makeCore(ctx, deps) {
     themePage,
     showing,
     modeNow,
+    /** What the 1 s timer does: one log line when the mode or "Show in" changed (tests call it). */
+    followMode,
     moving,
     paletteId,
     groups,

@@ -2,7 +2,7 @@
   "id": "my_cluster",
   "title": "My Cluster",
   "description": "Your own idv7lol themes on the instrument cluster, only in the driving modes you choose (Comfort by default), with a page on the head unit to send themes from a phone or PC",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "maxDiskUsage": 52428800,
   "autostart": true,
   "vendor": "custom",
@@ -168,10 +168,6 @@
         [
           "g12-chicane",
           "Chicane"
-        ],
-        [
-          "g12-red-team",
-          "Red Team"
         ]
       ]
     },

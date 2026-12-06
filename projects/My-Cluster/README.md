@@ -1,18 +1,41 @@
-# My Cluster (0.1.1)
+# My Cluster (0.1.2)
 
 An iDrive 7 (MGU) head-unit app that draws your own
 [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
-cluster, **only in the driving modes you choose** (Comfort by default), and
-serves a small web page on the car's own network to send themes to it from a
-phone or PC.
+cluster, **only in the driving modes you choose** (Comfort by default). More
+themes come from a USB stick, or from a small web page the app serves on the
+car's own network (which the one car it was tried on does not let a phone
+reach: see [Your own themes](#your-own-themes)).
 
 It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: not car-tested.** The app was built and tested on a PC, including
-under the head unit's Node 8. It has not run on a car. See
+**Status: 0.1.2 is not car-tested.** Version 0.1.1 ran on one car on
+2026-12-05: it drew its themes on the cluster and followed the driving mode,
+and two faults showed (below). 0.1.2 changes both and was built and tested on
+a PC only, including under the head unit's Node 8. See
+[What a car has shown](#what-a-car-has-shown),
 [What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## Changes in 0.1.2
+
+- **The driving mode is read from the car's driving-mode message only.**
+  0.1.1 (like idv7lol 0.2.34) also asked the car's sport display for the mode
+  when the mode had not changed for a minute, and read "Sport" out of the
+  names of that display's fields. After a minute or so in any mode the app
+  said *Sport*, and with *Show in: Comfort only* the layout went away.
+- **The layout no longer fights the cluster.** If the cluster takes the
+  layout off the screen five times within five seconds, the app takes it
+  down and leaves it down for five minutes, then tries once more. If it
+  flashes again at that try, it stays down until the driving mode or *Show
+  in* changes, Show is pressed or a theme is picked. The Themes tab then
+  says *Held off after flashing*. This is for a cluster display that does
+  not take a layout at all (below: the M Sport display).
+- **Red Team does not come with the app any more.** 0.1.1 brought it as a
+  changed copy of its author's file; its author wants it as made. If it was
+  the chosen theme, the app shows Night Minimal until another is picked.
+- The package is 1.8 MB (0.1.1: 2.7 MB).
 
 ## What is different from idv7lol
 
@@ -20,8 +43,8 @@ under the head unit's Node 8. It has not run on a car. See
 |---|---|---|
 | When the layout shows | whenever Show is on | Show on **and** the car in a driving mode that the setting *Show in* allows: Comfort only (default), Comfort and Adaptive, or any mode. In every other mode, and until the car has named its mode, the factory cluster shows |
 | Bottom strip of the cluster | covered by the layout by default | the **car's own** by default (the layout leaves it free: no black boxes); *Bottom strip: covered by the layout* is the other choice |
-| Getting themes onto the car | its online store, or a USB stick | the **theme page** (below), which takes a theme file as the Studio saves it (`.idv7theme`) or a compiled one (`.idv7pkg`), or a USB stick. No store, and the app asks for no internet |
-| Themes that come with it | sixteen | four: idv7lol's Night Minimal and three made for this app (below). The package is 2.7 MB, of which 1.5 MB is those three themes' pictures |
+| Getting themes onto the car | its online store, or a USB stick | a USB stick, or the **theme page** (below), which takes a theme file as the Studio saves it (`.idv7theme`) or a compiled one (`.idv7pkg`) where the head unit lets a phone reach it. No store, and the app asks for no internet |
+| Themes that come with it | sixteen | three: idv7lol's Night Minimal and two made for this app (below). The package is 1.8 MB, of which 0.6 MB is those two themes' pictures |
 | Runs | while Show is on | starts with the head unit, so the layout comes up without opening the app |
 | Engine unit | asked for boost and fuel percentage over the diagnostic link | **not asked** unless the setting *Boost and fuel % from the engine unit* is switched on (read-only requests when it is) |
 | Clock in a theme | a time zone picked from a list | the **car's own clock** by default; a fixed offset or one of idv7lol's listed zones are the other choices |
@@ -45,8 +68,8 @@ two apps drawing on the cluster at once is not something either was made for.
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **My Cluster 0.1.1** (or use the
-`catalog.json` attached to the release `my-cluster-v0.1.1`).
+select **Releases**, refresh, and install **My Cluster 0.1.2** (or use the
+`catalog.json` attached to the release `my-cluster-v0.1.2`).
 
 Then open the app once and go to **Settings**:
 
@@ -66,8 +89,8 @@ The app's page on the central display has seven tabs and five buttons.
 | Settings | all settings |
 
 The **Themes** tab shows the theme on show with its state: *On the cluster*,
-*Hidden: the car is in Sport*, *Hidden: no driving mode yet*, *Off*, and so
-on, with the reason underneath. The **Data**, **Status**, **Signals** and
+*Hidden: the car is in Sport*, *Hidden: no driving mode yet*, *Held off
+after flashing*, *Off*, and so on, with the reason underneath. The **Data**, **Status**, **Signals** and
 **Renderer** tabs show what the app reads and what the render service says.
 
 ### The themes that come with it
@@ -77,20 +100,21 @@ on, with the reason underneath. The **Data**, **Status**, **Signals** and
 | Night Minimal | idv7lol's own: a thin rev arc over a large speed. Three palettes |
 | Arrowhead Serif | two large arrows at the edges of the display, silver rails, the speed in serif numerals between them |
 | Chicane | a blue bracket for the speed and a red one for the revs; a wide band inside each fills with the value |
-| Red Team | red on black: two six-sided dials with glowing needles, a red dragon over circuit traces in the middle |
 
 Pick one with the setting *Theme*, with the Theme button or on the theme
-page. The last three were made for the cluster of a 2020 7 Series (G11/G12)
+page. The last two were made for the cluster of a 2020 7 Series (G11/G12)
 with US units: mph, miles, degrees F and mpg are written into them, so the
 *Units* setting does not change their scales. Each was drawn after a picture
 its author chose, all of its artwork drawn anew for the theme. Their numbers other than the large speed are in the
 car's plain typeface, the only one the car writes live text in, and the gear
-is the car's own display. **None of them has been seen on a real cluster.**
+is the car's own display. Chicane has been photographed on a real cluster
+once, in Sport (2026-12-05, below); neither has been checked there against
+its drawing.
 
-Their sources are the three files in `themes/`, as idv7lol Studio saves
+Their sources are the two files in `themes/`, as idv7lol Studio saves
 them; open one there to change it, and send the changed file through the
 theme page (it then shows next to the one that came with the app). In the
-app their pictures stay packed, 1.5 MB for all three, and take no room in
+app their pictures stay packed, 0.6 MB for the two, and take no room in
 the app's data folder. A theme you send is unpacked there instead: about
 4 MB for a theme with as many pictures as these.
 
@@ -105,7 +129,17 @@ Deploy*). A `.idv7pkg` the Studio saved (*Build & Deploy*, then *Compile
 theme*) is taken as well. Either way the app checks what arrives the way
 idv7lol does and refuses a theme that does not pass, with the reason.
 
-**With the theme page** (parked):
+**With a USB stick**: copy `.idv7pkg` files to a folder `idv7lol/themes` on
+the stick and plug it in. The app takes them in by itself; nothing on the
+cluster changes until you pick the theme (Theme button, or the Themes tab).
+That is idv7lol's own way. A stick takes compiled themes only: compile in
+the Studio (*Build & Deploy*, then *Compile theme*), or on a PC with
+`node .cache/compiler/compile-theme.cjs my-theme.idv7theme --out <folder>`
+(after a build of this project). Not tried on a car with this app yet.
+
+**With the theme page** (parked). On the one car this was tried on
+(2026-12-05) a phone on the car's hotspot could **not** open the page: the
+head unit does not let the page's port through. Where it does:
 
 1. Press **Theme page**. The tab shows an address, a QR code and a six-digit
    code.
@@ -126,12 +160,6 @@ compiled, and sends nothing anywhere: it has no connection out of the car.
 The compiler runs in the browser that opened the page, not on the head unit,
 and reads only the pictures inside the theme file.
 
-**With a USB stick**: copy `.idv7pkg` files to a folder `idv7lol/themes` on
-the stick and plug it in. That is idv7lol's own way and still works. A stick
-takes compiled themes only: compile in the Studio, or on a PC with
-`node .cache/compiler/compile-theme.cjs my-theme.idv7theme --out <folder>`
-(after a build of this project).
-
 Themes you send stay on the head unit (at most 20) until you remove them with
 the page or with the setting *Theme on show (sent or from USB)*.
 
@@ -141,7 +169,7 @@ the page or with the setting *Theme on show (sent or from USB)*.
 |---|---|---|
 | Show on the cluster | Off | the main switch |
 | Show in | Comfort only | Comfort only, Comfort and Adaptive, Any driving mode |
-| Theme | Night Minimal | the four themes that come with the app; sent themes are picked with the Theme button or the theme page |
+| Theme | Night Minimal | the three themes that come with the app; sent themes are picked with the Theme button or the theme page |
 | Palette | Automatic | Automatic takes the theme's palette for the driving mode; or one fixed palette of the theme |
 | Theme on show (sent or from USB) | Keep | Remove deletes the theme on show from the head unit |
 | Bottom strip | The car's own | or covered by the layout |
@@ -167,41 +195,74 @@ or removing the app gives the cluster back to the car.
 Factory warnings and the car's own tell-tales are the car's. Keep them in
 view; do not cover the bottom strip unless your theme was made for it.
 
+## What a car has shown
+
+Version 0.1.1 on one 2020 7 Series (G12), 2026-12-05, as its driver reported
+it, with two photos of the cluster:
+
+- The app runs, Cluster renderer draws its layout on that cluster, and the
+  mode the app names follows the switch between Comfort, Adaptive and Sport.
+- **After a few minutes the app said *Sport* in every mode.** The cause was
+  found in the code (see [Changes in 0.1.2](#changes-in-012)) and is changed
+  there. Not yet seen gone on the car.
+- **With the car in Sport the cluster flashed** between its own Sport
+  display and the theme, several times a second. It goes with the display,
+  not with the app's reading of the mode: that cluster has a standard
+  display and an **M Sport display**, the layout stays on the standard one
+  and flashes whenever the M Sport one is up. Why that display does not
+  keep a layout is not known; nothing in the app asks for the screen again
+  and again (it waits 1.2 s before it draws, and does not contend for the
+  slot). So a layout must not be asked for there. With *Show in: Comfort
+  only* (the default) 0.1.2 does not ask for it in Sport; with a wider
+  setting it flashes, and the app then takes it down as written above.
+  Neither has been seen on the car yet.
+- One photo, taken in Sport, shows the car's own Sport instruments inside
+  the theme, a black box round the gear and the range, time and temperature
+  twice. A theme made for Comfort is not expected to fit the Sport display;
+  what it looks like in Comfort was not photographed.
+- A phone on the car's hotspot could not open the theme page.
+
 ## What is not verified on a car
 
-Nothing here has run on a car. In particular:
+0.1.2 has not run on a car. In particular:
 
+- whether the two changes above end the false *Sport* and the flashing;
+- whether the render service reports each time the cluster takes the layout
+  off, which is what the five-in-five-seconds rule counts;
+- the moment of the switch from Comfort to Sport: the render service keeps
+  the screen for up to three seconds after the app lets go of it, and
+  whether the M Sport display flashes during those seconds is not known;
+- in which driving modes a given cluster shows its M Sport display;
 - whether the head unit **starts the app by itself** and the layout comes up
   without opening the app (the package asks for it the way the kit's builder
   writes it; if it does not, open the app once after the car starts);
-- what the car **sends for the driving mode** in each mode. The rule uses
-  idv7lol's decoder as it is. If the mode never arrives, the layout stays
-  hidden (the Themes tab says *Hidden: no driving mode yet*); *Show in: Any
-  driving mode* shows it regardless;
-- whether **Cluster renderer** draws the whole panel on a given cluster;
-- how the three themes made for this app look on a real cluster. How the
-  car lays see-through pictures over gauges, the picture needles of Red
-  Team and the speed numerals switched by rule are known from idv7lol's
-  source and its compiler only;
-- whether a phone on the car's **hotspot reaches the theme page**, and the
-  page in a real phone browser (it was driven in a desktop browser at phone
-  width), including compiling a theme file there;
-- whether MGU Store accepts the catalog's `requires` on components from other
-  sources;
+- what the car **sends for the driving mode** in Eco Pro and Sport Plus. If
+  the mode never arrives, the layout stays hidden (the Themes tab says
+  *Hidden: no driving mode yet*); *Show in: Any driving mode* shows it
+  regardless;
+- how the two themes made for this app look on a real cluster next to their
+  drawings: how the car lays see-through pictures over gauges and the speed
+  numerals switched by rule are known from idv7lol's source and its compiler
+  only;
+- taking a theme from a **USB stick**;
+- the theme page in a real phone browser (it was driven in a desktop browser
+  at phone width), including compiling a theme file there;
+- whether MGU Store fetches the components the catalog's `requires` names
+  from other sources;
 - the car's clock as the source of the time zone.
 
 ## Build and test
 
 ```
 npm ci --ignore-scripts --prefix tools/compiler   # once: the two libraries the compiler's build needs
-node --test tests/*.test.cjs      # 66 tests; the package and compiler tests need a build
+node --test tests/*.test.cjs      # 76 tests; the package and compiler tests need a build
 node tools/check-node8.cjs        # the app's modules and four passes under Node 8.16.2
-python tools/build.py             # dist/my_cluster@0.1.1.tgz, without BMW's SDK
+python tools/build.py             # dist/my_cluster@0.1.2.tgz, without BMW's SDK
 node tools/preview.cjs            # simulated pictures of the app's page (preview/)
 node tools/demo.cjs               # the theme page on this PC, to look at in a browser
 node .cache/compiler/compile-theme.cjs <theme.idv7theme> --out <folder>   # compile a theme file on this PC
 node tools/check-package.cjs <file.idv7pkg>   # would the app take this compiled theme?
-python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.1.1
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.1.2
 ```
 
 `tools/build.py` fetches the app kit from idv7lol's repository at one fixed
@@ -219,7 +280,7 @@ idv7lol's own lock file names, pinned in `tools/compiler/package-lock.json`
 and installed without install scripts. Neither the compiler's source nor
 those libraries are kept in this repository.
 
-With the same compiler the build makes the three themes in `themes/` into
+With the same compiler the build makes the two themes in `themes/` into
 the form the app draws: each is compiled, put through the check a theme
 sent to the app goes through, and written as a theme module and one file of
 packed pictures (`tools/builtin-themes.cjs`; `apps/my_cluster/pictures.js`
@@ -228,7 +289,7 @@ the build.
 
 ## Licence
 
-GPL-3.0-or-later, as idv7lol. The three theme files in `themes/` are under
+GPL-3.0-or-later, as idv7lol. The two theme files in `themes/` are under
 CC BY 4.0, as each file says. See `LICENSE`, `NOTICE.md` and
 `apps/my_cluster/NOTICE` (which goes into the package). Not affiliated with,
 endorsed by or supported by BMW AG or by the idv7lol project.

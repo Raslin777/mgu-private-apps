@@ -71,6 +71,7 @@ mgu.run({
         failed: st.failed,
         shown: st.shown,
         hold: vehicle.hold(),
+        held: st.held,
         demo: vs.demo,
         theme: core.current().theme.name,
         palette: st.palette,

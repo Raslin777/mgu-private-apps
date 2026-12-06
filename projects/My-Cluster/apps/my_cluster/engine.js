@@ -19,6 +19,12 @@
  *
  * Nothing here writes to the vehicle. The client (cluster_render_client.js)
  * replays layers by itself after a reconnect.
+ *
+ * Changed for My Cluster 0.1.2 on 2026-12-05 (from idv7lol 0.2.34): the flap guard. When the
+ * cluster takes the layout off the screen several times within seconds while the app still wants
+ * it up, the layout comes down and stays down for a while instead of going up again and again;
+ * when it flashes again at the next try, it stays down until the driving mode changes
+ * (FLAP_COUNT below, _targetSeen, heldFor, release, _retry, and two lines of tick).
  */
 const {
   layoutLine,
@@ -43,6 +49,21 @@ const ANGLE_EPS = 0.05;
 // Wanted this long without a break before the layout goes up: services come up one by one at
 // start, and a layout put up at the first moment went up and down (another cluster project, on cars).
 const SETTLE_MS = 1200;
+// My Cluster 0.1.2, the flap guard. When the cluster takes the layout off the screen FLAP_COUNT
+// times within FLAP_WINDOW_MS while the app still wants it up, the layout comes down and stays
+// down for FLAP_HOLD_MS, or until release() (the driving mode changed, another theme, Show).
+// Seen on a G12 with the layout up in Sport: the cluster went between its own Sport display and
+// the layout several times a second. Faster than the renderer's own steps (it asks for the slot
+// again 1.5 s after a show it cannot confirm), so those never count as flapping.
+// The owner of that car then found what it goes with: the cluster's M Sport display. On the
+// standard display the layout stays; on the M Sport one it flashes for as long as it is asked
+// for. So the first hold ends by itself (a passing cause is tried again), and when the layout
+// flashes again within FLAP_CALM_MS of that try, it stays down until release(): another try in
+// the same driving mode would only flash again.
+const FLAP_COUNT = 5;
+const FLAP_WINDOW_MS = 5000;
+const FLAP_HOLD_MS = 300000;
+const FLAP_CALM_MS = 60000;
 // A flashing alert's blink: this long shown, this long hidden (the Studio's alertRenderer too).
 const ALERT_FLASH_MS = 250;
 const LIVE_GRACE_MS = 1500;
@@ -255,6 +276,13 @@ class ClusterEngine {
     this.settleMs = opts.settleMs || 0;
     this.wantSince = null;
     this.lastHold = null;
+    // the flap guard (FLAP_COUNT above)
+    this.flapHoldMs = opts.flapHoldMs === undefined ? FLAP_HOLD_MS : opts.flapHoldMs;
+    this.targetShown = false; // the renderer's last word: the panel is on the screen
+    this.offAt = []; // when the cluster took the layout off the screen
+    this.heldUntil = 0; // the guard keeps the layout down until then (0: not held; Infinity: until release())
+    this.trips = 0; // times the guard took the layout down since the last release()
+    this.retriedAt = 0; // when a hold last ended by itself
     this.alertNow = null; // the alert that shows (CompiledAlert), worked out in _update
     this.alertShown = false;
     this.now = opts.now || (() => Date.now());
@@ -284,6 +312,7 @@ class ClusterEngine {
       // Each change in the log, so what the cluster did (a speech dialog, a guard, a lock) shows.
       if (text !== this.targetState) this.log.info('target ' + name + ': ' + text);
       this.targetState = text;
+      this._targetSeen(state);
     });
     this.cr.on('layer', (ref, state, reason) => {
       this.layerStates[ref] = state + (reason ? ' ' + reason : '');
@@ -333,6 +362,66 @@ class ClusterEngine {
   rebuild() {
     this.failed = null;
     this._swap(this.theme, null);
+  }
+
+  /**
+   * The flap guard's eye. The renderer names the panel's state at each change (cluster-render
+   * PROTOCOL.md "Service to client"). From 'shown' to another state while the layout is up means
+   * the cluster put something else on the screen; 'lingering' and 'idle' follow a take-down of
+   * our own and do not count.
+   */
+  _targetSeen(state) {
+    const was = this.targetShown;
+    this.targetShown = state === 'shown';
+    if (!was || this.targetShown || !this.shown) return;
+    if (state === 'lingering' || state === 'idle') return;
+    const now = this.now();
+    this.offAt = this.offAt.filter((t) => now - t < FLAP_WINDOW_MS);
+    this.offAt.push(now);
+    if (this.heldUntil || this.offAt.length < FLAP_COUNT) return;
+    // a layout that stayed up for a while after the last try starts counting anew
+    if (this.trips && now - this.retriedAt > FLAP_CALM_MS) this.trips = 0;
+    this.trips++;
+    const again = this.trips > 1;
+    this.heldUntil = again ? Infinity : now + this.flapHoldMs;
+    this.log.warn(
+      'the cluster took the layout off the screen ' +
+        this.offAt.length +
+        ' times in ' +
+        FLAP_WINDOW_MS / 1000 +
+        ' s (last: ' +
+        state +
+        (again
+          ? '), again after a second try: the layout stays down until the driving mode changes'
+          : '): the layout stays down for ' +
+            Math.round(this.flapHoldMs / 1000) +
+            ' s, or until the driving mode changes'),
+    );
+  }
+
+  /**
+   * Milliseconds the flap guard still keeps the layout down. 0: it does not. -1: until release()
+   * (it flashed again at the second try).
+   */
+  heldFor() {
+    if (!this.heldUntil) return 0;
+    return this.heldUntil === Infinity ? -1 : Math.max(0, this.heldUntil - this.now());
+  }
+
+  /** End the flap guard's hold for good: something changed (the driving mode, the theme, Show). */
+  release() {
+    if (this.heldUntil) this.log.info('layout: tried again (the hold after flashing has ended)');
+    this.heldUntil = 0;
+    this.offAt = [];
+    this.trips = 0;
+  }
+
+  /** The first hold is over: one more try. The count stays, so flashing again holds it for good. */
+  _retry() {
+    this.log.info('layout: tried again (the hold after flashing has ended)');
+    this.heldUntil = 0;
+    this.offAt = [];
+    this.retriedAt = this.now();
   }
 
   /**
@@ -386,6 +475,7 @@ class ClusterEngine {
       palette: this.paletteId(),
       theme: this.theme.id,
       failed: this.failed === this.theme,
+      held: this.heldFor(),
       messages: this.messages,
       map: this.mapStatus(),
       textLayers: this.pieces.filter((p) => p.text && p.ref).length,
@@ -900,6 +990,10 @@ class ClusterEngine {
         );
     }
     if (hold === 'drop' || (hold === 'wait' && !this.shown)) want = false;
+    if (this.heldUntil) {
+      if (now < this.heldUntil) want = false;
+      else this._retry();
+    }
     if (!want) this.wantSince = null;
     else if (!this.shown) {
       if (this.wantSince === null) this.wantSince = now;
@@ -1577,6 +1671,10 @@ module.exports = {
   parseColor,
   LIVE_GRACE_MS,
   SETTLE_MS,
+  FLAP_COUNT,
+  FLAP_WINDOW_MS,
+  FLAP_HOLD_MS,
+  FLAP_CALM_MS,
   STRIP_Y,
   STALE_MS: conditions.STALE_MS,
 };

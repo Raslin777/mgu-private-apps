@@ -72,7 +72,7 @@ test('it holds the current source, the licences and the notice', { skip }, () =>
     assert.ok(icon.equals(fs.readFileSync(path.join(app, 'icon.png'))), 'the app\'s own icon');
 });
 
-test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the store and every theme but the four that come with it', { skip }, () => {
+test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the store and every theme but the three that come with it', { skip }, () => {
     const files = unpack();
     const names = [...files.keys()];
     assert.ok(!names.some(name => /node_modules/.test(name)), 'no SDK');
@@ -87,13 +87,12 @@ test('it leaves out BMW\'s SDK, the kit\'s word lists for its other apps, the st
     assert.deepEqual(names.filter(name => /javascript\/theme_/.test(name)).sort(), [
         'package/javascript/theme_g12_arrowhead_serif.js', 'package/javascript/theme_g12_arrowhead_serif.wad',
         'package/javascript/theme_g12_chicane.js', 'package/javascript/theme_g12_chicane.wad',
-        'package/javascript/theme_g12_red_team.js', 'package/javascript/theme_g12_red_team.wad',
         'package/javascript/theme_idv7lol_night_minimal.js'
     ]);
     assert.ok(!names.some(name => /\.(idv7theme|idv7pkg|pem|key|exe|bin)$/i.test(name)), 'no theme file, key or program');
-    // the list of themes names those four and no other, and the Theme setting offers the same four
+    // the list of themes names those three and no other, and the Theme setting offers the same three
     const listed = require(path.join(app, 'themes_index')).themes.map(t => t.id);
-    assert.deepEqual(listed, ['idv7lol-night-minimal', 'g12-arrowhead-serif', 'g12-chicane', 'g12-red-team']);
+    assert.deepEqual(listed, ['idv7lol-night-minimal', 'g12-arrowhead-serif', 'g12-chicane']);
     assert.deepEqual(spec.settings.filter(s => s.key === 'clusterTheme')[0].options.map(o => o[0]), listed);
     const index = files.get('package/javascript/themes_index.js');
     assert.ok(index.equals(fs.readFileSync(path.join(app, 'themes_index.js'))));
@@ -124,7 +123,7 @@ test('each theme made for this app is the theme the theme page would take from i
     const { ThemeLibrary } = require(path.join(dir, 'usb_themes'));
     const index = require(path.join(dir, 'themes_index'));
     const own = index.themes.filter(entry => entry.pictures);
-    assert.deepEqual(own.map(entry => entry.name), ['Arrowhead Serif', 'Chicane', 'Red Team']);
+    assert.deepEqual(own.map(entry => entry.name), ['Arrowhead Serif', 'Chicane']);
     assert.deepEqual(fs.readdirSync(path.join(root, 'themes')).sort(), own.map(entry => entry.id + '.idv7theme').sort(), 'their sources, and nothing else, are in themes/');
     const compiler = require(compileTool);
     const data = tempDir('sent');
@@ -155,9 +154,9 @@ test('each theme made for this app is the theme the theme page would take from i
         assert.throws(() => loaded.picture('images/none.rgba'), /no picture/);
         assert.throws(() => loaded.picture('constructor'), /no picture/);
     }
-    // packed, the three take a fraction of the room their pixels would take in the data folder
+    // packed, the two take a fraction of the room their pixels would take in the data folder
     const packed = own.reduce((sum, entry) => sum + fs.statSync(path.join(dir, entry.pictures)).size, 0);
-    assert.ok(packed < 1600 * 1024, 'under 1.6 MiB of pictures for the three');
+    assert.ok(packed < 1600 * 1024, 'under 1.6 MiB of pictures for the two');
 });
 
 test('each theme that comes with the app goes on the cluster with all its layers and every picture', { skip }, t => {

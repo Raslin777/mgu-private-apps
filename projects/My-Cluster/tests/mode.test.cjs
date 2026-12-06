@@ -50,7 +50,7 @@ test('names for the page', () => {
 });
 
 test('what the car sends for the mode reads as the catalog value the rule uses', () => {
-    // the decoder is idv7lol's, unchanged: these are the values the rule depends on
+    // the table is idv7lol's: these are the values the rule depends on
     assert.equal(driveModeOf({ actualValueModeDrivingExperience: 'COMFORT' }), 'COMFORT');
     assert.equal(driveModeOf({ actualValueModeDrivingExperience: 'COMFORT_PLUS' }), 'COMFORT');
     assert.equal(driveModeOf({ actualValueModeDrivingExperience: 'SPORT_DYNAMIC' }), 'SPORT');
@@ -59,4 +59,31 @@ test('what the car sends for the mode reads as the catalog value the rule uses',
     assert.equal(driveModeOf({ actualValueModeDrivingExperience: 4 }), 'COMFORT');
     assert.equal(driveModeOf({ actualValueModeDrivingExperience: 1 }), 'SPORT');
     assert.equal(driveModeOf({ actualValueModeDrivingExperience: 0 }), null);
+});
+
+test('only the mode member names a mode: the sport display does not read as Sport', () => {
+    // The sport display's payload as the car sends it: acceleration and boost, no driving mode.
+    // Two of its member names have "Sport" in them, which up to 0.1.1 was taken for the mode.
+    const sportDisplay = {
+        displayLateralAcceleration: 2047, displayLongitudinalAcceleration: 2047, displayMaximumValueBoostPressure: 140,
+        displayBoostPressure: 20, displaySportTempEMachine: 255, displaySportRpmEMachineMax: 4095, reasonDegradationPowertrain: 'KEINE'
+    };
+    assert.equal(driveModeOf(sportDisplay), null);
+    assert.equal(driveModeOf({}), null);
+    assert.equal(driveModeOf({ displayModeDrivingExperience: 'SPORT_DYNAMIC' }), null, 'the list on the cluster is not the mode');
+    assert.equal(driveModeOf(null), null);
+    assert.equal(driveModeOf(undefined), null);
+    assert.equal(driveModeOf(['SPORT']), null);
+    assert.equal(driveModeOf({ actualValueModeDrivingExperience: { name: 'SPORT_DYNAMIC' } }), null);
+    assert.equal(driveModeOf({ actualValueModeDrivingExperience: 63 }), null, 'no value');
+    assert.equal(driveModeOf({ actualValueModeDrivingExperience: 'INITIALISIERUNG' }), null);
+});
+
+test('the value by itself still reads, by name, number or another spelling', () => {
+    assert.equal(driveModeOf('COMFORT'), 'COMFORT');
+    assert.equal(driveModeOf('comfort_plus'), 'COMFORT');
+    assert.equal(driveModeOf(10), 'ADAPTIVE');
+    assert.equal(driveModeOf('SPORT_PLUS'), 'SPORT_PLUS');
+    assert.equal(driveModeOf({ actualValueModeDrivingExperience: 'XTRABOOST' }), 'SPORT');
+    assert.equal(driveModeOf(99), null);
 });

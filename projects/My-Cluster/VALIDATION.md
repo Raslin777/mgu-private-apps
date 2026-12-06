@@ -1,27 +1,32 @@
-# Validation: My Cluster 0.1.1
+# Validation: My Cluster 0.1.2
 
-**Nothing here has run on a car.** Everything below was checked on a PC,
-against stand-ins for the car's signals, for the render service and for the
-kit's start-up. The stand-ins can only be as right as the reading of the
-code they stand in for.
+**0.1.2 has not run on a car.** Version 0.1.1 ran on one car on 2026-12-05;
+what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
+else below was checked on a PC, against stand-ins for the car's signals, for
+the render service and for the kit's start-up. The stand-ins can only be as
+right as the reading of the code they stand in for: the false *Sport* of
+0.1.1 passed every test of 0.1.1, because the stand-in car never sent its
+sport display.
 
 ## Checked on a PC
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 66 tests pass |
+| `node --test tests/*.test.cjs` | 76 tests pass |
 | `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all 21 app modules compile; the theme page pass, the core pass, the page pass and the built-in themes pass succeed |
-| `python tools/build.py` | `my_cluster@0.1.1.tgz`, 2.7 MB packed, about 4.8 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words |
+| `python tools/build.py` | `my_cluster@0.1.2.tgz`, 1.8 MB packed, about 3.8 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words |
 | `node tools/preview.cjs` | the built app's entry file starts on stand-ins and draws its eight screens |
 
 What the tests cover:
 
-- **The driving-mode rule** (`mode.js`, 7 tests): Comfort only shows in
+- **The driving-mode rule** (`mode.js`, 9 tests): Comfort only shows in
   Comfort and nowhere else; a car that has not named its mode is in no mode;
   *Comfort and Adaptive* adds Adaptive only; *Any driving mode* shows always;
-  an unknown setting counts as Comfort only; idv7lol's decoder gives the
-  values the rule uses.
-- **The core** (`core.js`, 18 tests): off by default; with Show on the
+  an unknown setting counts as Comfort only; the decoder gives the values
+  the rule uses; a message that is not the driving-mode message names no
+  mode, the sport display with "Sport" in its field names included; a bare
+  value is still read.
+- **The core** (`core.js`, 24 tests): off by default; with Show on the
   layout goes up in Comfort, down in Sport, Sport Plus, Eco Pro and Adaptive
   and up again in Comfort; the setting widens it; the kit's *Stop all* takes
   it down; the bottom strip is left to the car by default; the clock follows
@@ -30,7 +35,15 @@ What the tests cover:
   reason, as are a file that is no package, one that is too large and one
   that is cut off; nothing changes while the car moves; a whole theme over
   HTTP through the real page code; a theme whose files are not there leaves
-  the theme on show as it is.
+  the theme on show as it is; a cluster that takes the layout off five times
+  in five seconds gets it taken down and held, while a single take-off, the
+  renderer's own lingering and take-offs spread over a longer time do not
+  count; the hold ends by itself, with a change of the driving mode, with
+  Show and with a picked theme; a layout that flashes again at the try
+  after the hold stays down, ten minutes on too, until the driving mode
+  changes; one that stayed up for a minute after that try starts counting
+  anew; no Red Team comes with the app, and one the driver sends is listed
+  and chosen like any other.
 - **The picture file** (`pictures.js`, 3 tests): the pictures of a theme
   that comes with the app go into one file and come out as they went in,
   each on its own; a name that is no picture is refused; a file that is
@@ -54,19 +67,21 @@ What the tests cover:
   pictures inside the file are read and the file calls nowhere; a browser
   without gzip of its own still sends a file the car inflates; the file
   names its sources and licences.
-- **The engine unit** (`vehicle.js`, 4 tests): by default no diagnostic link
+- **The engine unit** (`vehicle.js`, 5 tests): by default no diagnostic link
   is opened and nothing is asked; with the setting on it is asked, read
   only; switching it off stops it; the driving mode the car names reaches
-  the app.
-- **The page** (`page.js`, 6 tests): the tabs; what the status says in each
-  state; the Theme page tab off and on; the Themes tab.
+  the app; the sport display never changes the driving mode, in Comfort for
+  five minutes of its messages, and its boost value still arrives.
+- **The page** (`page.js`, 7 tests): the tabs; what the status says in each
+  state, *Held off after flashing* included; the Theme page tab off and on;
+  the Themes tab.
 - **The package** (8 tests): it is this app and version; it starts with the
   head unit and asks for no internet; it holds the current source, the
   licences and the notice; it leaves out the SDK, the kit's translation
   tables and dictionary of log words, the store and every theme but the
-  four that come with it; each of the three themes made for this app is,
+  three that come with it; each of the two themes made for this app is,
   layer for layer and picture for picture, what the theme page would take
-  from its file in `themes/`; each of the four goes on the cluster of the
+  from its file in `themes/`; each of the three goes on the cluster of the
   stand-in car with all its layers, the engine takes every picture from the
   theme's picture file, nothing is logged as wrong and nothing is written
   to the data folder; it holds the compiler for the theme page, made by the
@@ -76,21 +91,36 @@ What the tests cover:
 No test reaches the network beyond this PC's own loopback address, and none
 reaches a car.
 
-## The three themes made for this app
+## The two themes made for this app
 
-- Each compiles with idv7lol's compiler with no error and no warning (38,
-  48 and 47 layers), and the build stops if one does not.
-- Two of them are byte for byte the files idv7lol Studio 0.2.0-beta.7
-  saved. The third, Red Team, is the Studio's file with one picture layer
-  pointed at another picture inside the same file, and two pictures that
-  no layer uses taken out.
-- Under Node 8.16.2 each of the four themes is started from the built app's
-  own files and put on the stand-in cluster in Comfort; the 70 picture
-  layers of the three unpack to 12.8 MiB of pixels, each at the size its
+- Each compiles with idv7lol's compiler with no error and no warning (38
+  and 48 layers), and the build stops if one does not.
+- Both are byte for byte the files idv7lol Studio 0.2.0-beta.7 saved.
+- Under Node 8.16.2 each of the three themes is started from the built app's
+  own files and put on the stand-in cluster in Comfort; the 46 picture
+  layers of the two unpack to 8.5 MiB of pixels, each at the size its
   layer needs.
-- **Not seen:** any of them on a real cluster, or in the Studio's own
-  preview as built here. The stand-in for the render service counts calls;
-  it draws nothing.
+- **Seen:** Chicane on a real cluster, in one photo taken with the car in
+  Sport (below). **Not seen:** either of them in Comfort next to its
+  drawing, or in the Studio's own preview as built here. The stand-in for
+  the render service counts calls; it draws nothing.
+- Version 0.1.1 brought a third, Red Team, as a changed copy of its
+  author's file. Its author wants it as made, so it is not in this
+  repository or in the package since 0.1.2.
+
+## Seen on a car (version 0.1.1)
+
+One 2020 7 Series (G12), 2026-12-05, as its driver reported it, with two
+photos of the cluster. Nobody read the app's log or its Status tab.
+
+| Seen | What follows |
+|---|---|
+| The app runs and its layout is on the cluster | Cluster renderer draws the whole panel on this cluster |
+| The mode the app names follows the switch between Comfort, Adaptive and Sport | the car's driving-mode message arrives and is read |
+| Left alone for a few minutes, the app names *Sport* in every mode, and goes back to it after each switch | cause found in the code: with no mode message for 60 s, 0.1.1 asked the sport display for the mode and read "Sport" out of the names of its fields. Changed in 0.1.2 (`signals.js`, `vehicle.js`); **not yet seen gone on the car** |
+| With the car in Sport the cluster flashes between its own Sport display and the theme, several times a second. The driver, later: the cluster has a standard display and an M Sport display; the layout stays on the standard one and flashes whenever the M Sport one is up | the flashing goes with the **M Sport display**, not with the app's reading of the mode. Why that display does not keep a layout is not known: the app waits 1.2 s before it draws and does not contend for the slot, so it is the cluster's doing. What *Show in* was set to is not known; for the layout to be asked for in Sport it cannot have been *Comfort only*. 0.1.2: nothing but the driving-mode message names the mode, so *Comfort only* asks for no layout in Sport; and a layout the cluster takes off five times in five seconds is taken down for five minutes, then, if it flashes again at the next try, until the driving mode changes (`engine.js`). Whether the render service reports each of those take-offs is not known |
+| Photo in Sport: the car's own Sport instruments inside the theme, a black box round the gear, range, time and temperature twice | a theme made for Comfort over the Sport display. Comfort was not photographed |
+| A phone on the car's hotspot cannot open the theme page | the head unit does not let the page's port through. A USB stick is the other way in; not tried |
 
 ## Tried in a browser on the PC
 
@@ -133,36 +163,40 @@ That is one browser engine on a PC. No phone was used.
 | Question | What happens if the answer is no |
 |---|---|
 | Does the head unit start the app by itself (`mguAppStartType: autostart`)? | the layout comes up only after the app was opened once since the car started |
-| Does the car send its driving mode the way idv7lol's decoder expects, in every mode? | the layout stays hidden and the Themes tab says *Hidden: no driving mode yet*; *Show in: Any driving mode* shows it regardless |
-| Does Cluster renderer draw the whole panel on this cluster? | the Themes tab says *Renderer not connected* or *Layout failed*; the factory cluster stays |
+| Does 0.1.2 keep the mode it was told, however long the car stays in it? | the Themes tab says *Hidden: the car is in Sport* in Comfort again: note the *Drive mode* line of the Status tab |
+| Is the switch from Comfort to Sport clean (the render service keeps the screen for up to 3 s after the app lets go)? | a few seconds of flashing at each switch into Sport: note how long |
+| Does the flashing in Sport stop? Does the render service report each time the cluster takes the layout off? | the layout flashes as before and the Themes tab never says *Held off after flashing*: switch Show off in Sport and note the *panel* line of the Status tab |
+| Does the car send its driving mode the way the decoder expects in Eco Pro and Sport Plus? | the layout stays hidden and the Themes tab says *Hidden: no driving mode yet*; *Show in: Any driving mode* shows it regardless |
 | Does leaving the bottom strip to the car look right with a given theme? | set *Bottom strip* to *Covered by the layout* |
-| Do the three themes made for this app look on the cluster as they were drawn (see-through pictures over gauges, Red Team's needles, the speed numerals)? | choose Night Minimal, or change the theme's file in `themes/` with idv7lol Studio and send it through the theme page |
+| Do the two themes made for this app look on the cluster as they were drawn (see-through pictures over gauges, the speed numerals)? | choose Night Minimal, or change the theme's file in `themes/` with idv7lol Studio and send it through the theme page |
 | Does unpacking a theme's pictures hold up the head unit when the theme is chosen (about 4 MB a theme, a few ms on a PC)? | the layout comes up a moment later; Night Minimal has no pictures |
-| Does a phone on the car's hotspot reach the theme page? | use a USB stick (`idv7lol/themes`) |
-| Does the page work in a phone's browser? | it was driven in a desktop browser at phone width, not on a phone |
+| Does the app take a theme from a USB stick (`idv7lol/themes`)? | no other way in is known to work on the car that was tried: its head unit does not let a phone reach the theme page |
+| Does the page work in a phone's browser, where a phone can reach it? | it was driven in a desktop browser at phone width, not on a phone |
 | Does a phone's browser compile a theme file (Safari on an iPhone, Chrome on Android)? | send the compiled theme instead: the `.idv7pkg` from the Studio (*Build & Deploy*, *Compile theme*) or from `compile-theme.cjs` on a PC |
-| Does MGU Store accept `requires` on `cluster-render` and `mgu-deploy` from other sources? | install Cluster renderer first, by hand |
+| Does MGU Store fetch `cluster-render` and `mgu-deploy` from other sources when the catalog's `requires` names them? | install Cluster renderer first, by hand |
 | Does the car's clock give the right time zone? | set *Time zone* to *Fixed offset* |
 | How much room do sent themes take on the head unit? | the app allows itself 50 MB and at most 20 themes |
 
-## First run on a car
+## Next run on a car
 
-1. Parked. Install Cluster renderer, then My Cluster.
-2. If idv7lol is installed, switch its Show off.
-3. Open My Cluster. Settings: *Show on the cluster* On. Leave *Show in* on
-   *Comfort only*.
-4. In Comfort the cluster should change to Night Minimal and the Themes tab
-   should say *On the cluster*. Then choose Arrowhead Serif, Chicane and Red
-   Team in turn (setting *Theme*) and look at each. If it says *Hidden: no driving mode yet*, the
-   car's driving mode is not arriving: note what the Status tab's *Drive
-   mode* line says.
-5. Switch to Sport: the factory cluster should come back within a second or
-   two, and the tab should say *Hidden: the car is in Sport*. Back to
-   Comfort: the layout should return.
-6. Press **Theme page**, join the hotspot with a phone, open the address,
-   send one theme file (`.idv7theme` or `.idv7pkg`), pick it. Press **Theme
-   page** again to switch it off.
-7. Switch the car off and on again without opening the app: does the layout
+1. Parked. Install My Cluster 0.1.2 over 0.1.1 (Cluster renderer is on the
+   car already). If idv7lol is installed, its Show stays off.
+2. Settings: *Show on the cluster* On, *Show in* on *Comfort only*.
+3. In Comfort the cluster should show the chosen theme and the Themes tab
+   should say *On the cluster*. **Leave the car in Comfort for five
+   minutes.** The layout should stay; the *Drive mode* line of the Status
+   tab should go on saying Comfort.
+4. Switch to Sport: the M Sport display should come up and stay, and the
+   tab should say *Hidden: the car is in Sport*. Does it flash in the first
+   seconds after the switch? Back to Comfort: the layout should return.
+5. If it still flashes in any mode: note what the Themes tab says (*Held off
+   after flashing* or not) and the *Drive mode* and *panel* lines of the
+   Status tab, then switch Show off.
+6. In Comfort, a photo of each theme: is there a black box round the gear,
+   is anything shown twice?
+7. A USB stick with a compiled theme in `idv7lol/themes`: does the theme
+   appear in the app's list? Pick it.
+8. Switch the car off and on again without opening the app: does the layout
    come up in Comfort by itself?
-8. Settings: *Show on the cluster* Off gives the cluster back to the car at
+9. Settings: *Show on the cluster* Off gives the cluster back to the car at
    any time.

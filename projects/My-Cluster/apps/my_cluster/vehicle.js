@@ -20,6 +20,11 @@
  * boost and fuel percentage only while the setting "Boost and fuel % from the engine unit" is on.
  * It is off by default: nothing is then sent over the diagnostic link, the fuel gauge uses the
  * cluster's litres over the tank size and boost shows only where the car sends it by itself.
+ *
+ * Changed for My Cluster 0.1.2 on 2026-12-05: the driving mode comes from the field that names
+ * it (FES statusFESVehicleDynamicSwitchHMI; M Drive on an M car) and from nowhere else. idv7lol
+ * 0.2.34 also asked the sport display for it when the mode had not changed for a minute; that
+ * display names no mode, and the answer was always Sport.
  */
 const fs = require('fs');
 const path = require('path');
@@ -296,7 +301,6 @@ function startVehicle(ctx, opts) {
     raw[field] = JSON.stringify(v).slice(0, 160);
   };
   let carUnits = null; // the board computer's units, once the car has named them (signals.js carUnitsOf)
-  let modeFallbackSince = Date.now();
   // An M car names its mode in M Drive (the engine mode of M Setup); once it has, the driving
   // experience switch (FES), which stays on COMFORT there, no longer sets the mode.
   let mDriveMode = false;
@@ -421,21 +425,18 @@ function startVehicle(ctx, opts) {
       statusFESVehicleDynamicSwitchHMI: (v) => {
         seen('statusFESVehicleDynamicSwitchHMI', v);
         const m = mDriveMode ? null : driveModeOf(v);
-        if (m) {
-          store.set('drive.mode', m);
-          modeFallbackSince = Date.now() + 60000;
-        }
+        if (m) store.set('drive.mode', m);
       },
+      // The sport display: acceleration and boost. It names no driving mode. Up to My Cluster
+      // 0.1.1 (and in idv7lol 0.2.34) it was asked for one whenever the mode had not changed
+      // for a minute, and always answered SPORT (signals.js driveModeOf), so the mode fell back
+      // to Sport a minute after every change, in a car that was in Comfort too (seen on a G12).
       statusSwitchDriveDynamicSport2: (v) => {
         seen('statusSwitchDriveDynamicSport2', v);
         const b = boostOf(v && v.displayBoostPressure);
         if (b !== null) {
           boostSportAt = Date.now();
           store.set('engine.boost', b);
-        }
-        if (!mDriveMode && Date.now() > modeFallbackSince) {
-          const m = driveModeOf(v);
-          if (m) store.set('drive.mode', m);
         }
       },
     },

@@ -3,6 +3,10 @@
  * signals.js - the signal store keyed by catalog id, and the decoders that
  * turn BMW enum payloads into the catalog's values. No dependency on the
  * kit, so it can be unit-tested on a desktop.
+ *
+ * Changed for My Cluster 0.1.2 on 2026-12-05 (from idv7lol 0.2.34): driveModeOf reads the
+ * driving mode from the mode's own member only and no longer searches a whole payload for a
+ * mode word (it says why).
  */
 class SignalStore {
   constructor() {
@@ -89,18 +93,27 @@ const DRIVE_MODES = [
   [/COMFORT|NORMAL|BASIS|BASE/i, 'COMFORT'],
 ];
 
+/**
+ * The driving mode in a payload of FES.statusFESVehicleDynamicSwitchHMI (its member
+ * actualValueModeDrivingExperience), or of that value by itself: the catalog's name or number.
+ * null for anything else.
+ *
+ * My Cluster 0.1.2: only that member is read. Before, a payload without it was searched as text
+ * for a mode word, and the sport display's payload (acceleration and boost: no mode in it) has
+ * "Sport" in two of its member names, so it read as SPORT whatever mode the car was in.
+ */
 function driveModeOf(raw) {
-  const v =
-    raw && typeof raw === 'object' && raw.actualValueModeDrivingExperience !== undefined
-      ? raw.actualValueModeDrivingExperience
-      : raw;
-  if (typeof v === 'number' || typeof v === 'string') {
-    const key = typeof v === 'string' ? v.toUpperCase() : v;
-    if (Object.prototype.hasOwnProperty.call(MODE_BY_KEY, key)) return MODE_BY_KEY[key];
-    if (typeof v === 'number') return null;
+  let v = raw;
+  if (raw && typeof raw === 'object') {
+    if (raw.actualValueModeDrivingExperience === undefined) return null;
+    v = raw.actualValueModeDrivingExperience;
   }
-  const text = typeof v === 'string' ? v : JSON.stringify(v || '');
-  for (const [re, mode] of DRIVE_MODES) if (re.test(text)) return mode;
+  if (typeof v === 'number')
+    return Object.prototype.hasOwnProperty.call(MODE_BY_KEY, v) ? MODE_BY_KEY[v] : null;
+  if (typeof v !== 'string') return null;
+  const key = v.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(MODE_BY_KEY, key)) return MODE_BY_KEY[key];
+  for (const [re, mode] of DRIVE_MODES) if (re.test(v)) return mode;
   return null;
 }
 

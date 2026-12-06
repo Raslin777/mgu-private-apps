@@ -54,6 +54,23 @@ test('on the cluster it names the mode, and the older states keep their order', 
     assert.equal(page.stateOf(Object.assign({}, up, { shown: false, mode: mode(true, '', 'Comfort') })).label, 'Waiting for car data');
 });
 
+test('the status says when the layout is held down after flashing, and for how long', () => {
+    const held = page.stateOf(Object.assign({}, up, { shown: false, held: 250000, mode: mode(true, '', 'Sport') }));
+    assert.equal(held.label, 'Held off after flashing');
+    assert.equal(held.tone, 'bad');
+    assert.match(held.detail, /Tried again in 5 min, or when the driving mode changes/);
+    assert.match(page.stateOf(Object.assign({}, up, { shown: false, held: 1, mode: mode(true, '', 'Sport') })).detail, /in 1 min/);
+    // it flashed again at the second try: down until the driving mode changes
+    const open = page.stateOf(Object.assign({}, up, { shown: false, held: -1, mode: mode(true, '', 'Sport') }));
+    assert.equal(open.label, 'Held off after flashing');
+    assert.match(open.detail, /stays down in this driving mode \(Sport\)/);
+    assert.match(open.detail, /Tried again when the driving mode changes, or with Show or another theme/);
+    assert.doesNotMatch(open.detail, /min/);
+    // a mode that hides the layout is the reason told first; no hold, no such line
+    assert.equal(page.stateOf(Object.assign({}, up, { shown: false, held: 250000, mode: mode(false, 'mode', 'Sport') })).label, 'Hidden: the car is in Sport');
+    assert.equal(page.stateOf(Object.assign({}, up, { held: 0, mode: mode(true, '', 'Comfort') })).label, 'On the cluster');
+});
+
 test('the Theme page tab, off: how to switch it on and what it is for', () => {
     const { cv, seen } = canvas();
     page.uploadPage(cv, colours, { format: page.ascii, on: false, qr: null, address: '', code: '', paired: false,

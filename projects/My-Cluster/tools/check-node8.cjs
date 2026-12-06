@@ -116,7 +116,7 @@ async function pagePass() {
 }
 
 // The themes that come with the app, from the built app's own files: each one chosen, started
-// and put on the cluster in Comfort on the tests' stand-ins, and every picture of the three
+// and put on the cluster in Comfort on the tests' stand-ins, and every picture of the two
 // that carry pictures unpacked from its picture file (pictures.js) at the size its layer needs.
 async function builtInPass() {
     const stage = path.join(__dirname, '..', '.cache', 'idv7lol', 'dist', 'my_cluster', 'source', 'javascript');
@@ -124,7 +124,7 @@ async function builtInPass() {
     const fakes = require(path.join(__dirname, '..', 'tests', 'fakes.cjs'));
     const built = require(path.join(stage, 'core'));
     const index = require(path.join(stage, 'themes_index'));
-    assert.strictEqual(index.themes.filter(entry => entry.pictures).length, 3);
+    assert.strictEqual(index.themes.filter(entry => entry.pictures).length, 2);
     let pictures = 0;
     let bytes = 0;
     let slowest = 0;
@@ -136,7 +136,7 @@ async function builtInPass() {
         let now = 1000000;
         const started = Date.now();
         const core = built.makeCore(
-            { settings: settings, log: fakes.logTo(lines), spec: { version: '0.1.1' }, dataDir: dir, signals: {} },
+            { settings: settings, log: fakes.logTo(lines), spec: { version: '0.1.2' }, dataDir: dir, signals: {} },
             { startVehicle: () => vehicle, client: fakes.client(), carOffset: () => null, usbRoots: [path.join(dir, 'no-sticks')],
                 settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => ['127.0.0.1'] } }
         );
@@ -211,11 +211,11 @@ async function corePass() {
         for (let i = 0; i < bytes.length; i += 4096) receiver.write(bytes.slice(i, i + 4096));
         const got = await receiver.end();
         assert.strictEqual(got.name, 'Node 8 theme');
-        assert.strictEqual(handlers.state().themes.length, 5);
+        assert.strictEqual(handlers.state().themes.length, 4);
         assert.strictEqual(handlers.choose(got.key), '');
         assert.strictEqual(core.current().key, got.key);
         assert.strictEqual(handlers.remove(got.key), '');
-        assert.strictEqual(handlers.state().themes.length, 4);
+        assert.strictEqual(handlers.state().themes.length, 3);
         assert.strictEqual(core.current().theme.name, 'Night Minimal');
         const bad = handlers.receive('bad.idv7pkg', 10);
         bad.write(Buffer.alloc(10));

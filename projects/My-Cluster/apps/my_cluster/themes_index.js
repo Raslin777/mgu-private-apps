@@ -5,7 +5,11 @@
  * and their pictures are left out to save space on the head unit, and Night Minimal stays so the
  * app has something to draw before any other theme is chosen.
  *
- * Since 0.1.1 three themes made for this app come with it too. Their sources are the theme files
+ * Since 0.1.1 themes made for this app come with it too: three in 0.1.1, two since 0.1.2. The
+ * third, Red Team, came in 0.1.1 as a changed copy of its author's file; the author wants the
+ * theme as made, and that file has a picture that is not for a public package, so it is no
+ * longer brought along: it goes onto the car as its author's own file (USB stick, theme page).
+ * The sources of the two are the theme files
  * in this project's themes folder, as idv7lol Studio saves them. This app's build compiles them
  * with idv7lol's theme compiler, puts them through the check a theme sent to the app goes
  * through, and writes each one's module and picture file (tools/builtin-themes.cjs, pictures.js).
@@ -31,13 +35,6 @@ module.exports = {
       name: 'Chicane',
       module: 'theme_g12_chicane',
       pictures: 'theme_g12_chicane.wad',
-      palettes: ['main'],
-    },
-    {
-      id: 'g12-red-team',
-      name: 'Red Team',
-      module: 'theme_g12_red_team',
-      pictures: 'theme_g12_red_team.wad',
       palettes: ['main'],
     },
   ],

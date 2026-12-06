@@ -1,6 +1,6 @@
 {
   "name": "mgu-my-cluster",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "Your own idv7lol themes on the instrument cluster of an iDrive 7 car, only in the driving modes you choose (Comfort by default), with a page on the head unit for sending themes",
