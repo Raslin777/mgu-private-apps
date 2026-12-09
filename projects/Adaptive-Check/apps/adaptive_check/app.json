@@ -1,0 +1,132 @@
+{
+  "id": "adaptive_check",
+  "title": "Adaptive Check",
+  "description": "Shows what the Adaptive driving mode is doing and why: works out its state from the same inputs and by the same rules as the car, lists which rule voted, and shows the chassis setting the suspension unit was really given beside it. Read-only.",
+  "version": "0.1.0",
+  "vendor": "Raslin777",
+  "loggingId": "ADCK",
+  "iconGlyph": "AC",
+  "autostart": false,
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Adaptive Check",
+      "buttons": [
+        ["BTN_NEXT", "Next page"],
+        ["BTN_PREV", "Previous page"],
+        ["BTN_CHECK", "Ask all reads again"],
+        ["BTN_RESET", "Reset counts"],
+        ["BTN_LOG", "Write to log"],
+        ["BTN_SETTINGS", "Settings"]
+      ]
+    }
+  ],
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_instances": "1",
+      "_optional": "the selected driving mode",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_instances": "1",
+      "_optional": "speed",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_instances": "1",
+      "_optional": "acceleration forward and sideways, yaw rate",
+      "statusLongitudinalAccelerationMassCenter": "rs",
+      "statusLateralAccelerationMassCenter": "rs",
+      "statusYawVelocityVehicle": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.XView": {
+      "_instances": "1",
+      "_optional": "steering angle",
+      "statusSteeringAngleDriver": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_instances": "1",
+      "_optional": "engine speed",
+      "statusEngineSpeed2": "rs"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "_instances": "1",
+      "_optional": "the gearbox program (D, S, M)",
+      "dataDisplayGearbox": "s"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_instances": "1",
+      "_optional": "whether a forward gear is engaged",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_instances": "1",
+      "_optional": "whether the car is parked",
+      "VehicleCondition": "s"
+    },
+    "de.bmw.body.Light": {
+      "_instances": "1",
+      "_optional": "the turn indicator",
+      "StatusFunctionsIndicators": "s"
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "_instances": "1",
+      "_optional": "cruise control on",
+      "functionalLibraryData": "rs"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_instances": "1",
+      "_optional": "cruise control on, on cars that fill the older display data",
+      "functionalLibraryData": "rs"
+    },
+    "de.bmw.dass.GapVehicleAhead": {
+      "_instances": "1",
+      "_optional": "distance to the vehicle ahead",
+      "GapVehicleDrivingAhead": "s"
+    },
+    "de.bmw.dass.TrafficSignRecognition": {
+      "_instances": "1",
+      "_optional": "the speed limit shown",
+      "_broadcasts": ["TrafficSignRecognition"]
+    },
+    "de.bmw.infotainment.navigation.currentlinkinfo.CurrentLinkInfo": {
+      "_instances": "Main_Instance",
+      "_optional": "the type of street the car is on",
+      "currentLinkInfo": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_optional": "read-only diagnostic reads",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    }
+  },
+  "settings": [
+    {
+      "key": "diag",
+      "label": "Diagnostic reads (read-only)",
+      "type": "choice",
+      "default": "all",
+      "options": [
+        ["all", "On: gearbox, suspension, brake unit, steering, camera"],
+        ["drive", "Gearbox and suspension unit only"],
+        ["off", "Off: listen only"]
+      ]
+    },
+    {
+      "key": "limitUnit",
+      "label": "Speed limits on this car are in",
+      "type": "choice",
+      "default": "mph",
+      "options": [["mph", "mph"], ["kmh", "km/h"]]
+    },
+    {
+      "key": "gapScale",
+      "label": "Distance to the vehicle ahead",
+      "type": "choice",
+      "default": "sent",
+      "options": [["sent", "As the car sends it"], ["half", "Half of what the car sends"]]
+    }
+  ]
+}

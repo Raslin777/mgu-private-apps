@@ -13,6 +13,7 @@ What we learned about the car's firmware along the way is written up under
 
 | App | Published version | What it does | Source and setup | Download |
 |---|---|---|---|---|
+| Adaptive Check | 0.1.0 | Shows what the Adaptive driving mode is doing and why: works out its state by the car's own rules, 50 times a second, lists which rule voted, and shows the chassis setting the suspension unit was really given beside it. Read-only: it listens, and asks five control units for values. **Not car-tested.** | [Guide and source](projects/Adaptive-Check/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/adaptive-check-v0.1.0) |
 | AI Terminal | 0.3.0 | Ask Claude/OpenAI, create files and run approved commands; QR phone setup and chat. | [Guide](docs/AI_TERMINAL.md) · [Source](apps/mgu_ai_terminal) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ai-terminal-v0.3.0) |
 | AWD Diagnostic | 0.1.0 | Read AWD status and run the temporary PAD diagnostic for the G12 750i xDrive. | [Procedure](#awd-diagnostic) · [Source](apps/awd_diag) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/awd-diag-v0.1.0) |
 | Better Lighting | 0.1.1 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/better-lighting-v0.1.1) |
@@ -139,7 +140,7 @@ app's About text or the file you took is enough.
 - My Cluster is different: it is a changed copy of idv7lol's car app and is
   under the GPL-3.0-or-later as a whole. A project that takes code from it has
   to be under that licence too, and keep the notices in its `NOTICE` file.
-- Road Sight and HUD Blindspot carry an MIT licence file. Keeping its
+- Adaptive Check, Road Sight and HUD Blindspot carry an MIT licence file. Keeping its
   copyright line in your copy is that licence's one condition, and it is the
   credit asked for here.
 - It comes as it is, without warranty. These are hobby apps for a car and
@@ -147,6 +148,18 @@ app's About text or the file you took is enough.
   rely on anything in it.
 
 ## App notes
+
+### Adaptive Check
+
+Version **0.1.0** (December 9, 2026) is the first. In the Adaptive driving mode the car moves by itself
+between a Comfort, a softer and a Sport chassis state. The app runs the same rules on the same inputs, as
+far as an app can get them, and shows the result beside the chassis setting the suspension unit was really
+given: where the two differ, the car is right. The accelerator pedal, which six of the twenty rules need, is
+not sent to apps, so the app asks the gearbox for it by a read-only diagnostic read; the chassis setting comes
+from the suspension unit the same way. Nothing is written to the car. **It has not run on a car**: whether
+those control units answer through the head unit is what its first run shows, on its "Reads" page. Two
+rules (bends ahead on the map) and the built-up area flag have no source an app can reach. See its
+[README](projects/Adaptive-Check/README.md) and [validation notes](projects/Adaptive-Check/VALIDATION.md).
 
 ### AI Terminal
 
@@ -445,7 +458,7 @@ the [guide, service list and validation](projects/Road-Sight/README.md).
 - [AI Terminal](apps/mgu_ai_terminal) and its [optional root helper](native/mgu-ai-root):
   use the [build instructions](docs/AI_TERMINAL.md), including the existing
   owner-requested RSA packaging option.
-- [Better Lighting](projects/BettetLighting), [Camera Cluster](projects/Camera-Cluster),
+- [Adaptive Check](projects/Adaptive-Check), [Better Lighting](projects/BettetLighting), [Camera Cluster](projects/Camera-Cluster),
   [External Lights](projects/external_lights), [HUD Blindspot](projects/HUD-Blindspot),
   [My Cluster](projects/My-Cluster) and [Road Sight](projects/Road-Sight): each has its own app, tests, documentation
   and build tools. Run python tools/build.py from the chosen project folder,

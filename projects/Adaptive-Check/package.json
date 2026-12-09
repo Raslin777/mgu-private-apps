@@ -1,0 +1,12 @@
+{
+  "name": "mgu-adaptive-check",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only checker for the Adaptive driving mode on iDrive 7: works out its state by the car's own rules and shows it beside what the suspension unit was given",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check:node8": "node tools/check-node8.cjs",
+    "build": "python tools/build.py",
+    "preview": "node tools/preview.cjs"
+  }
+}
