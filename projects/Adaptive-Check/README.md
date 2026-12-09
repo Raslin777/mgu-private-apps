@@ -115,12 +115,12 @@ others still run.
 
 ### What no app can get
 
-Looked for in the head unit's services and in the control units' diagnostic
-reads, and not found:
+Looked for in the head unit's services and in the diagnostic descriptions of
+the control units, and not found:
 
-- **The Adaptive state itself.** It lives in the brake unit, which has no read
-  for it. Its result, the chassis setting, is what the suspension unit read
-  above shows.
+- **The Adaptive state itself.** It lives in the brake unit, and that unit's
+  diagnostic description lists no read for it. Its result, the chassis
+  setting, is what the suspension unit read above shows.
 - **Bends ahead on the map** (2 rules: "Easy bend ahead", "Fast bend ahead").
   The car's own map-ahead data goes to the brake unit, not to apps.
 - **The built-up area flag.** The low-speed zone then rests on the street type

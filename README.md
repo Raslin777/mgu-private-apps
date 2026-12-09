@@ -157,8 +157,8 @@ far as an app can get them, and shows the result beside the chassis setting the 
 given: where the two differ, the car is right. The accelerator pedal, which six of the twenty rules need, is
 not sent to apps, so the app asks the gearbox for it by a read-only diagnostic read; the chassis setting comes
 from the suspension unit the same way. Nothing is written to the car. **It has not run on a car**: whether
-those control units answer through the head unit is what its first run shows, on its "Reads" page. Two
-rules (bends ahead on the map) and the built-up area flag have no source an app can reach. See its
+those control units answer through the head unit is what its first run shows, on its "Reads" page. No
+source was found for two rules (bends ahead on the map) or for the built-up area flag. See its
 [README](projects/Adaptive-Check/README.md) and [validation notes](projects/Adaptive-Check/VALIDATION.md).
 
 ### AI Terminal
