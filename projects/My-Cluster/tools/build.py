@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = 'my_cluster'
 # The kit is taken from the same commit of idv7lol that the app's unchanged modules are from.
 REPOSITORY = 'https://github.com/ALMSTRA/idv7lol.git'
-REVISION = '28098e2965a56a27e43cd6008da9665658d2185d'
+REVISION = '6ea6e491fab2290e7e73b76d18f685b81f2c819a'
 # All the build needs of that repository: its kit, its licence files, and its theme compiler (four
 # packages of TypeScript), which the theme page uses to take a theme file as the Studio saves it
 # and which this build uses to make the themes that come with the app from the files in themes/.

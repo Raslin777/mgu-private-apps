@@ -21,7 +21,7 @@ What we learned about the car's firmware along the way is written up under
 | DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
 | External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
 | HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
-| My Cluster | 0.2.1 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. 0.1.1 ran on one car; 0.2.1 is not car-tested. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.1) |
+| My Cluster | 0.2.2 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), since 0.2.2 a theme of its own or Off for each mode, theme options and readout slots, and BMW's Check Control pop-ups left free, with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. 0.1.1 ran on one car; 0.2.2 is not car-tested. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.2) |
 | Road Sight (KAFAS viewer) | 0.9.8 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone, and another fetches it for 100 miles round the car, within a set room on the head unit. In a car park of that map, its ground and aisles are drawn. Distances to road users are checked against the car's own speed. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.8) |
 
 These are the **published downloads**, not unreleased local builds. Look for
@@ -254,13 +254,22 @@ unverified. See [source and validation](projects/HUD-Blindspot/README.md).
 
 ### My Cluster
 
-Version **0.2.1**, not car-tested (0.1.1 ran on one car, below). The owner's
+Version **0.2.2**, not car-tested (0.1.1 ran on one car, below). The owner's
 own app for idv7lol themes: it
 draws a theme made with idv7lol Studio on the whole instrument cluster, but
-only while the car is in a driving mode the setting *Show in* allows (Comfort
-only by default). In every other mode, and until the car has named its mode,
-the factory cluster shows. The cluster's bottom strip is left to the car by
-default.
+only in the driving modes you give a theme (Comfort only at first). In every
+other mode, and until the car has named its mode, the factory cluster shows.
+The cluster's bottom strip is left to the car by default.
+
+New in 0.2.2, as idv7lol's car app 0.2.35 has them: *Settings > Theme per
+driving mode* gives Comfort, Adaptive, Sport, Sport Plus, Eco Pro and Track
+each a theme of its own, the Theme setting's theme, or Off (the factory
+cluster). Off takes the layout down at once; a change from one theme to
+another waits until the new mode has held 6 s. *Settings > Theme options*
+lists the choices a theme offers inside itself, such as which reading a
+panel shows (themes made with idv7lol Studio 0.2.2). While the cluster
+lists a new Check Control message, the pop-up's area is kept free of the
+layout (Cluster renderer 0.8.15 or newer; it can be switched off).
 
 Since 0.2.0 more themes come online. With *Settings > Online themes* on
 (it is off after the install), internet in the car and the car parked, the
@@ -297,7 +306,7 @@ layout in Sport, and it takes a layout down that the cluster keeps taking
 off the screen. Neither change has been seen on the car yet.
 
 It is a changed copy of the car app of [idv7lol](https://github.com/ALMSTRA/idv7lol)
-0.2.34, under the GPL-3.0-or-later, and not a release of that project. It
+0.2.34, with three files of its 0.2.35, under the GPL-3.0-or-later, and not a release of that project. It
 needs Cluster renderer 0.8.7 or newer, and for online themes the head unit
 needs internet (a phone's hotspot, through the MGU Store's uplink). It
 starts with the head unit; Show is off after the install. Whether the head

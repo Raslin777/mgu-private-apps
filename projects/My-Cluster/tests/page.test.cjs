@@ -36,10 +36,11 @@ test('the tabs: the libraries beside the themes, the theme page after them', () 
 
 test('the status says why the layout is hidden in another driving mode', () => {
     const sport = page.stateOf(Object.assign({}, up, { shown: false, mode: mode(false, 'mode', 'Sport') }));
-    assert.equal(sport.label, 'Hidden: the car is in Sport');
+    assert.equal(sport.label, 'Off in Sport');
     assert.equal(sport.tone, 'wait');
     assert.match(sport.detail, /factory cluster shows/);
-    assert.match(sport.detail, /Show in: Comfort only/);
+    assert.match(sport.detail, /Off is chosen for Sport/);
+    assert.match(sport.detail, /Theme per mode: Comfort only/);
     const unknown = page.stateOf(Object.assign({}, up, { shown: false, mode: mode(false, 'unknown', '') }));
     assert.equal(unknown.label, 'Hidden: no driving mode yet');
     assert.match(unknown.detail, /has not named its driving mode/);
@@ -69,7 +70,7 @@ test('the status says when the layout is held down after flashing, and for how l
     assert.match(open.detail, /Tried again when the driving mode changes, or with Show or another theme/);
     assert.doesNotMatch(open.detail, /min/);
     // a mode that hides the layout is the reason told first; no hold, no such line
-    assert.equal(page.stateOf(Object.assign({}, up, { shown: false, held: 250000, mode: mode(false, 'mode', 'Sport') })).label, 'Hidden: the car is in Sport');
+    assert.equal(page.stateOf(Object.assign({}, up, { shown: false, held: 250000, mode: mode(false, 'mode', 'Sport') })).label, 'Off in Sport');
     assert.equal(page.stateOf(Object.assign({}, up, { held: 0, mode: mode(true, '', 'Comfort') })).label, 'On the cluster');
 });
 

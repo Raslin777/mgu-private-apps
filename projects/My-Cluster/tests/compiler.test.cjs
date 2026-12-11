@@ -162,7 +162,7 @@ test('a browser without gzip of its own still sends a file the car inflates', { 
 test('the file says what it is made from and under which licences', { skip }, () => {
     const head = fs.readFileSync(webFile, 'utf8').slice(0, 800);
     assert.match(head, /theme compiler of idv7lol/);
-    assert.match(head, /28098e2965a56a27e43cd6008da9665658d2185d/);
+    assert.match(head, /6ea6e491fab2290e7e73b76d18f685b81f2c819a/);
     assert.match(head, /GNU General Public License version 3 or later/);
     assert.match(head, /zod 4\.6\.7.*MIT License/);
 });

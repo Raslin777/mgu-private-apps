@@ -1,6 +1,6 @@
-# Validation: My Cluster 0.2.1
+# Validation: My Cluster 0.2.2
 
-**None of 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
+**None of 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
 2026-12-05; what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
 else below was checked on a PC, against stand-ins for the car's signals, for
 the render service, for the kit's start-up and, since 0.2.0, for the online
@@ -13,9 +13,9 @@ sport display.
 
 | Check | Result |
 |---|---|
-| `node --test tests/*.test.cjs` | 112 tests pass |
-| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all 28 app modules compile; the theme page pass, the core pass, the online pass, the page pass and the built-in themes pass succeed |
-| `python tools/build.py` | `my_cluster@0.2.1.tgz`, 1.8 MB packed, about 3.9 MB unpacked; every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words; no private key in any file |
+| `node --test tests/*.test.cjs` | 122 tests pass (0.2.2: `tests/drive_features.test.cjs` adds ten: the start from *Show in*, the per-mode choices and their list, Off at once and the 6 s hold for a theme change, Adaptive with its own theme in the app, the Check Control cut-out opened and closed, and a package's options checked, kept and applied) |
+| `node tools/check-node8.cjs` (Node 8.16.2, the head unit's version) | all 31 app modules compile (0.2.2: `drive_themes.js`, `options.js`, `check_control.js` among them); the theme page pass, the core pass, the online pass, the page pass and the built-in themes pass succeed |
+| `python tools/build.py` | `my_cluster@0.2.2.tgz`, 1.8 MB packed (1,832,489 bytes), about 3.9 MB unpacked; the theme compiler for the theme page 356 KB (idv7lol commit `6ea6e49`, which compiles options); every packaged script passes `node --check`; no `node_modules`, no BMW SDK, none of the kit's translation tables, nor its dictionary of log words; no private key in any file |
 | `node tools/preview.cjs` | the built app's entry file starts on stand-ins and draws its fourteen screens, the online ones from made-up libraries (one of them lists a theme that comes with the app, as the real My Cluster library does) |
 
 What the tests cover:
@@ -236,16 +236,25 @@ That is one browser engine on a PC. No phone was used.
 
 ## Next run on a car
 
-1. Parked. Install My Cluster 0.2.1 over the version in the car (Cluster renderer is on the
-   car already). If idv7lol is installed, its Show stays off.
-2. Settings: *Show on the cluster* On, *Show in* on *Comfort only*.
+1. Parked. Install My Cluster 0.2.2 over the version in the car (Cluster renderer is on the
+   car already; 0.8.15 or newer for the Check Control cut-out). If idv7lol is installed, its
+   Show stays off.
+2. Settings: *Show on the cluster* On. At the bottom, *Theme per driving mode*: Comfort
+   *Same as Theme*, Adaptive a theme of its own, the rest Off. Renderer tab: does the line
+   say *cut-outs: yes*?
 3. In Comfort the cluster should show the chosen theme and the Themes tab
    should say *On the cluster*. **Leave the car in Comfort for five
    minutes.** The layout should stay; the *Drive mode* line of the Status
    tab should go on saying Comfort.
 4. Switch to Sport: the M Sport display should come up and stay, and the
-   tab should say *Hidden: the car is in Sport*. Does it flash in the first
-   seconds after the switch? Back to Comfort: the layout should return.
+   tab should say *Off in Sport*. Does it flash in the first seconds after
+   the switch? Back to Comfort: the layout should return. Switch to
+   Adaptive: the layout should stay, and after about 6 s change to
+   Adaptive's theme.
+4a. Check Control: parked, open a door (or anything that brings a Check
+   Control pop-up). Does the pop-up show whole through the layout, and does
+   the layout close over it again afterwards? Does the Renderer tab say
+   *(Check Control area free)* while it shows?
 5. If it still flashes in any mode: note what the Themes tab says (*Held off
    after flashing* or not) and the *Drive mode* and *panel* lines of the
    Status tab, then switch Show off.

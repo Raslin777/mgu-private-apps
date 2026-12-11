@@ -7,8 +7,12 @@ It is a changed copy of the car app of **idv7lol** 0.2.34
 (`https://github.com/ALMSTRA/idv7lol`, folder `apps/idv7lol`, commit
 `28098e2965a56a27e43cd6008da9665658d2185d`), Copyright (C) 2026 idv7lol
 contributors, GPL-3.0-or-later. The changes are Copyright (C) 2026 Raslin777
-and were made on 2026-12-05 (versions 0.1.0 to 0.1.2) and 2026-12-06
-(versions 0.2.0 and 0.2.1). My Cluster is not idv7lol and not a release of that project.
+and were made on 2026-12-05 (versions 0.1.0 to 0.1.2), 2026-12-06
+(versions 0.2.0 and 0.2.1) and 2026-12-11 (version 0.2.2). Since 0.2.2 the kit
+and the theme compiler are taken at idv7lol commit
+`6ea6e491fab2290e7e73b76d18f685b81f2c819a` (car app 0.2.35), whose
+`options.js`, `check_control.js` and `usb_themes.js` are in the app unchanged.
+My Cluster is not idv7lol and not a release of that project.
 
 `apps/my_cluster/NOTICE` is the notice that goes into the package. It lists,
 file by file, what is new, what was changed, what was left out and what is
@@ -18,13 +22,13 @@ short:
 | Part | From | Licence |
 |---|---|---|
 | `main.js`, `core.js` | written for this app from idv7lol's `main.js` | GPL-3.0-or-later |
-| `mode.js`, `upload.js`, `pictures.js`; since 0.2.0 `online.js`, `sources.js`, `library_keys.js` | new, written for this app | GPL-3.0-or-later |
+| `mode.js`, `upload.js`, `pictures.js`; since 0.2.0 `online.js`, `sources.js`, `library_keys.js`; since 0.2.2 `drive_themes.js` (made after idv7lol 0.2.35's) | new, written for this app | GPL-3.0-or-later |
 | `page.js`, `vehicle.js`, `signals.js`, `engine.js`, `themes_index.js`, `app.json`; since 0.2.0 `store.js` | idv7lol's, changed (each file says how, at its top; `signals.js` and `engine.js` since 0.1.2) | GPL-3.0-or-later |
-| `conditions.js`, `etc2.js`, `fuel.js`, `shaders.js`, `text.js`, `tz.js`, `units.js`, `usb_themes.js`, `theme_idv7lol_night_minimal.js`; since 0.2.0 `net.js`, `certs.js`, `store_keys.js` | idv7lol's, unchanged | GPL-3.0-or-later |
+| `conditions.js`, `etc2.js`, `fuel.js`, `shaders.js`, `text.js`, `tz.js`, `units.js`, `usb_themes.js`, `theme_idv7lol_night_minimal.js`; since 0.2.0 `net.js`, `certs.js`, `store_keys.js`; since 0.2.2 `options.js`, `check_control.js` (and `usb_themes.js` as 0.2.35 has it) | idv7lol's, unchanged | GPL-3.0-or-later |
 | `cluster_render_client.js` | Robert Nisipeanu, `robertnisipeanu/idrive-apps` (`native/cluster-render/js`), unchanged, as idv7lol ships it | MPL-2.0 |
 | `font_sans.js`, `font_sans.wad` | atlases baked from the Barlow font family, as idv7lol ships them | SIL OFL 1.1 (`LICENSES/OFL-1.1-Barlow.txt`) |
-| the app kit in the package (`javascript/kit`) | `cauliflowermossgrape/idrive7-apps`, as it is in idv7lol's repository at the commit above; fetched by `tools/build.py`, not kept in this repository | MIT (`LICENSES/MIT-app-kit.txt`) |
-| `page_compiler.js` in the package (made by the build, not kept in this repository) | idv7lol's theme compiler: `packages/theme-compiler`, `theme-schema`, `theme-engine` and `vehicle-signals` at the commit above, unchanged, made into one file for a browser; fetched by `tools/build.py` | GPL-3.0-or-later |
+| the app kit in the package (`javascript/kit`) | `cauliflowermossgrape/idrive7-apps`, as it is in idv7lol's repository at commit `6ea6e49` (the same kit as at `28098e2`); fetched by `tools/build.py`, not kept in this repository | MIT (`LICENSES/MIT-app-kit.txt`) |
+| `page_compiler.js` in the package (made by the build, not kept in this repository) | idv7lol's theme compiler: `packages/theme-compiler`, `theme-schema`, `theme-engine` and `vehicle-signals` at commit `6ea6e49`, unchanged, made into one file for a browser; fetched by `tools/build.py` | GPL-3.0-or-later |
 | zod 4.6.7, inside `page_compiler.js` | `colinhacks/zod`, the library idv7lol's theme schema is written with; installed by `npm ci` in `tools/compiler`, not kept in this repository | MIT (`LICENSES/MIT-zod.txt`) |
 | `tools/compiler` (`pack.js`, `web.js`, `cli.js`, `bundle.mjs`, `zod-locales.js`) | written for this app: the few lines that hand the compiler a theme file, and its build | GPL-3.0-or-later |
 | esbuild 0.28.2 | used by the build only; not in the package and not in this repository | MIT |

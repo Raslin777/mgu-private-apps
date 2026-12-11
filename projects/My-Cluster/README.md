@@ -1,8 +1,9 @@
-# My Cluster (0.2.1)
+# My Cluster (0.2.2)
 
 An iDrive 7 (MGU) head-unit app that draws your own
 [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
-cluster, **only in the driving modes you choose** (Comfort by default). More
+cluster, **only in the driving modes you choose** (Comfort by default), since
+0.2.2 with **a theme of its own or Off for each driving mode**. More
 themes come **from online libraries**, picked and installed in the app
 itself (see [Online themes](#online-themes)), or from a small web page the
 app serves on the car's own network (which the one car it was tried on does
@@ -12,13 +13,41 @@ It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: 0.2.1 is not car-tested.** Version 0.1.1 ran on one car on
+**Status: 0.2.2 is not car-tested.** Version 0.1.1 ran on one car on
 2026-12-05: it drew its themes on the cluster and followed the driving mode,
 and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes,
-0.2.1 says where a library's themes are when the car has them already.
+0.2.1 says where a library's themes are when the car has them already,
+0.2.2 adds a theme per driving mode, theme options and the Check Control area.
 These were built and tested on a PC only, including under the head unit's
 Node 8. See [What a car has shown](#what-a-car-has-shown),
 [What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## Changes in 0.2.2
+
+As idv7lol's car app 0.2.35 has them (its kit and theme compiler are now
+taken at idv7lol commit `6ea6e49`, release 0.2.2):
+
+- **A theme, or Off, for each driving mode.** Settings, at the bottom:
+  *Theme per driving mode* lists Comfort, Adaptive, Sport, Sport Plus,
+  Eco Pro and Track. Each takes *Off (factory cluster)*, *Same as Theme*
+  or any theme in the car, also one sent or downloaded. Off takes the
+  layout down at once (some clusters' M Sport display flashes with a layout
+  on it); a change from one theme to another, while a layout is on the
+  cluster, waits until the new mode has held 6 s, at most one every 20 s.
+  The setting *Show in* of earlier versions is gone from the list: modes
+  not set yet start from it (Comfort only by default, so after the update
+  nothing changes until a mode is set).
+- **Options inside a theme and readout slots.** A theme made with idv7lol
+  Studio 0.2.2 can offer choices (colours, which reading goes in a panel).
+  Settings, *Theme options*: the options of the theme on show. A choice
+  draws the layout again once. A theme without options says *None in this
+  theme*.
+- **BMW's Check Control pop-ups.** While the cluster lists a new Check
+  Control message (`KombiIF` `statusMenuCCMessage`), a cut-out keeps the
+  pop-up's area (740, 570, 580 x 150, from another project's photo) free of
+  the layout, so the pop-up shows; it closes after the message. Needs
+  cluster-render 0.8.15 or newer; Settings, *Check Control pop-ups*, can
+  switch it off.
 
 ## Changes in 0.2.1
 
@@ -71,7 +100,7 @@ Node 8. See [What a car has shown](#what-a-car-has-shown),
 
 | | idv7lol 0.2.34 | My Cluster |
 |---|---|---|
-| When the layout shows | whenever Show is on | Show on **and** the car in a driving mode that the setting *Show in* allows: Comfort only (default), Comfort and Adaptive, or any mode. In every other mode, and until the car has named its mode, the factory cluster shows |
+| When the layout shows | whenever Show is on (0.2.35: a theme or BMW original per mode, after the mode holds 6 s) | Show on **and** the car in a driving mode whose choice under *Theme per driving mode* is a theme (Comfort only at first). A mode set to Off shows the factory cluster at once, without waiting; so does a car that has not named its mode |
 | Bottom strip of the cluster | covered by the layout by default | the **car's own** by default (the layout leaves it free: no black boxes); *Bottom strip: covered by the layout* is the other choice |
 | Getting themes onto the car | its online store (idv7lol.com), or a USB stick | **online libraries**: the My Cluster library, libraries you add by their GitHub name, and idv7lol.com, all in one list in the Themes tab; or the **theme page** (below), which takes a theme file as the Studio saves it (`.idv7theme`) or a compiled one (`.idv7pkg`) where the head unit lets a phone reach it. No USB stick |
 | Themes that come with it | sixteen | three: idv7lol's Night Minimal and two made for this app (below). The package is 1.8 MB, of which 0.6 MB is those two themes' pictures |
@@ -101,13 +130,15 @@ two apps drawing on the cluster at once is not something either was made for.
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **My Cluster 0.2.1** (or use the
-`catalog.json` attached to the release `my-cluster-v0.2.1`).
+select **Releases**, refresh, and install **My Cluster 0.2.2** (or use the
+`catalog.json` attached to the release `my-cluster-v0.2.2`).
 
 Then open the app once and go to **Settings**:
 
 1. **Show on the cluster**: On. (It is off after the install.)
-2. **Show in**: leave on *Comfort only*, or pick another choice.
+2. **Theme per driving mode** (at the bottom of Settings): Comfort shows
+   the Theme setting's theme; give Adaptive or another mode a theme of its
+   own, or leave it Off.
 
 ## Use
 
@@ -265,7 +296,9 @@ downloaded)*.
 | Setting | Default | |
 |---|---|---|
 | Show on the cluster | Off | the main switch |
-| Show in | Comfort only | Comfort only, Comfort and Adaptive, Any driving mode |
+| Theme per driving mode (a row at the bottom) | Comfort: Same as Theme; the other modes Off | for each of Comfort, Adaptive, Sport, Sport Plus, Eco Pro, Track: Off, Same as Theme, or any theme in the car |
+| Theme options (a row at the bottom) | the theme's own | the options of the theme on show, if it has any |
+| Check Control pop-ups | Keep their area free | or draw the layout there too |
 | Theme | Night Minimal | the three themes that come with the app; sent themes are picked with the Theme button or the theme page |
 | Palette | Automatic | Automatic takes the theme's palette for the driving mode; or one fixed palette of the theme |
 | Online themes | Off | On reads the libraries while the car is parked and a tab that shows their themes is open |
@@ -372,12 +405,12 @@ None of 0.1.2, 0.2.0 and 0.2.1 has run on a car as far as these notes go. In par
 npm ci --ignore-scripts --prefix tools/compiler   # once: the two libraries the compiler's build needs
 node --test tests/*.test.cjs      # 112 tests; the package and compiler tests need a build
 node tools/check-node8.cjs        # the app's modules and five passes under Node 8.16.2
-python tools/build.py             # dist/my_cluster@0.2.1.tgz, without BMW's SDK
+python tools/build.py             # dist/my_cluster@0.2.2.tgz, without BMW's SDK
 node tools/preview.cjs            # 14 simulated pictures of the app's page (preview/), online ones from made-up libraries
 node tools/demo.cjs               # the theme page on this PC, to look at in a browser
 node .cache/compiler/compile-theme.cjs <theme.idv7theme> --out <folder>   # compile a theme file on this PC
 node tools/check-package.cjs <file.idv7pkg>   # would the app take this compiled theme?
-python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.1
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.2
 ```
 
 No test reaches the network: the libraries are stand-ins served from memory,

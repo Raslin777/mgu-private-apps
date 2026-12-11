@@ -65,6 +65,7 @@ test('it holds the current source, the licences and the notice', { skip }, () =>
     const notice = files.get('package/NOTICE').toString();
     assert.match(notice, /changed copy of the car app of idv7lol, version 0\.2\.34/);
     assert.match(notice, /28098e2965a56a27e43cd6008da9665658d2185d/);
+    assert.match(notice, /6ea6e491fab2290e7e73b76d18f685b81f2c819a/);
     assert.match(notice, /Mozilla Public License 2\.0/);
     assert.match(notice, /page_compiler\.js/);
     assert.match(notice, /zod 4\.6\.7/);
@@ -209,7 +210,7 @@ test('it holds the theme compiler for the theme page: one file a browser loads, 
     assert.ok(compiler, 'page_compiler.js');
     assert.ok(!fs.existsSync(path.join(app, 'page_compiler.js')), 'it is made by the build, not kept among the app\'s own files');
     const text = compiler.toString('utf8');
-    assert.match(text.slice(0, 800), /theme compiler of idv7lol[\s\S]*28098e2965a56a27e43cd6008da9665658d2185d[\s\S]*zod 4\.6\.7/);
+    assert.match(text.slice(0, 800), /theme compiler of idv7lol[\s\S]*6ea6e491fab2290e7e73b76d18f685b81f2c819a[\s\S]*zod 4\.6\.7/);
     assert.match(text, /var MyClusterCompiler=/);
     assert.ok(!/require\(|node:|XMLHttpRequest|WebSocket|\bfetch\(/.test(text), 'browser code that calls nowhere');
     assert.ok(compiler.length < 400 * 1024, 'under 400 KiB on the head unit');
@@ -219,7 +220,7 @@ test('it holds the theme compiler for the theme page: one file a browser loads, 
     assert.match(fs.readFileSync(path.join(app, 'upload.js'), 'utf8'), /paths\.join\(__dirname, 'page_compiler\.js'\)/);
 });
 
-test('the settings it comes with: off, Comfort only, the car\'s own bottom strip, no questions to the engine unit', { skip }, () => {
+test('the settings it comes with: off, Comfort only, the car\'s own bottom strip, Check Control kept free, no questions to the engine unit', { skip }, () => {
     const files = unpack();
     const packed = JSON.parse(files.get('package/javascript/kit/app-spec.json'));
     assert.equal(packed.id, 'my_cluster');
@@ -228,6 +229,9 @@ test('the settings it comes with: off, Comfort only, the car\'s own bottom strip
     assert.equal(byKey.show.default, 'off');
     assert.equal(byKey.showIn.default, 'comfort');
     assert.deepEqual(byKey.showIn.options.map(o => (Array.isArray(o) ? o[0] : o.value !== undefined ? o.value : o)), ['comfort', 'comfort-adaptive', 'any']);
+    // since 0.2.2 only where Theme per driving mode starts: kept by the app, not on a screen
+    assert.equal(byKey.showIn.hidden, true);
+    assert.equal(byKey.checkControl.default, 'on');
     assert.equal(byKey.bottomStrip.default, 'car');
     assert.equal(byKey.engineUnit.default, 'off');
     assert.equal(byKey.timeZone.default, 'car');
@@ -237,8 +241,9 @@ test('the settings it comes with: off, Comfort only, the car\'s own bottom strip
     assert.equal(byKey.usbRemove, undefined);
     assert.deepEqual(packed.screens[0].buttons.map(b => b[0]), ['BTN_SHOW', 'BTN_THEME', 'BTN_UPLOAD', 'BTN_PAGE', 'BTN_SETTINGS']);
     const built = files.get('package/rhmiData/uiDescriptions/ID7/uiDescription.json').toString();
-    for (const name of ['BTN_SHOW', 'BTN_THEME', 'BTN_UPLOAD', 'BTN_PAGE', 'BTN_SETTINGS', 'SET_SHOWIN', 'SET_BOTTOMSTRIP', 'SET_ENGINEUNIT', 'SET_ONLINE', 'SET_THEMEREMOVE'])
+    for (const name of ['BTN_SHOW', 'BTN_THEME', 'BTN_UPLOAD', 'BTN_PAGE', 'BTN_SETTINGS', 'SET_BOTTOMSTRIP', 'SET_CHECKCONTROL', 'SET_ENGINEUNIT', 'SET_ONLINE', 'SET_THEMEREMOVE'])
         assert.ok(built.indexOf('"' + name + '"') >= 0, name);
+    assert.ok(built.indexOf('"SET_SHOWIN"') < 0, 'Show in has no row of its own any more');
 });
 
 test('what it takes from the car is read or watched only, and its own code has no setter', { skip }, () => {

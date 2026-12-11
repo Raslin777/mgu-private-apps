@@ -17,8 +17,12 @@ What this app is made from, and what was changed
 This app is a changed copy of the car app of idv7lol, version 0.2.34
 (https://github.com/ALMSTRA/idv7lol, folder apps/idv7lol, commit
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
-The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2) and on 2026-12-06
-(versions 0.2.0 and 0.2.1):
+The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2), on 2026-12-06
+(versions 0.2.0 and 0.2.1) and on 2026-12-11 (version 0.2.2). Since version 0.2.2 the kit
+and the theme compiler are taken from idv7lol's repository at commit
+6ea6e491fab2290e7e73b76d18f685b81f2c819a (idv7lol 0.2.2, car app 0.2.35; the kit there is
+the same as at the commit above), and three files of its car app 0.2.35 are in this app:
+options.js and check_control.js unchanged, drive_themes.js as the model of this app's own.
 
 - main.js: written anew from idv7lol's main.js. The work moved to core.js so that it runs
   without the app's screen; the Store tab and the classic text screen are gone; the Palette
@@ -38,7 +42,17 @@ The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2) and on 202
   knows (the My Cluster library, the ones a driver adds by their GitHub name, idv7lol.com),
   one store.js for each with one request under way at a time, and the public keys of the
   My Cluster library (one: the key of github.com/Raslin777/Cluster-Github-Themes).
-- mode.js: new. The rule for the driving modes.
+- mode.js: new. The rule for the driving modes; since version 0.2.2 only the names of the
+  modes (drive_themes.js decides).
+- drive_themes.js: new, since version 0.2.2, made after drive_themes.js of idv7lol 0.2.35.
+  For each driving mode, Adaptive included, a theme or Off (the factory cluster); the choices
+  can name any theme in the car. Off takes the layout down at once; only the theme follows a
+  new mode after it has held 6 s, and only while a layout is on the cluster. A mode the driver
+  has not set starts from the setting "Show in" of the versions before.
+- core.js, since version 0.2.2: the theme per driving mode (drive_themes.js), the options
+  inside a theme and its readout slots (options.js), and the area of BMW's Check Control
+  pop-ups kept free while one shows (check_control.js, a cut-out of cluster-render 0.8.15 or
+  newer), as idv7lol 0.2.35 has them.
 - pictures.js: new, since version 0.1.1. Reads the packed pictures of a theme that comes
   with the app.
 - upload.js: new. The theme page: a small web page the app serves on the car's own network
@@ -51,7 +65,8 @@ The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2) and on 202
   with its buttons, and the Libraries tab is new.
 - vehicle.js: changed. The engine unit is asked for boost and fuel percentage only with a
   setting that is off by default. Since version 0.1.2 the driving mode is no longer guessed
-  from the sport display, which names none (the guess was always Sport).
+  from the sport display, which names none (the guess was always Sport). Since version 0.2.2
+  the cluster's list of Check Control messages is passed on, as in idv7lol 0.2.35.
 - signals.js: changed, since version 0.1.2. The driving mode is read from the mode's own
   member only; a payload without it is no longer searched for a mode word.
 - engine.js: changed, since version 0.1.2. When the cluster takes the layout off the screen
@@ -62,15 +77,18 @@ The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2) and on 202
   as a changed copy of its author's file; since version 0.1.2 it is not brought along.
 - app.json: changed. This app's name, settings and buttons. Versions 0.1.x asked for no
   internet; since version 0.2.0 the app asks for it, for the online themes, which are off
-  until their setting is switched on.
+  until their setting is switched on. Since version 0.2.2: the setting Check Control pop-ups,
+  "Show in" kept only as the start of Theme per driving mode, and the Check Control list read.
 - Left out: fifteen themes and their pictures, the tests written in TypeScript, the app's
   icon (this app has its own).
 - Unchanged: certs.js, cluster_render_client.js, conditions.js, etc2.js, font_sans.js,
   font_sans.wad, fuel.js, net.js, shaders.js, store_keys.js, text.js,
-  theme_idv7lol_night_minimal.js, tz.js, units.js, usb_themes.js. (net.js, certs.js and
-  store_keys.js are in the package since version 0.2.0. usb_themes.js is the check of a
-  theme and the themes kept on the head unit; its watcher for USB sticks is not used since
-  version 0.2.0.)
+  theme_idv7lol_night_minimal.js, tz.js, units.js, usb_themes.js; since version 0.2.2
+  options.js and check_control.js. (net.js, certs.js and store_keys.js are in the package
+  since version 0.2.0. usb_themes.js is the check of a theme and the themes kept on the head
+  unit; its watcher for USB sticks is not used since version 0.2.0; since version 0.2.2 it is
+  idv7lol 0.2.35's, which also checks the options inside a theme. options.js and
+  check_control.js are idv7lol 0.2.35's, at commit 6ea6e491fab2290e7e73b76d18f685b81f2c819a.)
 
 The app gets internet from mgu-uplink, a service of the MGU Store that is installed on its
 own and is not part of this package. idv7lol.com is the store of the idv7lol project and is
@@ -84,7 +102,8 @@ This app includes third-party material, each part under its own licence:
    where its source is. This file is subject to the terms of the Mozilla Public License, v. 2.0;
    a copy of the MPL is at https://mozilla.org/MPL/2.0/.
 
-2. kit/* (the MGU App Kit), as it is in idv7lol's repository at the commit above
+2. kit/* (the MGU App Kit), as it is in idv7lol's repository at commit
+   6ea6e491fab2290e7e73b76d18f685b81f2c819a (the same kit as at 28098e2)
    From https://github.com/cauliflowermossgrape/idrive7-apps. MIT License, below.
    The kit's translation tables and its dictionary of log words, both made for all of the
    kit's apps, are not in this package: it is English only.
@@ -99,7 +118,8 @@ This app includes third-party material, each part under its own licence:
 
 5. page_compiler.js
    The theme compiler of idv7lol: the packages theme-compiler, theme-schema, theme-engine and
-   vehicle-signals of its repository at the commit above, unchanged, Copyright (C) 2026
+   vehicle-signals of its repository at commit 6ea6e491fab2290e7e73b76d18f685b81f2c819a (since
+   version 0.2.2; it compiles the options inside a theme), unchanged, Copyright (C) 2026
    idv7lol contributors, GNU General Public License, version 3 or later, as this app. They
    are written in TypeScript; the build of this app (tools/build.py and tools/compiler in
    this app's source) makes them into this one file for a browser, together with pack.js and

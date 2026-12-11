@@ -2,7 +2,7 @@
   "id": "my_cluster",
   "title": "My Cluster",
   "description": "Your own idv7lol themes on the instrument cluster, only in the driving modes you choose (Comfort by default), with themes from libraries online and a page on the head unit to send themes from a phone or PC",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "maxDiskUsage": 52428800,
   "autostart": true,
   "mguInternet": true,
@@ -51,10 +51,11 @@
       "VehicleCondition": "s"
     },
     "de.bmw.infotainment.KombiIF": {
-      "_optional": "the fuel level, the fuel range, the odometer and the trip computer",
+      "_optional": "the fuel level, the fuel range, the odometer, the trip computer and the Check Control list",
       "statusRangeTankStatus": "rs",
       "statusBordcomputerTravelData": "rs",
-      "statusBordcomputerAverage": "rs"
+      "statusBordcomputerAverage": "rs",
+      "statusMenuCCMessage": "rs"
     },
     "de.bmw.body.Light": {
       "_optional": "the turn signals, low and high beam and the rear fog light",
@@ -134,7 +135,7 @@
     },
     {
       "key": "showIn",
-      "label": "Show in",
+      "label": "Show in (where Theme per driving mode starts)",
       "type": "choice",
       "default": "comfort",
       "options": [
@@ -150,7 +151,8 @@
           "any",
           "Any driving mode"
         ]
-      ]
+      ],
+      "hidden": true
     },
     {
       "key": "clusterTheme",
@@ -241,6 +243,22 @@
         [
           "layout",
           "Covered by the layout (may leave black boxes)"
+        ]
+      ]
+    },
+    {
+      "key": "checkControl",
+      "label": "Check Control pop-ups",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "Keep their area free (cluster-render 0.8.15)"
+        ],
+        [
+          "off",
+          "Draw the layout there too"
         ]
       ]
     },

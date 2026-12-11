@@ -25,6 +25,9 @@
  * it (FES statusFESVehicleDynamicSwitchHMI; M Drive on an M car) and from nowhere else. idv7lol
  * 0.2.34 also asked the sport display for it when the mode had not changed for a minute; that
  * display names no mode, and the answer was always Sport.
+ *
+ * Changed for My Cluster 0.2.2 on 2026-12-11, as idv7lol 0.2.35 does: the cluster's list of
+ * Check Control messages (KombiIF statusMenuCCMessage) goes to opts.onCheckControl.
  */
 const fs = require('fs');
 const path = require('path');
@@ -345,6 +348,12 @@ function startVehicle(ctx, opts) {
         flag('fuel.consumption.average', averageConsumptionOf(v));
         const u = carUnitsOf(v);
         if (u.speed) carUnits = u;
+      },
+      // the cluster's list of Check Control messages: a pop-up's number while it shows
+      // (check_control.js; opts.onCheckControl gets it). My Cluster 0.2.2, as idv7lol 0.2.35.
+      statusMenuCCMessage: (v) => {
+        seen('statusMenuCCMessage', v);
+        if (opts && opts.onCheckControl) opts.onCheckControl(v);
       },
     },
     'de.bmw.body.Light': {

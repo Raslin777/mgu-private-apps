@@ -16,7 +16,11 @@
  *  - themes come from several libraries online (2026-12-06: the My Cluster library, libraries
  *    the driver adds, idv7lol.com) or from the theme page; a USB stick is not looked at;
  *  - the themes that come with the app keep their pictures packed (pictures.js);
- *  - the clock can follow the car's own clock (the kit's carclock.js).
+ *  - the clock can follow the car's own clock (the kit's carclock.js);
+ *  - since 0.2.2 (2026-12-11), as idv7lol 0.2.35 has them: a theme or "Off" for each driving
+ *    mode, Adaptive included (drive_themes.js, My Cluster's own rule), the options inside a theme
+ *    and its readout slots (options.js), and the area of BMW's Check Control pop-ups kept free
+ *    while one shows (check_control.js, a cluster-render cut-out).
  *
  * Safety, as in idv7lol: off by default. The layout exists only while "Show on the cluster" is
  * on, the car is in a mode the setting allows and car data is live; it is dropped (and the
@@ -42,6 +46,9 @@ const { unitGroups, applyUnits } = require('./units');
 const { ThemePage } = require('./upload');
 const driveMode = require('./mode');
 const pictures = require('./pictures');
+const driveThemes = require('./drive_themes');
+const themeOptions = require('./options');
+const checkControl = require('./check_control');
 
 /** The name the cluster-render service knows this app by. */
 const APP_ID = 'my_cluster';
@@ -196,10 +203,14 @@ function makeCore(ctx, deps) {
     }
     return tz.offsetMinutes(zone, Date.now(), fixed);
   };
-  const vehicle = startVehicle(ctx, { redline: REDLINE });
+  const clock = d.now || (() => Date.now());
+  // BMW's Check Control pop-ups: their area is kept free while one shows (check_control.js)
+  const ccWindow = new checkControl.CheckControlWindow();
+  const vehicle = startVehicle(ctx, {
+    redline: REDLINE,
+    onCheckControl: (v) => ccWindow.feed(v, clock()),
+  });
 
-  /** Whether the car's driving mode lets the layout show (mode.js): { ok, mode, why }. */
-  const modeNow = () => driveMode.allowed(settings.get('showIn'), vehicle.store.get('drive.mode'));
   /** Parked: no speed known (a bench), or one under walking pace. */
   const moving = () => {
     const v = vehicle.store.number('vehicle.speed');
@@ -207,7 +218,31 @@ function makeCore(ctx, deps) {
   };
 
   const library = new ThemeLibrary({ dataDir, log });
-  const themeKeys = () => index.themes.map((t) => t.id).concat(library.list().map((t) => t.key));
+  // the themes sent or fetched, read from the data folder at most every 5 s (asked several times a second)
+  let libraryKeys = null;
+  let libraryKeysAt = 0;
+  const installedKeys = () => {
+    const now = Date.now();
+    if (!libraryKeys || now - libraryKeysAt > 5000 || now < libraryKeysAt) {
+      libraryKeys = library.list().map((t) => t.key);
+      libraryKeysAt = now;
+    }
+    return libraryKeys;
+  };
+  const themeKeys = () => index.themes.map((t) => t.id).concat(installedKeys());
+  /** A theme key the car has (one that comes with the app, or one sent or fetched). */
+  const knownKey = (k) => typeof k === 'string' && themeKeys().indexOf(k) >= 0;
+  /** The Theme setting's theme: what a mode set to "Same as Theme" shows. */
+  const pickedKey = () => (knownKey(settings.get(THEME)) ? settings.get(THEME) : index.themes[0].id);
+  /**
+   * What the driving mode wants now (drive_themes.js): { ok, key, mode, why, from }. ok false is
+   * the factory cluster, at once: a mode set to Off, or a car that has not named its mode.
+   */
+  const modeNow = () => {
+    const m = vehicle.store.get('drive.mode');
+    const mode = m && m.valid && typeof m.value === 'string' ? m.value : '';
+    return driveThemes.choose(settings, mode, pickedKey(), knownKey);
+  };
   let current;
   try {
     current = loadTheme(settings.get(THEME), library);
@@ -250,8 +285,16 @@ function makeCore(ctx, deps) {
     return kept[0] ? { speed: kept[0], consumption: kept[1] || null } : null;
   };
   const groups = () => unitGroups(settings.get('units') || 'auto', carUnits());
-  /** The theme on show in the driver's units (the theme's own pieces where it has no others). */
-  const themeShown = () => applyUnits(current.theme, groups());
+  /**
+   * The theme on show in the driver's units (the theme's own pieces where it has no others), with
+   * the options the driver chose inside it and its readout slots (options.js).
+   */
+  const themeShown = () =>
+    themeOptions.applyOptions(
+      applyUnits(current.theme, groups()),
+      themeOptions.choicesFor(settings, current.key, current.theme),
+      groups(),
+    );
 
   const client = d.client || new ClusterRender(APP_ID);
   const engine = new ClusterEngine({
@@ -261,7 +304,7 @@ function makeCore(ctx, deps) {
     theme: themeShown(),
     fonts: current.fonts,
     paletteId,
-    // My Cluster: also only in a driving mode the setting "Show in" allows
+    // My Cluster: also only in a driving mode whose choice is a theme (drive_themes.js); Off at once
     enabled: () => showing() && !stopAll && modeNow().ok,
     live: vehicle.live,
     signals: vehicle.store,
@@ -302,25 +345,74 @@ function makeCore(ctx, deps) {
     log.info('units: ' + (now || 'as drawn'));
     engine.setTheme(themeShown(), current.fonts);
   };
+  // A theme per driving mode (drive_themes.js): followChoice() loads the theme the mode wants into
+  // `current`. Whether the layout is on follows the car's mode at once (modeNow, so Off is never
+  // held); which theme follows it through ModeFilter, which waits while a layout is on the cluster.
+  const modeFilter = new driveThemes.ModeFilter();
+  let loadError = ''; // why the theme the mode wants could not be loaded, for the page
+  let failedKey = null; // that theme: not tried again until a setting changes
+  function followChoice() {
+    const now = modeNow();
+    const counted = modeFilter.update(now.mode, engine.shown && now.ok, clock());
+    const want = counted ? driveThemes.choose(settings, counted, pickedKey(), knownKey) : now;
+    const key = want.key;
+    if (key === null || key === current.key) {
+      if (key === current.key) loadError = '';
+      return;
+    }
+    if (key === failedKey) return;
+    try {
+      const next = loadTheme(key, library);
+      if (next.key !== key) throw new Error('not in the car');
+      current = next;
+      loadError = '';
+      engine.setTheme(themeShown(), current.fonts);
+      log.info(
+        'theme: ' +
+          current.theme.id +
+          (want.from === 'mode' ? ' (' + driveThemes.modeName(want.mode) + ' mode)' : ''),
+      );
+      changed('theme');
+    } catch (e) {
+      failedKey = key;
+      loadError = key + ' could not be loaded (' + e.message + '); ' + current.theme.name + ' shows.';
+      log.warn('theme load failed: ' + key + ': ' + e);
+    }
+  }
   // the driving mode's verdict, for the log: one line each time it changes
   let modeTold = null;
   const followMode = () => {
+    followChoice();
     const m = modeNow();
     const now = (m.ok ? 'shown' : 'hidden') + ' in ' + (m.mode || 'no mode yet');
     if (now === modeTold) return;
-    // another mode, or another "Show in": a layout held down after flashing may be tried again
+    // another mode, or another choice for it: a layout held down after flashing may be tried again
     if (modeTold !== null) engine.release();
     modeTold = now;
     log.info(
       'driving mode: ' +
         (m.mode ? driveMode.nameOf(m.mode) : 'not named by the car yet') +
         ', layout ' +
-        (m.ok ? 'allowed' : 'hidden') +
-        ' (Show in: ' +
-        driveMode.wordsOf(settings.get('showIn')) +
+        (m.ok ? 'on' : 'off') +
+        ' (theme per mode: ' +
+        driveThemes.summary(settings, nameOf) +
         ')',
     );
     changed('mode');
+  };
+  // The cut-out over the Check Control pop-ups' area (cluster-render 0.8.15 or newer).
+  let cutOpen = false;
+  const followCheckControl = () => {
+    const want = settings.get('checkControl') !== 'off' && ccWindow.tick(clock());
+    if (want === cutOpen) return;
+    cutOpen = want;
+    client.cutout('panel', want ? checkControl.WINDOW : null, checkControl.CUTOUT_ID);
+    log.info(
+      'check control window ' +
+        (want ? 'open (' + ccWindow.why + ')' : 'closed') +
+        (client.cuts ? '' : '; this cluster-render takes no cut-outs'),
+    );
+    changed('checkControl');
   };
   const timers = [
     setInterval(() => {
@@ -328,6 +420,10 @@ function makeCore(ctx, deps) {
       followUnits();
     }, 5000),
     setInterval(followMode, 1000),
+    setInterval(() => {
+      followChoice();
+      followCheckControl();
+    }, 250),
   ];
 
   // A theme's data for its sketch, without its fonts and pictures (kept: the page shows three).
@@ -348,10 +444,12 @@ function makeCore(ctx, deps) {
     }
     return sketches[key];
   };
-  const forgetSketches = () =>
+  const forgetSketches = () => {
+    libraryKeys = null; // the themes in the car changed: knownKey reads them again
     Object.keys(sketches).forEach((k) => {
       if (k.indexOf(PREFIX) === 0) delete sketches[k];
     });
+  };
   /** The theme on show again from its files: a new copy of it replaced them. */
   const reload = () => {
     try {
@@ -368,12 +466,15 @@ function makeCore(ctx, deps) {
       return 'This theme comes with the app and cannot be removed.';
     const listed = library.list().filter((t) => t.key === key)[0];
     if (!listed) return 'That theme is not in the car any more.';
-    // the one on show: the cluster goes to the theme that comes with the app first
-    if (key === current.key) settings.set(THEME, index.themes[0].id);
+    // the Theme setting's: it goes to the theme that comes with the app first
+    if (key === settings.get(THEME)) settings.set(THEME, index.themes[0].id);
     library.remove(key);
     forgetSketches();
     online.forget();
     storage = library.storage();
+    // a mode that had it shows the Theme setting's theme now (drive_themes.js choose)
+    failedKey = null;
+    followChoice();
     note = 'Removed ' + listed.name + '.';
     log.info('themes: removed ' + key);
     changed('themes');
@@ -382,19 +483,31 @@ function makeCore(ctx, deps) {
 
   // The kit tells every setting it is given, the same value too (picked again in the HMI). Only a
   // real change rebuilds the layout: a rebuild that changes nothing still flashes the cluster.
-  const last = { theme: settings.get(THEME), bottomStrip: settings.get('bottomStrip') };
+  const last = {
+    theme: settings.get(THEME),
+    bottomStrip: settings.get('bottomStrip'),
+    modes: settings.get(driveThemes.KEY),
+    options: settings.get(themeOptions.KEY),
+  };
   settings.onChange((k) => {
-    if (k === THEME) {
-      if (settings.get(THEME) !== last.theme) {
-        last.theme = settings.get(THEME);
-        try {
-          current = loadTheme(settings.get(THEME), library);
-          engine.setTheme(themeShown(), current.fonts);
-          log.info('theme: ' + current.theme.id);
-        } catch (e) {
-          log.warn('theme load failed: ' + e);
-        }
-      }
+    // the Theme setting, or the theme per driving mode: the cluster follows (followChoice)
+    if (
+      (k === THEME && settings.get(THEME) !== last.theme) ||
+      (k === driveThemes.KEY && settings.get(driveThemes.KEY) !== last.modes)
+    ) {
+      last.theme = settings.get(THEME);
+      last.modes = settings.get(driveThemes.KEY);
+      failedKey = null;
+      followMode();
+    }
+    // a choice inside the theme (options.js): the layout is drawn again once
+    if (k === themeOptions.KEY && settings.get(themeOptions.KEY) !== last.options) {
+      last.options = settings.get(themeOptions.KEY);
+      log.info(
+        'theme options: ' +
+          JSON.stringify(themeOptions.choicesFor(settings, current.key, current.theme)),
+      );
+      engine.setTheme(themeShown(), current.fonts);
     }
     if (k === 'bottomStrip' && settings.get('bottomStrip') !== last.bottomStrip) {
       last.bottomStrip = settings.get('bottomStrip');
@@ -403,8 +516,9 @@ function makeCore(ctx, deps) {
     if (k === 'units') followUnits();
     if (k === 'palette') engine.recolour();
     if (k === 'showIn') followMode();
+    if (k === 'checkControl') followCheckControl();
     // Show pressed or another theme picked: a layout held down after flashing is tried again
-    if (k === 'show' || k === THEME) engine.release();
+    if (k === 'show' || k === THEME || k === driveThemes.KEY) engine.release();
     // "Theme on show > Remove it from the car" is a one-off: it goes back to Keep
     if (k === 'themeRemove' && settings.get('themeRemove') === 'remove') {
       const why = removeTheme(current.key);
@@ -427,19 +541,19 @@ function makeCore(ctx, deps) {
   function stepTheme(step) {
     const ids = themeKeys();
     if (ids.length < 2) return;
-    const i = Math.max(0, ids.indexOf(current.key));
+    const i = Math.max(0, ids.indexOf(pickedKey()));
     note = '';
     settings.set(THEME, ids[(i + step + ids.length) % ids.length]);
   }
 
   /* ---------- the theme page (upload.js): off until the driver switches it on ---------- */
   const STILL = 'The car is moving. The theme page takes changes only while the car stands still.';
-  const nameOf = (key) => {
+  function nameOf(key) {
     const entry = index.themes.find((t) => t.id === key);
     if (entry) return entry.name;
     const got = library.list().filter((t) => t.key === key)[0];
     return got ? got.name : key;
-  };
+  }
   const themePage = new ThemePage(
     Object.assign(
       {
@@ -558,6 +672,8 @@ function makeCore(ctx, deps) {
   });
   // a car that moves off ends a download, whatever is on screen by then
   timers.push(setInterval(() => online.tick(), 1000));
+  // the theme the driving mode wants, from the start
+  followChoice();
 
   return {
     version,
@@ -572,8 +688,36 @@ function makeCore(ctx, deps) {
     onlineOn,
     showing,
     modeNow,
-    /** What the 1 s timer does: one log line when the mode or "Show in" changed (tests call it). */
+    /** What the 1 s timer does: the theme the mode wants, one log line when it changed (tests call it). */
     followMode,
+    /** What the 250 ms timer does (tests call them). */
+    followChoice,
+    followCheckControl,
+    /** The Check Control area kept free now (a cut-out is open). */
+    checkControlOpen: () => cutOpen,
+    /** Why the theme a mode wants could not be loaded, or ''. */
+    loadError: () => loadError,
+    /** A driving mode waiting to count for the theme: { mode, inMs } or null. */
+    waiting: () => modeFilter.waiting(clock()),
+    pickedKey,
+    nameOf,
+    /** The per-mode choices as a list the kit's settings sheet draws (drive_themes.js). */
+    modeSheet: () =>
+      driveThemes.sheetSettings({
+        settings,
+        themes: () => themeKeys().map((k) => [k, nameOf(k)]),
+        changed: () => {},
+      }),
+    /** The options inside the theme on show as a list the kit's settings sheet draws (options.js). */
+    optionSheet: () =>
+      themeOptions.sheetSettings({ settings, current: () => current, changed: () => {} }),
+    /** The options inside the theme on show, in short. */
+    optionSummary: () =>
+      themeOptions.summary(
+        current.theme,
+        themeOptions.choicesFor(settings, current.key, current.theme),
+      ),
+    modeSummary: () => driveThemes.summary(settings, nameOf),
     moving,
     paletteId,
     groups,

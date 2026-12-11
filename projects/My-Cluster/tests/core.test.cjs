@@ -60,7 +60,8 @@ test('Comfort only by default: up in Comfort, down in any other mode, up again i
     assert.equal(s.settings.get('showIn'), 'comfort');
     s.run();
     assert.equal(s.core.engine.shown, false, 'no mode named yet');
-    assert.deepEqual(s.core.modeNow(), { ok: false, mode: '', why: 'unknown' });
+    const m = s.core.modeNow();
+    assert.deepEqual([m.ok, m.mode, m.why], [false, '', 'unknown']);
     s.mode('COMFORT');
     s.run();
     assert.equal(s.core.engine.shown, true);

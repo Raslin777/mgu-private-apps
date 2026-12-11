@@ -267,8 +267,8 @@ function drawPreview(cv, theme, pid, x, y, w) {
  * What the cluster is doing, in one word and one line. `s`: { showing, connected, failed, shown,
  * hold, held (ms the flap guard still keeps the layout down, 0: none, -1: until the driving mode
  * changes), demo, live, theme, palette,
- * mode: { ok, why, name, where } (mode.js: whether the car's
- * driving mode lets the layout show, the mode's name and the "Show in" setting in words) }.
+ * mode: { ok, why, name, where } (drive_themes.js: whether the car's driving mode shows a theme,
+ * the mode's name, and the theme per mode in words) }.
  */
 function stateOf(s) {
   if (!s.showing)
@@ -295,14 +295,19 @@ function stateOf(s) {
           tone: 'wait',
           label: 'Hidden: no driving mode yet',
           detail:
-            'The car has not named its driving mode, so the factory cluster shows. Show in: ' +
+            'The car has not named its driving mode, so the factory cluster shows. Theme per mode: ' +
             s.mode.where +
             ' (Settings).',
         }
       : {
           tone: 'wait',
-          label: 'Hidden: the car is in ' + s.mode.name,
-          detail: 'The factory cluster shows. Show in: ' + s.mode.where + ' (Settings).',
+          label: 'Off in ' + s.mode.name,
+          detail:
+            'The factory cluster shows: Off is chosen for ' +
+            s.mode.name +
+            '. Theme per mode: ' +
+            s.mode.where +
+            ' (Settings).',
         };
   if (s.held)
     return {

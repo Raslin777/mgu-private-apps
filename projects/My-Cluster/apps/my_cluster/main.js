@@ -5,7 +5,8 @@
  *
  * The app runs on the head unit (Node 8). core.js does the work: it reads the car's signals,
  * loads a theme compiled by the idv7lol Studio and draws it through the cluster-render service
- * while the car is in a driving mode the setting "Show in" allows (Comfort only by default). It
+ * in the driving modes the driver gives a theme (Settings > Theme per driving mode; Comfort only
+ * at first; since 0.2.2 each mode may have a theme of its own). It
  * starts with the head unit, with or without this screen. This file is the app's own page on the
  * central display (drawn by page.js): the themes in the car and the ones on offer online, the
  * libraries they come from, the theme page's address and code, the car's data and diagnostics.
@@ -19,6 +20,9 @@
  * Changed on 2026-12-06: the Themes tab goes through the themes in the car and then the ones the
  * libraries offer online (core.js online); while one of those is in the middle the Theme page
  * button is Install. The Libraries tab lists the libraries and takes the name of one more.
+ * Changed on 2026-12-11 (0.2.2): two rows at the bottom of Settings, "Theme per driving mode"
+ * (drive_themes.js) and "Theme options" (the options inside the theme on show and its readout
+ * slots, options.js); the Themes tab steps through the Theme setting's theme.
  *
  * Safety: off by default; see core.js. Nothing is written to the vehicle.
  */
@@ -35,6 +39,8 @@ const formatLabel = page.ascii;
 const LIB_TAB = page.MODERN_TABS.indexOf('Libraries');
 const UPLOAD_TAB = page.MODERN_TABS.indexOf('Theme page');
 const DATA_TAB = page.MODERN_TABS.indexOf('Data');
+// the two rows of this app at the bottom of Settings: added once, the kit keeps them
+let rowsAdded = false;
 
 mgu.run({
   /** With or without the screen: the head unit starts the app by itself (app.json "autostart"). */
@@ -48,6 +54,25 @@ mgu.run({
     const core = ctx.background || makeCore(ctx);
     const { vehicle, engine, library, themePage, online } = core;
     const version = core.version;
+    // At the bottom of Settings, where the kit draws its own rows: a theme (or Off) for each
+    // driving mode, and the options inside the theme on show with its readout slots.
+    if (ctx.settingsRow && !rowsAdded) {
+      rowsAdded = true;
+      const sheet = require('./kit/sheet');
+      ctx.settingsRow({
+        label: 'Theme per driving mode',
+        value: () => core.modeSummary(),
+        open: () => sheet.listSheet(core.modeSheet(), 'Theme per driving mode'),
+      });
+      ctx.settingsRow({
+        label: 'Theme options',
+        value: () => core.optionSummary(),
+        open: () =>
+          require('./options').optionsOf(core.current().theme).length
+            ? sheet.listSheet(core.optionSheet(), 'Theme options')
+            : null,
+      });
+    }
 
     let tab = 0; // index into page.MODERN_TABS
     let drawn = null; // what the last frame showed: the page is drawn again only when it changes
@@ -71,7 +96,7 @@ mgu.run({
         ok: m.ok,
         why: m.why,
         name: m.mode ? driveMode.nameOf(m.mode) : '',
-        where: driveMode.wordsOf(settings.get('showIn')),
+        where: core.modeSummary(),
       };
     };
     const stateNow = () => {
@@ -96,7 +121,8 @@ mgu.run({
     };
     /** The settings that decide what shows, in one line (Themes tab). */
     const settingsLine = () =>
-      driveMode.wordsOf(settings.get('showIn')) +
+      'Theme per mode: ' +
+      core.modeSummary() +
       '   ·   Bottom strip: ' +
       (settings.get('bottomStrip') === 'layout'
         ? 'covered by the layout'
@@ -118,7 +144,7 @@ mgu.run({
         // (the theme that was on offer is in the car now, or its library is gone)
         browse = null;
         armed = false;
-        at = Math.max(0, keys.indexOf(core.current().key));
+        at = Math.max(0, keys.indexOf(core.pickedKey()));
       }
       return { items, at, keys };
     };
@@ -377,7 +403,9 @@ mgu.run({
             '  ·  refused ops: ' +
             st.refused +
             (st.map ? '  ·  map: ' + String(st.map).slice(0, 48) : '') +
-            (st.textLayers ? '  ·  text layers: ' + st.textLayers : ''),
+            (st.textLayers ? '  ·  text layers: ' + st.textLayers : '') +
+            (st.connected ? '  ·  cut-outs: ' + (core.client.cuts ? 'yes' : 'no') : '') +
+            (core.checkControlOpen() ? ' (Check Control area free)' : ''),
           carLine:
             (vs.demo ? 'DEMO' : vehicle.live() ? 'live' : 'not live') +
             '  ·  ' +
@@ -393,8 +421,9 @@ mgu.run({
             '°',
           modeLine:
             (text('drive.mode') || 'not named by the car yet') +
-            '  ·  Show in: ' +
-            driveMode.wordsOf(settings.get('showIn')) +
+            '  ·  layout for it: ' +
+            (core.modeNow().ok ? core.current().theme.name : 'Off (factory cluster)') +
+            (core.loadError() ? '  ·  ' + core.loadError() : '') +
             '  ·  shift programme ' +
             (text('transmission.mode') || '-'),
           fuel: [vs.fuel, settings.get('engineUnit') === 'on' ? '' : 'the engine unit is not asked (Settings)']
