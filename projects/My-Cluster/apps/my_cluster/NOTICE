@@ -18,7 +18,8 @@ This app is a changed copy of the car app of idv7lol, version 0.2.34
 (https://github.com/ALMSTRA/idv7lol, folder apps/idv7lol, commit
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
 The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2), on 2026-12-06
-(versions 0.2.0 and 0.2.1) and on 2026-12-11 (version 0.2.2). Since version 0.2.2 the kit
+(versions 0.2.0 and 0.2.1), on 2026-12-11 (version 0.2.2) and on 2026-12-12 (version
+0.2.3). Since version 0.2.2 the kit
 and the theme compiler are taken from idv7lol's repository at commit
 6ea6e491fab2290e7e73b76d18f685b81f2c819a (idv7lol 0.2.2, car app 0.2.35; the kit there is
 the same as at the commit above), and three files of its car app 0.2.35 are in this app:
@@ -71,7 +72,10 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   member only; a payload without it is no longer searched for a mode word.
 - engine.js: changed, since version 0.1.2. When the cluster takes the layout off the screen
   several times within seconds, the layout comes down and stays down for a while; when that
-  happens again at the next try, it stays down until the driving mode changes.
+  happens again at the next try, it stays down until the driving mode changes. Since
+  version 0.2.3 animated pictures, the shift lights' flash and the start-up sweep are
+  stepped by the engine, which sends their uniforms itself, instead of being handed to the
+  renderer as looping animations.
 - themes_index.js: changed. Three themes come with the app instead of sixteen: Night Minimal
   of idv7lol and two made for this app (see below). Version 0.1.1 brought a third, Red Team,
   as a changed copy of its author's file; since version 0.1.2 it is not brought along.

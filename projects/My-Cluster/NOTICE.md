@@ -8,7 +8,7 @@ It is a changed copy of the car app of **idv7lol** 0.2.34
 `28098e2965a56a27e43cd6008da9665658d2185d`), Copyright (C) 2026 idv7lol
 contributors, GPL-3.0-or-later. The changes are Copyright (C) 2026 Raslin777
 and were made on 2026-12-05 (versions 0.1.0 to 0.1.2), 2026-12-06
-(versions 0.2.0 and 0.2.1) and 2026-12-11 (version 0.2.2). Since 0.2.2 the kit
+(versions 0.2.0 and 0.2.1) 2026-12-11 (version 0.2.2) and 2026-12-12 (version 0.2.3). Since 0.2.2 the kit
 and the theme compiler are taken at idv7lol commit
 `6ea6e491fab2290e7e73b76d18f685b81f2c819a` (car app 0.2.35), whose
 `options.js`, `check_control.js` and `usb_themes.js` are in the app unchanged.

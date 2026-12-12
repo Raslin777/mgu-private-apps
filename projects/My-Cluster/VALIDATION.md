@@ -1,6 +1,21 @@
-# Validation: My Cluster 0.2.2
+# Validation: My Cluster 0.2.3
 
-**None of 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
+## 0.2.3: animated pictures stepped by the app (2026-12-12)
+
+The owner reported that on the G12 **none of the animations work**: every
+animated picture stayed on its first frame, while needles and bars moved.
+Needles and bars are sent by the engine itself (`cr.uniform` each tick); the
+pictures' frames, the shift lights' flash and the start-up sweep were handed to
+the renderer as looping animations (`cr.animate`), which idv7lol's own README
+says it has not seen on a car. 0.2.3 steps all three in the engine.
+
+| Check | Result |
+|---|---|
+| Code Rain 1.6 in My Cluster's engine on the PC, with the stand-in renderer's `animate` turned into a no-op (as the car behaves) | 0 `animate` calls; the background and ring rain change every 100 ms, as compiled; the start-up sweep runs and the rings settle on the reading |
+| `node --test tests/*.test.cjs` | all pass (the package test after the build) |
+| `node tools/check-node8.cjs` (Node 8.16.2) | all modules compile; every pass succeeds |
+
+**None of 0.2.3, 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
 2026-12-05; what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
 else below was checked on a PC, against stand-ins for the car's signals, for
 the render service, for the kit's start-up and, since 0.2.0, for the online
@@ -236,7 +251,7 @@ That is one browser engine on a PC. No phone was used.
 
 ## Next run on a car
 
-1. Parked. Install My Cluster 0.2.2 over the version in the car (Cluster renderer is on the
+1. Parked. Install My Cluster 0.2.3 over the version in the car (Cluster renderer is on the
    car already; 0.8.15 or newer for the Check Control cut-out). If idv7lol is installed, its
    Show stays off.
 2. Settings: *Show on the cluster* On. At the bottom, *Theme per driving mode*: Comfort

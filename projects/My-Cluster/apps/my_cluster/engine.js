@@ -25,6 +25,13 @@
  * it up, the layout comes down and stays down for a while instead of going up again and again;
  * when it flashes again at the next try, it stays down until the driving mode changes
  * (FLAP_COUNT below, _targetSeen, heldFor, release, _retry, and two lines of tick).
+ *
+ * Changed for My Cluster 0.2.3 on 2026-12-12: animated pictures, the shift lights' flash and the
+ * start-up sweep are stepped by this engine, which sends their uniforms itself (u_frame, u_flash,
+ * the gauges' values), the same way it moves needles and bars. idv7lol hands them to the renderer
+ * as looping animations (cluster-render's animate) and has not seen them on a car; on the G12
+ * they never moved: every animated picture stayed on its first frame (_spriteFrame, _spriteSpeed,
+ * _sweepValue, _shiftlights, and the sprite lines of _update).
  */
 const {
   layoutLine,
@@ -890,44 +897,26 @@ class ClusterEngine {
     });
   }
 
-  /** Start-up sweep: every value gauge runs to full and back on the renderer's clock. */
+  /**
+   * Start-up sweep: every value gauge runs to full and back. My Cluster 0.2.3: stepped here each
+   * tick (_sweepValue in _update), not handed to the renderer as an animation.
+   */
   _sweep() {
+    const now = this.now();
     this.pieces.forEach((st) => {
       if (!st.ref) return;
-      st.sweepAnims = [];
-      st.piece.dynamics.forEach((d) => {
-        if (d.kind === 'norm') {
-          st.sweepAnims.push(
-            this.cr.animate(st.ref, {
-              property: 'uniform',
-              name: d.uniform,
-              keys: '0:0 ' + SWEEP_MS + ':1 ' + SWEEP_MS * 2 + ':0',
-              loop: false,
-            }),
-          );
-          st.sweeping = this.now() + SWEEP_MS * 2 + 150;
-        } else if (d.kind === 'angle') {
-          const anim = this.cr.animate(st.ref, {
-            property: 'uniform',
-            name: d.uniform,
-            keys:
-              '0:' +
-              r3(d.from) +
-              ' ' +
-              SWEEP_MS +
-              ':' +
-              r3(d.from + d.sweep) +
-              ' ' +
-              SWEEP_MS * 2 +
-              ':' +
-              r3(d.from),
-            loop: false,
-          });
-          st.sweepAnims.push(anim);
-          st.sweeping = this.now() + SWEEP_MS * 2 + 150;
-        }
-      });
+      if (st.piece.dynamics.some((d) => d.kind === 'norm' || d.kind === 'angle')) {
+        st.sweepFrom = now;
+        st.sweeping = now + SWEEP_MS * 2 + 150;
+      }
     });
+  }
+
+  /** Where the sweep has a gauge at `now`: 0 to 1 and back over 2 x SWEEP_MS, then 0. */
+  _sweepValue(st, now) {
+    const t = now - st.sweepFrom;
+    if (t <= 0 || t >= SWEEP_MS * 2) return 0;
+    return t < SWEEP_MS ? t / SWEEP_MS : 2 - t / SWEEP_MS;
   }
 
   /** Renderer-side clips for rotation and scale tracks; colour tracks are handled in _update. */
@@ -1107,7 +1096,7 @@ class ClusterEngine {
     st.speed = img.speedFrom ? img.speedFrom.slow : 1;
     st.played = 0; // time into the loop, in the compiled durations, when this run started
     st.startedAt = this.now();
-    st.anim = this._playSprite(st, 1, 0);
+    st.frame = 0; // the frame last sent; _spriteFrame steps it (My Cluster 0.2.3)
   }
 
   /**
@@ -1127,53 +1116,45 @@ class ClusterEngine {
     st.pixels = null;
   }
 
-  /**
-   * Start an animated picture's frames on the renderer, `factor` times faster than compiled,
-   * from `frame` on. The renderer plays them by itself; returns the animation's number.
-   */
-  _playSprite(st, factor, frame) {
+  /** Where an animated picture is in its loop at `now`, in the compiled durations. */
+  _spriteAt(st, now) {
     const sp = st.img.sprite;
-    const order = [];
-    for (let i = 0; i < sp.frames; i++) order.push((frame + i) % sp.frames);
-    let t = 0;
-    const keys = order.map((i) => {
-      const key = t + ':' + i;
-      t += Math.max(20, Math.round(sp.durations[i] / factor));
-      return key;
-    });
-    keys.push(t + ':' + order[order.length - 1]);
-    this.messages++;
-    return this.cr.animate(st.ref, {
-      property: 'uniform',
-      name: 'u_frame',
-      keys: keys.join(' '),
-      loop: true,
-      interp: 'step',
-    });
+    const base = st.img.speedFrom ? st.img.speedFrom.slow : 1;
+    let total = 0;
+    for (let i = 0; i < sp.frames; i++) total += sp.durations[i];
+    if (!(total > 0)) return 0;
+    const at = (st.played + Math.max(0, now - st.startedAt) * (st.speed / base)) % total;
+    return at < 0 ? at + total : at;
   }
 
-  /** Restart a speed-tied animation when its speed step changes, from the frame it is on. */
+  /**
+   * An animated picture's frame, stepped by this engine (My Cluster 0.2.3): the frame the loop is
+   * on at `now` is sent as u_frame when it changed. The renderer is not asked to play it.
+   */
+  _spriteFrame(st, now, force) {
+    const sp = st.img.sprite;
+    if (!st.ref || !sp || !(sp.frames > 1)) return;
+    let at = this._spriteAt(st, now);
+    let frame = 0;
+    while (frame < sp.frames - 1 && at >= sp.durations[frame]) at -= sp.durations[frame++];
+    if (!force && frame === st.frame) return;
+    st.frame = frame;
+    this.cr.uniform(st.ref, 'u_frame', [frame]);
+    this.messages++;
+  }
+
+  /** A speed-tied animation goes on from where it is at its new speed when the speed step changes. */
   _spriteSpeed(st, now) {
     const sf = st.img.speedFrom;
-    if (!sf || !st.ref || !st.anim) return;
+    if (!sf || !st.ref || !st.img.sprite) return;
     if (now - st.startedAt < SPRITE_RESTART_MS) return;
     const s = this.signals.get(sf.signal);
     const live = s && s.valid && now - s.at <= conditions.STALE_MS ? Number(s.value) : null;
     const speed = playbackSpeed(sf.slow, sf, live);
     if (speed === st.speed) return;
-    const sp = st.img.sprite;
-    const factor = st.speed / sf.slow;
-    let total = 0;
-    for (let i = 0; i < sp.frames; i++) total += sp.durations[i];
-    let at = (st.played + (now - st.startedAt) * factor) % total;
-    let frame = 0;
-    while (frame < sp.frames - 1 && at >= sp.durations[frame]) at -= sp.durations[frame++];
-    this.cr.stop(st.ref, st.anim);
-    st.played = 0;
-    for (let i = 0; i < frame; i++) st.played += sp.durations[i];
+    st.played = this._spriteAt(st, now);
     st.speed = speed;
     st.startedAt = now;
-    st.anim = this._playSprite(st, speed / sf.slow, frame);
   }
 
   _update(force) {
@@ -1188,9 +1169,14 @@ class ClusterEngine {
         if (vis !== st.visible || force) {
           st.visible = vis;
           this.cr.set(st.ref, { visible: vis ? 1 : 0 });
+          if (vis && st.img.sprite) this._spriteFrame(st, now, true);
         }
       });
     }
+    // Animated pictures: the frame each is on, every tick (My Cluster 0.2.3); a hidden one waits.
+    this.images.forEach((st) => {
+      if (st.img.sprite && (st.visible || !st.img.visibleWhen)) this._spriteFrame(st, now, force);
+    });
     // Alerts: of those whose condition holds, the highest priority shows (the first in the layout
     // on a tie), blinking if it flashes. Worked out with the texts; the blink every frame.
     const alerts = this.theme.alerts || [];
@@ -1227,25 +1213,27 @@ class ClusterEngine {
         if (!vis) return;
       }
       const sweeping = st.sweeping && now < st.sweeping;
-      // A finished animation holds its last key and plays again whenever the renderer publishes
-      // the scene again (PROTOCOL.md), which would put a steady gauge back to 0 with nothing sent
-      // to correct it. So the sweep's animations are stopped once it is over, the uniforms go back
-      // to what the app set, and its values are sent again.
+      // The sweep is stepped here (My Cluster 0.2.3): its value goes out each tick, unless eased;
+      // once it is over, the gauge's own value is sent again.
       let again = force;
-      if (!sweeping && st.sweepAnims && st.sweepAnims.length) {
-        st.sweepAnims.forEach((anim) => {
-          if (anim) this.cr.stop(st.ref, anim);
-        });
-        st.sweepAnims = null;
+      const sweepAt = sweeping ? this._sweepValue(st, now) : null;
+      if (!sweeping && st.sweepFrom) {
+        st.sweepFrom = 0;
         again = true;
       }
       piece.dynamics.forEach((d) => {
         switch (d.kind) {
           case 'norm':
-            if (!sweeping) this._easeTo(st, d.uniform, this._norm(d.binding, now), again, EPS);
+            if (sweeping) {
+              this.cr.uniform(st.ref, d.uniform, [r3(sweepAt)]);
+              this.messages++;
+            } else this._easeTo(st, d.uniform, this._norm(d.binding, now), again, EPS);
             break;
           case 'angle':
-            if (!sweeping) {
+            if (sweeping) {
+              this.cr.uniform(st.ref, d.uniform, [r3(d.from + d.sweep * sweepAt)]);
+              this.messages++;
+            } else {
               // no value (stale with the "last" fallback): the needle stays where it is. Passed on
               // as from + sweep * undefined it would be NaN, and the needle would never move again.
               const n = this._norm(d.binding, now);
@@ -1568,20 +1556,23 @@ class ClusterEngine {
       this.cr.uniform(st.ref, 'u_lit', [lit]);
       this.messages++;
     }
+    // The flash: u_flash 1 for half a period, -1 for the other half, stepped here (My Cluster
+    // 0.2.3), 0 when not flashing. st.flashAnim is the time the flash started (0: not flashing).
     const flashing = d.flashAbove > 0 && v !== null && v >= d.flashAbove;
-    if (flashing && !st.flashAnim) {
-      const half = Math.round(500 / (d.flashRateHz || 6));
-      st.flashAnim = this.cr.animate(st.ref, {
-        property: 'uniform',
-        name: 'u_flash',
-        keys: '0:1 ' + half + ':-1 ' + half * 2 + ':1',
-        loop: true,
-        interp: 'step',
-      });
-    } else if (!flashing && st.flashAnim) {
-      this.cr.stop(st.ref, st.flashAnim);
+    if (flashing) {
+      if (!st.flashAnim) st.flashAnim = now || 1;
+      const half = Math.max(20, Math.round(500 / (d.flashRateHz || 6)));
+      const phase = Math.floor((now - st.flashAnim) / half) % 2 === 0 ? 1 : -1;
+      if (force || st.flashPhase !== phase) {
+        st.flashPhase = phase;
+        this.cr.uniform(st.ref, 'u_flash', [phase]);
+        this.messages++;
+      }
+    } else if (st.flashAnim || force) {
       st.flashAnim = 0;
+      st.flashPhase = 0;
       this.cr.uniform(st.ref, 'u_flash', [0]);
+      this.messages++;
     }
   }
 
