@@ -1,4 +1,19 @@
-# Validation: My Cluster 0.2.4
+# Validation: My Cluster 0.2.5
+
+## 0.2.5: Delete in the Themes tab (2026-12-12)
+
+The owner asked for a delete for each theme on the theme selection screen.
+Run on the built app's page (tools/preview.cjs, stand-ins for the car):
+
+| Check | Result |
+|---|---|
+| A sent theme in the middle, the kit running the screen | a red Delete under the theme after it; the first press asks (*Yes, delete*), the theme stays; the second deletes it, the Theme setting and the cluster go to Night Minimal, the page says *Removed …* |
+| Theme pressed between the two presses | the theme stays; Delete asks again from the start |
+| A driving mode that had the deleted theme | shows the Theme setting's theme |
+| A theme that comes with the app | no Delete |
+| `node --test tests/*.test.cjs` | all pass |
+| `node tools/check-node8.cjs` (Node 8.16.2) | all modules compile; the page pass draws the Delete screen too |
+
 
 ## 0.2.4: the Theme setting kept by the app (2026-12-12)
 
@@ -39,7 +54,7 @@ says it has not seen on a car. 0.2.3 steps all three in the engine.
 | `node --test tests/*.test.cjs` | all pass (the package test after the build) |
 | `node tools/check-node8.cjs` (Node 8.16.2) | all modules compile; every pass succeeds |
 
-**None of 0.2.4, 0.2.3, 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
+**None of 0.2.5, 0.2.4, 0.2.3, 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
 2026-12-05; what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
 else below was checked on a PC, against stand-ins for the car's signals, for
 the render service, for the kit's start-up and, since 0.2.0, for the online
@@ -275,7 +290,7 @@ That is one browser engine on a PC. No phone was used.
 
 ## Next run on a car
 
-1. Parked. Install My Cluster 0.2.4 over the version in the car (Cluster renderer is on the
+1. Parked. Install My Cluster 0.2.5 over the version in the car (Cluster renderer is on the
    car already; 0.8.15 or newer for the Check Control cut-out). If idv7lol is installed, its
    Show stays off.
 2. Settings: *Show on the cluster* On. At the bottom, *Theme per driving mode*: Comfort

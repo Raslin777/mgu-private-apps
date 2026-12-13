@@ -26,6 +26,8 @@
  * Changed on 2026-12-12 (0.2.4): a third row there, "Theme", lists every theme in the car
  * (setting_theme.js); the kit's own Theme drop-down, with only the three that come with the app, is
  * gone (it put Night Minimal back at a start).
+ * Changed on 2026-12-12 (0.2.5): in the Themes tab a theme of the car that was sent or downloaded
+ * has a Delete button, pressed twice (Delete, then Yes, delete), as Install is for one on offer.
  *
  * Safety: off by default; see core.js. Nothing is written to the vehicle.
  */
@@ -35,6 +37,7 @@ const G = require('./kit/gauges');
 const page = require('./page');
 const driveMode = require('./mode');
 const themeList = require('./setting_theme');
+const { PREFIX } = require('./usb_themes');
 const { makeCore, REDLINE } = require('./core');
 
 const W = page.W,
@@ -91,6 +94,8 @@ mgu.run({
     let dragBusy = false; // a frame of that pull is being drawn
     let browse = null; // Themes tab: the theme on offer online that is in the middle (its key), or null: the theme on show
     let armed = false; // Install was pressed once: the next press installs
+    let delArmed = null; // the key of the theme Delete was pressed on once: the next press deletes it
+    let delNote = ''; // why a theme could not be deleted, until the Themes tab moves on
     let wasOnline = false; // a tab with online themes was the one on show at the last frame
     let typing = null; // Libraries tab: the name of a library as typed so far, or null
     let libArmed = ''; // the id of the library Remove was pressed on once
@@ -323,7 +328,7 @@ mgu.run({
           state,
           layers: current.theme.layers,
           paletteName: settings.get('palette') === 'auto' ? 'Auto (' + pid + ')' : pid,
-          note: core.note() || (core.onlineOn() ? online.note : ''),
+          note: delNote || core.note() || (core.onlineOn() ? online.note : ''),
           line: settingsLine(),
           count: n,
           at: p.at + 1,
@@ -364,6 +369,13 @@ mgu.run({
             primary: true,
             busy: online.busy,
           };
+        } else if (deletable(here.key)) {
+          // a theme of the car that was sent or downloaded: Delete, pressed twice
+          const sure = delArmed === here.key;
+          if (sure)
+            m.note =
+              'Delete ' + core.nameOf(here.key) + ' from the car? Press Yes, delete. Theme leaves it.';
+          m.act = { label: sure ? 'Yes, delete' : 'Delete', run: deleteHere, danger: true };
         }
         page.themesPage(cv, t, m);
       } else if (tab === LIB_TAB) {
@@ -616,6 +628,8 @@ mgu.run({
     function stepTheme(step) {
       const p = picker();
       armed = false;
+      delArmed = null;
+      delNote = '';
       online.note = '';
       const n = p.items.length;
       if (n < 2) return show();
@@ -635,8 +649,31 @@ mgu.run({
       if (groups.length < 2) return show();
       const next = groups[(groupAt(p, groups) + 1) % groups.length];
       armed = false;
+      delArmed = null;
+      delNote = '';
       online.note = '';
       browse = next.first < 0 ? null : p.items[next.first].key;
+      return show();
+    }
+    /** A theme of the car that can be deleted: one that was sent or downloaded, not one of the app's own. */
+    function deletable(key) {
+      return String(key).indexOf(PREFIX) === 0;
+    }
+    /**
+     * Delete the theme of the car in the middle of the Themes tab: asked once more first. The
+     * Theme setting and a driving mode that had it go to another theme (core.js removeTheme).
+     */
+    function deleteHere() {
+      const p = picker();
+      const it = p.items[p.at];
+      if (!it || it.entry || !deletable(it.key)) return show();
+      if (delArmed !== it.key) {
+        delArmed = it.key;
+        delNote = '';
+        return show();
+      }
+      delArmed = null;
+      delNote = core.removeTheme(it.key);
       return show();
     }
     /** Install the theme on offer in the middle: asked once more first, then fetched and put on show. */

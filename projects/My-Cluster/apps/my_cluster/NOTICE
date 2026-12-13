@@ -19,7 +19,7 @@ This app is a changed copy of the car app of idv7lol, version 0.2.34
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
 The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2), on 2026-12-06
 (versions 0.2.0 and 0.2.1), on 2026-12-11 (version 0.2.2) and on 2026-12-12 (versions
-0.2.3 and 0.2.4). Since version 0.2.2 the kit
+0.2.3, 0.2.4 and 0.2.5). Since version 0.2.2 the kit
 and the theme compiler are taken from idv7lol's repository at commit
 6ea6e491fab2290e7e73b76d18f685b81f2c819a (idv7lol 0.2.2, car app 0.2.35; the kit there is
 the same as at the commit above), and three files of its car app 0.2.35 are in this app:
@@ -28,7 +28,8 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
 - main.js: written anew from idv7lol's main.js. The work moved to core.js so that it runs
   without the app's screen; the Store tab and the classic text screen are gone; the Palette
   button is the Theme page button. Since version 0.2.0 the Themes tab also shows the themes
-  on offer online and installs one, and there is a Libraries tab.
+  on offer online and installs one, and there is a Libraries tab. Since version 0.2.5 a theme
+  of the car that was sent or downloaded has a Delete button there (pressed twice).
 - core.js: new, made from idv7lol's main.js. The layout shows only in the driving modes the
   setting "Show in" names (Comfort only by default); themes come from the theme page and,
   since version 0.2.0, from online libraries, and a USB stick is no longer looked at; the
@@ -68,7 +69,8 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
 - page.js: changed. The Store tab is the Theme page tab; the status knows the driving modes;
   the texts name this app; since version 0.1.2 the status says when the layout is held down
   after flashing; since version 0.2.0 the Themes tab draws a theme that is on offer online
-  with its buttons, and the Libraries tab is new.
+  with its buttons, and the Libraries tab is new; since version 0.2.5 a button may be drawn
+  red, for Delete.
 - vehicle.js: changed. The engine unit is asked for boost and fuel percentage only with a
   setting that is off by default. Since version 0.1.2 the driving mode is no longer guessed
   from the sport display, which names none (the guess was always Sport). Since version 0.2.2

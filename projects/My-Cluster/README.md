@@ -1,4 +1,4 @@
-# My Cluster (0.2.4)
+# My Cluster (0.2.5)
 
 An iDrive 7 (MGU) head-unit app that draws your own
 [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
@@ -13,16 +13,30 @@ It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: 0.2.4 is not car-tested.** Version 0.1.1 ran on one car on
+**Status: 0.2.5 is not car-tested.** Version 0.1.1 ran on one car on
 2026-12-05: it drew its themes on the cluster and followed the driving mode,
 and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes,
 0.2.1 says where a library's themes are when the car has them already,
 0.2.2 adds a theme per driving mode, theme options and the Check Control area,
 0.2.3 moves animated pictures on the car itself (they stood still on the G12),
-0.2.4 keeps a sent or downloaded theme as the Theme after a restart.
+0.2.4 keeps a sent or downloaded theme as the Theme after a restart,
+0.2.5 adds Delete for each sent or downloaded theme in the Themes tab.
 These were built and tested on a PC only, including under the head unit's
 Node 8. See [What a car has shown](#what-a-car-has-shown),
 [What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## Changes in 0.2.5
+
+- **Delete in the Themes tab.** A theme in the car that was sent or
+  downloaded has a red **Delete** button under the theme after it, while it
+  is in the middle of the tab. Press it, then **Yes, delete**: the theme
+  leaves the head unit. Theme (or a swipe) before the second press leaves it
+  where it is. The three themes that come with the app have no Delete. The
+  Theme setting goes to Night Minimal if it had the deleted theme, and a
+  driving mode that had it shows the Theme setting's theme. The button is
+  on the page where the kit draws the screen; on a screen the car draws by
+  itself, *Theme on show (sent or downloaded)* in Settings removes the theme
+  on show, as before.
 
 ## Changes in 0.2.4
 
@@ -161,8 +175,8 @@ two apps drawing on the cluster at once is not something either was made for.
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **My Cluster 0.2.4** (or use the
-`catalog.json` attached to the release `my-cluster-v0.2.4`).
+select **Releases**, refresh, and install **My Cluster 0.2.5** (or use the
+`catalog.json` attached to the release `my-cluster-v0.2.5`).
 
 Then open the app once and go to **Settings**:
 
@@ -187,6 +201,8 @@ The **Themes** tab shows the theme on show with its state: *On the cluster*,
 *Hidden: the car is in Sport*, *Hidden: no driving mode yet*, *Held off
 after flashing*, *Off*, and so on, with the reason underneath. A theme that
 is on offer online is marked *Not in the car* and says where it is from.
+A theme in the car that was sent or downloaded has **Delete** (press it
+twice) under the theme after it.
 The **Libraries** tab lists where themes come from. The **Data**,
 **Status**, **Signals** and **Renderer** tabs show what the app reads and
 what the render service says.
@@ -245,8 +261,8 @@ once (the one in the QR code). With Online themes off the app asks nothing.
 **Room and data.** A theme may be 8 MiB compiled at most; its size is shown
 before you install it and is what the download costs in mobile data. The
 head unit keeps at most 20 themes that were sent or downloaded; one with
-many pictures takes about 4 MB there. Remove the one on show with the
-setting *Theme on show (sent or downloaded)*.
+many pictures takes about 4 MB there. Delete one in the Themes tab, or
+remove the one on show with the setting *Theme on show (sent or downloaded)*.
 
 ### The themes that come with it
 
@@ -319,8 +335,8 @@ The compiler runs in the browser that opened the page, not on the head unit,
 and reads only the pictures inside the theme file.
 
 Themes you send or download stay on the head unit (at most 20) until you
-remove them with the page or with the setting *Theme on show (sent or
-downloaded)*.
+delete them in the Themes tab, or remove them with the page or with the
+setting *Theme on show (sent or downloaded)*.
 
 ## Settings
 
@@ -436,12 +452,12 @@ None of 0.1.2, 0.2.0 and 0.2.1 has run on a car as far as these notes go. In par
 npm ci --ignore-scripts --prefix tools/compiler   # once: the two libraries the compiler's build needs
 node --test tests/*.test.cjs      # 112 tests; the package and compiler tests need a build
 node tools/check-node8.cjs        # the app's modules and five passes under Node 8.16.2
-python tools/build.py             # dist/my_cluster@0.2.4.tgz, without BMW's SDK
+python tools/build.py             # dist/my_cluster@0.2.5.tgz, without BMW's SDK
 node tools/preview.cjs            # 14 simulated pictures of the app's page (preview/), online ones from made-up libraries
 node tools/demo.cjs               # the theme page on this PC, to look at in a browser
 node .cache/compiler/compile-theme.cjs <theme.idv7theme> --out <folder>   # compile a theme file on this PC
 node tools/check-package.cjs <file.idv7pkg>   # would the app take this compiled theme?
-python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.4
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.5
 ```
 
 No test reaches the network: the libraries are stand-ins served from memory,

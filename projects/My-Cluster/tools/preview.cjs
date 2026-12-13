@@ -191,7 +191,11 @@ const shots = [
     { name: '12-status', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'Status' },
     { name: '13-about', on: { show: 'on' }, prepare: a => driving(a, 'COMFORT'), tab: 'About' },
     // online themes on: the theme on show comes with the app and a library lists it too, so it is not offered but named
-    { name: '14-themes-online-in-car', on: { show: 'on', online: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true) }
+    { name: '14-themes-online-in-car', on: { show: 'on', online: 'on' }, online: true, own: true, prepare: a => driving(a, 'COMFORT', true) },
+    // a theme that was sent, on show (the kit runs the screen): Delete pressed once, Yes, delete waits (0.2.5)
+    { name: '15-themes-delete', on: { show: 'on' }, own: true, prepare: a => driving(a, 'COMFORT', true),
+        then: async a => { const got = await send(a.core, 'Example theme'); a.core.chooseTheme(got.key); },
+        act: async app => { await app.press('theme-act'); } }
 ];
 
 // (as the head unit's Node 8 has it: no fs.rmSync, no recursive mkdir)
@@ -220,7 +224,7 @@ async function draw(dir) {
     return written;
 }
 
-module.exports = { draw, built, shots: shots.length };
+module.exports = { draw, built, shots: shots.length, start, send, driving };
 if (require.main === module)
     draw(path.join(root, 'preview'))
         .then(() => console.log('Simulated screens (' + shots.map(s => s.name).join(', ') + '): ' + path.join(root, 'preview')))

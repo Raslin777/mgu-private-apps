@@ -427,9 +427,12 @@ function themeButtonAt(x, y) {
 function press(cv, t, r, text, run, o) {
   if (!cv.own || !cv.target) return false;
   const opt = o || {};
-  const c = opt.primary ? ACCENT : t.panelEdge;
-  cv.roundRect(r.x, r.y, r.w, r.h, 8, withAlpha(opt.primary ? ACCENT : t.bg, opt.primary ? 0.16 : 0.6));
-  cv.strokeRoundRect(r.x, r.y, r.w, r.h, 8, opt.primary ? 2 : 1, withAlpha(c, opt.busy ? 0.4 : 0.9));
+  // danger (since 0.2.5): a press that deletes, in the page's warning red
+  const hue = opt.danger ? t.crit : ACCENT;
+  const strong = opt.primary || opt.danger;
+  const c = strong ? hue : t.panelEdge;
+  cv.roundRect(r.x, r.y, r.w, r.h, 8, withAlpha(strong ? hue : t.bg, strong ? 0.16 : 0.6));
+  cv.strokeRoundRect(r.x, r.y, r.w, r.h, 8, strong ? 2 : 1, withAlpha(c, opt.busy ? 0.4 : 0.9));
   const size = Math.min(22, r.h * 0.46);
   cv.text(
     (opt.format || ascii)(text).slice(0, 60),
@@ -459,8 +462,9 @@ function offerWords(status) {
  *   name), unchecked (a library the driver added), author, version, size, status ('', 'update',
  *   'other'), progress (0..1 or null), bad (the note is an error) },
  * alsoIn (a theme of the car: the names of the libraries that list it too, online.alsoIn),
- * jump: { label, run } and act: { label, run, primary, busy } (the two buttons under the
- *   neighbours, where the kit runs the screen),
+ * jump: { label, run } and act: { label, run, primary, danger, busy } (the two buttons under the
+ *   neighbours, where the kit runs the screen; act is Install for a theme on offer and, since
+ *   0.2.5, Delete for a theme of the car that was sent or downloaded),
  * skip(d) (a long list: the buttons over the neighbours go d = -10 or 10 themes on) }.
  */
 function themesPage(cv, t, m) {
@@ -576,6 +580,7 @@ function themesPage(cv, t, m) {
       press(cv, t, THEMES.act, m.act.label, m.act.run, {
         key: 'theme-act',
         primary: m.act.primary,
+        danger: m.act.danger,
         busy: m.act.busy,
         format: m.format,
       });
