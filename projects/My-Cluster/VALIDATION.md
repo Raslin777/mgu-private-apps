@@ -1,4 +1,28 @@
-# Validation: My Cluster 0.2.3
+# Validation: My Cluster 0.2.4
+
+## 0.2.4: the Theme setting kept by the app (2026-12-12)
+
+The owner reported that the theme picked last does not come back after the
+car is switched off and on. On the PC the app saves the setting and starts
+again with it, with Code Rain 1.6.1, Brass Nixie and Red Team from the library
+as sent themes. What only the car has is the head unit's own settings screen:
+its Theme drop-down has three rows (the themes that come with the app), and at
+every start the kit sets it to the row of the theme picked, or to the first,
+Night Minimal, for any other theme. 0.2.4 hides the setting from the kit and
+lists every theme in the car in a row of the app's own.
+
+| Check | Result |
+|---|---|
+| A sent theme picked in the new list, the app started again on the same data folder and settings | the same theme at the start and on the cluster in Comfort; the log says `theme at start: usb:code-rain` |
+| The built package | the setting is hidden; the head unit's settings screen has no Theme drop-down (no `SET_CLUSTERTHEME`), the other settings keep theirs |
+| The new list with the kit's own sheet.js | opens on the themes with the one picked in focus; a pick or Back closes it; the kit's own list has no Theme row |
+| `node --test tests/*.test.cjs` | all pass |
+| `node tools/check-node8.cjs` (Node 8.16.2) | all modules compile; every pass succeeds |
+
+Still to see on the car: a sent theme picked, the car switched off and on,
+the same theme on the cluster; and in the QR log the line `theme at start:`
+with it.
+
 
 ## 0.2.3: animated pictures stepped by the app (2026-12-12)
 
@@ -15,7 +39,7 @@ says it has not seen on a car. 0.2.3 steps all three in the engine.
 | `node --test tests/*.test.cjs` | all pass (the package test after the build) |
 | `node tools/check-node8.cjs` (Node 8.16.2) | all modules compile; every pass succeeds |
 
-**None of 0.2.3, 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
+**None of 0.2.4, 0.2.3, 0.2.2, 0.2.1, 0.2.0 and 0.1.2 has run on a car as far as these notes go.** Version 0.1.1 ran on one car on
 2026-12-05; what it showed is under [Seen on a car](#seen-on-a-car-version-011). All
 else below was checked on a PC, against stand-ins for the car's signals, for
 the render service, for the kit's start-up and, since 0.2.0, for the online
@@ -251,7 +275,7 @@ That is one browser engine on a PC. No phone was used.
 
 ## Next run on a car
 
-1. Parked. Install My Cluster 0.2.3 over the version in the car (Cluster renderer is on the
+1. Parked. Install My Cluster 0.2.4 over the version in the car (Cluster renderer is on the
    car already; 0.8.15 or newer for the Check Control cut-out). If idv7lol is installed, its
    Show stays off.
 2. Settings: *Show on the cluster* On. At the bottom, *Theme per driving mode*: Comfort

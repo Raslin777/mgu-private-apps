@@ -20,7 +20,11 @@
  *  - since 0.2.2 (2026-12-11), as idv7lol 0.2.35 has them: a theme or "Off" for each driving
  *    mode, Adaptive included (drive_themes.js, My Cluster's own rule), the options inside a theme
  *    and its readout slots (options.js), and the area of BMW's Check Control pop-ups kept free
- *    while one shows (check_control.js, a cluster-render cut-out).
+ *    while one shows (check_control.js, a cluster-render cut-out);
+ *  - since 0.2.4 (2026-12-12) the Theme setting is the app's own row in Settings with every
+ *    theme in the car (setting_theme.js), hidden from the kit, whose drop-down had only the three
+ *    that come with the app and put the first of them back at a start; a change of the setting
+ *    and the theme it holds at the start go to the log.
  *
  * Safety, as in idv7lol: off by default. The layout exists only while "Show on the cluster" is
  * on, the car is in a mode the setting allows and car data is live; it is dropped (and the
@@ -36,6 +40,7 @@ const { ClusterRender } = require('./cluster_render_client');
 const { ClusterEngine, STRIP_Y, SETTLE_MS } = require('./engine');
 const tz = require('./tz');
 const index = require('./themes_index');
+const themeList = require('./setting_theme');
 const SHADERS = require('./shaders');
 // (usb_themes.js is idv7lol's file as it is: the check of a theme package and the themes kept in
 // the data folder. Its watcher for USB sticks is not used by this app.)
@@ -250,6 +255,11 @@ function makeCore(ctx, deps) {
     log.warn('theme ' + settings.get(THEME) + ' failed, using the first bundled one: ' + e);
     current = loadTheme(index.themes[0].id);
   }
+  log.info(
+    'theme at start: ' +
+      settings.get(THEME) +
+      (current.key !== settings.get(THEME) ? ', on show ' + current.key : ''),
+  );
   let note = '';
   // '' or why a theme could not be saved here (Status page)
   let storage = library.storage();
@@ -490,6 +500,9 @@ function makeCore(ctx, deps) {
     options: settings.get(themeOptions.KEY),
   };
   settings.onChange((k) => {
+    // (which theme the setting held and holds now: a change nobody made shows in the log)
+    if (k === THEME && settings.get(THEME) !== last.theme)
+      log.info('theme setting: ' + last.theme + ' -> ' + settings.get(THEME));
     // the Theme setting, or the theme per driving mode: the cluster follows (followChoice)
     if (
       (k === THEME && settings.get(THEME) !== last.theme) ||
@@ -701,6 +714,16 @@ function makeCore(ctx, deps) {
     waiting: () => modeFilter.waiting(clock()),
     pickedKey,
     nameOf,
+    /** The Theme setting as a list the kit's settings sheet draws, every theme in the car (setting_theme.js). */
+    themeSheet: () =>
+      themeList.settingsOf({
+        key: THEME,
+        fallback: index.themes[0].id,
+        themes: () => themeKeys().map((k) => [k, nameOf(k)]),
+        picked: pickedKey,
+        choose: chooseTheme,
+        nameOf,
+      }),
     /** The per-mode choices as a list the kit's settings sheet draws (drive_themes.js). */
     modeSheet: () =>
       driveThemes.sheetSettings({

@@ -18,8 +18,8 @@ This app is a changed copy of the car app of idv7lol, version 0.2.34
 (https://github.com/ALMSTRA/idv7lol, folder apps/idv7lol, commit
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
 The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2), on 2026-12-06
-(versions 0.2.0 and 0.2.1), on 2026-12-11 (version 0.2.2) and on 2026-12-12 (version
-0.2.3). Since version 0.2.2 the kit
+(versions 0.2.0 and 0.2.1), on 2026-12-11 (version 0.2.2) and on 2026-12-12 (versions
+0.2.3 and 0.2.4). Since version 0.2.2 the kit
 and the theme compiler are taken from idv7lol's repository at commit
 6ea6e491fab2290e7e73b76d18f685b81f2c819a (idv7lol 0.2.2, car app 0.2.35; the kit there is
 the same as at the commit above), and three files of its car app 0.2.35 are in this app:
@@ -54,6 +54,11 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   inside a theme and its readout slots (options.js), and the area of BMW's Check Control
   pop-ups kept free while one shows (check_control.js, a cut-out of cluster-render 0.8.15 or
   newer), as idv7lol 0.2.35 has them.
+- setting_theme.js: new, since version 0.2.4. The Theme setting as the app's own row in
+  Settings, with every theme in the car; main.js adds the row and core.js hands it the themes.
+  The kit drew the setting before, with only the three themes that come with the app, and its
+  drop-down on the head unit's settings screen put the first of them back at a start when a
+  theme that was sent or downloaded was the one picked.
 - pictures.js: new, since version 0.1.1. Reads the packed pictures of a theme that comes
   with the app.
 - upload.js: new. The theme page: a small web page the app serves on the car's own network
@@ -83,6 +88,8 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   internet; since version 0.2.0 the app asks for it, for the online themes, which are off
   until their setting is switched on. Since version 0.2.2: the setting Check Control pop-ups,
   "Show in" kept only as the start of Theme per driving mode, and the Check Control list read.
+  Since version 0.2.4 the setting Theme is kept by the app ("hidden"): the kit draws no
+  drop-down and no row for it (setting_theme.js).
 - Left out: fifteen themes and their pictures, the tests written in TypeScript, the app's
   icon (this app has its own).
 - Unchanged: certs.js, cluster_render_client.js, conditions.js, etc2.js, font_sans.js,

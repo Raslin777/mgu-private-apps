@@ -23,6 +23,9 @@
  * Changed on 2026-12-11 (0.2.2): two rows at the bottom of Settings, "Theme per driving mode"
  * (drive_themes.js) and "Theme options" (the options inside the theme on show and its readout
  * slots, options.js); the Themes tab steps through the Theme setting's theme.
+ * Changed on 2026-12-12 (0.2.4): a third row there, "Theme", lists every theme in the car
+ * (setting_theme.js); the kit's own Theme drop-down, with only the three that come with the app, is
+ * gone (it put Night Minimal back at a start).
  *
  * Safety: off by default; see core.js. Nothing is written to the vehicle.
  */
@@ -31,6 +34,7 @@ const qr = require('./kit/qr');
 const G = require('./kit/gauges');
 const page = require('./page');
 const driveMode = require('./mode');
+const themeList = require('./setting_theme');
 const { makeCore, REDLINE } = require('./core');
 
 const W = page.W,
@@ -54,11 +58,17 @@ mgu.run({
     const core = ctx.background || makeCore(ctx);
     const { vehicle, engine, library, themePage, online } = core;
     const version = core.version;
-    // At the bottom of Settings, where the kit draws its own rows: a theme (or Off) for each
-    // driving mode, and the options inside the theme on show with its readout slots.
+    // At the bottom of Settings, where the kit draws its own rows: the Theme setting with every
+    // theme in the car, a theme (or Off) for each driving mode, and the options inside the theme
+    // on show with its readout slots.
     if (ctx.settingsRow && !rowsAdded) {
       rowsAdded = true;
       const sheet = require('./kit/sheet');
+      ctx.settingsRow({
+        label: 'Theme',
+        value: () => core.nameOf(core.pickedKey()),
+        open: () => themeList.sheetOf(sheet, core.themeSheet()),
+      });
       ctx.settingsRow({
         label: 'Theme per driving mode',
         value: () => core.modeSummary(),

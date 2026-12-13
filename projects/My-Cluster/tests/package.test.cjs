@@ -236,6 +236,12 @@ test('the settings it comes with: off, Comfort only, the car\'s own bottom strip
     assert.equal(byKey.engineUnit.default, 'off');
     assert.equal(byKey.timeZone.default, 'car');
     assert.equal(byKey.clusterTheme.default, 'idv7lol-night-minimal');
+    // since 0.2.4 the app's own row with every theme in the car (setting_theme.js): the kit draws no
+    // drop-down for it, whose rows were only the three that come with the app
+    assert.equal(byKey.clusterTheme.hidden, true);
+    const hmi = files.get('package/rhmiData/uiDescriptions/ID7/uiDescription.json').toString('utf8');
+    assert.ok(hmi.indexOf('SET_SHOW') >= 0 && hmi.indexOf('SET_PALETTE') >= 0, 'the other settings keep theirs');
+    assert.equal(hmi.indexOf('SET_CLUSTERTHEME'), -1);
     assert.equal(byKey.online.default, 'off');
     assert.equal(byKey.themeRemove.default, 'keep');
     assert.equal(byKey.usbRemove, undefined);
