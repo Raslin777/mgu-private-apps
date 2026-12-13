@@ -1,4 +1,40 @@
-# Validation: My Cluster 0.2.5
+# Validation: My Cluster 0.2.6
+
+## 0.2.6: room in the data folder, and how much there is (2026-12-12)
+
+The owner's photo: Install of Code Rain 1.6.1 refused with *the app cannot
+write to its data folder (Unknown system error -122)*. Node 8 has no name for
+errno 122, which on Linux is EDQUOT (disk quota exceeded); the store's own
+installer clears an app user's quota on `/var/opt` when it uninstalls an app
+(`deploy/unit/mgu-deploy.js`), so the app manager sets one. The quota's size
+is not known here. Measured on the PC with the eight themes of the My Cluster
+library:
+
+| Theme | Package | Pictures unpacked (0.2.5) | Packed at level 6 (0.2.6) | Packing on the PC |
+|---|---|---|---|---|
+| Code Rain 1.6.1 | 1854 KB | 10998 KB | 1667 KB | 64 ms |
+| all eight | 7423 KB | 46074 KB | 5792 KB | |
+
+Level 9 packs Code Rain 4 % smaller in 544 ms; the head unit packs at 6.
+
+| Check | Result |
+|---|---|
+| A theme installed: its folder | `meta.json`, `theme.json`, `pictures.wad`; each picture read back as it came |
+| A theme kept loose as 0.2.5 did, on show while it is packed | shown from its loose pictures, then from the new file; every picture the same; the loose copy gone |
+| Shrink: every loose theme packed, largest first | room freed is reported; nothing left to pack the second time |
+| A half copy (`.tmp-…`) and the write test's file | removed; the themes untouched |
+| The car's case, with a made-up quota (writes past it fail as Node 8 fails them, errno -122) | the first write finds no room; the loose themes are packed; the update goes in; no half copy |
+| No room and nothing to pack | *My Cluster has used all the room the head unit gives it (disk quota). Delete a theme you do not use (Themes tab, Delete), then try again.*; the old copy stays; no half copy |
+| The app's packing | one theme at a time, none while the car moves, the theme on show keeps every picture |
+| `df` (busybox, coreutils with a long device name) and `quota` (over its limit with a star and exit code 1, no limit, a wrapped line, an older quota without `-w`) | read; a missing command leaves its number *not shown* |
+| Status tab, Themes tab, Settings row | drawn by the preview with made-up answers: *Head unit: 1.3 GB free of 7.6 GB · My Cluster: 44.1 MB used of 50.0 MB allowed, 5.9 MB left*; *5.9 MB free* beside a theme on offer; *42 KB in the car* beside a sent theme |
+| One file runs a command | the package test allows `child_process` in `space.js` only, `execFile` of `df` and `quota` only, no shell |
+| `node --test tests/*.test.cjs` | all pass |
+| `node tools/check-node8.cjs` (Node 8.16.2) | all modules compile; a new storage pass packs, reads back, reads -122 as a full quota and reads both commands' answers; the check now ends by itself (Node 8's `clearInterval` left the new start-up timers of a stopped core running) |
+
+Not seen on a car: the quota's size, whether `df` and `quota` are on the head
+unit and answer the app's user, how long packing a theme takes there, and that
+Code Rain installs once the themes are packed.
 
 ## 0.2.5: Delete in the Themes tab (2026-12-12)
 

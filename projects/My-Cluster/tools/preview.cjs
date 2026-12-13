@@ -69,6 +69,12 @@ function madeUp(dir) {
 }
 // Without made-up libraries the app has no network at all here.
 const offline = { get: () => { throw new Error('the preview reached for the network'); }, lease: () => null };
+// The head unit's df and quota, made up (space.js): nothing is run here.
+const MADE_UP_ROOM = {
+    df: 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/mmcblk0p20 7935392 6210116 1315212 83% /var/opt\n',
+    quota: 'Disk quotas for user oap_1007 (uid 1007):\n Filesystem blocks quota limit grace files quota limit grace\n/dev/mmcblk0p20 45120 51200 51200 83 0 0\n'
+};
+const room = { spaceRun: (cmd, args, cb) => setImmediate(() => cb(null, MADE_UP_ROOM[cmd] || '')), spaceAfterMs: 0 };
 
 // One start of the app: its own entry file, with the kit's start-up and the car replaced.
 // opts: { online (the made-up libraries are there), own (the kit runs the screen: the page draws its own buttons) }.
@@ -90,7 +96,7 @@ function start(overrides, prepare, opts) {
                 makeCore: ctx => realCore.makeCore(ctx, Object.assign({
                     startVehicle: () => vehicle, client: client, carOffset: () => -300,
                     settleMs: 0, now: () => now, pageOptions: { port: 0, addresses: () => [] }
-                }, made ? made.deps : offline))
+                }, made ? made.deps : offline, room))
             });
         }
         return load.apply(this, arguments);

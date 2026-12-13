@@ -1,12 +1,13 @@
 'use strict';
 /**
- * pictures.js - My Cluster: the pictures of a theme that comes with the app.
+ * pictures.js - My Cluster: the pictures of a theme, packed in one file.
  *
- * A theme that is sent to the app or comes from a USB stick has its pictures unpacked in the
- * app's data folder, about 4 MB a theme. The themes that come with the app keep theirs packed
- * instead, in one file a theme next to the theme's module, so they take no room in the data
- * folder: theme_<id>.wad, made by this app's build (tools/builtin-themes.cjs) from the same
- * compiled theme the theme page would be sent.
+ * The themes that come with the app keep their pictures packed, in one file a theme next to the
+ * theme's module, so they take no room in the data folder: theme_<id>.wad, made by this app's
+ * build (tools/builtin-themes.cjs) from the same compiled theme the theme page would be sent.
+ * Since 0.2.6 a theme sent, downloaded or taken from a stick keeps its pictures in the same kind
+ * of file in its folder of the data folder (pictures.wad, usb_themes.js): unpacked, its pictures
+ * took 4 to 11 MB a theme, and the head unit gives each app only so much room.
  *
  * The file: 8 bytes 'MCPICS1\n', the length of the list (32 bits, little endian), the list
  * (JSON, { "images/<name>.rgba": [offset, packed length, length] }, offsets counted from the end
@@ -43,15 +44,21 @@ function open(file) {
   return load;
 }
 
-/** The same file from pictures: { name: Buffer }. Used by the build, not on the head unit. */
-function pack(pictures) {
+/**
+ * The same file from pictures: { name: Buffer }. The build packs the themes that come with the
+ * app at level 9 (the default); the head unit packs a theme sent or downloaded at a lower level
+ * (usb_themes.js), several times faster for a few percent more room.
+ */
+function pack(pictures, level) {
   const index = {};
   const parts = [];
   let offset = 0;
   Object.keys(pictures)
     .sort()
     .forEach((name) => {
-      const packed = zlib.deflateRawSync(pictures[name], { level: 9 });
+      const packed = zlib.deflateRawSync(pictures[name], {
+        level: level === undefined ? 9 : level,
+      });
       index[name] = [offset, packed.length, pictures[name].length];
       parts.push(packed);
       offset += packed.length;

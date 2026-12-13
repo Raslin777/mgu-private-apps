@@ -19,7 +19,7 @@ This app is a changed copy of the car app of idv7lol, version 0.2.34
 28098e2965a56a27e43cd6008da9665658d2185d), GNU General Public License, version 3 or later.
 The changes were made on 2026-12-05 (versions 0.1.0, 0.1.1 and 0.1.2), on 2026-12-06
 (versions 0.2.0 and 0.2.1), on 2026-12-11 (version 0.2.2) and on 2026-12-12 (versions
-0.2.3, 0.2.4 and 0.2.5). Since version 0.2.2 the kit
+0.2.3, 0.2.4, 0.2.5 and 0.2.6). Since version 0.2.2 the kit
 and the theme compiler are taken from idv7lol's repository at commit
 6ea6e491fab2290e7e73b76d18f685b81f2c819a (idv7lol 0.2.2, car app 0.2.35; the kit there is
 the same as at the commit above), and three files of its car app 0.2.35 are in this app:
@@ -29,12 +29,17 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   without the app's screen; the Store tab and the classic text screen are gone; the Palette
   button is the Theme page button. Since version 0.2.0 the Themes tab also shows the themes
   on offer online and installs one, and there is a Libraries tab. Since version 0.2.5 a theme
-  of the car that was sent or downloaded has a Delete button there (pressed twice).
+  of the car that was sent or downloaded has a Delete button there (pressed twice). Since
+  version 0.2.6 the Themes tab shows the room left beside a theme on offer and what a theme
+  of the car takes, and Settings has a Storage row (space.js).
 - core.js: new, made from idv7lol's main.js. The layout shows only in the driving modes the
   setting "Show in" names (Comfort only by default); themes come from the theme page and,
   since version 0.2.0, from online libraries, and a USB stick is no longer looked at; the
   clock can follow the car's own clock; since version 0.1.1 a theme that comes with the app
-  takes its pictures from its picture file (pictures.js).
+  takes its pictures from its picture file (pictures.js). Since version 0.2.6 the themes
+  installed before with loose pictures are packed one at a time while the car stands still,
+  what a failed install left is removed at the start, and the room there is is asked
+  (space.js).
 - store.js: changed, since version 0.2.0 (versions 0.1.x left it out). idv7lol's read one
   library, idv7lol.com. Here it reads a library that online.js hands it: where it is, whose
   keys sign its list or that nobody signs it, and whether it has a page for a phone. A list
@@ -61,7 +66,15 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   drop-down on the head unit's settings screen put the first of them back at a start when a
   theme that was sent or downloaded was the one picked.
 - pictures.js: new, since version 0.1.1. Reads the packed pictures of a theme that comes
-  with the app.
+  with the app; since version 0.2.6 also of a theme that was sent or downloaded.
+- space.js: new, since version 0.2.6. How much room there is: the head unit's free space
+  and the app's own disk quota, asked of the head unit's commands df and quota (by name,
+  fixed arguments, no shell; both only read), and what the data folder holds.
+- usb_themes.js: changed, since version 0.2.6 (idv7lol 0.2.35's). A theme's pictures are
+  kept packed in one file (pictures.js) instead of one file a picture; a theme kept the old
+  way is read as before and can be packed; a failed install leaves no half copy; when the
+  app's disk quota is used up (EDQUOT, "Unknown system error -122" under Node 8) the themes
+  not packed yet are packed and the install is tried again, and the reason is given in words.
 - upload.js: new. The theme page: a small web page the app serves on the car's own network
   when it is switched on, to send a theme to the app. It takes a compiled theme (.idv7pkg)
   and, since version 0.1.1, a theme file as idv7lol Studio saves it (.idv7theme), which the
@@ -70,7 +83,8 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   the texts name this app; since version 0.1.2 the status says when the layout is held down
   after flashing; since version 0.2.0 the Themes tab draws a theme that is on offer online
   with its buttons, and the Libraries tab is new; since version 0.2.5 a button may be drawn
-  red, for Delete.
+  red, for Delete; since version 0.2.6 the Status tab has a Storage line and the Themes tab
+  shows sizes and the room left.
 - vehicle.js: changed. The engine unit is asked for boost and fuel percentage only with a
   setting that is off by default. Since version 0.1.2 the driving mode is no longer guessed
   from the sport display, which names none (the guess was always Sport). Since version 0.2.2
@@ -96,7 +110,7 @@ options.js and check_control.js unchanged, drive_themes.js as the model of this 
   icon (this app has its own).
 - Unchanged: certs.js, cluster_render_client.js, conditions.js, etc2.js, font_sans.js,
   font_sans.wad, fuel.js, net.js, shaders.js, store_keys.js, text.js,
-  theme_idv7lol_night_minimal.js, tz.js, units.js, usb_themes.js; since version 0.2.2
+  theme_idv7lol_night_minimal.js, tz.js, units.js, usb_themes.js (until version 0.2.5); since version 0.2.2
   options.js and check_control.js. (net.js, certs.js and store_keys.js are in the package
   since version 0.2.0. usb_themes.js is the check of a theme and the themes kept on the head
   unit; its watcher for USB sticks is not used since version 0.2.0; since version 0.2.2 it is

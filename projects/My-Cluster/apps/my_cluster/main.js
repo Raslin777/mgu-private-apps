@@ -28,6 +28,9 @@
  * gone (it put Night Minimal back at a start).
  * Changed on 2026-12-12 (0.2.5): in the Themes tab a theme of the car that was sent or downloaded
  * has a Delete button, pressed twice (Delete, then Yes, delete), as Install is for one on offer.
+ * Changed on 2026-12-12 (0.2.6): how much room there is (space.js), in a Storage line on the
+ * Status tab and a Storage row in Settings; in the Themes tab the room left beside a theme on
+ * offer and what a theme of the car takes.
  *
  * Safety: off by default; see core.js. Nothing is written to the vehicle.
  */
@@ -38,6 +41,7 @@ const page = require('./page');
 const driveMode = require('./mode');
 const themeList = require('./setting_theme');
 const { PREFIX } = require('./usb_themes');
+const { bytes: spaceText } = require('./space');
 const { makeCore, REDLINE } = require('./core');
 
 const W = page.W,
@@ -84,6 +88,15 @@ mgu.run({
           require('./options').optionsOf(core.current().theme).length
             ? sheet.listSheet(core.optionSheet(), 'Theme options')
             : null,
+      });
+      // 0.2.6: the room My Cluster has left and the head unit's free space (space.js); a press asks again
+      ctx.settingsRow({
+        label: 'Storage',
+        value: () => core.space.short(),
+        open: () => {
+          core.refreshSpace(true);
+          return null;
+        },
       });
     }
 
@@ -344,12 +357,15 @@ mgu.run({
           const e = here.entry;
           const wrong = e.store.error || online.blocked();
           m.layers = e.item.layers;
+          const room = core.space.room();
           m.offer = {
             source: e.source.name,
             unchecked: !!e.source.added,
             author: e.item.author,
             version: e.item.version,
             size: e.item.size,
+            // what My Cluster may still write (space.js room), shown next to the theme's size
+            room: room === null ? '' : spaceText(room) + ' free',
             status: e.status,
             progress: online.progressOf(e),
             bad: !!wrong,
@@ -370,7 +386,9 @@ mgu.run({
             busy: online.busy,
           };
         } else if (deletable(here.key)) {
-          // a theme of the car that was sent or downloaded: Delete, pressed twice
+          // a theme of the car that was sent or downloaded: what it takes (Delete gives it back)
+          m.size = spaceText(library.bytesOf(here.key)) + ' in the car';
+          // Delete, pressed twice
           const sure = delArmed === here.key;
           if (sure)
             m.note =
@@ -452,6 +470,7 @@ mgu.run({
             .filter(Boolean)
             .join('  ·  '),
           providers: vs.providers,
+          spaceLine: core.space.line(),
           themesLine:
             library.list().length +
             ' sent or downloaded  ·  ' +
@@ -534,6 +553,7 @@ mgu.run({
           online.busy,
           e ? e.status + '|' + e.store.error + '|' + online.blocked() : '',
           far === null ? '' : Math.round(far * 20),
+          core.space.short(),
         );
       } else if (tab === LIB_TAB)
         parts.push(
@@ -595,6 +615,8 @@ mgu.run({
     };
 
     function render(force) {
+      // the room there is, asked again while the Themes or Status tab is up (at most every 30 s)
+      if (tab === 0 || tab === page.TEXT_TABS_FROM) core.refreshSpace(false);
       // the libraries are asked only while a tab that shows their themes is up (online.js look)
       const onlineTab = (tab === 0 || tab === LIB_TAB) && core.onlineOn();
       if (onlineTab) online.look(!wasOnline);

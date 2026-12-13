@@ -102,6 +102,7 @@ async function run() {
     await onlinePass();
     await pagePass();
     await builtInPass();
+    await storagePass();
 }
 
 // The built app's entry file and its page, drawn on the kit's software canvas (tools/preview.cjs),
@@ -256,6 +257,65 @@ function removeDir(dir) {
         });
         fs.rmdirSync(dir);
     } catch (e) { /* left for the system's own clean-up */ }
+}
+
+// Room in the data folder (0.2.6) with this Node's zlib and fs: a theme saved with its pictures
+// packed, one kept unpacked as before 0.2.6 packed without a picture changing, the car's name for a
+// full quota, and the answers of df and quota read (made up here: nothing is run).
+async function storagePass() {
+    const fakes = require(path.join(__dirname, '..', 'tests', 'fakes.cjs'));
+    const usb = require(path.join(app, 'usb_themes'));
+    const space = require(path.join(app, 'space'));
+    const opts = { appVersion: require(path.join(app, 'core')).BASE_VERSION, shaders: require(path.join(app, 'shaders')), fonts: ['sans'] };
+    const pkg = (id, px) => fakes.themePackage({ id: id, change(p) {
+        p.theme.images.push({ key: 'pic', file: 'images/p.rgba', x: 10, y: 10, w: 256, h: 128, iw: 256, ih: 128, z: 50, opacity: 1 });
+        p.images['images/p.rgba'] = px.toString('base64');
+    } });
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'my-cluster-node8-room-'));
+    try {
+        const lib = new usb.ThemeLibrary({ dataDir: dir, log: fakes.quiet });
+        const px = Buffer.alloc(256 * 128 * 4, 0);
+        crypto.randomBytes(4096).copy(px, 1000);
+        const bytes = pkg('node8-packed', px);
+        lib.install(usb.readPackage(bytes, opts), 'h1', 'page');
+        assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'themes', 'node8-packed')).sort(), ['meta.json', 'pictures.wad', 'theme.json']);
+        assert.ok(lib.load('usb:node8-packed').picture('images/p.rgba').equals(px), 'the picture as it came');
+        // as 0.2.5 kept it: loose
+        const old = path.join(dir, 'themes', 'node8-old');
+        fs.mkdirSync(old);
+        fs.mkdirSync(path.join(old, 'images'));
+        fs.writeFileSync(path.join(old, 'images', 'p.rgba'), px);
+        fs.writeFileSync(path.join(old, 'theme.json'), fs.readFileSync(path.join(dir, 'themes', 'node8-packed', 'theme.json')));
+        fs.writeFileSync(path.join(old, 'meta.json'), JSON.stringify({ id: 'node8-old', name: 'old', version: '1', hash: 'h0' }));
+        const shown = lib.load('usb:node8-old');
+        assert.ok(shown.picture('images/p.rgba').equals(px));
+        assert.deepStrictEqual(lib.unpacked().map(t => t.id), ['node8-old']);
+        assert.ok(lib.packOne('node8-old') > 100000, 'room made');
+        assert.ok(!fs.existsSync(path.join(old, 'images')));
+        assert.ok(shown.picture('images/p.rgba').equals(px), 'the copy on show takes it from the new file');
+        assert.strictEqual(lib.tidy(), 0);
+        const car = new Error('Unknown system error -122: Unknown system error -122, write');
+        car.errno = -122;
+        car.code = 'Unknown system error -122';
+        assert.ok(usb.isFull(car));
+        assert.ok(/disk quota/.test(usb.storageReason(car)));
+        const df = space.parseDf([
+            'Filesystem 1024-blocks Used Available Capacity Mounted on',
+            '/dev/mmcblk0p20 7935392 6210116 1315212 83% /var/opt',
+            ''
+        ].join('\n'));
+        assert.strictEqual(df.free, 1315212 * 1024);
+        const q = space.parseQuota([
+            'Disk quotas for user oap_1007 (uid 1007):',
+            ' Filesystem blocks quota limit grace files quota limit grace',
+            '/dev/mmcblk0p20 45120* 51200 51200 6days 83 0 0',
+            ''
+        ].join('\n'), df.device);
+        assert.deepStrictEqual(q, { used: 45120 * 1024, limit: 51200 * 1024 });
+    } finally {
+        removeDir(dir);
+    }
+    console.log('Node ' + process.version + ': storage pass OK (pictures packed on install and read back, a theme kept loose packed while on show, the car\'s -122 read as a full quota, df and quota answers read)');
 }
 
 // The app's core as the head unit runs it, on the tests' stand-ins for the car and the render

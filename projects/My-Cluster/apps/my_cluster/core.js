@@ -24,7 +24,11 @@
  *  - since 0.2.4 (2026-12-12) the Theme setting is the app's own row in Settings with every
  *    theme in the car (setting_theme.js), hidden from the kit, whose drop-down had only the three
  *    that come with the app and put the first of them back at a start; a change of the setting
- *    and the theme it holds at the start go to the log.
+ *    and the theme it holds at the start go to the log;
+ *  - since 0.2.6 (2026-12-12) a theme that was sent or downloaded keeps its pictures packed as
+ *    well (usb_themes.js): the ones kept loose before are packed one at a time while the car
+ *    stands still, what a failed install left goes at the start, and the room on the head unit
+ *    and the app's own disk quota are asked (space.js) for the page and the log.
  *
  * Safety, as in idv7lol: off by default. The layout exists only while "Show on the cluster" is
  * on, the car is in a mode the setting allows and car data is live; it is dropped (and the
@@ -45,6 +49,7 @@ const SHADERS = require('./shaders');
 // (usb_themes.js is idv7lol's file as it is: the check of a theme package and the themes kept in
 // the data folder. Its watcher for USB sticks is not used by this app.)
 const { ThemeLibrary, PREFIX, LIMITS, gunzipCapped, readPackage } = require('./usb_themes');
+const { Space } = require('./space');
 const net = require('./net');
 const { Online } = require('./online');
 const { unitGroups, applyUnits } = require('./units');
@@ -80,7 +85,14 @@ function loadFonts(theme) {
 function loadTheme(key, library) {
   if (library && String(key).indexOf(PREFIX) === 0) {
     const got = library.load(key);
-    return { key, theme: got.theme, fonts: loadFonts(got.theme), imageDir: got.imageDir };
+    // its pictures from its pictures.wad, or loose for one not packed yet (usb_themes.js load)
+    return {
+      key,
+      theme: got.theme,
+      fonts: loadFonts(got.theme),
+      imageDir: got.imageDir,
+      picture: got.picture,
+    };
   }
   const entry = index.themes.find((t) => t.id === key) || index.themes[0];
   if (!entry) throw new Error('no themes bundled');
@@ -168,8 +180,22 @@ function makeCore(ctx, deps) {
   );
 
   const listeners = [];
+  // the room on the head unit and My Cluster's own (space.js); made with the theme library below
+  let space = null;
+  let spaceSoon = null;
+  /** The data folder changed: counted again now, df and quota asked again in a moment. */
+  const roomChanged = () => {
+    if (!space) return;
+    space.count();
+    if (spaceSoon) return;
+    spaceSoon = setTimeout(() => {
+      spaceSoon = null;
+      space.refresh(true, () => changed('space'));
+    }, 2000);
+  };
   /** Tell the page (main.js) that something it shows changed. */
-  const changed = (what) =>
+  const changed = (what) => {
+    if (what === 'themes') roomChanged();
     listeners.forEach((fn) => {
       try {
         fn(what);
@@ -177,6 +203,7 @@ function makeCore(ctx, deps) {
         log.warn('page: ' + ((e && e.stack) || e));
       }
     });
+  };
 
   const showing = () => settings.get('show') === 'on';
   // Stop all (the kit's settings, in any app): the cluster goes back to the car until it ends
@@ -223,6 +250,7 @@ function makeCore(ctx, deps) {
   };
 
   const library = new ThemeLibrary({ dataDir, log });
+  space = new Space({ dataDir, themesDir: library.dir, log, run: d.spaceRun });
   // the themes sent or fetched, read from the data folder at most every 5 s (asked several times a second)
   let libraryKeys = null;
   let libraryKeysAt = 0;
@@ -482,6 +510,7 @@ function makeCore(ctx, deps) {
     forgetSketches();
     online.forget();
     storage = library.storage();
+    packSkip = {}; // room was made: a theme that could not be packed is tried again
     // a mode that had it shows the Theme setting's theme now (drive_themes.js choose)
     failedKey = null;
     followChoice();
@@ -678,6 +707,7 @@ function makeCore(ctx, deps) {
     onInstalled: (meta) => {
       forgetSketches();
       storage = library.storage();
+      packSkip = {};
       // a new copy of the theme on show replaced its files
       if (meta.key === current.key) reload();
       changed('themes');
@@ -685,6 +715,46 @@ function makeCore(ctx, deps) {
   });
   // a car that moves off ends a download, whatever is on screen by then
   timers.push(setInterval(() => online.tick(), 1000));
+
+  /*
+   * Room in the data folder (0.2.6). The head unit gives each app only so much; themes installed
+   * before 0.2.6 keep their pictures unpacked, 4 to 11 MB each, and once the room is used up an
+   * install fails with "Unknown system error -122" (disk quota). What a failed install left goes
+   * at once; from a little after the start the themes still unpacked are packed one at a time
+   * (usb_themes.js packOne), only while the car stands still, since packing one holds the app
+   * (and the cluster's needles) for a moment. One that could not be packed waits until another
+   * was packed or a theme was removed or installed.
+   */
+  library.tidy();
+  let packSkip = {};
+  const packNext = () => {
+    if (moving()) return false;
+    const next = library.unpacked().filter((t) => !packSkip[t.id])[0];
+    if (!next) return false;
+    try {
+      library.packOne(next.id);
+      packSkip = {};
+      storage = library.storage();
+      roomChanged();
+    } catch (e) {
+      packSkip[next.id] = true;
+      log.warn('themes: could not pack ' + next.id + ': ' + ((e && e.message) || e));
+    }
+    return true;
+  };
+  timers.push(
+    setTimeout(
+      () => timers.push(setInterval(packNext, d.packEveryMs || 3000)),
+      d.packAfterMs === undefined ? 20000 : d.packAfterMs,
+    ),
+  );
+  // what room there is, asked once a little after the start (and written to the log)
+  timers.push(
+    setTimeout(
+      () => space.refresh(true, () => changed('space')),
+      d.spaceAfterMs === undefined ? 8000 : d.spaceAfterMs,
+    ),
+  );
   // the theme the driving mode wants, from the start
   followChoice();
 
@@ -706,6 +776,12 @@ function makeCore(ctx, deps) {
     /** What the 250 ms timer does (tests call them). */
     followChoice,
     followCheckControl,
+    /** What the packing timer does: one theme still unpacked packed; false when nothing was tried (tests call it). */
+    packNext,
+    /** The room on the head unit and My Cluster's own (space.js). */
+    space,
+    /** df and quota asked again (at most every 30 s unless forced); the page hears 'space' when they answered. */
+    refreshSpace: (force) => space.refresh(!!force, () => changed('space')),
     /** The Check Control area kept free now (a cut-out is open). */
     checkControlOpen: () => cutOpen,
     /** Why the theme a mode wants could not be loaded, or ''. */
@@ -758,7 +834,13 @@ function makeCore(ctx, deps) {
     onChange: (fn) => listeners.push(fn),
     /** Tests: everything stopped. */
     stop: () => {
-      timers.forEach(clearInterval);
+      // Node 8's clearInterval leaves a setTimeout running (it looks for _repeat): both
+      timers.forEach((t) => {
+        clearInterval(t);
+        clearTimeout(t);
+      });
+      if (spaceSoon) clearTimeout(spaceSoon);
+      spaceSoon = null;
       online.cancel();
       if (themePage.running) themePage.stop('');
       engine.stop();

@@ -13,6 +13,14 @@
  * own copy (shaders.js). Anything that doesn't fit the renderer's limits, the
  * panel or the known shaders is refused with a reason.
  *
+ * Changed on 2026-12-12 for My Cluster 0.2.6 (idv7lol 0.2.35's file, Copyright (C) 2026
+ * idv7lol contributors, GPL-3.0-or-later): a theme's pictures are kept packed in one file
+ * (pictures.js) instead of a file each; a theme kept the old way is read as before and is
+ * packed later (unpacked, packOne, shrink); a failed install leaves no half copy (tidy); when
+ * the app's disk quota is used up (EDQUOT, "Unknown system error -122" under Node 8) the
+ * themes not packed yet are packed and the install is tried once more; the reasons say what
+ * to do, without "plug the stick in again" (a download has no stick).
+ *
  * Node 8: CommonJS, builtins only.
  */
 const fs = require('fs');
@@ -20,6 +28,17 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { cleanOptions } = require('./options');
+const pictures = require('./pictures');
+const { sizeOf } = require('./space');
+
+/**
+ * A theme's pictures, packed in one file in its folder (pictures.js), since 0.2.6. Before, each
+ * picture was a file of its own in images/, as many bytes as it has pixels: 4 to 11 MB a theme,
+ * and the head unit gives each app only so much room. Level 6 packs Code Rain's 11 MB to 1.7 MB
+ * in a tenth of the time level 9 takes, for 4 % more.
+ */
+const PICTURES = 'pictures.wad';
+const PACK_LEVEL = 6;
 
 const FORMAT = 1;
 const EXT = '.idv7pkg';
@@ -390,7 +409,19 @@ function rmrf(p) {
   } else fs.unlinkSync(p);
 }
 
-const RESTART = 'Restart the head unit and plug the stick in again.';
+const RESTART = 'Restart the head unit, then try again.';
+const MAKE_ROOM = 'Delete a theme you do not use (Themes tab, Delete), then try again.';
+
+/**
+ * The app has used all the room the head unit gives it: EDQUOT (the app manager sets a quota for
+ * each app's user on /var/opt). The car's Node 8 has no name for it and says "Unknown system
+ * error -122", errno -122 (Linux's EDQUOT); no space left at all is ENOSPC.
+ */
+function isFull(e) {
+  if (!e) return false;
+  if (e.code === 'ENOSPC' || e.code === 'EDQUOT') return true;
+  return e.errno === -122 || /system error -122\b/.test(String(e.code || '') + ' ' + e.message);
+}
 
 /**
  * Why a theme could not be written, in words for the page: the system's own text
@@ -398,12 +429,15 @@ const RESTART = 'Restart the head unit and plug the stick in again.';
  */
 function storageReason(e) {
   const code = (e && e.code) || 'error';
-  if (code === 'ENOSPC') return 'no space left on the head unit (ENOSPC)';
+  if (code === 'ENOSPC') return 'no space left on the head unit (ENOSPC). ' + MAKE_ROOM;
+  if (isFull(e))
+    return 'My Cluster has used all the room the head unit gives it (disk quota). ' + MAKE_ROOM;
   if (code === 'EROFS') return "the head unit's storage is read-only right now (EROFS). " + RESTART;
   if (code === 'EGONE')
     return "the app's data folder is gone, as after an update of the app. " + RESTART;
   return 'the app cannot write to its data folder (' + code + '). ' + RESTART;
 }
+
 
 /** The themes installed in the app's data folder. */
 class ThemeLibrary {
@@ -466,56 +500,227 @@ class ThemeLibrary {
     return this.list().some((t) => t.hash === hash);
   }
 
-  /** Write a checked package; replaces an older copy of the same theme. */
+  /**
+   * Write a checked package; replaces an older copy of the same theme. When the head unit's room
+   * for the app is used up, the themes still kept unpacked are packed first (shrink) and the
+   * theme is written once more.
+   */
   install(checked, hash, source) {
     const id = checked.meta.id;
     const replacing = fs.existsSync(path.join(this.dir, id));
     if (!replacing && this.list().length >= LIMITS.themes)
       fail('already ' + LIMITS.themes + ' themes installed');
+    const packed = pictures.pack(checked.images, PACK_LEVEL);
+    let err;
     try {
-      return this._write(checked, hash, source, id);
+      return this._write(checked, packed, hash, source, id);
     } catch (e) {
-      if (this.log) this.log.warn('usb: could not save ' + id + ': ' + ((e && e.message) || e));
-      return fail(storageReason(e));
+      err = e;
     }
+    if (isFull(err)) {
+      const freed = this.tidy() + this.shrink().freed;
+      if (this.log)
+        this.log.info('themes: no room for ' + id + '; ' + Math.round(freed / 1024) + ' KB freed');
+      if (freed > 0) {
+        try {
+          return this._write(checked, packed, hash, source, id);
+        } catch (e) {
+          err = e;
+        }
+      }
+    }
+    if (this.log)
+      this.log.warn('usb: could not save ' + id + ': ' + ((err && err.message) || err));
+    return fail(storageReason(err));
   }
 
-  _write(checked, hash, source, id) {
+  _write(checked, packed, hash, source, id) {
     this._root();
     mkdirp(this.dir);
     const tmp = path.join(this.dir, '.tmp-' + id);
     rmrf(tmp);
-    mkdirp(path.join(tmp, 'images'));
-    Object.keys(checked.images).forEach((file) => {
-      fs.writeFileSync(path.join(tmp, file), checked.images[file]);
-    });
-    fs.writeFileSync(path.join(tmp, 'theme.json'), JSON.stringify(checked.theme));
-    const meta = {
-      id,
-      name: checked.meta.name,
-      author: checked.meta.author,
-      version: checked.meta.version,
-      hash,
-      source,
-      installedAt: new Date().toISOString(),
-    };
-    fs.writeFileSync(path.join(tmp, 'meta.json'), JSON.stringify(meta));
-    const target = path.join(this.dir, id);
-    rmrf(target);
-    fs.renameSync(tmp, target);
-    meta.key = PREFIX + id;
-    return meta;
+    try {
+      fs.mkdirSync(tmp);
+      fs.writeFileSync(path.join(tmp, PICTURES), packed);
+      fs.writeFileSync(path.join(tmp, 'theme.json'), JSON.stringify(checked.theme));
+      const meta = {
+        id,
+        name: checked.meta.name,
+        author: checked.meta.author,
+        version: checked.meta.version,
+        hash,
+        source,
+        installedAt: new Date().toISOString(),
+      };
+      fs.writeFileSync(path.join(tmp, 'meta.json'), JSON.stringify(meta));
+      const target = path.join(this.dir, id);
+      rmrf(target);
+      fs.renameSync(tmp, target);
+      meta.key = PREFIX + id;
+      return meta;
+    } catch (e) {
+      // what was written of it goes: a half theme only takes room
+      try {
+        rmrf(tmp);
+      } catch (_e) {
+        /* tidy() takes it at the next start */
+      }
+      throw e;
+    }
   }
 
-  /** { theme, imageDir } for a key from list(). */
+  /**
+   * { theme, imageDir, picture(name) } for a key from list(). picture takes a theme's picture
+   * from its pictures.wad, or from images/ for one installed before 0.2.6 that is not packed yet
+   * (it may be packed while on show: then from the new file).
+   */
   load(key) {
     const id = String(key).slice(PREFIX.length);
     if (!ID_RE.test(id)) throw new Error('bad theme key');
     const dir = path.join(this.dir, id);
+    let open = null;
+    const picture = (name) => {
+      if (!open && fs.existsSync(path.join(dir, PICTURES)))
+        open = pictures.open(path.join(dir, PICTURES));
+      if (open) return open(name);
+      if (!IMAGE_RE.test(name)) throw new Error('no picture ' + name);
+      return fs.readFileSync(path.join(dir, name));
+    };
     return {
       theme: JSON.parse(fs.readFileSync(path.join(dir, 'theme.json'), 'utf8')),
       imageDir: dir,
+      picture,
     };
+  }
+
+  /**
+   * What an install that did not finish left (a .tmp- folder) and the write test's file: removed.
+   * Returns the bytes freed.
+   */
+  tidy() {
+    let freed = 0;
+    const drop = (p) => {
+      const n = sizeOf(p);
+      try {
+        rmrf(p);
+        freed += n;
+      } catch (e) {
+        if (this.log) this.log.warn('themes: could not remove ' + p + ': ' + e.message);
+      }
+    };
+    try {
+      fs.readdirSync(this.dir)
+        .filter((d) => d.indexOf('.tmp-') === 0)
+        .forEach((d) => drop(path.join(this.dir, d)));
+    } catch (_e) {
+      /* no themes folder */
+    }
+    try {
+      fs.readdirSync(this.root)
+        .filter((f) => f.indexOf('.write-test-') === 0)
+        .forEach((f) => drop(path.join(this.root, f)));
+    } catch (_e) {
+      /* no data folder */
+    }
+    if (freed && this.log) this.log.info('themes: ' + Math.round(freed / 1024) + ' KB of leftovers removed');
+    return freed;
+  }
+
+  /** The installed themes whose pictures are not packed yet (before 0.2.6): [{ id, bytes }], largest first. */
+  unpacked() {
+    let dirs = [];
+    try {
+      dirs = fs.readdirSync(this.dir);
+    } catch (_e) {
+      return [];
+    }
+    return dirs
+      .filter(
+        (d) =>
+          ID_RE.test(d) &&
+          !fs.existsSync(path.join(this.dir, d, PICTURES)) &&
+          fs.existsSync(path.join(this.dir, d, 'images')),
+      )
+      .map((id) => ({ id, bytes: sizeOf(path.join(this.dir, id, 'images')) }))
+      .sort((a, b) => b.bytes - a.bytes);
+  }
+
+  /**
+   * One theme's pictures packed into its pictures.wad, read back and compared before its loose
+   * pictures go. Returns the bytes freed; throws when the file could not be written (nothing of
+   * the theme is changed then).
+   */
+  packOne(id) {
+    if (!ID_RE.test(id)) throw new Error('bad theme id');
+    const dir = path.join(this.dir, id);
+    const loose = path.join(dir, 'images');
+    const pics = {};
+    let before = 0;
+    fs.readdirSync(loose).forEach((f) => {
+      const name = 'images/' + f;
+      const p = path.join(loose, f);
+      if (!IMAGE_RE.test(name) || !fs.statSync(p).isFile()) return;
+      pics[name] = fs.readFileSync(p);
+      before += pics[name].length;
+    });
+    const file = path.join(dir, PICTURES);
+    const tmp = file + '.tmp';
+    let after;
+    try {
+      fs.writeFileSync(tmp, pictures.pack(pics, PACK_LEVEL));
+      const load = pictures.open(tmp);
+      Object.keys(pics).forEach((name) => {
+        if (!load(name).equals(pics[name])) throw new Error('packed picture differs: ' + name);
+      });
+      after = fs.statSync(tmp).size;
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      try {
+        fs.unlinkSync(tmp);
+      } catch (_e) {
+        /* never written */
+      }
+      throw e;
+    }
+    // the pictures it takes now are in pictures.wad (load); what is left of the old copy is room
+    try {
+      rmrf(loose);
+    } catch (e) {
+      if (this.log) this.log.warn('themes: ' + id + ' packed, its loose pictures stay: ' + e.message);
+    }
+    const freed = Math.max(0, before - after);
+    if (this.log)
+      this.log.info(
+        'themes: packed ' + id + ', ' + Math.round(before / 1024) + ' KB to ' + Math.round(after / 1024) + ' KB',
+      );
+    return freed;
+  }
+
+  /**
+   * Every theme still unpacked packed (packOne), largest first. One that finds no room is tried
+   * again once another has made some. Returns { freed, packed, left }.
+   */
+  shrink() {
+    let freed = 0;
+    let packed = 0;
+    let todo = this.unpacked();
+    let progress = true;
+    while (todo.length && progress) {
+      progress = false;
+      const again = [];
+      todo.forEach((t) => {
+        try {
+          freed += this.packOne(t.id);
+          packed++;
+          progress = true;
+        } catch (e) {
+          if (this.log) this.log.warn('themes: could not pack ' + t.id + ': ' + ((e && e.message) || e));
+          if (isFull(e)) again.push(t);
+        }
+      });
+      todo = again;
+    }
+    return { freed, packed, left: todo.length };
   }
 
   remove(key) {
@@ -523,6 +728,12 @@ class ThemeLibrary {
     if (!ID_RE.test(id)) return false;
     rmrf(path.join(this.dir, id));
     return true;
+  }
+
+  /** The bytes a theme from list() takes in the data folder (what Delete gives back). */
+  bytesOf(key) {
+    const id = String(key).slice(PREFIX.length);
+    return ID_RE.test(id) ? sizeOf(path.join(this.dir, id)) : 0;
   }
 }
 
@@ -674,8 +885,11 @@ module.exports = {
   FORMAT,
   EXT,
   PREFIX,
+  PICTURES,
   LIMITS,
   MEDIA_ROOTS,
+  isFull,
+  storageReason,
   compareVersions,
   gunzipCapped,
   cleanPreview,

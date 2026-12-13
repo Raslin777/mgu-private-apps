@@ -155,7 +155,7 @@ test('each theme made for this app is the theme the theme page would take from i
         for (const [file, bytes] of pictures) {
             const pixels = loaded.picture(file);
             assert.equal(pixels.length, bytes, file);
-            assert.ok(pixels.equals(fs.readFileSync(path.join(sent.imageDir, file))), file + ' is the picture the page would have unpacked');
+            assert.ok(pixels.equals(sent.picture(file)), file + ' is the picture the page would have saved');
         }
         assert.throws(() => loaded.picture('images/none.rgba'), /no picture/);
         assert.throws(() => loaded.picture('constructor'), /no picture/);
@@ -264,7 +264,15 @@ test('what it takes from the car is read or watched only, and its own code has n
     assert.equal(manifest.proxies['de.bmw.infotainment.drivingexcitement.FES'].attributes.statusFESVehicleDynamicSwitchHMI, 'rs', 'the driving mode is watched');
     const own = fs.readdirSync(app).filter(f => /\.js$/.test(f));
     const source = own.map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
-    assert.ok(!/signals\.set\(|\.setAttribute\(|child_process|require\(['"]dgram['"]\)/.test(source), 'no setter, no other program');
+    assert.ok(!/signals\.set\(|\.setAttribute\(|require\(['"]dgram['"]\)/.test(source), 'no setter');
+    // no other program, but for two of the head unit's own commands that only read (0.2.6): df and
+    // quota, asked by one file to say how much room there is, by name, with fixed arguments, no shell
+    const runs = own.filter(f => /child_process/.test(fs.readFileSync(path.join(app, f), 'utf8')));
+    assert.deepEqual(runs, ['space.js'], 'one file runs a command');
+    const space = fs.readFileSync(path.join(app, 'space.js'), 'utf8');
+    assert.deepEqual(Array.from(new Set((space.match(/this\.run\('[^']*'/g) || []).map(m => m.slice(10, -1)))).sort(), ['df', 'quota']);
+    assert.deepEqual(space.match(/childProcess\.[A-Za-z]+/g), ['childProcess.execFile'], 'execFile only: no shell');
+    assert.ok(!/shell\s*:/.test(space), 'no shell');
     // one file opens a connection out of the car, and only to a host its caller lists (net.js); the
     // render client's socket and the theme page's server stay inside the head unit and its own network
     const out = own.filter(f => /require\(['"](https|http2|tls|dns)['"]\)/.test(fs.readFileSync(path.join(app, f), 'utf8')));

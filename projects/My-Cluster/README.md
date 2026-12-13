@@ -1,4 +1,4 @@
-# My Cluster (0.2.5)
+# My Cluster (0.2.6)
 
 An iDrive 7 (MGU) head-unit app that draws your own
 [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument
@@ -13,17 +13,52 @@ It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: 0.2.5 is not car-tested.** Version 0.1.1 ran on one car on
+**Status: 0.2.6 is not car-tested.** Version 0.1.1 ran on one car on
 2026-12-05: it drew its themes on the cluster and followed the driving mode,
 and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes,
 0.2.1 says where a library's themes are when the car has them already,
 0.2.2 adds a theme per driving mode, theme options and the Check Control area,
 0.2.3 moves animated pictures on the car itself (they stood still on the G12),
 0.2.4 keeps a sent or downloaded theme as the Theme after a restart,
-0.2.5 adds Delete for each sent or downloaded theme in the Themes tab.
+0.2.5 adds Delete for each sent or downloaded theme in the Themes tab,
+0.2.6 keeps a theme's pictures packed (an install failed for want of room)
+and shows how much room there is.
 These were built and tested on a PC only, including under the head unit's
 Node 8. See [What a car has shown](#what-a-car-has-shown),
 [What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+
+## Changes in 0.2.6
+
+- **A theme installs again when the room for the app is used up.** On the
+  owner's G12, Install of Code Rain 1.6.1 failed with *the app cannot write
+  to its data folder (Unknown system error -122)*. Error 122 on the head unit
+  is EDQUOT: the app manager gives each app only so much room on the head
+  unit (a disk quota), and My Cluster had used all of it. A theme that was
+  sent or downloaded kept every picture unpacked, as many bytes as it has
+  pixels: Code Rain alone took 11 MB, the eight themes of the My Cluster
+  library 46 MB. An update also needed room for a second copy while it was
+  written, and a failed install left its half copy behind.
+  Since 0.2.6 a theme's pictures are packed in one file in its folder, as
+  the three themes that come with the app have always kept theirs: Code Rain
+  takes 1.7 MB, the eight 5.8 MB. The themes already in the car are packed
+  one at a time from a little after the app starts, only while the car
+  stands still; each picture is read back and compared before the loose
+  copy goes. What a failed install left is removed at the start. When an
+  install still finds no room, the themes not packed yet are packed at once
+  and the install is tried again. If there is still no room, the Themes tab
+  says so in words (*My Cluster has used all the room the head unit gives
+  it (disk quota). Delete a theme you do not use (Themes tab, Delete), then
+  try again.*), and the copy already in the car stays as it was.
+- **How much room there is.** The Status tab has a *Storage* line: the head
+  unit's free space, My Cluster's own room (used, allowed and left), and
+  what its data folder and themes take. Settings has a *Storage* row with
+  the short version; pressing it asks again. In the Themes tab a theme on
+  offer shows the room left next to its size, and a theme in the car that
+  was sent or downloaded shows what it takes (what Delete gives back). To
+  read the two numbers the app asks the head unit's own `df` and `quota`, by
+  name, with fixed arguments and no shell, in the background with a 4 s
+  limit; both only read. It runs no other program. A head unit without one
+  of them shows that number as not shown.
 
 ## Changes in 0.2.5
 
@@ -175,8 +210,8 @@ two apps drawing on the cluster at once is not something either was made for.
 ## Install
 
 Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **My Cluster 0.2.5** (or use the
-`catalog.json` attached to the release `my-cluster-v0.2.5`).
+select **Releases**, refresh, and install **My Cluster 0.2.6** (or use the
+`catalog.json` attached to the release `my-cluster-v0.2.6`).
 
 Then open the app once and go to **Settings**:
 
@@ -350,6 +385,7 @@ setting *Theme on show (sent or downloaded)*.
 | Palette | Automatic | Automatic takes the theme's palette for the driving mode; or one fixed palette of the theme |
 | Online themes | Off | On reads the libraries while the car is parked and a tab that shows their themes is open |
 | Theme on show (sent or downloaded) | Keep | Remove deletes the theme on show from the head unit |
+| Storage (a row at the bottom, since 0.2.6) | - | not a setting: the room My Cluster has left and the head unit's free space; a press asks again |
 | Bottom strip | The car's own | or covered by the layout |
 | Units | Auto | Auto follows the car's own units |
 | Start-up sweep | On | |
@@ -450,14 +486,14 @@ None of 0.1.2, 0.2.0 and 0.2.1 has run on a car as far as these notes go. In par
 
 ```
 npm ci --ignore-scripts --prefix tools/compiler   # once: the two libraries the compiler's build needs
-node --test tests/*.test.cjs      # 112 tests; the package and compiler tests need a build
-node tools/check-node8.cjs        # the app's modules and five passes under Node 8.16.2
-python tools/build.py             # dist/my_cluster@0.2.5.tgz, without BMW's SDK
-node tools/preview.cjs            # 14 simulated pictures of the app's page (preview/), online ones from made-up libraries
+node --test tests/*.test.cjs      # 145 tests; the package and compiler tests need a build
+node tools/check-node8.cjs        # the app's modules and six passes under Node 8.16.2
+python tools/build.py             # dist/my_cluster@0.2.6.tgz, without BMW's SDK
+node tools/preview.cjs            # 15 simulated pictures of the app's page (preview/), online ones from made-up libraries
 node tools/demo.cjs               # the theme page on this PC, to look at in a browser
 node .cache/compiler/compile-theme.cjs <theme.idv7theme> --out <folder>   # compile a theme file on this PC
 node tools/check-package.cjs <file.idv7pkg>   # would the app take this compiled theme?
-python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.5
+python tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.6
 ```
 
 No test reaches the network: the libraries are stand-ins served from memory,

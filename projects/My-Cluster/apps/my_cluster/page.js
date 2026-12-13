@@ -459,9 +459,11 @@ function offerWords(status) {
  * finger this far, page px), go(d) (the neighbour's sketch is a place to press: the theme before
  * or after), line (the settings that decide what shows, one line),
  * offer (the theme in the middle is on offer online, not in the car): { source (the library's
- *   name), unchecked (a library the driver added), author, version, size, status ('', 'update',
- *   'other'), progress (0..1 or null), bad (the note is an error) },
+ *   name), unchecked (a library the driver added), author, version, size, room (since 0.2.6: what
+ *   My Cluster may still write, "23.4 MB free", or ''), status ('', 'update', 'other'), progress
+ *   (0..1 or null), bad (the note is an error) },
  * alsoIn (a theme of the car: the names of the libraries that list it too, online.alsoIn),
+ * size (since 0.2.6, a theme of the car that was sent or downloaded: what it takes, "1.7 MB in the car"),
  * jump: { label, run } and act: { label, run, primary, danger, busy } (the two buttons under the
  *   neighbours, where the kit runs the screen; act is Install for a theme on offer and, since
  *   0.2.5, Delete for a theme of the car that was sent or downloaded),
@@ -534,6 +536,7 @@ function themesPage(cv, t, m) {
       (m.layers ? m.layers + ' layers  ·  ' : '') +
       Math.max(1, Math.round((offer.size || 0) / 1024)) +
       ' KB  ·  ' +
+      (offer.room ? offer.room + '  ·  ' : '') +
       m.at +
       ' of ' +
       m.count;
@@ -549,7 +552,14 @@ function themesPage(cv, t, m) {
     );
   } else {
     const sub =
-      m.layers + ' layers  ·  ' + m.at + ' of ' + m.count + '  ·  Palette: ' + m.paletteName;
+      m.layers +
+      ' layers  ·  ' +
+      (m.size ? m.size + '  ·  ' : '') +
+      m.at +
+      ' of ' +
+      m.count +
+      '  ·  Palette: ' +
+      m.paletteName;
     // a theme of the car that a library lists as well: it is not offered again, so say where it is
     const also = m.alsoIn && m.alsoIn.length ? '·   Also in ' + m.alsoIn.join(' and ') : '';
     const width = (s) => cv.textWidth((m.format || ascii)(s).slice(0, 140), 19, { literal: true });
@@ -901,20 +911,21 @@ function statusPage(cv, t, m) {
     ['Fuel', m.fuel || '-'],
     ['Providers', m.providers || '-'],
     ['Themes', m.themesLine],
+    ['Storage', m.spaceLine || '-'],
     [
       'Safety',
       'Experimental software. Factory warnings stay on top. Deactivate here or uninstall from the MGU Store to restore everything.',
     ],
   ];
   lines.forEach((l, i) => {
-    // 9 rows: 40 px apart so the last stays clear of the footer at y 500
-    drawLabel(cv, l[0], 48, 140 + i * 40, 20, t.dim, { font: 'bold' });
+    // 10 rows: 37 px apart so the last stays clear of the footer at y 500
+    drawLabel(cv, l[0], 48, 136 + i * 37, 20, t.dim, { font: 'bold' });
     drawLabel(
       cv,
       l[1],
       300,
-      140 + i * 40,
-      l[0] === 'Safety' || l[0] === 'Themes' || l[0] === 'Providers' ? 16 : 19,
+      136 + i * 37,
+      l[0] === 'Safety' || l[0] === 'Themes' || l[0] === 'Providers' || l[0] === 'Storage' ? 16 : 19,
       i === 0 && m.state.tone !== 'off' ? toneColour(t, m.state.tone) : t.text,
     );
   });
