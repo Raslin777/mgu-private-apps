@@ -1,0 +1,104 @@
+{
+  "id": "button_tester",
+  "title": "Button Tester",
+  "description": "Read-only live tester for BMW steering wheel buttons, turn-signal/BC stalk, dash preset buttons 1-8, center stack keys, iDrive controller, KOMBI view, DSC, Auto Start/Stop, and driving mode switches over SOME/IP.",
+  "version": "0.1.0",
+  "vendor": "Custom",
+  "license": "MIT",
+  "loggingId": "BTNT",
+  "iconGlyph": "BT",
+  "autostart": false,
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Button Tester",
+      "buttons": [
+        ["BTN_NEXT", "Next page"],
+        ["BTN_PREV", "Previous page"],
+        ["BTN_CLEAR", "Clear history"],
+        ["BTN_LOG", "Write to log"],
+        ["BTN_SETTINGS", "Settings"]
+      ]
+    }
+  ],
+  "signals": {
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "_instances": "1",
+      "_optional": "steering wheel special, thumbwheel, voice, phone, skip, volume, FAV/FC buttons",
+      "statusSpecialFunctionButton": "rs",
+      "statusSpecialFunctionButton2": "rs",
+      "statusRotaryPress": "rs",
+      "statusRotarySteps": "rs",
+      "statusPTTButton1": "rs",
+      "statusTelephoneButton": "rs",
+      "statusSearchSwitch1": "rs",
+      "statusAudioVolumeButton": "rs",
+      "operationSteerWheelFAV": "s",
+      "operationSteerWheelFC": "s"
+    },
+    "de.bmw.body.Light": {
+      "_instances": "1",
+      "_optional": "left steering column stalk (BC / FLA / high-beam / blinkers) and exterior light switch",
+      "IndicatorSteeringColumnComplete": "s",
+      "IndicatorSteeringColumn": "s",
+      "StatusFunctionsIndicators": "s",
+      "statusOperationLightExterior": "s"
+    },
+    "de.bmw.infotainment.controlelements.CenterStack": {
+      "_instances": "1",
+      "_optional": "dash bookmark buttons 1-8 and center stack media keys",
+      "statusFunctionalBookmarkButtons": "rs",
+      "statusPushButtonMode": "rs",
+      "statusPushButtonAudio": "rs",
+      "statusPushButtonSkip": "rs",
+      "statusPushButtonEject": "rs",
+      "statusPushButtonAmFmTP": "rs",
+      "statusAudioVolumeButtonCS": "rs"
+    },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "_instances": "1",
+      "_optional": "iDrive controller buttons and rotary/tilt encoder",
+      "statusPushButtonsState": "rs",
+      "statusRotaryEncoderState": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_instances": "1",
+      "_optional": "KOMBI display view state (Standard / M View)",
+      "statusDisplayKombi": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_instances": "1",
+      "_optional": "Auto Start/Stop (MSA) button state",
+      "statusPushButtonMSA2": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_instances": "1",
+      "_optional": "KOMBI BC enabled-items bitmask and preselect mode",
+      "statusKombiSelection": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_instances": "1",
+      "_optional": "Driving Experience mode switch and DSC button",
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusDSCSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "_instances": "1",
+      "_optional": "Gearbox D/S/M program",
+      "dataDisplayGearbox": "s"
+    }
+  },
+  "settings": [
+    {
+      "key": "logEveryChange",
+      "label": "Log every button change to QR log",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        ["on", "On (recommended while testing)"],
+        ["off", "Off (only when Write to log is pressed)"]
+      ]
+    }
+  ]
+}
