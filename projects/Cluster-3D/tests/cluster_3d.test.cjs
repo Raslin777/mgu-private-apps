@@ -1,0 +1,1206 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const appDir = path.resolve(__dirname, '..', 'apps', 'cluster_3d');
+const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require(path.join(appDir, 'mesh_builder'));
+const fontM5Metrics = require(path.join(appDir, 'font_m5'));
+const { Cluster3DEngine, PALETTES, CAMERAS, BC_PAGES } = require(path.join(appDir, 'engine_3d'));
+const { ClusterRender } = require(path.join(appDir, 'cluster_render_client'));
+const { SignalStore } = require(path.join(appDir, 'signals'));
+const { BcStalkTracker, holdFor } = require(path.join(appDir, 'vehicle'));
+const { ThemeStore, sanitizeTheme, BUNDLED_THEMES } = require(path.join(appDir, 'themes'));
+const { RepoManager, parseRepo } = require(path.join(appDir, 'repos'));
+const page = require(path.join(appDir, 'page'));
+const FrameMonitor = require(path.join(appDir, 'performance'));
+const os = require('os');
+const crypto = require('crypto');
+const fontMetrics = require(path.join(appDir, 'font_sans'));
+
+function runTest(name, fn) {
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') {
+      r.then(() => console.log('PASS:', name), (e) => {
+        console.error('FAIL:', name, '\n', e.stack || e);
+        process.exitCode = 1;
+      });
+    } else {
+      console.log('PASS:', name);
+    }
+  } catch (e) {
+    console.error('FAIL:', name, '\n', e.stack || e);
+    process.exitCode = 1;
+  }
+}
+
+runTest('All 20 3D part geometries have finite vertices, valid uint16 indices, and stay far below cluster-render limits', () => {
+  [200, 300].forEach((speedMax) => {
+    const bundle = buildAllGeometries(fontMetrics, { speedMax: speedMax });
+    assert.strictEqual(bundle.stats.partCount, 20);
+    assert(bundle.stats.totalIndices < 393216, 'Exceeds mesh layer index cap');
+    assert(bundle.stats.totalBytes < 1024 * 1024, 'Geometry unexpectedly large: ' + bundle.stats.totalBytes);
+    Object.keys(bundle.parts).forEach((k) => {
+      const g = bundle.parts[k];
+      const v = g.positions.length / 3;
+      assert(Number.isInteger(v) && v >= 1 && v <= 65535, k + ' invalid vertex count ' + v);
+      assert(g.indices.length >= 3 && g.indices.length % 3 === 0, k + ' indices not whole triangles');
+      for (let i = 0; i < g.positions.length; i++) assert(isFinite(g.positions[i]), k + ' non-finite pos');
+      if (g.normals) {
+        assert.strictEqual(g.normals.length, v * 3);
+        for (let i = 0; i < g.normals.length; i++) assert(isFinite(g.normals[i]), k + ' non-finite normal');
+      }
+      if (g.texcoords) {
+        assert.strictEqual(g.texcoords.length, v * 2);
+        for (let i = 0; i < g.texcoords.length; i++) assert(isFinite(g.texcoords[i]), k + ' non-finite uv');
+      }
+      if (g.colors) {
+        assert.strictEqual(g.colors.length, v * 4);
+      }
+      for (let i = 0; i < g.indices.length; i++) {
+        assert(g.indices[i] < v, k + ' index out of range');
+      }
+    });
+  });
+});
+
+runTest('BC stalk tracker detects rising bits, debounces, and respects single-bit lock', () => {
+  let t = 1000;
+  const hits = [];
+  let filter = 'auto';
+  const bc = new BcStalkTracker({
+    bitFilter: () => filter,
+    now: () => t,
+    onPress: (bit, val) => hits.push([bit, val]),
+  });
+  assert.strictEqual(bc.feed(0x00), false); // baseline
+  t += 500;
+  assert.strictEqual(bc.feed(0x04), true);  // bit 2 rises
+  assert.strictEqual(bc.feed(0x04), false); // held
+  t += 50;
+  assert.strictEqual(bc.feed(0x00), false); // released
+  t += 100;
+  assert.strictEqual(bc.feed(0x04), false); // debounced (<260ms)
+  t += 300;
+  assert.strictEqual(bc.feed(0x00), false);
+  t += 300;
+  filter = '2';
+  assert.strictEqual(bc.feed(0x01), false); // bit 0 ignored when locked to bit 2
+  assert.strictEqual(bc.feed(0x05), true);  // bit 2 rises
+  assert.deepStrictEqual(hits, [[2, 0x04], [2, 0x05]]);
+});
+
+runTest('VehicleCondition holdFor protects KOMBI during off/shutdown/startup transitions', () => {
+  assert.strictEqual(holdFor({ condition: 5 }), 'drop');
+  assert.strictEqual(holdFor({ condition: 12 }), 'drop');
+  assert.strictEqual(holdFor({ condition: 8 }), 'wait');
+  assert.strictEqual(holdFor({ conditionKnown: false }), 'wait');
+  assert.strictEqual(holdFor({ condition: 10 }), null);
+  assert.strictEqual(holdFor({ condition: 5, demo: true }), null);
+});
+
+runTest('Engine hot-swaps palettes, camera presets, and BC pages without dropping/rebuilding layers', () => {
+  const cr = new ClusterRender('cluster_3d');
+  const store = new SignalStore();
+  let t = 5000;
+  let pal = 'motorsport';
+  let cam = 'cockpit';
+  let bcPage = 0;
+  const eng = new Cluster3DEngine({
+    client: cr,
+    log: { info: () => {}, warn: () => {} },
+    signals: store,
+    enabled: () => true,
+    live: () => true,
+    paletteKey: () => pal,
+    cameraKey: () => cam,
+    bcPageIndex: () => bcPage,
+    settleMs: 0,
+    now: () => t,
+  });
+  eng.tick();
+  const meshRef1 = eng.refs.mesh;
+  assert(meshRef1 > 0);
+
+  Object.keys(PALETTES).forEach((p) => {
+    pal = p;
+    t += 20;
+    eng.tick();
+    assert.strictEqual(eng.refs.mesh, meshRef1, 'Palette swap must not recreate mesh layer');
+  });
+  Object.keys(CAMERAS).forEach((c) => {
+    cam = c;
+    t += 20;
+    eng.tick();
+    assert.strictEqual(eng.refs.mesh, meshRef1, 'Camera swap must not recreate mesh layer');
+  });
+  for (let i = 0; i < BC_PAGES.length; i++) {
+    bcPage = i;
+    t += 40;
+    eng.tick();
+    t += 40;
+    eng.tick();
+    assert.strictEqual(eng.refs.mesh, meshRef1, 'BC page swap must not recreate mesh layer');
+  }
+  eng.stop();
+});
+
+runTest('ThemeStore + RepoManager parse community repos, verify SHA-256, and install/remove cleanly', () => {
+  assert.strictEqual(parseRepo('alice/bmw-3d-themes'), 'alice/bmw-3d-themes');
+  assert.strictEqual(parseRepo('https://github.com/alice/bmw-3d-themes.git'), 'alice/bmw-3d-themes');
+  assert.strictEqual(parseRepo('bad/repo/extra'), null);
+  assert.strictEqual(parseRepo('../evil'), null);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'c3d-test-'));
+  const store = new ThemeStore(tmp, { info: () => {}, warn: () => {} });
+  assert.strictEqual(store.list().length, BUNDLED_THEMES.length);
+
+  const customTheme = Object.assign({}, BUNDLED_THEMES[0], { id: 'community-neon-3d', name: 'Community Neon 3D' });
+  const rawThemeBuf = Buffer.from(JSON.stringify(customTheme), 'utf8');
+  const sha = crypto.createHash('sha256').update(rawThemeBuf).digest('hex');
+  const catalogBuf = Buffer.from(JSON.stringify({
+    schema: 'cluster3d-catalog-v1',
+    name: 'Alice 3D Repo',
+    themes: [{ id: 'community-neon-3d', name: 'Community Neon 3D', version: '1.0.0', file: 'themes/neon.json', sha256: sha }],
+  }), 'utf8');
+
+  const fakeGet = (url, opts, cb) => {
+    if (url.indexOf('alice/bmw-3d-themes') >= 0 && url.endsWith('catalog.json')) return cb(null, catalogBuf);
+    if (url.indexOf('alice/bmw-3d-themes') >= 0 && url.endsWith('themes/neon.json')) return cb(null, rawThemeBuf);
+    cb(new Error('404'));
+  };
+
+  const rm = new RepoManager({ dataDir: tmp, themeStore: store, log: { info: () => {}, warn: () => {} }, get: fakeGet, readLease: () => null });
+  assert.strictEqual(rm.defaultRepo, 'Raslin777/Cluster-3D-Themes');
+  assert.strictEqual(rm.addRepo('raslin777/cluster-3d-themes').ok, false);
+  assert.strictEqual(rm.addRepo('alice/bmw-3d-themes').ok, true);
+  assert.strictEqual(rm.addRepo('alice/bmw-3d-themes').ok, false);
+  assert.strictEqual(rm.listRepos().length, 2);
+
+  // Sync catalog + install remote theme with SHA-256 verification
+  return rm.refreshAll().then(() => {
+    const remote = rm.remoteThemes();
+    assert.strictEqual(remote.length, 1);
+    return rm.installRemote(remote[0]);
+  }).then((saved) => {
+    assert.strictEqual(saved.id, 'community-neon-3d');
+    assert.strictEqual(store.get('community-neon-3d').name, 'Community Neon 3D');
+    assert.strictEqual(store.remove('community-neon-3d'), true);
+    assert.strictEqual(rm.removeRepo('alice/bmw-3d-themes').ok, true);
+    assert.strictEqual(rm.removeRepo(rm.defaultRepo).ok, false);
+  });
+});
+
+runTest('Frame monitor keeps raw intervals, rolling percentiles, spikes and time-weighted FPS', () => {
+  const m = new FrameMonitor();
+  m.record(0, 1);
+  for (let i = 1; i <= 19; i++) m.record(i * 16, i * 16 + 2);
+  m.record(504, 506);
+  const p = m.snapshot(507);
+  assert.strictEqual(p.fps, 20000 / 504);
+  assert.strictEqual(p.mean, 25.2);
+  assert.strictEqual(p.work, 2);
+  assert.strictEqual(p.p95, 16);
+  assert.strictEqual(p.max, 200);
+  assert.strictEqual(p.peaks[9], 200);
+  for (let i = 1; i <= 120; i++) m.record(504 + i * 20, 507 + i * 20);
+  const next = m.snapshot(3000);
+  assert.strictEqual(next.fps, 50);
+  assert.strictEqual(next.count, 120);
+  assert.strictEqual(next.peaks.length, 60);
+  assert(next.peaks.every(ms => ms === 20));
+  m.record(NaN, 0);
+  assert.strictEqual(m.snapshot(3100).count, 0);
+});
+
+runTest('Memory sampling is rate-limited and missing readings never show a fake zero', () => {
+  let calls = 0;
+  const m = new FrameMonitor(() => {
+    if (++calls > 1) throw Error('unsupported');
+    return { rss: 1234567, heapUsed: 54321 };
+  });
+  assert.strictEqual(m.snapshot(0).rss, 1234567);
+  assert.strictEqual(m.snapshot(999).heap, 54321);
+  assert.strictEqual(calls, 1);
+  assert.strictEqual(m.snapshot(1000).rss, null);
+  assert.strictEqual(m.snapshot(1001).heap, null);
+  assert.strictEqual(calls, 2);
+});
+
+runTest('Performance is opt-in, measures only shown updates and never adds a cluster layer', () => {
+  const spec = require(path.join(appDir, 'app.json'));
+  assert.strictEqual(spec.settings.find(s => s.key === 'performanceMonitor').default, 'off');
+  const cr = new ClusterRender('cluster_3d');
+  let time = 0, reads = 0;
+  const engine = new Cluster3DEngine({
+    client: cr, signals: new SignalStore(), settleMs: 0, enabled: () => true, live: () => true,
+    log: { info() {}, warn() {} }, now: () => time, monotonicMs: () => { reads++; return time; }
+  });
+  cr.emit('ready');
+  engine.tick();
+  assert.strictEqual(engine.status().performance, null);
+  assert.strictEqual(reads, 0);
+  const layers = Array.from(cr.layers.keys());
+  engine.setPerformanceMonitor(true);
+  engine.tick();
+  time += 500;
+  engine.tick();
+  assert.strictEqual(engine.status().performance.count, 0);
+  cr.emit('target', 'panel', 'shown');
+  engine.tick();
+  time += 200;
+  engine.tick();
+  assert.strictEqual(engine.status().performance.fps, 5);
+  assert.strictEqual(engine.status(false).performance, null);
+  cr.emit('target', 'panel', 'hidden');
+  assert.strictEqual(engine.status().performance.count, 0);
+  time += 15000;
+  cr.emit('target', 'panel', 'shown');
+  engine.tick();
+  time += 20;
+  engine.tick();
+  assert.strictEqual(engine.status().performance.max, 20);
+  cr.emit('disconnected');
+  assert.strictEqual(engine.status().performance.count, 0);
+  engine.setPerformanceMonitor(false);
+  const before = reads;
+  engine.tick();
+  assert.strictEqual(engine.status().monitoring, false);
+  assert.strictEqual(before, reads);
+  assert.deepStrictEqual(Array.from(cr.layers.keys()), layers);
+  engine.stop();
+});
+
+runTest('page.js renders standard tabs, keyboard and optional Performance tab with hit boxes', () => {
+  const ops = [];
+  const fakeCv = { clear: () => ops.push(1), rrect: () => ops.push(2), text: () => ops.push(3) };
+  const baseSt = {
+    version: '0.2.0', showing: true, activeThemeId: 'm-motorsport-3d',
+    themes: BUNDLED_THEMES, remoteThemes: [], repos: [{ repo: 'Raslin777/Cluster-3D-Themes', official: true, state: 'ok', count: 11 }],
+    engine: { connected: true, shown: true, targetShown: true, failed: false, held: false, themeName: 'M Motorsport 3D', camera: 'Theme (15°)', bcPage: '3D ROAD', memory: { layers: 12, maxLayers: 64, meshParts: 20, triangles: 6468, indices: 19404, maxIndicesPerMesh: 393216, geometryBytes: 243000, rendererBytes: 930000, maxRendererBytes: 16777216, budget: { capKb: 5500 } } },
+    vehicle: { demo: true, bc: { pressCount: 1, lastPressedBit: 1, lastByte: 0, baseline: 0 }, values: {} },
+  };
+  [0, 1, 2].forEach((tab) => {
+    const r = page.drawPage(fakeCv, Object.assign({}, baseSt, { tab: tab, typing: null }));
+    assert(r.hits.length >= 4, 'Tab ' + tab + ' missing interactive hit boxes');
+    assert(!r.hits.some(h => h.action === 'tab' && h.payload === page.PERFORMANCE));
+  });
+  const kb = page.drawPage(fakeCv, Object.assign({}, baseSt, { tab: 2, typing: 'alice/' }));
+  assert(kb.hits.length > 35, 'On-screen keyboard missing key hit boxes');
+  baseSt.tab = page.PERFORMANCE;
+  baseSt.engine.monitoring = true;
+  const m = new FrameMonitor(() => ({}));
+  const labels = [];
+  fakeCv.text = s => labels.push(s);
+  baseSt.engine.performance = m.snapshot(0);
+  const perf = page.drawPage(fakeCv, baseSt);
+  assert(perf.hits.some(h => h.action === 'tab' && h.payload === page.PERFORMANCE));
+  assert(labels.includes('APP FPS') && labels.includes('Unavailable'));
+  m.record(10, 11);
+  m.record(30, 31);
+  baseSt.engine.performance = Object.assign({browser:true}, m.snapshot(50));
+  page.drawPage(fakeCv, baseSt);
+  assert(labels.includes('BROWSER FPS') && labels.includes('50.0'));
+  assert(!labels.some(s => /NaN|undefined|Infinity/.test(s)));
+});
+
+runTest('All 25 BMW F90 M5 3D horseshoe part geometries are valid and well under cluster-render limits', () => {
+  [{ speedMax: 200, hasHub: true, symmetricBars: false },
+   { speedMax: 200, hasHub: false, symmetricBars: true },
+   { speedMax: 300, hasHub: false, symmetricBars: false }].forEach((cfg) => {
+    const bundle = buildM5Geometries(fontM5Metrics, cfg);
+    assert.strictEqual(bundle.stats.partCount, 25);
+    assert(bundle.stats.totalIndices < 393216, 'M5 exceeds mesh layer index cap');
+    assert(bundle.stats.totalBytes < 1024 * 1024, 'M5 geometry unexpectedly large: ' + bundle.stats.totalBytes);
+    Object.keys(bundle.parts).forEach((k) => {
+      const g = bundle.parts[k];
+      const v = g.positions.length / 3;
+      assert(Number.isInteger(v) && v >= 1 && v <= 65535, k + ' invalid vertex count ' + v);
+      assert(g.indices.length >= 3 && g.indices.length % 3 === 0, k + ' indices not whole triangles');
+      for (let i = 0; i < g.positions.length; i++) assert(isFinite(g.positions[i]), k + ' non-finite pos');
+      for (let i = 0; i < g.indices.length; i++) assert(g.indices[i] < v, k + ' index out of range');
+    });
+  });
+});
+
+runTest('All 23 BMW Vision Neue-M 3D geometries and RGBA8 studio textures stay well within 16 MiB limits', () => {
+  [200, 300].forEach((speedMax) => {
+    const bundle = buildVisionGeometries(fontM5Metrics, { speedMax: speedMax });
+    assert.strictEqual(bundle.stats.partCount, 23);
+    assert(bundle.stats.totalIndices < 393216, 'Vision exceeds mesh index cap');
+    Object.keys(bundle.parts).forEach((k) => {
+      const g = bundle.parts[k];
+      const v = g.positions.length / 3;
+      assert(Number.isInteger(v) && v >= 1 && v <= 65535, k + ' invalid vertex count ' + v);
+      assert(g.indices.length >= 3 && g.indices.length % 3 === 0, k + ' indices not whole triangles');
+      for (let i = 0; i < g.positions.length; i++) assert(isFinite(g.positions[i]), k + ' non-finite pos');
+      for (let i = 0; i < g.indices.length; i++) assert(g.indices[i] < v, k + ' index out of range');
+    });
+  });
+  assert.strictEqual(fs.statSync(path.join(appDir, 'vision_mat.wad')).size, 512 * 512 * 4);
+  assert.strictEqual(fs.statSync(path.join(appDir, 'vision_emblem.wad')).size, 512 * 256 * 4);
+});
+
+runTest('All 17 BMW Monolith Hyperion 3D panoramic geometries (including 3D BMW coupe) are valid', () => {
+  const bundle = buildHyperionGeometries(fontM5Metrics);
+  assert.strictEqual(bundle.stats.partCount, 17);
+  assert(bundle.stats.totalIndices < 393216, 'Hyperion exceeds mesh index cap');
+  Object.keys(bundle.parts).forEach((k) => {
+    const g = bundle.parts[k];
+    const v = g.positions.length / 3;
+    assert(Number.isInteger(v) && v >= 1 && v <= 65535, k + ' invalid vertex count ' + v);
+    assert(g.indices.length >= 3 && g.indices.length % 3 === 0, k + ' indices not whole triangles');
+    for (let i = 0; i < g.positions.length; i++) assert(isFinite(g.positions[i]), k + ' non-finite pos');
+    for (let i = 0; i < g.indices.length; i++) assert(g.indices[i] < v, k + ' index out of range');
+  });
+});
+
+runTest('Alpine GT has registered geometry, complete BC pages and matching catalog data', () => {
+  const scene = require(path.join(appDir, 'alpine'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  assert.deepStrictEqual(sanitizeTheme(theme), theme);
+  const repo = path.resolve(appDir, '../../../Cluster-3D-Themes');
+  if (fs.existsSync(path.join(repo, 'catalog.json'))) {
+    const entry = require(path.join(repo, 'catalog.json')).themes.find(t => t.id === theme.id);
+    const raw = fs.readFileSync(path.join(repo, entry.file));
+    assert.deepStrictEqual(JSON.parse(raw), theme);
+    assert.strictEqual(crypto.createHash('sha256').update(raw).digest('hex'), entry.sha256);
+  }
+  const bundle = require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics);
+  assert.strictEqual(bundle.stats.partCount, scene.parts.length);
+  assert(bundle.stats.totalIndices < 393216);
+  scene.parts.forEach(part => {
+    const g = bundle.parts[part[0]];
+    assert(g.positions.length / 3 < 65536);
+    assert(g.indices.length % 3 === 0 && g.indices.length > 0);
+    assert(g.indices.every(i => i < g.positions.length / 3));
+    Object.keys(g).forEach(k => assert(g[k].every(Number.isFinite), part[0] + ' ' + k));
+  });
+  const car = { speed: 123, rpm: 6600, mode: 'SPORT_PLUS', gear: '4', prog: 'M', fuel: 9,
+    oil: 100, rangeKm: 100, gx: .42, gy: -.2, sceneryMetres: 6.4, tripKm: 10 };
+  const render = (c, km, n) => scene.frame(theme, c, km, n, '12:24', theme.camera);
+  const a = render(car, false, 0);
+  assert.strictEqual(a.text.value2[0].text, '212');
+  assert.strictEqual(a.text.range[1].text, '62 mi');
+  assert.strictEqual(a.text.rpm[0].text, 'SHIFT');
+  assert.strictEqual(a.uniform('bg','state')[1], 1);
+  assert.strictEqual(render(car, true, 2).text.value0[0].text, '10.0');
+  assert.strictEqual(render(car, true, 3).uniform('scope','alpha')[0], 1);
+  assert.strictEqual(render({}, false, 0).text.speed[0].text, '--');
+  assert.strictEqual(render({}, false, 3).uniform('scope','alpha')[0], 0);
+});
+
+runTest('Alpine shares terrain stations within the mesh budget and wraps only outside the visible pass', () => {
+  const {parts, stats} = require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics);
+  // Regression targets for Alpine 2.4, independent of the renderer limits.
+  assert.strictEqual(stats.partCount,15);
+  assert(stats.totalVertices <= 60000 && stats.totalTriangles <= 75000);
+  assert(stats.totalBytes <= 2.6*1024*1024);
+  const {positions, texcoords, indices} = parts.mountains;
+  const stations = new Map();
+  for(let i=0;i<positions.length/3;i++){
+    const x=positions[3*i], period=positions[3*i+2];
+    const end=texcoords[2*i], offset=texcoords[2*i+1];
+    assert(offset<=0 && offset>=-period*.05);
+    const station=(end+offset)%period;
+    const key=[period,Math.sign(x),station,parts.mountains.colors[i*4+1]].join('/');
+    const location=[x,positions[3*i+1]];
+    if(stations.has(key)) assert.deepStrictEqual(stations.get(key),location);
+    else stations.set(key,location);
+    // At the wrap, even the nearest point is beyond both display edges
+    // after the maximum steering displacement.
+    assert(Math.abs(x)*370/(.008*period)>759-352+164);
+  }
+  assert.strictEqual(stations.size,4*2*160*9);
+  for(let i=0;i<indices.length;i+=3){
+    const end=j=>texcoords[indices[i+j]*2];
+    assert(end(0)===end(1) && end(1)===end(2),'triangle spanned a wrap boundary');
+  }
+});
+
+runTest('Alpine 750i fog moves at rest, follows the headlamps and leaves the roundel and readouts separate', () => {
+  const scene = require(path.join(appDir, 'alpine'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  const index = key => scene.parts.findIndex(p => p[0] === key);
+  assert(index('forest') < index('fog') && index('fog') < index('sedan'));
+  assert(index('sedan') < index('rain') && index('rain') < index('dial'));
+  const emblem = scene.parts[index('emblem')];
+  assert.strictEqual(emblem[2], 'ALPINE_ROUNDEL');
+  assert.strictEqual(emblem[3], null);
+  for (const name of ['travel','light','fog','beams']) assert(scene.parts[index('fog')][4].includes(name));
+  const render = (t, fog, rain, metres) => scene.frame(theme, {
+    effects:scene.effects(null,'off',rain,t), speed:0, rpm:920, sceneryMetres:metres,
+    steer:-36, highBeam:true, lowLeft:true, lowRight:true, fog
+  },false,0,'21:00',theme.camera);
+  const a = render(1000,undefined,0,0), b = render(2500,undefined,0,0);
+  assert.notDeepStrictEqual(a.uniform('fog','fog'), b.uniform('fog','fog'));
+  assert.deepStrictEqual(a.uniform('fog','travel'), b.uniform('fog','travel'));
+  assert.deepStrictEqual(a.text,b.text);
+  assert.deepStrictEqual(a.uniform('fog','beams'), a.uniform('road','beams'));
+  assert.strictEqual(a.uniform('fog','beams')[2],1);
+  assert.strictEqual(render(1000,0,1,0).uniform('fog','fog')[0],0);
+  assert.strictEqual(render(1000,2,0,0).uniform('fog','fog')[0],1);
+  assert(render(1000,undefined,1,0).uniform('fog','fog')[0] > a.uniform('fog','fog')[0]);
+  assert.deepStrictEqual(render(129000,undefined,0,0).uniform('fog','fog'),a.uniform('fog','fog'));
+  assert.strictEqual(render(1000,1,0,30).uniform('fog','travel')[0],30);
+  assert.strictEqual(a.uniform('emblem','alpha')[0],1);
+});
+
+runTest('Alpine 750i shift boundary, dial alignment and speed-linked travel', () => {
+  const scene = require(path.join(appDir, 'alpine'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  const render = (rpm, metres) => scene.frame(theme,
+    {speed: 72, rpm: rpm, sceneryMetres: metres}, true, 0, '09:12', theme.camera);
+  assert.strictEqual(render(5299, 0).text.rpm[0].text, '5299');
+  assert.strictEqual(render(5300, 0).text.rpm[0].text, 'PREP');
+  assert.strictEqual(render(5999, 0).text.rpm[0].text, 'PREP');
+  const shift = render(6000, 0);
+  assert.strictEqual(shift.text.rpm[0].text, 'SHIFT');
+  assert.deepStrictEqual(shift.uniform('dial', 'tach'), [.75, .75, 1, 1]);
+  assert.strictEqual(shift.transforms.hand.rz, 20);
+  ['dial', 'marks', 'hand', 'numbers', 'emblem'].forEach(k => {
+    assert.strictEqual(shift.transforms[k].sx, .8);
+    assert.strictEqual(shift.transforms[k].sy, .8);
+  });
+  assert.strictEqual(scene.advance(10, 0, 500), 10);
+  assert.strictEqual(scene.advance(10, 20, 500), 20);
+  assert.strictEqual(scene.advance(10, 40, 500), 30);
+  assert.strictEqual(scene.advance(3838, 20, 100), 0);
+  const moving = render(4900, scene.advance(0, 20, 500));
+  assert.strictEqual(moving.uniform('mountains', 'travel')[0], 10);
+  assert.strictEqual(moving.uniform('forest', 'travel')[0], 10);
+  assert.strictEqual(moving.uniform('road', 'drive')[0], 10);
+  const wrapped = render(4900, 48);
+  assert.strictEqual(wrapped.uniform('road', 'drive')[0], 0);
+  assert.strictEqual(wrapped.uniform('mountains', 'travel')[0], 48);
+});
+
+runTest('BMW panel events decode both contact wrappers and isolate all six switches', () => {
+  class PanelCar {
+    constructor(ctx, groups, extra) { this.fields=extra['de.bmw.body.DoorsWindowsRoofMirrors']; }
+    onSample() {}
+  }
+  const vehicle=require(path.join(appDir,'vehicle')).startVehicle({}, {Car:PanelCar});
+  const spec=require(path.join(appDir,'app.json')).signals['de.bmw.body.DoorsWindowsRoofMirrors'];
+  const switches=[
+    ['fl','statusDoorSwitchDRD','FAT_IST'],
+    ['fr','statusDoorSwitchPSD','BEIFAHRERTUER_IST'],
+    ['rl','statusDoorSwitchDRDR','FATH_IST'],
+    ['rr','statusDoorSwitchPSDR','BFTH_IST'],
+    ['trunk','statusContactBootLid','HK_IST'],
+    ['hood','statusContactBonnet','MOTORHAUBE'],
+  ];
+  try {
+    for (const name of ['CentralLockingSystemAndPanelStatus','CentralLockingSystemAndPanelStatus2']) {
+      assert.strictEqual(spec[name],'s');
+      const send=vehicle.car.fields[name];
+      for(const [key,field,prefix] of switches){
+        const read=()=>vehicle.store.get('panel.'+key).value;
+        send({[field]:prefix+'_OFFEN'});
+        assert.strictEqual(read(),true);
+        for(const invalid of [2,3,null,undefined,'SIGNAL_UNGUELTIG','SIGNAL_UNPLAUSIBEL']){
+          send({[field]:invalid,statusCentralLockingSystem:0});
+          assert.strictEqual(read(),true);
+        }
+        send({[field]:0});
+        assert.strictEqual(read(),false);
+        send({[field]:1});
+        assert.strictEqual(read(),true);
+        send({[field]:prefix+'_GESCHLOSSEN'});
+        assert.strictEqual(read(),false);
+      }
+      send({statusDoorSwitchDRD:1,statusContactBootLid:1});
+      send({statusContactBonnet:1});
+      assert.deepStrictEqual(switches.map(([key])=>vehicle.store.get('panel.'+key).value),
+        [true,false,false,false,true,true]);
+    }
+  } finally {vehicle.stop();}
+});
+
+runTest('Cabin telemetry handles all four regulators, reverse counts, redundant providers and invalid readings', () => {
+  class CabinCar {
+    constructor(ctx, groups, extra) { this.fields=extra; }
+    onSample() {}
+  }
+  const vehicle=require(path.join(appDir,'vehicle')).startVehicle({}, {Car:CabinCar});
+  const {cabinInputs}=require(path.join(appDir,'cabin_signals'));
+  const read=()=>cabinInputs(vehicle.store);
+  try {
+    const fields=vehicle.car.fields;
+    const w=fields['de.bmw.body.doorsandwindows.WindowsRoofMaster'];
+    const a=fields['de.bmw.infotainment.vehicle.A4A'];
+    const roof=fields['de.bmw.body.doorsandwindows.SunProtectionRoofWindows'];
+    const b=fields['de.bmw.body.DoorsWindowsRoofMirrors'];
+    assert.deepStrictEqual(read().windows,[null,null,null,null]);
+    ['DRD','PSD','DRDR','PSDR'].forEach((suffix,i)=>{
+      const status='statusPositionWindowRegulator'+suffix, raw='positionWindowRegulator'+suffix;
+      const notify=w['statusWindowsRoofMaster'+(i===2?'DVDR':suffix)];
+      const fallback=a['statusA4AWindowRegulator'+suffix];
+      fallback({[status]:'FENSTER_OFFEN'});
+      assert.strictEqual(read().windows[i],1);
+      notify({[status]:'FENSTER_GESCHLOSSEN',[raw]:200});
+      assert.strictEqual(read().windows[i],0);
+      notify({[status]:2,[raw]:0});
+      notify({[status]:1,[raw]:150-i*20});
+      notify({[status]:3,[raw]:0});
+      notify({[status]:1,[raw]:255});
+    });
+    assert.deepStrictEqual(read().windows,[.25,.35,.45,.55]);
+    vehicle.store.invalidate('cabin.regulator.window1');
+    assert.strictEqual(read().windows[1],1);
+    b.PositionSHD({statusPositionSHD:'SHD_OFFEN'});
+    assert.strictEqual(read().slide,1);
+    a.statusSunroof2({statusPositionSHD:0,statusPositionSHDTilt:'SHD_MAXIMAL_GEHOBEN'});
+    assert.strictEqual(read().tilt,1);
+    roof.statusPositionPanoramicRoof({statusPositionSHD:1,positionSHD:72,statusPositionSHDTilt:0});
+    assert.deepStrictEqual([read().slide,read().tilt],[.72,0]);
+    b.ExteriorMirrors({statusExteriorMirrorDRD:'BEIGEKLAPPT',statusExteriorMirrorFlapsPSD:0});
+    b.ExteriorMirrors({statusExteriorMirrorDRD:3,statusExteriorMirrorFlapsPSD:3});
+    assert.deepStrictEqual(read().mirrors,[true,false]);
+    b.CentralLockingSystemAndPanelStatus({statusCentralLockingSystem:2,statusDoorSwitchDRD:1});
+    assert.strictEqual(read().locked,true);
+    assert.strictEqual(vehicle.store.get('panel.fl').value,true);
+    b.CentralLockingSystemAndPanelStatus2({statusCentralLockingSystem:1});
+    assert.strictEqual(read().locked,false);
+    vehicle.store.invalidate('cabin.body.locked');
+    fields['de.bmw.infotainment.vehicle.Vehicle2'].statusZVStatus({statusCentralLockingSystem:4});
+    assert.strictEqual(read().locked,true);
+  } finally {vehicle.stop();}
+});
+
+runTest('Alpine glass follows its door and roof, partial travel reverses and driving locks leave mirrors out',()=>{
+  const scene=require(path.join(appDir,'alpine'));
+  const theme=BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const parts=require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics).parts;
+  const ids=new Set();
+  for(let i=0;i<parts.glazing.colors.length;i+=4){
+    ids.add(parts.glazing.colors[i]+':'+parts.glazing.colors[i+3]);
+  }
+  assert.deepStrictEqual(Array.from(ids).sort(),['13:1','13:2','13:3','13:4','20:0','21:0']);
+  const input={windows:[1,.1,0,.85],slide:1,locked:true};
+  const start=scene.cabinState(null,0,{},true);
+  const half=scene.cabinState(start,500,input,true);
+  const reversed=scene.cabinState(half,700,{},true);
+  for(const i of [0,4,6,7]){
+    assert(half.travel[i]<1 && reversed.travel[i]>0 && reversed.travel[i]<half.travel[i]);
+  }
+  const cabin=scene.cabinState(half,4000,input,true);
+  const f=scene.frame(theme,{speed:0,gear:'P',cabin},false,0,'21:00',theme.camera);
+  assert.strictEqual(f.transforms.glazing,f.transforms.sedan);
+  assert.deepStrictEqual(f.uniform('glazing','glazing'),input.windows);
+  assert.deepStrictEqual(f.uniform('glazing','roofMirrors'),[1,0,1,1]);
+  const driving=scene.cabinState(cabin,5000,input,false);
+  assert.deepStrictEqual(driving.travel.slice(6),[0,0]);
+  const manual=scene.cabinState(driving,9000,{mirrors:[false,true],tilt:1},true);
+  assert.deepStrictEqual(manual.travel,[0,0,0,0,0,1,0,1]);
+});
+
+runTest('Ambient hue, split profiles, brightness and explicit off propagate to both cabin zones',()=>{
+  const scene=require(path.join(appDir,'alpine'));
+  const {addCabinSignals,cabinInputs}=require(path.join(appDir,'cabin_signals'));
+  const store=new (require(path.join(appDir,'signals')).SignalStore)(),extra={};
+  addCabinSignals(store,extra,{});
+  const theme=JSON.parse(JSON.stringify(BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d')));
+  const original=theme.materials.ambientSlots[0];
+  theme.materials.ambientSlots=['oops','#ff0000/#ffffff'];
+  const slots=sanitizeTheme(theme).materials.ambientSlots;
+  assert.strictEqual(slots[0],original);
+  const read=()=>scene.cabinState(null,0,cabinInputs(store),true,slots);
+  const a=extra['de.bmw.body.interiorillumination.AmbientLight'];
+  const send=extra['de.bmw.infotainment.misc.ComfortFunctionIuK'].statusAmbientLightInteriorColour;
+  a.currentInteriorLightProfile({currentLightProfileId:'COLOUR2'});
+  a.brightnessAmbientLight(70);
+  a.brightnessAmbientContourLine(40);
+  assert.deepStrictEqual(read().cabin,[.7,0,0]);
+  assert.deepStrictEqual(read().contour,[.4,.4,.4]);
+  send({statusHueInteriorLighting:1200});
+  assert.strictEqual(read().cabin[1],.7);
+  assert(read().cabin[0]<.08);
+  send({statusHueInteriorLighting:4095,statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_2'});
+  assert.deepStrictEqual(read().cabin,[.7,0,0]);
+  a.ambientLightActive(false);
+  assert.deepStrictEqual(read().contour,[0,0,0]);
+  a.ambientLightActive(true);
+  send({statusHueInteriorLighting:120,statusMenuAmbientePanoramicRoofInteriorLighting:0});
+  assert.deepStrictEqual(read().cabin,[0,0,0]);
+  assert.deepStrictEqual(read().contour,[0,0,0]);
+});
+
+runTest('Alpine hinges move independently, reverse mid-swing and carry only their own faces', () => {
+  const scene=require(path.join(appDir,'alpine'));
+  const theme=BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const geo=require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics).parts.sedan;
+  const hinges=new Set();
+  for(let i=0;i<geo.indices.length;i+=3){
+    const id=j=>geo.colors[4*geo.indices[i+j]+3];
+    assert.strictEqual(id(0),id(1));
+    assert.strictEqual(id(0),id(2));
+    hinges.add(id(0));
+  }
+  assert.deepStrictEqual(Array.from(hinges).sort(),[0,1,2,3,4,5,6]);
+  const pose=(p,t,state)=>scene.bodyState(p,t,0,'P',state);
+  const start=pose(null,0,{});
+  scene.panels.forEach((name,i)=>{
+    const one={[name]:true};
+    const opening=pose(start,270,one);
+    const closing=pose(opening,360,{});
+    assert(opening.travel[i]>closing.travel[i] && closing.travel[i]>0);
+    assert.deepStrictEqual(pose(closing,2500,{}).travel,start.travel);
+    const body=pose(opening,1900,one);
+    const f=scene.frame(theme,{gear:'P',speed:0,body},false,0,'10:25',theme.camera);
+    const angles=f.uniform('sedan','doors').concat(f.uniform('sedan','lids'));
+    assert.deepStrictEqual(angles,scene.panels.map(k=>k===name?1:0));
+  });
+});
+
+runTest('Alpine orbit needs an explicit stationary P, loops continuously and exits on movement or a gear change', () => {
+  const scene=require(path.join(appDir,'alpine'));
+  const theme=BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const frame=body=>scene.frame(theme,{body,speed:0,gear:'P'},false,0,'12:34',theme.camera);
+  const pose=(prev,t,v,g)=>scene.bodyState(prev,t,v,g,{fl:true});
+  const start=pose(null,2000,0,'P');
+  const orbit=body=>frame(body).uniform('sedan','orbit');
+  assert.strictEqual(orbit(start)[0],1);
+  assert.strictEqual(orbit(pose(start,8000,0,'P'))[1],Math.PI/2);
+  assert.deepStrictEqual(orbit(pose(start,26000,0,'P')),orbit(start));
+  for(const [v,g] of [[0,'D'],[0,'1'],[0,'R'],[0,'N'],[0,null],[.01,'P'],[null,'P']]){
+    const exit=pose(start,2200,v,g);
+    assert.strictEqual(orbit(exit)[0],0);
+    assert.strictEqual(frame(exit).uniform('sedan','doors')[0],1);
+    assert.deepStrictEqual(orbit(pose(exit,3200,0,'P')),orbit(start));
+  }
+});
+
+runTest('Native Alpine client applies contact changes without rebuilding and cancels orbit on provider loss', () => {
+  class BodyCar {
+    constructor(ctx, groups, extra) { this.fields=extra['de.bmw.body.DoorsWindowsRoofMirrors']; }
+    onSample(cb) { this.send=cb; }
+  }
+  const v=require(path.join(appDir,'vehicle')).startVehicle({}, {Car:BodyCar});
+  let now=10000;
+  const theme=BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const cr=new ClusterRender('cluster_3d');
+  const captured={};
+  const send=cr.uniform.bind(cr);
+  cr.uniform=(ref,key,values,opts)=>{
+    if(['u_orbit','u_doors','u_lids'].includes(key))captured[key]=values;
+    send(ref,key,values,opts);
+  };
+  const engine=new Cluster3DEngine({client:cr,signals:v.store,themeProvider:()=>theme,
+    now:()=>now,enabled:()=>true,live:()=>true,settleMs:0,log:{info:()=>{},warn:()=>{}}});
+  try {
+    v.car.send({speed:0,stage:'P',gear:0},now);
+    engine.tick();
+    const mesh=engine.refs.mesh;
+    assert.strictEqual(captured.u_orbit[0],1);
+    v.car.fields.CentralLockingSystemAndPanelStatus2({statusDoorSwitchPSD:1,statusContactBootLid:1});
+    v.car.fields.CentralLockingSystemAndPanelStatus({statusDoorSwitchDRDR:1,statusContactBonnet:1});
+    now+=420;engine.tick();
+    assert(captured.u_doors[1]>0 && captured.u_doors[1]<1);
+    now+=1500;engine.tick();
+    assert.deepStrictEqual(captured.u_doors,[0,1,1,0]);
+    assert.deepStrictEqual(captured.u_lids,[1,1]);
+    v.store.set('provider.gear',false,now);
+    now+=30;engine.tick();
+    assert.strictEqual(captured.u_orbit[0],0);
+    v.store.set('provider.gear',true,now);
+    v.car.send({speed:0,stage:'D',gear:1},now);
+    v.car.fields.CentralLockingSystemAndPanelStatus({statusDoorSwitchPSD:0,statusContactBonnet:0});
+    now+=1800;engine.tick();
+    assert.deepStrictEqual(captured.u_doors,[0,0,1,0]);
+    assert.deepStrictEqual(captured.u_lids,[1,0]);
+    assert.strictEqual(captured.u_orbit[0],0);
+    assert.strictEqual(engine.refs.mesh,mesh);
+  } finally {v.stop();}
+});
+
+runTest('Alpine turns keep both axles on the projected lane without exaggerated yaw', () => {
+  const scene=require(path.join(appDir,'alpine'));
+  const theme=BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  for(const steer of [-600,-110,-60,-20,0,20,60,110,600]){
+    const f=scene.frame(theme,{steer,speed:65,gear:'4'},false,0,'12:34',theme.camera);
+    const xf=f.transforms.sedan;
+    const bend=f.uniform('road','drive')[1];
+    const yaw=xf.ry*Math.PI/180,pitch=xf.rx*Math.PI/180;
+    assert(Math.abs(xf.ry-25.1)<5);
+    for(const z of [106,475]){
+      const depth=1+z*Math.cos(yaw)*Math.cos(pitch)/1295.5;
+      const screenX=960+(xf.tx*256-z*Math.sin(yaw)*Math.cos(pitch))/depth;
+      const dy=64+(134-z*Math.sin(pitch))/depth;
+      const t=Math.max(0,1-dy/198);
+      const lane=352+bend*(18+t*(76+70*t*t));
+      assert(Math.abs(screenX-lane)<1,'axle offset '+(screenX-lane)+' at '+steer);
+    }
+  }
+});
+
+runTest('Alpine wheels roll by distance, wrap continuously and steer independently of spin', () => {
+  const {motion} = require(path.join(appDir,'alpine'));
+  const flat = motion(null,0,0,0,0,0,'D');
+  const quarter = .351 * Math.PI / 2;
+  const moving = motion(flat,100,quarter,quarter*10,0,0,'D');
+  moving.spin.forEach(x => assert(Math.abs(x-Math.PI/2)<1e-9));
+  const parked = motion(moving,200,quarter,0,110,0,'D');
+  assert.deepStrictEqual(parked.spin,moving.spin);
+  assert(parked.steer[1]>parked.steer[0] && parked.steer[0]>0);
+  const left = motion(flat,100,.2,2,-110,0,'D');
+  assert(left.steer[0]<left.steer[1] && left.steer[1]<0);
+  assert(left.spin[0]<left.spin[1] && left.spin[2]<left.spin[3]);
+  assert(left.spin[2]>left.spin[0]);
+  const rev = motion(moving,200,2*quarter,quarter*10,0,0,'R');
+  rev.spin.forEach(x => assert(Math.abs(x)<1e-9));
+  const before = motion(null,0,3839.9,2,0,0,'D');
+  const after = motion(before,100,.1,2,0,0,'D');
+  assert(Math.abs((after.spin[0]-before.spin[0]+2*Math.PI)%(2*Math.PI)-.2/.351)<1e-9);
+});
+
+runTest('Alpine suspension squats, dives and settles consistently across frame rates', () => {
+  const {motion} = require(path.join(appDir,'alpine'));
+  const rest = motion(null,0,0,0,0,0,'D');
+  const launch = motion(rest,200,1,6,0,.7,'D');
+  assert(launch.rear[0]<-2 && launch.front[0]>1);
+  const braking = motion(launch,600,3,4,0,-.8,'D');
+  assert(braking.front[0]<-4 && braking.rear[0]>3);
+  const stopped = motion(braking,1600,3,0,0,-.8,'D');
+  assert(Math.abs(stopped.front[0])<.1 && Math.abs(stopped.rear[0])<.1);
+  let fast = rest;
+  for (let i=1;i<=20;i++) fast=motion(fast,10*i,i*.05,6,0,.7,'D');
+  for(const end of ['front','rear']) assert(Math.abs(fast[end][0]-launch[end][0])<1e-9);
+});
+
+runTest('Alpine spray follows wheel contact, residual water and road speed in both units', () => {
+  const scene = require(path.join(appDir,'alpine'));
+  const theme = BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const rain = scene.effects(null,'off',1,0);
+  const sheen = scene.effects(rain,'off',0,4200);
+  const render = (speed,km,effects) => scene.frame(theme,{speed,effects,steer:70},km,0,'17:00',theme.camera);
+  const level = f => f.uniform('spray','axles')[3];
+  assert.strictEqual(level(render(0,false,rain)),0);
+  assert.strictEqual(level(render(55,false,null)),0);
+  const wet = render(35,false,rain);
+  assert(level(wet)>level(render(15,false,rain)));
+  assert(level(render(35,false,sheen))>0 && level(render(35,false,sheen))<level(wet));
+  assert(Math.abs(level(wet)-level(render(35*1.609344,true,rain)))<1e-9);
+  assert.strictEqual(wet.transforms.spray,wet.transforms.sedan);
+  const bindings = key => scene.parts.find(p=>p[0]===key)[4];
+  for(const u of ['spin','ride','axles']) assert(bindings('sedan').includes(u));
+  for(const u of ['axles','lamps','rainTime']) assert(bindings('spray').includes(u));
+});
+
+runTest('Alpine steering callbacks handle both BMW fields, signed angles and invalid samples', () => {
+  class FakeCar {
+    constructor(ctx, groups, extra) { this.signals = extra['de.bmw.chassis.SteeringAngle']; }
+    onSample() {}
+  }
+  const vehicle = require(path.join(appDir, 'vehicle')).startVehicle({}, {Car: FakeCar});
+  const angle = () => vehicle.store.number('chassis.steering.degrees', null);
+  try {
+    const sig = vehicle.car.signals;
+    sig.ActualSteeringAngleDriver({actualValueSteeringAngleDriver: 1000});
+    assert(Math.abs(angle() + 43.95) < 1e-6);
+    sig.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver: 64536});
+    assert(Math.abs(angle() - 43.95) < 1e-6);
+    [65535, 32768, null, undefined, '0', NaN].forEach(value => {
+      sig.ActualSteeringAngleDriver({actualValueSteeringAngleDriver: value});
+      assert(Math.abs(angle() - 43.95) < 1e-6);
+    });
+  } finally { vehicle.stop(); }
+});
+
+runTest('Alpine steering, braking and local light stay consistent across the scene', () => {
+  const scene = require(path.join(appDir, 'alpine'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  const render = (steer, clock, brake) => scene.frame(theme,
+    {speed: 55, gear: '3', steer, gx: .22, gy: -.23, brake}, false, 0, clock, theme.camera);
+  const left = render(-90, '06:00'), right = render(90, '18:00'), center = render(0, '12:00');
+  assert(left.transforms.sedan.ry > center.transforms.sedan.ry && right.transforms.sedan.ry < center.transforms.sedan.ry);
+  assert(left.transforms.sedan.tx < center.transforms.sedan.tx && right.transforms.sedan.tx > center.transforms.sedan.tx);
+  assert.strictEqual(center.uniform('road','drive')[1], 0);
+  assert(render(null,'00:00').uniform('road','drive')[1] < 0);
+  const bend = right.uniform('road','drive')[1];
+  assert(bend > .8 && bend <= 1);
+  assert.strictEqual(right.uniform('forest','travel')[1], bend);
+  assert.strictEqual(right.uniform('mountains','travel')[1], bend);
+  assert.strictEqual(right.uniform('sedan','drive')[2], 1);
+  assert.strictEqual(render(0,'00:00',false).uniform('road','drive')[2], 0);
+  assert(scene.braking(40,'4',-.06,true) && !scene.braking(40,'4',-.06,false));
+  assert(!scene.braking(40,'R',-.22,true) && !scene.braking(0,'D',-.22,true));
+  assert.strictEqual(center.uniform('bg','light')[0], 1);
+  assert.strictEqual(render(0,'00:00').uniform('bg','light')[0], 0);
+  assert.strictEqual(left.uniform('bg','light')[1], 1);
+  assert.strictEqual(right.uniform('bg','light')[1], 1);
+  ['23:59','00:00','05:30','06:30','12:00','18:15','22:00'].forEach(clock => {
+    const frame = render(-8, clock);
+    scene.parts.slice(0,5).forEach(([key,vs,fs,tex,bindings]) => {
+      assert(bindings.includes('light'));
+      assert.deepStrictEqual(frame.uniform(key,'light'),frame.uniform('bg','light'));
+    });
+  });
+});
+
+runTest('Light and Wiper callbacks decode both BMW field variants without using BC stalk bits', () => {
+  class FakeCar {
+    constructor(ctx, groups, extra) { this.fields = extra; }
+    onSample() {}
+  }
+  const vehicle = require(path.join(appDir,'vehicle')).startVehicle({}, {Car: FakeCar});
+  try {
+    const spec = require(path.join(appDir, 'app.json'));
+    const fields = vehicle.car.fields;
+    const light = fields['de.bmw.body.Light'], wiper = fields['de.bmw.body.Wiper'];
+    for (const iface of ['de.bmw.body.Light','de.bmw.body.Wiper']) {
+      Object.keys(fields[iface]).forEach(k => assert.strictEqual(spec.signals[iface][k], 's'));
+    }
+    const read = k => vehicle.store.get(k).value;
+    light.StatusFunctionsIndicators({activeFunctionIndicateDirection:'TIPPBLINKEN_LINKS'});
+    assert.strictEqual(read('light.indicators'), 'left');
+    light.StatusFunctionsIndicators2({activeFunctionIndicateDirection:8});
+    assert.strictEqual(read('light.indicators'), 'right');
+    light.StatusFunctionsIndicators({activeFunctionIndicateDirection:255, controlIndicateDirection:8});
+    assert.strictEqual(read('light.indicators'), 'both');
+    light.StatusFunctionsIndicators2({controlIndicateDirection:'DAUER_BLINKEN_RECHTS_EIN'});
+    light.StatusFunctionsIndicators({activeFunctionIndicateDirection:255,controlIndicateDirection:15});
+    assert.strictEqual(read('light.indicators'), 'right');
+    light.StatusFunctionsIndicators2({activeFunctionIndicateDirection:'BLINKEN_AUS'});
+    assert.strictEqual(read('light.indicators'), 'off');
+    assert.strictEqual(vehicle.bc.pressCount,0);
+    light.LampExterior({controlFunctionBrakeLight:'ON_BL'});
+    assert.strictEqual(read('light.brake'), true);
+    light.LampExterior({controlFunctionBrakeLight:1});
+    assert.strictEqual(read('light.brake'), false);
+    wiper.wiper({positionWiperBlade:'WISCHER_INNERHALB_PARKPOSITION'});
+    wiper.wiper({positionWiperBlade:15});
+    assert(!vehicle.store.get('wiper.sweep'));
+    wiper.wiper({positionWiperBlade:'WISCHER_AUSSERHALB_PARKPOSITION'});
+    assert.strictEqual(read('wiper.sweep'), true);
+    wiper.rainSensorWiperSpeed({speedWiper:1,intensityRain:255});
+    const low = read('wiper.level');
+    assert(low>0 && low<1);
+    wiper.rainSensorWiperSpeed({speedWiper:3,intensityRain:248});
+    assert(read('wiper.level')>low);
+    wiper.rainSensorWiperSpeed({speedWiper:0,intensityRain:248});
+    wiper.rainSensorWiperSpeed({speedWiper:15});
+    assert.strictEqual(read('wiper.level'),0);
+  } finally { vehicle.stop(); }
+});
+
+runTest('BMW dipped, main and flasher fields drive the native Alpine scene with valid fallback precedence', () => {
+  class FakeCar {
+    constructor(ctx, groups, fields) { this.fields = fields; }
+    onSample() {}
+  }
+  const v = require(path.join(appDir,'vehicle')).startVehicle({}, { Car: FakeCar });
+  try {
+    const light = v.car.fields['de.bmw.body.Light'];
+    const vehicle = v.car.fields['de.bmw.infotainment.vehicle.Vehicle2'];
+    const spec = require(path.join(appDir,'app.json'));
+    assert.strictEqual(spec.signals['de.bmw.infotainment.vehicle.Vehicle2'].statusLightStatus, 'rs');
+    const theme = BUNDLED_THEMES.find(item => item.id === 'alpine-gt-3d');
+    const client = new ClusterRender('cluster_3d');
+    let now = Date.UTC(2026, 10, 1, 22);
+    const engine = new Cluster3DEngine({
+      client, signals: v.store, themeProvider: () => theme, now: () => now,
+      enabled: () => true, live: () => true, settleMs: 0, log: { info() {}, warn() {} }
+    });
+    const send = client.uniform.bind(client);
+    let beams, icon;
+    client.uniform = (ref, key, values, opts) => {
+      if (key === 'u_beams') beams = values.slice(0,3);
+      if (key === 'u_headlampIcon') icon = values[0];
+      send(ref,key,values,opts);
+    };
+    const check = (expected, symbol) => {
+      now += 50;
+      engine.tick();
+      assert.deepStrictEqual(beams,expected);
+      assert.strictEqual(icon,symbol);
+    };
+    check([1,1,0],0); // missing telemetry, nighttime scene
+    light.LowBeam({statusLowBeam:'FAHRLICHT_AUSSCHALTEN'});
+    check([0,0,0],0);
+    vehicle.statusLightStatus({statusLightStatusError:1,statusDippedBeam:1,statusMainBeam_headlightFlasher:1});
+    check([0,0,0],0);
+    vehicle.statusLightStatus({statusLightStatusError:0,statusDippedBeam:'EIN',statusMainBeam_headlightFlasher:'EIN'});
+    check([1,1,1],2);
+    light.LampExterior2({controlFunctionDippedBeamLeftHand:'OFF_DIPB_L',
+      controlFunctionDippedBeamRightHand:'LOW_LEVEL_3_DIPB_R',controlFunctionMainBeam:'OFF_MAB'});
+    check([0,1,0],1);
+    light.LowBeam({statusLowBeam:1});
+    light.LampExterior2({controlFunctionDippedBeamLeftHand:1,controlFunctionDippedBeamRightHand:1,controlFunctionMainBeam:1});
+    now += 180000;
+    check([0,0,0],0); // explicit OFF survives a long gap between change notifications
+    for (const mode of [2,5,6,7,'ON_MAB_MODE_1','ON_MAB_MODE_2','ON_MAB_MODE_3','ON_MAB_MODE_4']) {
+      light.LampExterior2({controlFunctionDippedBeamLeftHand:2,controlFunctionDippedBeamRightHand:7,controlFunctionMainBeam:mode});
+      check([1,1,1],2);
+      light.LampExterior2({controlFunctionDippedBeamRightHand:2,controlFunctionMainBeam:1});
+      check([1,1,0],1);
+    }
+    light.LampExterior2({controlFunctionDippedBeamLeftHand:7,controlFunctionDippedBeamRightHand:7,controlFunctionMainBeam:15});
+    check([1,1,1],2);
+    vehicle.statusLightStatus({statusLightStatusError:3});
+    check([1,1,0],1);
+    light.LowBeam({statusLowBeam:3});
+    now += 12 * 3600000;
+    check([0,0,0],0);
+  } finally { v.stop(); }
+});
+
+runTest('Alpine beam direction follows the bend on the road, evergreens and rain', () => {
+  const scene = require(path.join(appDir,'alpine'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  for (const steer of [-72, 0, 72]) {
+    const frame = scene.frame(theme, {steer,lowLeft:true,lowRight:false,highBeam:true}, false, 0, '12:00', theme.camera);
+    const bend = frame.uniform('road','drive')[1];
+    assert.strictEqual(Math.sign(bend),Math.sign(steer));
+    for (const name of ['road','forest','rain']) {
+      assert(scene.parts.find(p => p[0] === name)[4].includes('beams'));
+      assert.deepStrictEqual(frame.uniform(name,'beams'),[1,0,1,bend]);
+    }
+    assert.deepStrictEqual(frame.uniform('bg','headlampIcon'),[2]);
+  }
+});
+
+runTest('Alpine lamp edges, reflections, rain onset and gradual drying are consistent at rest', () => {
+  const scene = require(path.join(appDir,'alpine'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  let fx = scene.effects(null,'off',0,100);
+  function tick(turn,level,now,lamps) {
+    fx = scene.effects(fx,turn,level,now);
+    const frame = scene.frame(theme,{effects:fx,speed:0,brake:true},false,0,'21:45',theme.camera);
+    ['sedan','road','spray'].forEach(key => {
+      assert.deepStrictEqual(frame.uniform(key,'lamps'),lamps);
+    });
+    ['sedan','road','rain'].forEach(key => {
+      assert.deepStrictEqual(frame.uniform(key,'weather'),[fx.rain,fx.wet]);
+    });
+    assert.strictEqual(frame.uniform('sedan','drive')[2],1);
+    return frame;
+  }
+  tick('left',1,200,[1,0]);
+  assert(fx.rain>fx.wet && fx.wet>0);
+  tick('left',1,534,[1,0]);
+  tick('left',1,535,[0,0]);
+  tick('left',1,840,[1,0]);
+  tick('right',1,903,[0,1]);
+  tick('both',1,1400,[1,1]);
+  tick('both',1,1770,[0,0]);
+  tick('off',1,2240,[0,0]);
+  tick('off',0,4840,[0,0]);
+  assert(fx.rain<.02 && fx.wet>.45);
+  const dry = tick('off',0,48000,[0,0]);
+  assert.deepStrictEqual(dry.uniform('road','weather'),[0,0]);
+  assert.deepStrictEqual(dry.uniform('rain','rainTime'),[0]);
+});
+
+runTest('Alpine skips inactive rain, spray and G-force updates and restores the current state when visible', () => {
+  const scene = require(path.join(appDir,'alpine'));
+  const theme = BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const id = key=>scene.parts.findIndex(part=>part[0]===key)+1;
+  const client = new ClusterRender('cluster_3d');
+  const store = new SignalStore();
+  let now = 12000, page = 0;
+  const engine = new Cluster3DEngine({
+    client, signals:store, themeProvider:()=>theme, now:()=>now,
+    enabled:()=>true, live:()=>true, settleMs:0, bcPageIndex:()=>page,
+    log:{info(){},warn(){}}
+  });
+  const tick = (delay, wiper, steer) => {
+    now += delay;
+    store.set('wiper.level',wiper,now);
+    store.set('vehicle.speed',82,now);
+    store.set('chassis.steering.degrees',steer,now);
+    store.set('chassis.g.lateral',.28,now);
+    store.set('chassis.g.longitudinal',.12,now);
+    engine.tick();
+  };
+  try {
+    tick(1,0,0);
+    const layer=client.layers.get(engine.refs.mesh);
+    const value=(key,name)=>layer.uniforms[id(key)+':u_'+name];
+    const data=(key,name)=>value(key,name).v.split(' ').map(Number);
+    assert.deepStrictEqual(data('spray','axles'),[0,0,0,0]);
+    assert.deepStrictEqual(data('rain','weather'),[0,0]);
+    assert.deepStrictEqual(data('scope','alpha'),[0]);
+    const sky=value('sedan','sun'), dry=value('spray','axles');
+    tick(100,0,35);
+    assert.strictEqual(value('sedan','sun'),sky);
+    assert.strictEqual(value('spray','axles'),dry);
+    assert(!value('rain','rainTime') && !value('scope','g'));
+    assert(!value('glazing','spin') && !value('glazing','axles'));
+    page=3;
+    tick(100,1,75);
+    assert(data('rain','weather')[0]>0 && data('spray','axles')[3]>0);
+    assert(data('rain','rainMotion')[0]>0);
+    assert.deepStrictEqual(data('scope','alpha'),[1]);
+    assert(data('scope','g')[0]>0);
+    assert.deepStrictEqual(data('marks','redline'),[.75]);
+    assert.deepStrictEqual(data('icons','page'),[3]);
+    page=0;
+    tick(50000,0,-45);
+    assert.strictEqual(data('rain','weather')[0],0);
+    assert.strictEqual(data('spray','axles')[3],0);
+    assert.strictEqual(data('scope','alpha')[0],0);
+    const oldPose=layer.parts.get(id('spray')).transform.ry;
+    tick(100,0,-65);
+    assert.strictEqual(layer.parts.get(id('spray')).transform.ry,oldPose);
+    tick(100,1,-65);
+    assert.strictEqual(layer.parts.get(id('spray')).transform.ry,layer.parts.get(id('sedan')).transform.ry);
+    assert(data('rain','rainMotion')[0]<0);
+    assert(data('spray','axles')[3]>0);
+    assert.strictEqual(layer,client.layers.get(engine.refs.mesh));
+  } finally {engine.stop();}
+});
+
+runTest('Alpine keeps forest bounds on the whole tree and only pads text after the last glyph', () => {
+  const {forest}=require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics).parts;
+  for(let i=0;i<forest.positions.length/3;i+=4){
+    const minX=Math.min(...[0,1,2,3].map(j=>forest.positions[(i+j)*3]));
+    for(let j=0;j<4;j++) assert.strictEqual(forest.colors[(i+j)*4+3],minX);
+  }
+  const {layoutLine}=require(path.join(appDir,'text'));
+  for(const label of ['','123','1 2 3','TRIP & FUEL','1234567890'.repeat(4)]){
+    const {codes}=layoutLine([{text:label},{text:' km',secondary:true}],fontMetrics,10,.5,.03,.67,true);
+    const pad=codes.indexOf(-1);
+    if(pad>=0) assert(codes.slice(pad).every(code=>code===-1));
+  }
+});
+
+runTest('Alpine GT renders on native client, swaps with Hyperion after status polls, and retains safety strip', () => {
+  const cr = new ClusterRender('cluster_3d');
+  const store = new SignalStore();
+  let theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  let bc = 0, now = 10000, strip = 'car';
+  const engine = new Cluster3DEngine({
+    client: cr, signals: store, themeProvider: () => theme, now: () => now,
+    enabled: () => true, live: () => true, settleMs: 0, bottomStrip: () => strip,
+    bcPageIndex: () => bc, log: { info: () => {}, warn: () => {} }
+  });
+  const send = cr.uniform.bind(cr);
+  cr.uniform = (ref, key, v, opts) => {
+    assert(v.every(Number.isFinite), 'invalid uniform ' + key);
+    send(ref, key, v, opts);
+  };
+  engine.tick();
+  assert(engine.refs.band);
+  assert(!engine.refs.visionEmblemAsset);
+  const m = engine.refs.mesh, mem = engine.memoryStats();
+  assert(mem.layers < 64 && mem.rendererBytes < 16 * 1024 * 1024);
+  assert.strictEqual(cr.layers.get(m).parts.size, mem.meshParts);
+  cr.layers.get(m).parts.forEach(p => assert(Buffer.isBuffer(p.geometry)));
+  store.set('vehicle.speed', 160, now);
+  store.set('engine.rpm', 6200, now);
+  store.set('fuel.level', 32, now);
+  for (bc = 0; bc < 4; bc++) {
+    now += 100;
+    engine.tick();
+    assert.strictEqual(engine.refs.mesh, m);
+    assert(engine.lastText.page.includes(engine.status().bcPage));
+    assert(!JSON.stringify(engine.lastText).match(/NaN|undefined/));
+  }
+  assert(engine.smooth.speed > 99 && engine.smooth.speed < 100);
+  store.set('chassis.steering.degrees', 55, now);
+  store.set('chassis.g.longitudinal', -.25, now);
+  now += 100;
+  engine.tick();
+  assert(engine.smooth.motion.steer[1] > engine.smooth.motion.steer[0]);
+  assert(engine.smooth.motion.front[0] < 0 && engine.smooth.motion.rear[0] > 0);
+  assert(engine.smooth.steer > 20 && engine.smooth.steer < 55);
+  assert(engine.smooth.brake);
+  now += 1600;
+  store.set('chassis.g.lateral', .6, now);
+  engine.tick();
+  assert(engine.smooth.steer < 0 && !engine.smooth.brake);
+  store.set('vehicle.speed', 80, now);
+  now += 100;
+  engine.tick();
+  store.set('vehicle.speed', 75, now);
+  now += 200;
+  engine.tick();
+  assert(engine.smooth.brake);
+  store.set('vehicle.speed', 0, now);
+  const parked = engine.smooth.sceneryMetres;
+  const spinAtStop = engine.smooth.motion.spin;
+  store.set('engine.rpm', 5999, now);
+  now += 16;
+  engine.tick();
+  assert(engine.lastText.rpm.includes('PREP'));
+  store.set('engine.rpm', 6000, now);
+  now += 16;
+  engine.tick();
+  assert(engine.lastText.rpm.includes('SHIFT'));
+  assert.strictEqual(engine.smooth.sceneryMetres, parked);
+  assert.deepStrictEqual(engine.smooth.motion.spin,spinAtStop);
+  store.set('wiper.sweep',true,now);
+  store.set('light.indicators','left',now);
+  store.set('light.brake',true,now);
+  now += 100;
+  engine.tick();
+  assert(engine.smooth.brake && engine.smooth.effects.left && engine.smooth.effects.rain > 0);
+  now += 350;
+  store.set('light.indicators','left',now);
+  store.set('light.brake',false,now);
+  engine.tick();
+  assert(!engine.smooth.effects.left && !engine.smooth.brake);
+  now += 320;
+  engine.tick();
+  assert(engine.smooth.effects.left && engine.smooth.effects.rain > .3);
+  now += 92000;
+  engine.tick();
+  assert(!engine.smooth.effects.left && !engine.smooth.effects.rain && !engine.smooth.effects.wet);
+  strip = 'off';
+  engine.tick();
+  assert(!engine.refs.band);
+  const alpine = theme;
+  theme = BUNDLED_THEMES.find(t => t.id === 'bmw-hyperion-3d');
+  engine.status();
+  engine.tick();
+  assert(engine.refs.texts.lHdr);
+  theme = alpine;
+  engine.status();
+  engine.tick();
+  assert(engine.refs.texts.page);
+  engine.stop();
+  assert.strictEqual(cr.layers.size, 0);
+});
+
+runTest('Current SDK-free package includes all eleven themes, meshes, shaders and font assets', () => {
+  const spec = require(path.join(appDir, 'app.json'));
+  const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
+  assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
+  const listing = execFileSync('tar', ['-tzf', tgz], { encoding: 'utf8' });
+  const pkg = JSON.parse(execFileSync('tar', ['-xOzf', tgz, 'package/package.json'], { encoding: 'utf8' }));
+  assert.strictEqual(pkg.mguInternet, true);
+  assert.strictEqual(pkg.mguAppStartType, 'autostart');
+  assert.strictEqual(pkg.license, spec.license);
+  assert.strictEqual(pkg.version, spec.version);
+  assert.deepStrictEqual(pkg.mguHmi, ['ID7']);
+  assert.strictEqual(spec.settings.find(s => s.key === 'onlineRepos').default, 'on');
+  assert.strictEqual(spec.settings.find(s => s.key === 'show').default, 'off');
+  assert(listing.indexOf('package/javascript/app.js') >= 0, 'Missing app.js in package');
+  assert(listing.indexOf('package/javascript/engine_3d.js') >= 0, 'Missing engine_3d.js in package');
+  assert(listing.indexOf('package/javascript/mesh_builder.js') >= 0, 'Missing mesh_builder.js in package');
+  assert(listing.indexOf('package/javascript/repos.js') >= 0, 'Missing repos.js in package');
+  assert(listing.indexOf('package/javascript/themes.js') >= 0, 'Missing themes.js in package');
+  assert(listing.indexOf('package/javascript/net.js') >= 0, 'Missing net.js in package');
+  assert(listing.indexOf('package/javascript/font_sans.wad') >= 0, 'Missing font_sans.wad in package');
+  assert(listing.indexOf('package/javascript/font_m5.wad') >= 0, 'Missing font_m5.wad in package');
+  assert(listing.indexOf('package/javascript/font_m5.js') >= 0, 'Missing font_m5.js in package');
+  assert(listing.indexOf('package/javascript/vision_mat.wad') >= 0, 'Missing vision_mat.wad in package');
+  assert(listing.indexOf('package/javascript/vision_emblem.wad') >= 0, 'Missing vision_emblem.wad in package');
+  assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
+  const ids = BUNDLED_THEMES.map((t) => t.id);
+  assert.strictEqual(ids.length, 11);
+  assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
+  ['performance','core','page','cabin_signals','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+    const file = name + '.js';
+    assert(listing.includes('package/javascript/' + file));
+    assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
+  });
+  assert(ids.indexOf('bmw-hyperion-3d') >= 0, 'Missing bmw-hyperion-3d');
+  assert(ids.indexOf('bmw-vision-3d') >= 0, 'Missing bmw-vision-3d');
+  assert(ids.indexOf('m5-heritage-3d') >= 0, 'Missing m5-heritage-3d');
+  assert(ids.indexOf('m5-cyber-motorsport-3d') >= 0, 'Missing m5-cyber-motorsport-3d');
+  assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
+});

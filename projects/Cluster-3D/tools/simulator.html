@@ -1,0 +1,1737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cluster 3D — PC Interactive Simulator & App Tester</title>
+<style>
+  :root {
+    --bg: #070a10; --panel: #101624; --card: #161f32; --border: #253350;
+    --text: #eef3ff; --sub: #8b9bb8; --blue: #2f92ff; --red: #eb2b2f; --green: #22d068; --amber: #f5a623;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px; gap: 12px; flex-wrap: wrap;
+  }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: 0.6px; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #19243a; color: var(--blue); font-weight: 600; }
+  .badge.ok { background: #133123; color: var(--green); }
+  .cluster-wrap {
+    background: #000; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.65); margin-bottom: 14px; position: relative;
+  }
+  #clusterCanvas { display: block; width: 100%; height: auto; aspect-ratio: 1920 / 646; }
+  .cluster-hud-tag {
+    position: absolute; top: 8px; left: 10px; font-size: 11px; color: rgba(255,255,255,0.6);
+    background: rgba(0,0,0,0.45); padding: 3px 8px; border-radius: 6px; pointer-events: none;
+  }
+  .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 1180px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+  }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.9px;
+    color: var(--blue); display: flex; justify-content: space-between; align-items: center;
+  }
+  #idriveCanvas {
+    display: block; width: 100%; height: auto; aspect-ratio: 1600 / 520;
+    border-radius: 8px; border: 1px solid #1e2a42; cursor: pointer; background: #090c12;
+  }
+  .bar-btns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  button {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: var(--blue); color: #070a10; border-color: var(--blue); }
+  button.bc { background: var(--red); color: #fff; border-color: var(--red); }
+  button.green { background: var(--green); color: #070a10; border-color: var(--green); }
+  button.active { outline: 2px solid var(--blue); background: #1d2d4a; }
+  .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-bottom: 2px; }
+  .ctrl label b { color: var(--text); }
+  .ctrl input[type=range] { width: 100%; accent-color: var(--blue); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  input[type=text], input[type=time], select, textarea {
+    background: #0b101a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 9px; font-size: 12px;
+  }
+  textarea { width: 100%; height: 150px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; margin-top: 8px; }
+  .repo-item {
+    display: flex; justify-content: space-between; align-items: center; padding: 6px 8px;
+    background: #0d1320; border-radius: 7px; margin-top: 6px; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <h1>CLUSTER 3D — PC SIMULATOR &amp; APP TESTER</h1>
+    <span class="badge ok" id="budgetBadge">Loading renderer</span>
+    <span class="badge" id="fpsBadge">Measuring FPS</span>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button id="btnAutoDrive" class="green">Auto-Drive: ON</button>
+    <button id="btnBcStalk" class="bc" title="Shortcut: B key">Press BC Stalk Button (B)</button>
+    <button id="btnUnits">Units: MPH</button>
+    <button id="btnScreenshot">Save 3D PNG</button>
+  </div>
+</header>
+
+<div class="cluster-wrap">
+  <canvas id="clusterCanvas" width="1920" height="646"></canvas>
+  <div class="cluster-hud-tag" id="clusterTag">1920x646 WebGL ES 1.00 (Exact MGU Shaders &amp; Geometry)</div>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>
+      <span>iDrive Central Screen (Exact page.js — Clickable)</span>
+      <span style="color:var(--sub);font-weight:400;font-size:11px;">1600×520</span>
+    </h2>
+    <canvas id="idriveCanvas" width="1600" height="520"></canvas>
+    <div class="bar-btns">
+      <button onclick="appAction('toggleShow')">Show / Hide</button>
+      <button onclick="appAction('nextTab')">Switch Tab</button>
+      <button onclick="appAction('nextTheme')">Next Theme</button>
+      <button onclick="pressBcStalk()">Next BC View (BC)</button>
+      <button id="btnMonitor" onclick="appAction('monitor')">Performance monitor: OFF</button>
+      <button onclick="reloadLocalRepo()">Reload Local Themes Repo</button>
+    </div>
+
+    <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+      <h2><span>Theme Repositories (Local Folder + Community GitHub)</span></h2>
+      <div class="row">
+        <input type="text" id="localPathInput" placeholder="Local theme repo folder path (e.g. C:\EC-APPS\My-Custom-Apps\Cluster-3D-Themes)" style="flex:1;">
+        <button class="green" onclick="browseLocalFolder()" title="Pick any local theme repo folder">Browse Folder...</button>
+        <button onclick="openLocalPath()">Load Path</button>
+        <button onclick="openInExplorer()" title="Open active local folder in Windows Explorer">Open in Explorer</button>
+      </div>
+      <div class="row">
+        <input type="text" id="repoInput" placeholder="Add GitHub repo (e.g. alice/bmw-3d-themes)" style="flex:1;">
+        <button class="primary" onclick="addCommunityRepo()">+ Add &amp; Fetch GitHub Repo</button>
+      </div>
+      <div id="repoList"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2><span>Live Vehicle Telemetry &amp; 3D Camera Controls</span></h2>
+    <div class="sliders">
+      <div class="ctrl"><label>Speed <b id="vSpeed">72 mph</b></label><input id="sSpeed" type="range" min="0" max="200" value="72"></div>
+      <div class="ctrl"><label>RPM <b id="vRpm">3250</b></label><input id="sRpm" type="range" min="0" max="8000" value="3250"></div>
+      <div class="ctrl"><label>Fuel <b id="vFuel">74%</b></label><input id="sFuel" type="range" min="0" max="100" value="74"></div>
+      <div class="ctrl"><label>Oil Temp <b id="vOil">96°C</b></label><input id="sOil" type="range" min="50" max="170" value="96"></div>
+      <div class="ctrl"><label>Coolant <b id="vCool">90°C</b></label><input id="sCool" type="range" min="50" max="125" value="90"></div>
+      <div class="ctrl"><label>Boost <b id="vBoost">+0.6 bar</b></label><input id="sBoost" type="range" min="-5" max="20" value="6"></div>
+      <div class="ctrl"><label>Lat G <b id="vGx">0.00 G</b></label><input id="sGx" type="range" min="-120" max="120" value="0"></div>
+      <div class="ctrl"><label>Lon G <b id="vGy">0.00 G</b></label><input id="sGy" type="range" min="-120" max="120" value="0"></div>
+    </div>
+
+    <div id="alpineControls">
+      <div class="sliders">
+        <div class="ctrl"><label for="sSteer">Steering <b id="vSteer">Center</b></label><input id="sSteer" type="range" min="-120" max="120" value="0"></div>
+        <div class="ctrl"><label for="selIndicator">Turn signals</label><select id="selIndicator"><option value="off">Off</option><option value="left">Left</option><option value="right">Right</option><option value="both">Hazards</option></select></div>
+        <div class="ctrl"><label for="selWipers">Wipers</label><select id="selWipers"><option value="0">Off</option><option value="1">Intermittent</option><option value="2">Low</option><option value="3">High</option></select></div>
+        <div class="ctrl"><label for="selBrake">Brake lights</label><select id="selBrake"><option value="auto">Follow deceleration</option><option value="on">On</option><option value="off">Off</option></select></div>
+        <div class="ctrl"><label for="selFog">Mountain fog</label><select id="selFog"><option value="auto">Follow light and rain</option><option value="0">Clear</option><option value="0.35">Light</option><option value="0.7">Rolling</option><option value="1">Dense</option></select></div>
+        <div class="ctrl"><label for="selHeadlights">Headlights</label><select id="selHeadlights"><option value="auto">Follow clock</option><option value="off">Off</option><option value="low">Low beam</option><option value="high">High beam</option></select></div>
+      </div>
+      <div class="row" id="panelControls">
+        <button id="parkView">Park &amp; orbit</button>
+        <button data-panel="fl">Front left</button><button data-panel="fr">Front right</button>
+        <button data-panel="rl">Rear left</button><button data-panel="rr">Rear right</button>
+        <button data-panel="trunk">Trunk</button><button data-panel="hood">Hood</button>
+        <button id="closePanels">Close all</button>
+        <label for="orbitAngle">View</label>
+        <input id="orbitAngle" type="range" min="0" max="360" value="0">
+        <button id="resumeOrbit">Auto orbit</button>
+      </div>
+      <div class="row">
+        <div class="ctrl"><label for="glass-fl">Left front glass <output>0%</output></label><input type="range" id="glass-fl" data-glass="fl" min="0" max="100" value="0"></div>
+        <div class="ctrl"><label for="glass-fr">Right front glass <output>0%</output></label><input type="range" id="glass-fr" data-glass="fr" min="0" max="100" value="0"></div>
+        <div class="ctrl"><label for="glass-rl">Left rear glass <output>0%</output></label><input type="range" id="glass-rl" data-glass="rl" min="0" max="100" value="0"></div>
+        <div class="ctrl"><label for="glass-rr">Right rear glass <output>0%</output></label><input type="range" id="glass-rr" data-glass="rr" min="0" max="100" value="0"></div>
+      </div>
+      <div class="row">
+        <div class="ctrl"><label for="glass-slide">Sunroof slide <output>0%</output></label><input type="range" id="glass-slide" data-glass="slide" min="0" max="100" value="0"></div>
+        <div class="ctrl"><label for="glass-tilt">Roof tilt <output>0%</output></label><input type="range" id="glass-tilt" data-glass="tilt" min="0" max="100" value="0"></div>
+        <button id="foldLock" aria-pressed="false">Park &amp; lock</button>
+        <div class="ctrl"><label for="ambientSlot">Cabin color</label><select id="ambientSlot"><option value="0">Off</option><option value="1">Bronze</option><option value="2">Bronze / white</option><option value="3">Orange</option><option value="4">Orange / white</option><option value="5">White</option><option value="6" selected>Blue</option><option value="7">Blue / white</option><option value="8">Green</option><option value="9">Green / white</option><option value="10">Lilac</option><option value="11">Lilac / white</option><option value="12">Cyan</option></select></div>
+        <div class="ctrl"><label for="glass-brightness">Brightness <output>82%</output></label><input type="range" id="glass-brightness" data-glass="brightness" min="0" max="100" value="82"></div>
+      </div>
+      <div class="row">
+        <label for="sceneTime">Alpine time</label>
+        <input type="time" id="sceneTime" style="color-scheme:dark">
+        <button id="liveTime">Use local clock</button>
+      </div>
+    </div>
+    <div class="row">
+      <span style="font-size:12px;color:var(--sub);">Gear:</span>
+      <select id="selGear">
+        <option>P</option><option>R</option><option>N</option>
+        <option>D1</option><option>D2</option><option>D3</option><option>D4</option><option>D5</option><option>D6</option>
+        <option>S1</option><option>S2</option><option>S3</option><option selected>S4</option><option>S5</option><option>S6</option>
+        <option>M1</option><option>M2</option><option>M3</option><option>M4</option><option>M5</option><option>M6</option>
+      </select>
+      <span style="font-size:12px;color:var(--sub);margin-left:6px;">Mode:</span>
+      <select id="selMode">
+        <option>COMFORT</option><option>ECO_PRO</option><option>SPORT</option><option selected>SPORT_PLUS</option><option>M_TRACK</option>
+      </select>
+      <span style="font-size:12px;color:var(--sub);margin-left:6px;">Camera:</span>
+      <select id="selCam">
+        <option value="theme" selected>Follow Theme</option>
+        <option value="cockpit">Cockpit 3D (15°)</option>
+        <option value="dynamic">Dynamic 3D (G-bank)</option>
+        <option value="low">Deep 3D (22°)</option>
+        <option value="flat">Classic Flat</option>
+      </select>
+    </div>
+
+    <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+      <h2>
+        <span>Live 3D Theme JSON Editor</span>
+        <span style="display:flex;gap:6px;">
+          <button onclick="applyEditorJson()" class="primary" style="padding:4px 10px;font-size:11px;">Apply JSON Live</button>
+          <button onclick="saveEditorToLocalRepo()" class="green" style="padding:4px 10px;font-size:11px;">Save to Local Folder</button>
+        </span>
+      </h2>
+      <textarea id="themeJson" spellcheck="false"></textarea>
+    </div>
+  </div>
+</div>
+
+<script src="/alpine.js"></script>
+<script src="/performance.js"></script>
+<script>
+const W = 1920, H = 646, DEG = Math.PI / 180;
+let ASSETS = null;
+let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, visionMatTex = null, visionEmblemTex = null, quadBuf = null, GEO_SETS = {};
+
+const STATE = {
+  showing: true,
+  tab: 0,
+  themePage: 0,
+  typing: null,
+  note: 'Connected to local Cluster-3D-Themes repo',
+  units: 'mph',
+  autoDrive: true,
+  sceneTime: '',
+  turn: 'off', wipers: 0, headlights: 'auto',
+  bcIdx: 0,
+  bcPressCount: 0,
+  bcLastByte: 0x00,
+  cameraOverride: 'theme',
+  activeThemeId: 'alpine-gt-3d',
+  installedThemes: [],
+  repos: [],
+  remoteThemes: [],
+  car: {
+    panels: {}, cabinInput:{windows:[0,0,0,0],slot:6,brightness:.82,slide:0,tilt:0,locked:false}, speed: 72, rpm: 3250, fuel: 74, oil: 96, coolant: 90, boost: 0.6, torque: 380,
+    gx: 0, gy: 0, peakG: 0.42, gear: '4', prog: 'S', mode: 'SPORT_PLUS',
+    rangeKm: 432, dsc: 'ON', tripKm: 0, odoKm: 34826, avgL: 10.4, extC: 19.5, roadScroll: 0, sceneryMetres: 0,
+  },
+  idriveHits: [],
+};
+
+// Mirror of apps/cluster_3d/text.js layoutLine for 60fps real-time SDF text in WebGL!
+function layoutLine(parts, metrics, boxW, align, tracking, scale2, tabular) {
+  const SPACE_MIN = 0.32, MAX_GLYPHS = 32, gap = 0.12;
+  const glyphs = [];
+  let digitAdv = 0;
+  if (tabular) for (let d = 0; d <= 9; d++) digitAdv = Math.max(digitAdv, metrics.adv[d] || 0);
+  parts.forEach((part, pi) => {
+    if (pi > 0 && part.text) glyphs.push({ code: -1, adv: gap, secondary: false });
+    const s = part.secondary ? scale2 : 1;
+    for (const ch of String(part.text)) {
+      let code = metrics.chars.indexOf(ch);
+      if (code < 0 && ch !== ch.toUpperCase()) code = metrics.chars.indexOf(ch.toUpperCase());
+      if (code < 0) { if (ch === ' ') glyphs.push({ code: -1, adv: SPACE_MIN * s, secondary: !!part.secondary }); continue; }
+      let adv = Math.max(metrics.adv[code] || 0.5, ch === ' ' ? SPACE_MIN : 0);
+      if (tabular && code <= 9) adv = digitAdv;
+      glyphs.push({ code, adv: adv * s, secondary: !!part.secondary });
+    }
+  });
+  let vis = 0;
+  for (let i = 0; i < glyphs.length; i++) { if (glyphs[i].code >= 0) vis++; if (vis > MAX_GLYPHS) { glyphs.length = i; break; } }
+  let tr = tracking || 0;
+  let total = glyphs.reduce((a, g) => a + g.adv, 0) + tr * Math.max(0, glyphs.length - 1);
+  if (total > boxW && tr > 0) { tr = 0; total = glyphs.reduce((a, g) => a + g.adv, 0); }
+  let compress = total > boxW && total > 0 ? Math.max(0.85, boxW / total) : 1;
+  total *= compress;
+  let pen = (boxW - total) * align;
+  const codes = new Float32Array(32).fill(-1), centres = new Float32Array(32).fill(-100);
+  let slot = 0;
+  for (const g of glyphs) {
+    const adv = g.adv * compress;
+    if (g.code >= 0 && slot < 32) {
+      codes[slot] = g.secondary ? g.code + 1000 : g.code;
+      centres[slot] = Math.round((pen + adv / 2) * 1000) / 1000;
+      slot++;
+    }
+    pen += adv + tr;
+  }
+  return { codes, centres };
+}
+
+function activeTheme() {
+  return STATE.installedThemes.find(t => t.id === STATE.activeThemeId) || STATE.installedThemes[0];
+}
+
+function bcLabel(theme) {
+  return theme.features.style === 'alpine-gt' ? Alpine.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
+}
+
+function activeCamera(theme) {
+  if (STATE.cameraOverride !== 'theme' && ASSETS.cameras[STATE.cameraOverride]) {
+    return Object.assign({}, ASSETS.cameras[STATE.cameraOverride]);
+  }
+  return Object.assign({ name: 'Theme (' + theme.camera.podTilt + '°)' }, theme.camera);
+}
+
+function syncEditor() {
+  const th = activeTheme();
+  if (th) document.getElementById('themeJson').value = JSON.stringify(th, null, 2);
+}
+
+function applyEditorJson() {
+  try {
+    const parsed = JSON.parse(document.getElementById('themeJson').value);
+    if (parsed.schema !== 'cluster3d-theme-v1') throw new Error('schema must be cluster3d-theme-v1');
+    const idx = STATE.installedThemes.findIndex(t => t.id === parsed.id);
+    if (idx >= 0) STATE.installedThemes[idx] = parsed;
+    else STATE.installedThemes.unshift(parsed);
+    STATE.activeThemeId = parsed.id;
+    STATE.note = 'Live-applied JSON for ' + parsed.name;
+    refreshIdrive();
+  } catch (e) {
+    alert('Invalid theme JSON: ' + e.message);
+  }
+}
+
+function pressBcStalk() {
+  STATE.bcPressCount++;
+  STATE.bcLastByte = 0x02;
+  STATE.bcIdx = (STATE.bcIdx + 1) % ASSETS.bcPages.length;
+  STATE.note = 'BC stalk press #' + STATE.bcPressCount + ' -> ' + bcLabel(activeTheme());
+  refreshIdrive();
+  setTimeout(() => { STATE.bcLastByte = 0x00; }, 180);
+}
+
+async function reloadLocalRepo() {
+  const res = await fetch('/api/local-repo').then(r => r.json());
+  if (res.localPath) document.getElementById('localPathInput').value = res.localPath;
+  upsertRepo(res, true);
+}
+
+async function browseLocalFolder() {
+  STATE.note = 'Waiting for folder selection...';
+  refreshIdrive();
+  const res = await fetch('/api/browse-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.json());
+  if (res.cancelled) {
+    STATE.note = 'Folder selection cancelled';
+    refreshIdrive();
+    return;
+  }
+  if (!res.ok) { alert(res.error || 'Could not open folder picker'); return; }
+  document.getElementById('localPathInput').value = res.path || '';
+  STATE.note = 'Opened local folder: ' + res.path;
+  upsertRepo(res.repoData, true);
+}
+
+async function openLocalPath() {
+  const p = document.getElementById('localPathInput').value.trim();
+  if (!p) return;
+  const res = await fetch('/api/open-local-repo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: p }),
+  }).then(r => r.json());
+  if (!res.ok) { alert(res.error || 'Could not open folder'); return; }
+  STATE.note = 'Opened local folder: ' + (res.repoData.localPath || p);
+  upsertRepo(res.repoData, true);
+}
+
+async function openInExplorer() {
+  const p = document.getElementById('localPathInput').value.trim();
+  const res = await fetch('/api/open-explorer', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: p }),
+  }).then(r => r.json());
+  if (!res.ok) alert(res.error || 'Could not open Explorer');
+}
+
+async function saveEditorToLocalRepo() {
+  try {
+    const parsed = JSON.parse(document.getElementById('themeJson').value);
+    const res = await fetch('/api/save-theme', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme: parsed }),
+    }).then(r => r.json());
+    if (!res.ok) { alert('Save failed: ' + (res.error || 'unknown error')); return; }
+    STATE.activeThemeId = parsed.id;
+    STATE.note = 'Saved ' + parsed.id + '.json & updated catalog.json';
+    upsertRepo(res.repoData, true);
+  } catch (e) {
+    alert('Invalid theme JSON: ' + e.message);
+  }
+}
+
+async function addCommunityRepo(slugArg) {
+  const inp = document.getElementById('repoInput');
+  const slug = (slugArg !== undefined ? slugArg : inp.value).trim();
+  if (!slug) return;
+  STATE.note = 'Fetching ' + slug + '...';
+  refreshIdrive();
+  const res = await fetch('/api/fetch-repo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repo: slug }),
+  }).then(r => r.json());
+  upsertRepo(res);
+  if (slugArg === undefined) inp.value = '';
+}
+
+function upsertRepo(repoData, replaceLocal) {
+  if (replaceLocal) {
+    STATE.repos = STATE.repos.filter(r => !r.repo.startsWith('local/'));
+    STATE.repos.unshift(repoData);
+  } else {
+    const idx = STATE.repos.findIndex(r => r.repo.toLowerCase() === repoData.repo.toLowerCase());
+    if (idx >= 0) STATE.repos[idx] = repoData;
+    else STATE.repos.push(repoData);
+  }
+  // Install local repo themes automatically so edits show immediately
+  if (repoData.repo.startsWith('local/') && repoData.state === 'ok') {
+    repoData.themes.forEach(item => {
+      const th = Object.assign({}, item.theme, { _bundled: false, _source: repoData.repo });
+      const ti = STATE.installedThemes.findIndex(x => x.id === th.id);
+      if (ti >= 0) STATE.installedThemes[ti] = th; else STATE.installedThemes.push(th);
+    });
+  }
+  rebuildRemoteThemes();
+  renderRepoList();
+  syncEditor();
+  refreshIdrive();
+}
+
+function rebuildRemoteThemes() {
+  const out = [];
+  STATE.repos.forEach(r => {
+    if (r.state !== 'ok') return;
+    (r.themes || []).forEach(it => {
+      out.push(Object.assign({}, it.entry, { repo: r.repo, _themeObj: it.theme }));
+    });
+  });
+  STATE.remoteThemes = out;
+}
+
+function renderRepoList() {
+  const el = document.getElementById('repoList');
+  el.innerHTML = STATE.repos.map(r => `
+    <div class="repo-item">
+      <span><b>${r.repo}</b> <span style="color:${r.state==='ok'?'var(--green)':'var(--red)'}">
+        ${r.state==='ok' ? (r.count + ' themes') : r.error}</span></span>
+      ${r.official ? '<span class="badge">LOCAL / OFFICIAL</span>' :
+        `<button style="padding:3px 8px;font-size:11px;" onclick="removeRepo('${r.repo}')">Remove</button>`}
+    </div>`).join('');
+}
+
+function removeRepo(slug) {
+  STATE.repos = STATE.repos.filter(r => r.repo !== slug);
+  rebuildRemoteThemes();
+  renderRepoList();
+  refreshIdrive();
+}
+
+let monitor = null;
+function setMonitor(enabled) {
+  monitor = enabled ? new FrameMonitor(() => ({heapUsed: performance.memory && performance.memory.usedJSHeapSize})) : null;
+  STATE.tab = enabled ? 3 : 0;
+  STATE.typing = null;
+  const button = document.getElementById('btnMonitor');
+  button.classList.toggle('green', enabled);
+  button.textContent = 'Performance monitor: ' + (enabled ? 'ON' : 'OFF');
+}
+document.addEventListener('visibilitychange', () => { if (monitor) monitor.reset(); });
+
+function appAction(act, payload) {
+  if (act === 'toggleShow') {
+    STATE.showing = !STATE.showing;
+    if (monitor) monitor.reset();
+  }
+  else if (act === 'monitor') setMonitor(!monitor);
+  else if (act === 'nextTab') { STATE.tab = (STATE.tab + 1) % (monitor ? 4 : 3); STATE.typing = null; }
+  else if (act === 'tab') { STATE.tab = payload; STATE.typing = null; }
+  else if (act === 'nextTheme') {
+    const i = STATE.installedThemes.findIndex(t => t.id === STATE.activeThemeId);
+    STATE.activeThemeId = STATE.installedThemes[(i + 1) % STATE.installedThemes.length].id;
+    syncEditor();
+  } else if (act === 'applyTheme') {
+    STATE.activeThemeId = payload;
+    syncEditor();
+  } else if (act === 'deleteTheme') {
+    STATE.installedThemes = STATE.installedThemes.filter(t => t.id !== payload);
+    if (STATE.activeThemeId === payload) STATE.activeThemeId = STATE.installedThemes[0].id;
+    syncEditor();
+  } else if (act === 'installRemote') {
+    const match = STATE.remoteThemes.find(r => r.id === payload.id && r.repo === payload.repo);
+    if (match && match._themeObj) {
+      const th = Object.assign({}, match._themeObj, { _bundled: false, _source: match.repo });
+      const ti = STATE.installedThemes.findIndex(x => x.id === th.id);
+      if (ti >= 0) STATE.installedThemes[ti] = th; else STATE.installedThemes.unshift(th);
+      STATE.activeThemeId = th.id;
+      STATE.note = 'Installed & applied ' + th.name + ' from ' + match.repo;
+      syncEditor();
+    }
+  } else if (act === 'refreshRepos') {
+    reloadLocalRepo();
+  } else if (act === 'startAddRepo') {
+    STATE.typing = '';
+  } else if (act === 'removeRepo') {
+    removeRepo(payload);
+  } else if (act === 'kbChar') {
+    STATE.typing = (STATE.typing || '') + payload;
+  } else if (act === 'kbBack') {
+    STATE.typing = (STATE.typing || '').slice(0, -1);
+  } else if (act === 'kbClear') {
+    STATE.typing = '';
+  } else if (act === 'kbCancel') {
+    STATE.typing = null;
+  } else if (act === 'kbSubmit') {
+    const typed = STATE.typing;
+    STATE.typing = null;
+    addCommunityRepo(typed);
+  } else if (act === 'themePagePrev') {
+    STATE.themePage = Math.max(0, STATE.themePage - 1);
+  } else if (act === 'themePageNext') {
+    STATE.themePage++;
+  }
+  refreshIdrive();
+}
+
+async function refreshIdrive() {
+  const th = activeTheme();
+  const cam = activeCamera(th);
+  const style = th.features.style;
+  const alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion';
+  const m5 = style === 'm5-horseshoe';
+  const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
+  const prefix = vision ? 'geoVision' : !m5 ? 'geo' : th.features.needleStyle === 'm5-hub' ? 'geoM5Hub' :
+    th.features.drivelogic === 'symmetric' ? 'geoM5FloatSym' : 'geoM5FloatRight';
+  document.getElementById('alpineControls').hidden = !alpine;
+  const gStats = (alpine ? ASSETS.geoAlpine : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
+  const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
+    (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
+  const payload = {
+    version: '0.12.1',
+    preview: true,
+    tab: STATE.tab,
+    themePage: STATE.themePage,
+    typing: STATE.typing,
+    note: STATE.note,
+    showing: STATE.showing,
+    activeThemeId: th.id,
+    themes: STATE.installedThemes,
+    remoteThemes: STATE.remoteThemes,
+    repos: STATE.repos.map(r => ({ repo: r.repo, official: !!r.official, state: r.state, error: r.error || '', count: r.count || 0 })),
+    engine: {
+      connected: true, shown: STATE.showing, targetShown: STATE.showing, failed: false, held: false,
+      monitoring: !!monitor,
+      performance: monitor && STATE.tab === 3 ? Object.assign({browser:true}, monitor.snapshot(performance.now())) : null,
+      themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
+      bcPage: bcLabel(th),
+      memory: {
+        layers: alpine ? 3 + Object.keys(Alpine.layout).length : hyperion ? 17 : vision ? 16 : m5 ? 13 : 12, maxLayers: 64, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
+        geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes,
+        rendererBytes: gStats.totalBytes + fontBytes * 2, maxRendererBytes: 16 * 1024 * 1024,
+        budget: { capKb: 5500 },
+      },
+    },
+    vehicle: {
+      demo: STATE.autoDrive,
+      bc: { pressCount: STATE.bcPressCount, lastPressedBit: STATE.bcPressCount ? 1 : -1, lastByte: STATE.bcLastByte, baseline: 0 },
+      values: {
+        'vehicle.speed': { value: Math.round(STATE.units === 'kmh' ? STATE.car.speed : STATE.car.speed * 1.60934) },
+        'engine.rpm': { value: STATE.car.rpm },
+        'transmission.gear': { value: STATE.car.prog + STATE.car.gear },
+        'vehicle.drive_mode': { value: STATE.car.mode },
+        'engine.oil.temp': { value: STATE.car.oil },
+        'engine.coolant.temp': { value: STATE.car.coolant },
+      },
+    },
+  };
+  const mem = payload.engine.memory;
+  document.getElementById('budgetBadge').textContent = mem.layers + '/64 layers · ' +
+    (mem.rendererBytes / 1048576).toFixed(2) + ' MiB / 16 MiB';
+  const res = await fetch('/api/idrive', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).then(r => r.json());
+  STATE.idriveHits = res.hits || [];
+  drawIdriveCanvas(res.ops || []);
+}
+
+function drawIdriveCanvas(ops) {
+  const cv = document.getElementById('idriveCanvas');
+  const ctx = cv.getContext('2d');
+  ops.forEach(op => {
+    const k = op[0];
+    if (k === 'clear') { ctx.fillStyle = op[1]; ctx.fillRect(0, 0, 1600, 520); }
+    else if (k === 'rrect') {
+      const [_, x, y, w, h, r, c] = op;
+      ctx.fillStyle = c; ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h);
+      ctx.fill();
+    } else if (k === 'text') {
+      const [_, s, x, y, sz, c, align, weight] = op;
+      ctx.fillStyle = c;
+      ctx.font = (weight === 'bold' ? '700 ' : '400 ') + sz + 'px "Segoe UI", sans-serif';
+      ctx.textAlign = align || 'left';
+      ctx.fillText(String(s), x, y);
+    }
+  });
+}
+
+// ---------- WebGL 3D Cluster Renderer (exact MGU shaders_3d.js & mesh_builder.js!) ----------
+function initWebGL() {
+  const canvas = document.getElementById('clusterCanvas');
+  gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true, alpha: false });
+  const clean = s => s.replace(/^\s*#version\s+100\s*\n/, '');
+  const comp = (t, s) => {
+    const sh = gl.createShader(t); gl.shaderSource(sh, clean(s)); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  };
+  const prog = (vs, fs) => {
+    const p = gl.createProgram(); gl.attachShader(p, comp(gl.VERTEX_SHADER, vs)); gl.attachShader(p, comp(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  };
+  const QUAD_VS = `attribute vec2 a_pos; varying vec2 v_uv; uniform vec4 u_rect;
+    void main() { v_uv = a_pos; vec2 px = u_rect.xy + a_pos * u_rect.zw;
+    gl_Position = vec4(px.x / 1920.0 * 2.0 - 1.0, 1.0 - px.y / 646.0 * 2.0, 0.0, 1.0); }`;
+  PROGS = {
+    backdrop:      prog(QUAD_VS, ASSETS.shaders.BACKDROP_FS),
+    visionBg:      prog(QUAD_VS, ASSETS.shaders.VISION_BG_FS),
+    visionHalo:    prog(QUAD_VS, ASSETS.shaders.VISION_HALO_FS),
+    visionGlass:   prog(QUAD_VS, ASSETS.shaders.VISION_GLASS_FS),
+    hyperionBg:    prog(QUAD_VS, ASSETS.shaders.HYPERION_BG_FS),
+    hyperionHalo:  prog(QUAD_VS, ASSETS.shaders.HYPERION_HALO_FS),
+    hyperionRpm:   prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.HYPERION_RPM_FS),
+    hyperionCar:   prog(ASSETS.shaders.LIT_VS, ASSETS.shaders.HYPERION_CAR_FS),
+    hyperionFloor: prog(ASSETS.shaders.ROAD_VS, ASSETS.shaders.HYPERION_FLOOR_FS),
+    hyperionPanel: prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.HYPERION_PANEL_FS),
+    hyperionBar:   prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.HYPERION_BAR_FS),
+    text:          prog(QUAD_VS, ASSETS.shaders.TEXT_FS),
+    lit:           prog(ASSETS.shaders.LIT_VS, ASSETS.shaders.LIT_FS),
+    visionLit:     prog(ASSETS.shaders.VISION_LIT_VS, ASSETS.shaders.VISION_LIT_FS),
+    visionEmblem:  prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.VISION_EMBLEM_FS),
+    visionVisor:   prog(ASSETS.shaders.SHIFT_VS, ASSETS.shaders.VISION_VISOR_FS),
+    visionSidebar: prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.VISION_SIDEBAR_FS),
+    visionRoad:    prog(ASSETS.shaders.ROAD_VS, ASSETS.shaders.VISION_ROAD_FS),
+    needle:        prog(ASSETS.shaders.NEEDLE_VS, ASSETS.shaders.NEEDLE_FS),
+    arc:           prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.ARC_FS),
+    road:          prog(ASSETS.shaders.ROAD_VS, ASSETS.shaders.ROAD_FS),
+    shift:         prog(ASSETS.shaders.SHIFT_VS, ASSETS.shaders.SHIFT_FS),
+    dialText:      prog(ASSETS.shaders.DIAL_TEXT_VS, ASSETS.shaders.DIAL_TEXT_FS),
+    gforce:        prog(ASSETS.shaders.GFORCE_VS, ASSETS.shaders.GFORCE_FS),
+    drivelogic:    prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.DRIVELOGIC_FS),
+  };
+  const mkFontTex = (b64, fw, fh) => {
+    const raw = atob(b64); const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, fw, fh, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, bytes);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  };
+  const mkRgbaTex = (b64, fw, fh, wrapMode) => {
+    const raw = atob(b64); const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode);
+    return tex;
+  };
+  PROGS.alpineBg = prog(QUAD_VS,ASSETS.shaders.ALPINE_BG);
+  Alpine.parts.forEach(([key,vs,fs]) => {
+    PROGS['alpine_'+key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
+  });
+  fontTexSans     = mkFontTex(ASSETS.fontB64, ASSETS.fontW, ASSETS.fontH);
+  fontTexM5       = mkFontTex(ASSETS.fontM5B64, ASSETS.fontM5W, ASSETS.fontM5H);
+  visionMatTex    = mkRgbaTex(ASSETS.visionMatB64, 512, 512, gl.REPEAT);
+  visionEmblemTex = mkRgbaTex(ASSETS.visionEmblemB64, 512, 256, gl.CLAMP_TO_EDGE);
+
+  quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 0,1, 1,0, 1,1]), gl.STATIC_DRAW);
+
+  const up = (partsObj) => {
+    const out = {};
+    Object.keys(partsObj).forEach(k => {
+      const g = partsObj[k];
+      const mk = (a, tgt) => { if (!a) return null; const b = gl.createBuffer(); gl.bindBuffer(tgt, b);
+        gl.bufferData(tgt, tgt === gl.ELEMENT_ARRAY_BUFFER ? new Uint16Array(a) : new Float32Array(a), gl.STATIC_DRAW); return b; };
+      out[k] = { pos: mk(g.positions, gl.ARRAY_BUFFER), nrm: mk(g.normals, gl.ARRAY_BUFFER),
+        uv: mk(g.texcoords, gl.ARRAY_BUFFER), col: mk(g.colors, gl.ARRAY_BUFFER),
+        idx: mk(g.indices, gl.ELEMENT_ARRAY_BUFFER), count: g.indices.length };
+    });
+    return out;
+  };
+  GEO_SETS = {
+    roundMph:      up(ASSETS.geoMph.parts),
+    roundKmh:      up(ASSETS.geoKmh.parts),
+    m5HubMph:      up(ASSETS.geoM5HubMph.parts),
+    m5HubKmh:      up(ASSETS.geoM5HubKmh.parts),
+    m5FloatRMph:   up(ASSETS.geoM5FloatRightMph.parts),
+    m5FloatRKmh:   up(ASSETS.geoM5FloatRightKmh.parts),
+    m5FloatSMph:   up(ASSETS.geoM5FloatSymMph.parts),
+    m5FloatSKmh:   up(ASSETS.geoM5FloatSymKmh.parts),
+    visionMph:     up(ASSETS.geoVisionMph.parts),
+    visionKmh:     up(ASSETS.geoVisionKmh.parts),
+    alpine:        up(ASSETS.geoAlpine.parts),
+    hyperion:      up(ASSETS.geoHyperion.parts),
+  };
+}
+
+function m4Ident() { const m = new Float32Array(16); m[0]=m[5]=m[10]=m[15]=1; return m; }
+function m4Mul(a, b) { const o = new Float32Array(16); for (let c=0;c<4;c++) for (let r=0;r<4;r++) o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3]; return o; }
+function m4Persp(fov, asp, n, f) { const k = 1/Math.tan(fov*DEG*0.5), m = new Float32Array(16); m[0]=k/asp; m[5]=k; m[10]=(f+n)/(n-f); m[11]=-1; m[14]=(2*f*n)/(n-f); return m; }
+function m4T(x,y,z){const m=m4Ident();m[12]=x;m[13]=y;m[14]=z;return m;}
+function m4RX(d){const m=m4Ident(),c=Math.cos(d*DEG),s=Math.sin(d*DEG);m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;}
+function m4RY(d){const m=m4Ident(),c=Math.cos(d*DEG),s=Math.sin(d*DEG);m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;}
+function m4RZ(d){const m=m4Ident(),c=Math.cos(d*DEG),s=Math.sin(d*DEG);m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m;}
+function m4IT(m){const o=m4Ident(); o[0]=m[0];o[1]=m[1];o[2]=m[2]; o[4]=m[4];o[5]=m[5];o[6]=m[6]; o[8]=m[8];o[9]=m[9];o[10]=m[10]; return o;}
+
+function bindAttr(p, n, b, s) { const l = gl.getAttribLocation(p, n); if (l < 0 || !b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, s, gl.FLOAT, false, 0, 0); }
+function unbindAll(p) { ['a_position','a_normal','a_texcoord','a_color','a_pos'].forEach(n => { const l = gl.getAttribLocation(p, n); if (l >= 0) gl.disableVertexAttribArray(l); }); }
+function drawQuad(p, x, y, w, h, fn) { gl.useProgram(p); gl.uniform4f(gl.getUniformLocation(p, 'u_rect'), x, y, w, h); fn(p); bindAttr(p, 'a_pos', quadBuf, 2); gl.drawArrays(gl.TRIANGLES, 0, 6); unbindAll(p); }
+
+function meshDrawer(cam, GEOS) {
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    const projH = m4Persp(cam.fov, W / H, 0.1, 50.0);
+    let viewH = m4RX(-cam.crx); viewH = m4Mul(viewH, m4RY(-cam.cry)); viewH = m4Mul(viewH, m4RZ(-cam.crz)); viewH = m4Mul(viewH, m4T(-cam.cx, -cam.cy, -cam.cz));
+    const m4SH = (sx,sy,sz)=>{const m=m4Ident();m[0]=sx;m[5]=sy;m[10]=sz;return m;};
+    const drawH = (k, prog, xf, opts, fn) => {
+      const g = GEOS[k]; if (!g) return;
+      let m = m4T(xf.tx||0, xf.ty||0, xf.tz||0);
+      if (xf.ry) m = m4Mul(m, m4RY(xf.ry));
+      if (xf.rx) m = m4Mul(m, m4RX(xf.rx));
+      if (xf.rz) m = m4Mul(m, m4RZ(xf.rz));
+      if (xf.sx || xf.sy || xf.sz) m = m4Mul(m, m4SH(xf.sx||1, xf.sy||1, xf.sz||1));
+      const mv = m4Mul(viewH, m), mvp = m4Mul(projH, mv), nrm = m4IT(mv);
+      gl.useProgram(prog);
+      if (opts.depth !== false) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(opts.dw !== false);
+      if (opts.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+      const sm = (n, v) => { const l = gl.getUniformLocation(prog, n); if (l) gl.uniformMatrix4fv(l, false, v); };
+      sm('u_mvp', mvp); sm('u_mv', mv); sm('u_normal', nrm);
+      if (fn) fn(prog);
+      bindAttr(prog, 'a_position', g.pos, 3); bindAttr(prog, 'a_normal', g.nrm, 3);
+      bindAttr(prog, 'a_texcoord', g.uv, 2); bindAttr(prog, 'a_color', g.col, 4);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx);
+      gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+      unbindAll(prog);
+    };
+
+    return drawH;
+}
+
+function drawAlpine(theme, cam, fm, km) {
+  const clock = STATE.sceneTime || new Date().toTimeString().slice(0,5);
+  const frame = Alpine.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam);
+  const textures = {font:fontTexSans,mat_tex:visionMatTex};
+  const bind = (p,key,names) => names.forEach(name => {
+    const v=frame.uniform(key,name);
+    gl['uniform'+v.length+'fv'](gl.getUniformLocation(p,'u_'+name),v);
+  });
+  drawQuad(PROGS.alpineBg,0,0,W,H,p=>bind(p,'bg',Alpine.bg));
+  const draw = meshDrawer({fov:28,cx:0,cy:0,cz:5.06,crx:0,cry:0,crz:0}, GEO_SETS.alpine);
+  Alpine.parts.forEach(([key,vs,fs,texture,names])=>{
+    draw(key,PROGS['alpine_'+key],frame.transforms[key]||{},{cull:'none',dw:key!=='glazing' && key!=='rain' && key!=='fog' && key!=='spray'},p=>{
+      if (texture) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D,textures[texture]);
+        gl.uniform1i(gl.getUniformLocation(p,'u_'+texture),0);
+      }
+      bind(p,key,names);
+    });
+  });
+  gl.disable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  Object.keys(Alpine.layout).forEach(key=>{
+    const [x,y,w,h,align,scale=.72]=Alpine.layout[key];
+    const line=frame.text[key];
+    if (!line.some(part=>part.text)) return;
+    const lay=layoutLine(line,fm,w/h,align,Alpine.tracking(key),scale,true);
+    drawQuad(PROGS.text,x,y,w,h,p=>{
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,fontTexSans);
+      gl.uniform1i(gl.getUniformLocation(p,'u_font'),0);
+      gl.uniform2f(gl.getUniformLocation(p,'u_size'),w,h);
+      gl.uniform1f(gl.getUniformLocation(p,'u_keep'),1);
+      gl.uniform3f(gl.getUniformLocation(p,'u_font_cells'),fm.cols,fm.cellW/fm.cellH,fm.rows);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_text'),lay.codes);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_x'),lay.centres);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_color'),frame.ink(key,false));
+      gl.uniform4fv(gl.getUniformLocation(p,'u_color2'),frame.ink(key,true));
+      gl.uniform1f(gl.getUniformLocation(p,'u_scale2'),scale);
+    });
+  });
+}
+
+let lastFrameTs = performance.now(), fpsFrames = 0, fpsSince = performance.now();
+
+function renderFrame(ts) {
+  if (!monitor || !STATE.showing || document.hidden) return drawFrame(ts);
+  const start = performance.now();
+  drawFrame(ts);
+  monitor.record(start, performance.now());
+}
+
+function drawFrame(ts) {
+  const elapsed = Math.max(0, ts - lastFrameTs); lastFrameTs = ts;
+  const dt = Math.min(50, elapsed);
+  fpsFrames++;
+  if (ts - fpsSince >= 1000) {
+    document.getElementById('fpsBadge').textContent = Math.round(fpsFrames * 1000 / (ts - fpsSince)) + ' FPS';
+    fpsFrames = 0; fpsSince = ts;
+  }
+
+  // Optional smooth Auto-Drive demo
+  if (STATE.autoDrive) {
+    const s = ts / 1000;
+    const sp = 55 + 48 * Math.sin(s * 0.42) + 22 * Math.sin(s * 0.95);
+    STATE.car.speed = Math.max(0, Math.min(185, sp));
+    const gIdx = Math.max(1, Math.min(6, Math.floor(STATE.car.speed / 26) + 1));
+    STATE.car.gear = String(gIdx);
+    STATE.car.prog = 'S';
+    const ratios = [0, 140, 88, 62, 46, 36, 29];
+    STATE.car.rpm = Math.max(850, Math.min(7250, STATE.car.speed * ratios[gIdx] + 950));
+    STATE.car.gx = 0.65 * Math.sin(s * 0.72);
+    STATE.car.steer = -STATE.car.gx * 96;
+    const dv = 48 * .42 * Math.cos(s * .42) + 22 * .95 * Math.cos(s * .95);
+    STATE.car.gy = sp <= 0 ? 0 : Math.max(-1.2, Math.min(1.2, dv * (STATE.units === 'kmh' ? 1/3.6 : .44704) / 9.80665));
+    STATE.car.boost = Math.max(-0.3, (STATE.car.rpm - 2200) / 3600);
+    STATE.car.torque = Math.round(140 + Math.max(0, (STATE.car.rpm - 1200) / 14));
+    syncSlidersFromCar();
+  }
+
+  const mps = STATE.car.speed * (STATE.units === 'kmh' ? 1/3.6 : .44704);
+  if (!STATE.singleCapture && elapsed < 1000) STATE.car.sceneryMetres = Alpine.advance(STATE.car.sceneryMetres, mps, elapsed);
+  STATE.car.tripKm += mps * dt / 1000000;
+  STATE.car.litres = STATE.car.fuel * .68;
+  STATE.car.peakG = Math.max(STATE.car.peakG, Math.hypot(STATE.car.gx,STATE.car.gy));
+  STATE.car.roadScroll = (STATE.car.roadScroll + (mps * dt) / 3800) % 1000;
+
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0.02, 0.02, 0.03, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!STATE.showing) {
+    document.getElementById('clusterTag').textContent = 'CLUSTER OUTPUT OFF (Factory BMW Cluster Shown)';
+    STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
+
+  const th = activeTheme(), pal = th.palette, mat = th.materials, feat = th.features || {};
+  const isM5 = feat.style === 'm5-horseshoe';
+  const isVision = feat.style === 'bmw-vision';
+  const isHyperion = feat.style === 'bmw-hyperion';
+  const isHub = isM5 && feat.needleStyle === 'm5-hub';
+  const useM5Font = feat.font === 'm5' || isM5 || isVision || isHyperion;
+  const activeFontTex = useM5Font ? fontTexM5 : fontTexSans;
+  const fm = useM5Font ? ASSETS.fontM5Metrics : ASSETS.fontMetrics;
+  const cam = activeCamera(th);
+  const isKmh = STATE.units === 'kmh';
+  const speedMax = isKmh ? 300 : 200;
+  const geoKey = isHyperion
+    ? 'hyperion'
+    : isVision
+      ? (isKmh ? 'visionKmh' : 'visionMph')
+      : isM5
+        ? (isHub ? (isKmh ? 'm5HubKmh' : 'm5HubMph') : (feat.drivelogic === 'symmetric' ? (isKmh ? 'm5FloatSKmh' : 'm5FloatSMph') : (isKmh ? 'm5FloatRKmh' : 'm5FloatRMph')))
+        : (isKmh ? 'roundKmh' : 'roundMph');
+  const GEOS = GEO_SETS[geoKey];
+  const speedNorm = Math.min(1, STATE.car.speed / (isKmh ? 260 : 160));
+  const mStrUp = String(STATE.car.mode || 'COMFORT').toUpperCase();
+  const vModeIdx = mStrUp.includes('ECO') ? 0 : (mStrUp.includes('SPORT') || mStrUp.includes('TRACK') ? 2 : 1);
+  const vm = ASSETS.visionModes[vModeIdx];
+  if (cam.dynamic && !feat.podDynamicG && !isVision && !isHyperion) {
+    cam.cry = Math.max(-1.8, Math.min(1.8, -STATE.car.gx * 1.6));
+    cam.crz = Math.max(-1.2, Math.min(1.2, STATE.car.gx * 0.9));
+    cam.cz = cam.cz - speedNorm * 0.14;
+  }
+  document.getElementById('clusterTag').textContent = `${th.name}  |  ${STATE.car.mode.replace('_PLUS','+').replace(/_/g,' ')}  |  BC: ${bcLabel(th)}`;
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+
+  const rpmGlow = Math.max(0, Math.min(1, (STATE.car.rpm - (mat.shiftStartRpm || 4800)) / Math.max(1000, (mat.maxRpm || 8000) - (mat.shiftStartRpm || 4800))));
+  const rpmFracPre = Math.max(0, Math.min(1, STATE.car.rpm / (mat.maxRpm || 8000)));
+  const redRpm = mat.redlineRpm || 6500;
+  const inRedShift = STATE.car.rpm >= redRpm;
+  const inYellowShift = !inRedShift && STATE.car.rpm >= redRpm - 700;
+  const forceOn = !!STATE.forceFlashOn;
+  const shiftPulse = inRedShift
+    ? ((forceOn || (Math.floor(ts / 105) % 2) === 0) ? 1.0 : 0.14)
+    : inYellowShift
+      ? ((forceOn || (Math.floor(ts / 170) % 2) === 0) ? 0.92 : 0.10)
+      : 0.0;
+  const shiftCol = inRedShift ? [1.0, 0.04, 0.05, 1.0] : [1.0, 0.80, 0.02, 1.0];
+  const allowShift = (isVision || isHyperion) ? vm.shiftFlash : !!feat.rpmGaugeShiftFlash;
+  const rpmShiftVal = allowShift ? shiftPulse : 0.0;
+
+  if (feat.style === 'alpine-gt') {
+    STATE.car.lowLeft = STATE.car.lowRight = STATE.headlights === 'auto' ? null : STATE.headlights !== 'off';
+    STATE.car.highBeam = STATE.headlights === 'high';
+    STATE.car.effects = Alpine.effects(STATE.car.effects, STATE.turn, [0,.43,.66,1][STATE.wipers], ts);
+    const car = STATE.car;
+    // Keep the manual longitudinal G control independent. A speed drag
+    // supplies a brief load when the user has not set an acceleration.
+    const load = car.gy || (!STATE.autoDrive && ts < car.dragUntil ? car.dragG : 0);
+    car.motion = Alpine.motion(car.motion, ts, car.sceneryMetres, mps,
+      car.steer == null ? -75 * car.gx : car.steer, load, car.gear);
+    car.body=Alpine.bodyState(car.body,ts,car.speed,car.gear,car.panels);
+    car.cabin=Alpine.cabinState(car.cabin,ts,car.cabinInput,car.body.parked,th.materials.ambientSlots);
+    if(car.body.parked && car.azimuth==null) document.getElementById('orbitAngle').value=((ts-car.body.start)%24000)*.015;
+    drawAlpine(th,cam,ASSETS.fontMetrics,isKmh);
+    STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
+  if (isHyperion) {
+    drawQuad(PROGS.hyperionBg, 0, 0, W, H, p => {
+      gl.uniform2f(gl.getUniformLocation(p, 'u_size'), W, H);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_rpm_glow'), rpmGlow);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+    drawQuad(PROGS.hyperionHalo, 0, 0, W, H, p => {
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_rpm_norm'), rpmFracPre);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+    const drawH = meshDrawer(cam, GEOS);
+    const gxH = Math.max(-1.2, Math.min(1.2, STATE.car.gx));
+    const gyH = Math.max(-1.2, Math.min(1.2, STATE.car.gy));
+    const lWingXf = { tx: -2.24, ty: -0.22, tz: 0.22, ry: 26 };
+    const rWingXf = { tx:  2.24, ty: -0.22, tz: 0.22, ry: -26 };
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, visionMatTex);
+    [
+      ['canopyFrame', { tx: 0, ty: 0.02, tz: 0.0 }, rpmShiftVal, 'none'],
+      ['centerBrackets', { tx: 0, ty: 0.08, tz: 0.14 }, 0, 'back'],
+      ['leftWingFrame', lWingXf, 0, 'back'],
+      ['rightWingFrame', rWingXf, 0, 'back'],
+      ['bottomConsole', { tx: 0, ty: -0.02, tz: 0.14 }, 0, 'none'],
+    ].forEach(it => drawH(it[0], PROGS.visionLit, it[1], { dw: true, cull: it[3] }, p => {
+      gl.uniform1i(gl.getUniformLocation(p, 'u_mat_tex'), 0);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_tint'), vm.bezelTint);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_metallic'), 0.94);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_carbon_mix'), vm.carbonMix);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_emissive'), 0.04);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), it[2]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    }));
+
+    drawH('stageFloor', PROGS.hyperionFloor, { tx: 0, ty: -0.52, tz: -0.35 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), gxH * 1.35);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+      gl.uniform2f(gl.getUniformLocation(p, 'u_g'), gxH, gyH);
+    });
+
+    // TRUE-3D Sculpted BMW M-Coupe physically banking & pitching with live Lat/Long G!
+    drawH('bmwCar', PROGS.hyperionCar, {
+      tx: gxH * 0.14, ty: -0.58 - gyH * 0.03, tz: 0.62 - gyH * 0.08,
+      rx: 12 - gyH * 8.0, ry: 26 - gxH * 16.0, rz: -gxH * 10.0, sx: 0.86, sy: 0.86, sz: 0.86,
+    }, { dw: true, cull: 'none' }, p => {
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+    });
+
+    drawH('canopyRpm', PROGS.hyperionRpm, { tx: 0, ty: 0.02, tz: 0.0 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), rpmFracPre);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_red_from'), redRpm / (mat.maxRpm || 8000));
+      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_color_lo'), vm.arcLo);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_color_hi'), vm.arcHi);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_color_red'), vm.arcRed);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
+    drawH('canopyLabels', PROGS.dialText, { tx: 0, ty: 0.02, tz: 0.0 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1i(gl.getUniformLocation(p, 'u_font'), 0);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 1.0);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_needle_ang'), 0);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_halo_on'), 0);
+    });
+
+    [['leftWingGlass', lWingXf], ['rightWingGlass', rWingXf]].forEach(it => {
+      drawH(it[0], PROGS.hyperionPanel, it[1], { dw: false, cull: 'none' }, p => {
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      });
+    });
+
+    const boostFrac = Math.max(0, Math.min(1, (STATE.car.boost + 0.5) / 2.5));
+    const fuelFracH = Math.max(0, Math.min(1, STATE.car.fuel / 100));
+    const oilFracH  = Math.max(0, Math.min(1, (STATE.car.oil - 70) / 100));
+    const coolFracH = Math.max(0, Math.min(1, (STATE.car.coolant - 50) / 75));
+    [
+      ['barBoost', lWingXf,  0.00, boostFrac, 0],
+      ['barFuel',  lWingXf, -0.43, fuelFracH, 1],
+      ['barOil',   rWingXf, -0.22, oilFracH,  2],
+      ['barCool',  rWingXf, -0.47, coolFracH, 2],
+    ].forEach(it => drawH(it[0], PROGS.hyperionBar, { tx: it[1].tx, ty: it[1].ty + it[2], tz: it[1].tz, ry: it[1].ry }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), it[3]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_bar_kind'), it[4]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+    }));
+
+    drawH('gforceDisc', PROGS.gforce, { tx: rWingXf.tx, ty: rWingXf.ty + 0.16, tz: rWingXf.tz + 0.04, ry: rWingXf.ry }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 0.95);
+      gl.uniform2f(gl.getUniformLocation(p, 'u_g'), gxH, gyH);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent2'), vm.modeCol2);
+    });
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, visionEmblemTex);
+    drawH('emblemQuad', PROGS.visionEmblem, { tx: 0, ty: 0.48, tz: 0.16 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1i(gl.getUniformLocation(p, 'u_emblem'), 0);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_emblem_mix'), vm.emblemMix);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 1.0);
+    });
+
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(true);
+    drawQuad(PROGS.visionGlass, 0, 0, W, H, p => { gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol); });
+
+    const cellsH = [fm.cols, fm.cellW / fm.cellH, fm.rows];
+    const modeStrH = STATE.car.mode.replace('_PLUS', '+').replace(/_/g, ' ');
+    const nowH = new Date();
+    const hhH = String(nowH.getHours()).padStart(2, '0'), mmH = String(nowH.getMinutes()).padStart(2, '0');
+    const distUH = isKmh ? ' km' : ' mi';
+    const rngH = Math.round(isKmh ? STATE.car.rangeKm : STATE.car.rangeKm * 0.621371);
+    const tripH = ((isKmh ? STATE.car.odoKm : STATE.car.odoKm * 0.621371) % 100).toFixed(1);
+    const extH = isKmh ? ('+' + STATE.car.extC.toFixed(1) + '°C') : (Math.round(STATE.car.extC * 1.8 + 32) + '°F');
+    const oilH = isKmh ? (Math.round(STATE.car.oil) + '°C') : (Math.round(STATE.car.oil * 1.8 + 32) + '°F');
+    const coolH = isKmh ? (Math.round(STATE.car.coolant) + '°C') : (Math.round(STATE.car.coolant * 1.8 + 32) + '°F');
+    const shiftTagH = (rpmShiftVal > 0.5 && inRedShift) ? 'SHIFT' : (rpmShiftVal > 0.5 && inYellowShift) ? 'PREP' : (Math.round(STATE.car.rpm) + ' RPM');
+    const hLines = [
+      [780, 250, 360, 88, [{ text: String(Math.round(STATE.car.speed)), secondary: false }], pal.textHi, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.42], 0.45],
+      [720, 344, 480, 26, [{ text: (STATE.car.prog + STATE.car.gear) + '   ', secondary: true }, { text: (isKmh ? 'KM/H' : 'MPH') + '   ', secondary: false }, { text: shiftTagH, secondary: true }], pal.textHi, rpmShiftVal > 0.5 ? shiftCol : vm.modeCol, [0,0,0,0], 0.92],
+      [750, 224, 420, 20, [{ text: modeStrH, secondary: false }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.4], 0.85],
+      [205, 256, 340, 20, [{ text: 'PROPULSION', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
+      [205, 304, 340, 22, [{ text: 'BOOST ', secondary: true }, { text: (STATE.car.boost >= 0 ? '+' : '') + STATE.car.boost.toFixed(1) + ' bar', secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      [205, 378, 340, 22, [{ text: 'TORQUE ', secondary: true }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      [205, 416, 340, 22, [{ text: 'FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%  ' + rngH + distUH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      [1375, 244, 340, 20, [{ text: 'DYNAMICS', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
+      [1375, 368, 340, 22, [{ text: 'OIL ', secondary: true }, { text: oilH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      [1375, 434, 340, 22, [{ text: 'COOL ', secondary: true }, { text: coolH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      [560, 584, 800, 28, [{ text: hhH + ':' + mmH + '   ', secondary: true }, { text: 'TRIP ', secondary: false }, { text: tripH + distUH + '   ', secondary: true }, { text: extH, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.96],
+    ];
+    hLines.forEach(l => {
+      const lay = layoutLine(l[4], fm, l[2] / l[3], 0.5, 0.04, l[8], true);
+      drawQuad(PROGS.text, l[0], l[1], l[2], l[3], p => {
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
+        gl.uniform1i(gl.getUniformLocation(p, 'u_font'), 0);
+        gl.uniform2f(gl.getUniformLocation(p, 'u_size'), l[2], l[3]);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_keep'), 1.0);
+        gl.uniform3fv(gl.getUniformLocation(p, 'u_font_cells'), cellsH);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_text'), lay.codes);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_x'), lay.centres);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_color'), l[5]);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_color2'), l[6]);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_glow'), l[7]);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_scale2'), l[8]);
+      });
+    });
+    STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
+
+  if (isVision) {
+    drawQuad(PROGS.visionBg, 0, 0, W, H, p => {
+      gl.uniform2f(gl.getUniformLocation(p, 'u_size'), W, H);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_rpm_glow'), rpmGlow);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+    drawQuad(PROGS.visionHalo, 0, 0, W, H, p => {
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_rpm_norm'), rpmFracPre);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+  } else {
+    drawQuad(PROGS.backdrop, 0, 0, W, H, p => {
+      gl.uniform2f(gl.getUniformLocation(p, 'u_size'), W, H);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent2'), pal.accent2);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_bg_base'), pal.bgBase || [0,0,0,1]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_rpm_glow'), rpmGlow);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+  }
+
+  // 3D Mesh Pass
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  const proj = m4Persp(cam.fov, W / H, 0.1, 50.0);
+  let view = m4RX(-cam.crx); view = m4Mul(view, m4RY(-cam.cry)); view = m4Mul(view, m4RZ(-cam.crz)); view = m4Mul(view, m4T(-cam.cx, -cam.cy, -cam.cz));
+
+  function m4S(sx,sy,sz){const m=m4Ident();m[0]=sx;m[5]=sy;m[10]=sz;return m;}
+  function drawPart(k, prog, xf, opts, fn) {
+    const g = GEOS[k];
+    if (!g) return;
+    let m = m4T(xf.tx||0, xf.ty||0, xf.tz||0);
+    if (xf.ry) m = m4Mul(m, m4RY(xf.ry));
+    if (xf.rx) m = m4Mul(m, m4RX(xf.rx));
+    if (xf.rz) m = m4Mul(m, m4RZ(xf.rz));
+    if (xf.sx || xf.sy || xf.sz) m = m4Mul(m, m4S(xf.sx||1, xf.sy||1, xf.sz||1));
+    const mv = m4Mul(view, m), mvp = m4Mul(proj, mv), nrm = m4IT(mv);
+    gl.useProgram(prog);
+    if (opts.depth !== false) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(opts.dw !== false);
+    if (opts.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+    const sm = (n, v) => { const l = gl.getUniformLocation(prog, n); if (l) gl.uniformMatrix4fv(l, false, v); };
+    sm('u_mvp', mvp); sm('u_mv', mv); sm('u_normal', nrm);
+    if (fn) fn(prog);
+    bindAttr(prog, 'a_position', g.pos, 3); bindAttr(prog, 'a_normal', g.nrm, 3);
+    bindAttr(prog, 'a_texcoord', g.uv, 2); bindAttr(prog, 'a_color', g.col, 4);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx);
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+    unbindAll(prog);
+  }
+
+  // Dynamic G-force MPH & RPM pod motion (lat G + long G)!
+  const dynG = !!(feat.podDynamicG || cam.dynamic || isVision);
+  const dynScale = isVision ? vm.dynScale : 1.0;
+  const activePodTilt = isVision && STATE.cameraOverride === 'theme' ? vm.podTilt : cam.podTilt;
+  const gx = Math.max(-1.2, Math.min(1.2, STATE.car.gx)) * dynScale;
+  const gy = Math.max(-1.2, Math.min(1.2, STATE.car.gy)) * dynScale;
+  const dx = dynG ? gx * 0.14 : 0;
+  const dy = dynG ? -gy * 0.07 : 0;
+  const dz = dynG ? -gy * 0.18 : 0;
+  const tiltExtra = dynG ? gx * 4.5 : 0;
+  const pitchDeg = dynG ? -gy * 5.0 : 0;
+  const podX = (isM5 || isVision) ? 1.56 : 1.62;
+  const miniX = (isM5 || isVision) ? 2.84 : 2.90;
+  const pxScale = H / (2 * (cam.cz - dz) * Math.tan(cam.fov * 0.5 * DEG));
+  const lxPx = Math.round(960 + (-podX + dx) * pxScale);
+  const rxPx = Math.round(960 + (podX + dx) * pxScale);
+  const cyOff = Math.round(-dy * pxScale);
+
+  const bezelTint = isVision ? vm.bezelTint : [mat.bezelColor[0]/0.84, mat.bezelColor[1]/0.88, mat.bezelColor[2]/0.94, 1];
+  const leftXf = { tx: -podX + dx, ty: -0.02 + dy, tz: dz, rx: pitchDeg, ry: activePodTilt + tiltExtra };
+  const rightXf = { tx: podX + dx, ty: -0.02 + dy, tz: dz, rx: pitchDeg, ry: -activePodTilt + tiltExtra };
+  const fuelXf = { tx: -miniX, ty: -0.44, tz: 0.06, ry: cam.miniTilt };
+  const oilXf = { tx: miniX, ty: -0.44, tz: 0.06, ry: -cam.miniTilt };
+
+  if (!isVision && feat.shiftBar !== false && feat.centerBridge !== false) {
+    drawPart('centerBridge', PROGS.lit, {}, { dw: true }, p => {
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_tint'), bezelTint);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_metallic'), mat.bezelMetallic);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_emissive'), 0.02);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), 0.0);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+  }
+  const litList = [
+    ['leftHousing', leftXf, mat.bezelMetallic, 0.01, bezelTint, 0.0, 'back'],
+    ['rightHousing', rightXf, mat.bezelMetallic, 0.01, bezelTint, rpmShiftVal, 'back'],
+    ['leftTicks', leftXf, 0.55, 0.38, [1,1,1,1], 0.0, 'back'],
+    ['rightTicks', rightXf, 0.55, 0.38, [1,1,1,1], 0.0, 'back'],
+  ];
+  if (feat.miniPods !== false) {
+    litList.push(['fuelHousing', fuelXf, mat.bezelMetallic, 0.02, bezelTint, 0.0, 'back']);
+    litList.push(['oilHousing', oilXf, mat.bezelMetallic, 0.02, bezelTint, 0.0, 'back']);
+  }
+  if (isM5 && feat.mEmblem !== false && GEOS.mEmblem) {
+    litList.push(['mEmblem', { tx: 0, ty: feat.gforceAlways ? 0.66 : 0.60, tz: 0.12 }, 0.94, 0.16, [1,1,1,1], 0.0, 'back']);
+  }
+  if ((isM5 || isVision) && feat.bottomConsole !== false && GEOS.bottomConsole) {
+    litList.push(['bottomConsole', { tx: 0, ty: -0.02, tz: 0.14 }, 0.92, 0.06, bezelTint, 0.0, 'none']);
+  }
+  if (isVision) {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, visionMatTex);
+    litList.forEach(it => drawPart(it[0], PROGS.visionLit, it[1], { dw: true, cull: it[6] }, p => {
+      gl.uniform1i(gl.getUniformLocation(p, 'u_mat_tex'), 0);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_tint'), it[4]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_metallic'), it[2]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_carbon_mix'), vm.carbonMix);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_emissive'), it[3]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), it[5]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    }));
+  } else {
+    litList.forEach(it => drawPart(it[0], PROGS.lit, it[1], { dw: true, cull: it[6] }, p => {
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_tint'), it[4]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_metallic'), it[2]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_emissive'), it[3]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), it[5]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    }));
+  }
+
+  if (feat.road !== false) {
+    if (isVision) {
+      const cGain = vModeIdx === 2 ? 1.50 : 0.70;
+      drawPart('roadDeck', PROGS.visionRoad, { tx: 0, ty: -0.36, tz: -0.45 }, { dw: false, cull: 'none' }, p => {
+        gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), STATE.car.gx * cGain * vm.dynScale);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      });
+    } else {
+      const rStyle = feat.roadStyle === 'oem-bridge' ? 0.0 : feat.roadStyle === 'cyber-curving' ? 2.0 : 1.0;
+      const cGain = feat.roadStyle === 'cyber-curving' ? 1.50 : 0.85;
+      drawPart('roadDeck', PROGS.road, { tx: 0, ty: isM5 ? -0.36 : -0.34, tz: -0.45 }, { dw: false, cull: 'none' }, p => {
+        gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), STATE.car.gx * cGain);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_road_speed_red'), feat.roadSpeedRed ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_road_style'), rStyle);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_accent2'), pal.accent2);
+      });
+    }
+  }
+  if (isVision && GEOS.emblemQuad) {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, visionEmblemTex);
+    drawPart('emblemQuad', PROGS.visionEmblem, { tx: 0, ty: 0.62, tz: 0.14 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1i(gl.getUniformLocation(p, 'u_emblem'), 0);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_emblem_mix'), vm.emblemMix);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 1.0);
+    });
+  }
+  if ((isM5 && feat.drivelogic !== 'none' && GEOS.drivelogic) || (isVision && vm.drivelogicA > 0.01 && GEOS.drivelogic)) {
+    drawPart('drivelogic', PROGS.drivelogic, { tx: 0, ty: (feat.gforceAlways || isVision) ? -0.02 : 0.06, tz: 0.12 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), isVision ? vm.drivelogicA : 0.96);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), isVision ? vm.modeCol : pal.accent);
+    });
+  }
+  if (feat.shiftBar !== false) {
+    const sStart = mat.shiftStartRpm || 4600;
+    const sp = Math.max(0, Math.min(1, (STATE.car.rpm - sStart) / Math.max(800, redRpm - sStart)));
+    const fl = inRedShift ? ((forceOn || (Math.floor(ts / 105) % 2) === 0) ? 1 : -1) : 0;
+    if (isVision) {
+      drawPart('shiftBar', PROGS.visionVisor, {}, { dw: false, cull: 'none' }, p => {
+        gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), sp);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_flash'), fl);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      });
+    } else {
+      drawPart('shiftBar', PROGS.shift, {}, { dw: false, cull: 'none' }, p => {
+        gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), sp);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_flash'), fl);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 1.0);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+      });
+    }
+  }
+  const showG = isVision ? (vModeIdx === 2 || STATE.bcIdx === 3) : (feat.gforceAlways || STATE.bcIdx === 3);
+  if (showG) {
+    const gfXf = (feat.gforceAlways || isVision) ? { tx: 0, ty: 0.34, tz: 0.12, rx: -32, sx: 1.24, sy: 0.74, sz: 1.0 } : { tx: 0, ty: -0.20, tz: 0.12, rx: -16 };
+    drawPart('gforceDisc', PROGS.gforce, gfXf, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 0.94);
+      gl.uniform2f(gl.getUniformLocation(p, 'u_g'), STATE.car.gx, STATE.car.gy);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), isVision ? vm.modeCol : pal.accent);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent2'), isVision ? vm.modeCol2 : pal.accent2);
+    });
+  }
+
+  const spdFrac = Math.max(0, Math.min(1, STATE.car.speed / speedMax));
+  const rpmFrac = rpmFracPre;
+  const fuelFrac = Math.max(0, Math.min(1, STATE.car.fuel / 100));
+  const oilFrac = Math.max(0, Math.min(1, (STATE.car.oil - 70) / 100));
+  const spdAng = (isVision ? (234 - 240 * spdFrac) : isM5 ? (228 - 228 * spdFrac) : (225 - 270 * spdFrac)) * DEG;
+  const rpmAng = (isVision ? (186 - 240 * rpmFrac) : isM5 ? (180 - 228 * rpmFrac) : (225 - 270 * rpmFrac)) * DEG;
+
+  const arcLo = isVision ? vm.arcLo : pal.arcLo;
+  const arcHi = isVision ? vm.arcHi : pal.arcHi;
+  const arcRed = isVision ? vm.arcRed : pal.arcRed;
+  const arcs = [
+    ['leftArc', leftXf, spdFrac, 2.0, arcLo, arcHi, arcRed, 0, 0, 0],
+    ['rightArc', rightXf, rpmFrac, redRpm / (mat.maxRpm || 8000), arcLo, arcHi, arcRed, 0, allowShift ? 1 : 0, rpmShiftVal],
+  ];
+  if (feat.miniPods !== false && !isVision) {
+    arcs.push(['fuelArc', fuelXf, fuelFrac, 2.0, isM5 ? [0.65,0.08,0.08,1] : [0.96,0.52,0.12,1], isM5 ? [1,0.16,0.14,1] : pal.arcHi, pal.arcRed, STATE.car.fuel < 15 ? (0.5+0.5*Math.sin(ts/240)) : 0, 0, 0]);
+    arcs.push(['oilArc', oilXf, oilFrac, 0.76, [0.22,0.72,1,1], isM5 ? [1,0.16,0.14,1] : [0.95,0.96,1,1], [1,0.16,0.14,1], STATE.car.oil > 128 ? (0.5+0.5*Math.sin(ts/200)) : 0, 0, 0]);
+  }
+  arcs.forEach(it => drawPart(it[0], PROGS.arc, it[1], { dw: false, cull: 'none' }, p => {
+    gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), it[2]);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_red_from'), it[3]);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_color_lo'), it[4]);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_color_hi'), it[5]);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_color_red'), it[6]);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_warn_pulse'), it[7]);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_shift_mode'), it[8]);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), it[9]);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+  }));
+  if (isVision) {
+    [['fuelArc', fuelXf, fuelFrac, 0, STATE.car.fuel < 15 ? (0.5+0.5*Math.sin(ts/240)) : 0],
+     ['oilArc',  oilXf,  oilFrac,  1, STATE.car.oil > 128 ? (0.5+0.5*Math.sin(ts/200)) : 0]].forEach(it => {
+      drawPart(it[0], PROGS.visionSidebar, it[1], { dw: false, cull: 'none' }, p => {
+        gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), it[2]);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_is_oil'), it[3]);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+        gl.uniform1f(gl.getUniformLocation(p, 'u_warn_pulse'), it[4]);
+      });
+    });
+  }
+
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
+  const haloOn = feat.activeNumeralHalo ? 1.0 : 0.0;
+  const lbls = [['leftLabels', leftXf, 0.0, spdAng, haloOn], ['rightLabels', rightXf, rpmShiftVal, rpmAng, haloOn]];
+  if (feat.miniPods !== false) { lbls.push(['fuelLabels', fuelXf, 0.0, 0, 0], ['oilLabels', oilXf, 0.0, 0, 0]); }
+  lbls.forEach(it => drawPart(it[0], PROGS.dialText, it[1], { dw: false, cull: 'none' }, p => {
+    gl.uniform1i(gl.getUniformLocation(p, 'u_font'), 0);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_alpha'), 1.0);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), it[2]);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_needle_ang'), it[3]);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_halo_on'), it[4]);
+  }));
+
+  const nCol = isVision ? vm.needleCol : mat.needleColor;
+  const nAcc = isVision ? vm.modeCol : pal.accent;
+  drawPart('leftNeedle', PROGS.needle, leftXf, { dw: true }, p => {
+    gl.uniform1f(gl.getUniformLocation(p, 'u_angle'), spdAng);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), nAcc);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_needle_col'), nCol);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), 0.0);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+  });
+  drawPart('rightNeedle', PROGS.needle, rightXf, { dw: true }, p => {
+    gl.uniform1f(gl.getUniformLocation(p, 'u_angle'), rpmAng);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), nAcc);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_needle_col'), nCol);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+  });
+  if (feat.miniPods !== false && GEOS.fuelNeedle && GEOS.oilNeedle) {
+    drawPart('fuelNeedle', PROGS.needle, fuelXf, { dw: true }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_angle'), (242 - 116 * fuelFrac) * DEG);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_needle_col'), mat.needleColor);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), 0.0);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+    drawPart('oilNeedle', PROGS.needle, oilXf, { dw: true }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_angle'), (-62 + 116 * oilFrac) * DEG);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_needle_col'), mat.needleColor);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), 0.0);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
+    });
+  }
+
+  // Curved Sapphire Instrument-Glass Specular Overlay (z=18, Vision only!)
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(true);
+  if (isVision) {
+    drawQuad(PROGS.visionGlass, 0, 0, W, H, p => {
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+    });
+  }
+
+  // 2D SDF Text HUD Pass
+  const cells = [fm.cols, fm.cellW / fm.cellH, fm.rows];
+  const modeStr = STATE.car.mode.replace('_PLUS', '+').replace(/_/g, ' ');
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0');
+  const rngNum = Math.round(isKmh ? STATE.car.rangeKm : STATE.car.rangeKm * 0.621371);
+  const distU = isKmh ? ' km' : ' mi';
+  const rng = rngNum + distU;
+  const odo = Math.round(isKmh ? STATE.car.odoKm : STATE.car.odoKm * 0.621371).toLocaleString() + distU;
+  const extStr = isKmh ? ('+' + STATE.car.extC.toFixed(1) + '°C') : (Math.round(STATE.car.extC * 1.8 + 32) + '°F');
+  const oilDisp = isKmh ? (Math.round(STATE.car.oil) + '°C') : (Math.round(STATE.car.oil * 1.8 + 32) + '°F');
+
+  let bc1, bc2;
+  if (STATE.bcIdx === 0) {
+    if (isVision && vModeIdx === 0) {
+      const effStr = isKmh ? STATE.car.avgL.toFixed(1) + ' L/100' : (235.215 / STATE.car.avgL).toFixed(1) + ' MPG';
+      bc1 = [{ text: 'BONUS ', secondary: true }, { text: '+18' + distU, secondary: false }];
+      bc2 = [{ text: 'EFFICIENCY ', secondary: false }, { text: effStr, secondary: true }];
+    } else if (isM5 || isVision) {
+      bc1 = [{ text: '', secondary: false }];
+      bc2 = [{ text: '', secondary: false }];
+    } else {
+      bc1 = [{ text: 'OIL ', secondary: true }, { text: Math.round(STATE.car.oil) + '°C', secondary: false }, { text: '   FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%', secondary: false }];
+      bc2 = [{ text: 'MDM  |  BC NEXT VIEW', secondary: false }];
+    }
+  } else if (STATE.bcIdx === 1) {
+    const coolTxt = isKmh ? Math.round(STATE.car.coolant) + '°C' : Math.round(STATE.car.coolant * 1.8 + 32) + '°F';
+    bc1 = [{ text: 'OIL ', secondary: true }, { text: oilDisp, secondary: false }, { text: '   COOL ', secondary: true }, { text: coolTxt, secondary: false }];
+    bc2 = [{ text: 'BOOST ', secondary: false }, { text: (STATE.car.boost >= 0 ? '+' : '') + STATE.car.boost.toFixed(1) + ' bar', secondary: true }, { text: '   TRQ ', secondary: false }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: true }];
+  } else if (STATE.bcIdx === 2) {
+    bc1 = [{ text: 'RANGE ', secondary: true }, { text: rng, secondary: false }, { text: '   FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%', secondary: false }];
+    bc2 = [{ text: 'AVG ', secondary: false }, { text: (isKmh ? STATE.car.avgL.toFixed(1) + ' L/100' : (235.215 / STATE.car.avgL).toFixed(1) + ' MPG'), secondary: true }, { text: '   ODO ', secondary: false }, { text: odo, secondary: true }];
+  } else {
+    bc1 = [{ text: 'LAT ', secondary: true }, { text: (STATE.car.gx >= 0 ? '+' : '') + STATE.car.gx.toFixed(2) + 'G', secondary: false }, { text: '   LON ', secondary: true }, { text: (STATE.car.gy >= 0 ? '+' : '') + STATE.car.gy.toFixed(2) + 'G', secondary: false }];
+    bc2 = [{ text: 'PEAK ', secondary: false }, { text: STATE.car.peakG.toFixed(2) + 'G', secondary: true }, { text: '   TRQ ', secondary: false }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: true }];
+  }
+
+  const showProg = isM5 && feat.drivelogic === 'symmetric' ? '' : STATE.car.prog;
+  const gearParts = showProg ? [{ text: showProg, secondary: true }, { text: STATE.car.gear, secondary: false }] : [{ text: STATE.car.gear, secondary: false }];
+  const rpmSubTxt = (rpmShiftVal > 0.5 && inRedShift) ? 'SHIFT' : (rpmShiftVal > 0.5 && inYellowShift) ? 'PREP' : (STATE.car.rpm > 120 ? (isVision ? vm.rpmSub : (isHub ? 'rpm' : 'RPM')) : 'READY');
+  const spdUnitTxt = isHub ? (isKmh ? 'km/h' : 'mph') : (isKmh ? 'KM/H' : 'MPH');
+  const glowC = isVision ? vm.modeCol : pal.accent;
+  const gearXPos = (isM5 && feat.drivelogic === 'right') || (isVision && vModeIdx === 2) ? 798 : 820;
+
+  const lines = [
+    [lxPx - (isHub ? 120 : 125), (isHub ? 376 : 266) + cyOff, isHub ? 240 : 250, isHub ? 64 : 76, [{ text: String(Math.round(STATE.car.speed)), secondary: false }], pal.textHi, pal.textSub, [glowC[0],glowC[1],glowC[2],0.30], 0.42],
+    [lxPx - 80, (isHub ? 218 : 348) + cyOff, 160, 24, [{ text: spdUnitTxt, secondary: false }], isVision ? vm.modeCol2 : pal.textSub, pal.textSub, [0,0,0,0], 1.0],
+    [rxPx - (isHub ? 120 : 125), (isHub ? 376 : 272) + cyOff, isHub ? 240 : 250, isHub ? 56 : 64, [{ text: STATE.car.rpm > 120 ? String(Math.round(STATE.car.rpm)) : 'READY', secondary: false }], rpmShiftVal > 0.5 ? [1, 0.96, 0.90, 1] : pal.textHi, pal.textSub, rpmShiftVal > 0.5 ? [shiftCol[0],shiftCol[1],shiftCol[2],0.80] : [glowC[0],glowC[1],glowC[2],0.30], 0.42],
+    [rxPx - 80, (isHub ? 218 : 348) + cyOff, 160, isHub ? 24 : 26, [{ text: rpmSubTxt, secondary: false }], rpmShiftVal > 0.5 ? shiftCol : (isVision ? vm.modeCol : pal.textSub), pal.textSub, [0,0,0,0], 1.0],
+    [gearXPos, isVision ? 260 : (isM5 ? (feat.gforceAlways ? 260 : 236) : 134), 280, (isM5 || isVision) ? 82 : 96, gearParts, pal.textHi, (isM5 || isVision) ? pal.textHi : pal.accent, [glowC[0],glowC[1],glowC[2],0.45], (isM5 || isVision) ? 0.82 : 0.44],
+    [730, isVision ? 412 : 476, 460, 30, bc1, pal.textHi, isVision ? vm.modeCol2 : pal.textSub, [0,0,0,0], 0.72],
+    [730, isVision ? 448 : 512, 460, 26, bc2, pal.textSub, isVision ? vm.modeCol : pal.accent, [0,0,0,0], 0.80],
+  ];
+  if (isVision) {
+    if (vModeIdx !== 2 || STATE.bcIdx !== 0) {
+      lines.push([750, 182, 420, 24, STATE.bcIdx === 0 ? [{ text: modeStr, secondary: false }] : [{ text: modeStr, secondary: false }, { text: '  |  ' + ASSETS.bcPages[STATE.bcIdx].label, secondary: true }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.42], 0.85]);
+    }
+  } else if (!isM5 || STATE.bcIdx !== 0) {
+    lines.push([750, isM5 ? 54 : 88, 420, 24, [{ text: modeStr, secondary: false }, { text: '  |  ' + ASSETS.bcPages[STATE.bcIdx].label, secondary: true }], pal.accent2, pal.textSub, [0,0,0,0], 0.85]);
+  }
+  if (isM5 || isVision) {
+    const tripVal = ((isKmh ? STATE.car.odoKm : STATE.car.odoKm * 0.621371) % 100).toFixed(1);
+    lines.push([560, 584, 800, 28, [{ text: hh + ':' + mm + '   ', secondary: true }, { text: 'TRIP ', secondary: false }, { text: tripVal + distU + '   ', secondary: true }, { text: extStr, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.96]);
+    lines.push([isVision ? 116 : 132, isVision ? 548 : 496, 146, 22, [{ text: String(rngNum), secondary: false }, { text: distU, secondary: true }], pal.textHi, pal.textSub, [0,0,0,0], 0.78]);
+    if (isVision) {
+      lines.push([1658, 548, 146, 22, [{ text: oilDisp, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78]);
+    }
+  } else {
+    lines.push([560, 604, 800, 28, [{ text: hh + ':' + mm, secondary: true }, { text: '  |  +' + STATE.car.extC.toFixed(1) + '°C  |  ', secondary: false }, { text: rng, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.92]);
+  }
+  lines.forEach(l => {
+    const lay = layoutLine(l[4], fm, l[2] / l[3], 0.5, 0.04, l[8], true);
+    drawQuad(PROGS.text, l[0], l[1], l[2], l[3], p => {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
+      gl.uniform1i(gl.getUniformLocation(p, 'u_font'), 0);
+      gl.uniform2f(gl.getUniformLocation(p, 'u_size'), l[2], l[3]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_keep'), 1.0);
+      gl.uniform3fv(gl.getUniformLocation(p, 'u_font_cells'), cells);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_text'), lay.codes);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_x'), lay.centres);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_color'), l[5]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_color2'), l[6]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_glow'), l[7]);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_scale2'), l[8]);
+    });
+  });
+
+  STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+  if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+}
+
+function syncSteering() {
+  const angle = Math.round(STATE.car.steer == null ? -75 * STATE.car.gx : STATE.car.steer);
+  document.getElementById('sSteer').value = angle;
+  document.getElementById('vSteer').textContent = angle ? Math.abs(angle) + '° ' + (angle > 0 ? 'R' : 'L') : 'Center';
+}
+function syncSlidersFromCar() {
+  syncSteering();
+  document.getElementById('selGear').value = /^\d+$/.test(STATE.car.gear) ? STATE.car.prog+STATE.car.gear : STATE.car.gear;
+  document.getElementById('sFuel').value = STATE.car.fuel;
+  document.getElementById('vFuel').textContent = STATE.car.fuel + '%';
+  document.getElementById('sOil').value = STATE.car.oil;
+  document.getElementById('vOil').textContent = STATE.car.oil + '°C';
+  document.getElementById('sSpeed').value = Math.round(STATE.car.speed);
+  document.getElementById('vSpeed').textContent = Math.round(STATE.car.speed) + ' ' + STATE.units;
+  document.getElementById('sRpm').value = Math.round(STATE.car.rpm);
+  document.getElementById('vRpm').textContent = Math.round(STATE.car.rpm);
+  document.getElementById('sBoost').value = Math.round(STATE.car.boost * 10);
+  document.getElementById('vBoost').textContent = (STATE.car.boost >= 0 ? '+' : '') + STATE.car.boost.toFixed(1) + ' bar';
+  document.getElementById('sGx').value = Math.round(STATE.car.gx * 100);
+  document.getElementById('vGx').textContent = STATE.car.gx.toFixed(2) + ' G';
+  document.getElementById('sGy').value = Math.round(STATE.car.gy * 100);
+  document.getElementById('vGy').textContent = STATE.car.gy.toFixed(2) + ' G';
+}
+
+function wireControls() {
+  const manual = () => {
+    if (STATE.autoDrive) {
+      STATE.autoDrive = false;
+      const b = document.getElementById('btnAutoDrive');
+      b.textContent = 'Auto-Drive: OFF'; b.classList.remove('green');
+    }
+  };
+  const bindS = (id, fn) => document.getElementById(id).addEventListener('input', e => { manual(); fn(Number(e.target.value)); });
+  bindS('sSpeed', v => {
+    const car = STATE.car;
+    const delta = (v-car.speed) * (STATE.units === 'kmh' ? 1/3.6 : .44704);
+    car.dragG = Math.max(-1, Math.min(1, delta / (9.80665 * .15)));
+    car.dragUntil = performance.now() + 160;
+    car.speed = v;
+    document.getElementById('vSpeed').textContent = v + ' ' + STATE.units;
+  });
+  bindS('sRpm', v => { STATE.car.rpm = v; document.getElementById('vRpm').textContent = v; });
+  bindS('sFuel', v => { STATE.car.fuel = v; document.getElementById('vFuel').textContent = v + '%'; });
+  bindS('sOil', v => { STATE.car.oil = v; document.getElementById('vOil').textContent = v + '°C'; });
+  bindS('sCool', v => { STATE.car.coolant = v; document.getElementById('vCool').textContent = v + '°C'; });
+  bindS('sBoost', v => { STATE.car.boost = v / 10; document.getElementById('vBoost').textContent = (v >= 0 ? '+' : '') + (v/10).toFixed(1) + ' bar'; });
+  const park = () => {
+    manual();
+    Object.assign(STATE.car,{speed:0,gear:'P',prog:'',rpm:760,steer:0,gx:0,gy:0,torque:0,boost:0});
+    syncSlidersFromCar();
+    document.getElementById('selGear').value='P';
+  };
+  const cabin=STATE.car.cabinInput;
+  const lock=document.getElementById('foldLock');
+  lock.onclick=()=>{
+    if(!cabin.locked) park();
+    cabin.locked=!cabin.locked;
+    lock.textContent=cabin.locked?'Unlock':'Park & lock';
+    lock.setAttribute('aria-pressed',String(cabin.locked));
+    lock.classList.toggle('green',cabin.locked);
+  };
+  document.getElementById('ambientSlot').onchange=e=>{ cabin.slot=Number(e.target.value); };
+  document.querySelectorAll('[data-glass]').forEach(el=>{
+    const key=el.dataset.glass, index=['fl','fr','rl','rr'].indexOf(key);
+    el.oninput=()=>{
+      const value=Number(el.value)/100;
+      el.parentElement.querySelector('output').textContent=el.value+'%';
+      if(index>=0) cabin.windows[index]=value;
+      else {
+        cabin[key]=value;
+        if(value && key!=='brightness'){
+          const other=document.getElementById(key==='slide'?'glass-tilt':'glass-slide');
+          if(Number(other.value)){ other.value=0; other.oninput(); }
+        }
+      }
+    };
+  });
+  document.getElementById('parkView').onclick=()=>{ park(); STATE.car.azimuth=null; STATE.car.body=null; };
+  document.querySelectorAll('[data-panel]').forEach(button=>{
+    const name=button.dataset.panel;
+    button.onclick=()=>{
+      STATE.car.panels[name]=!STATE.car.panels[name];
+      button.classList.toggle('green',STATE.car.panels[name]);
+      button.setAttribute('aria-pressed',String(STATE.car.panels[name]));
+    };
+  });
+  document.getElementById('closePanels').onclick=()=>{
+    document.querySelectorAll('[data-panel]').forEach(b=>{if(STATE.car.panels[b.dataset.panel]) b.click();});
+  };
+  document.getElementById('orbitAngle').oninput=e=>{
+    if(STATE.car.gear!=='P'||STATE.car.speed!==0) park();
+    STATE.car.azimuth=Number(e.target.value);
+  };
+  document.getElementById('resumeOrbit').onclick=()=>{
+    if(STATE.car.gear!=='P'||STATE.car.speed!==0) park();
+    if(STATE.car.body && STATE.car.azimuth!=null) STATE.car.body.start=performance.now()-STATE.car.azimuth/.015;
+    STATE.car.azimuth=null;
+  };
+  bindS('sSteer', v => { STATE.car.steer = v; syncSteering(); });
+  document.getElementById('selFog').addEventListener('change', e => {
+    STATE.car.fog = e.target.value === 'auto' ? null : Number(e.target.value);
+  });
+  document.getElementById('selHeadlights').addEventListener('change', e => { STATE.headlights = e.target.value; });
+  document.getElementById('selIndicator').addEventListener('change', e => { STATE.turn = e.target.value; });
+  document.getElementById('selWipers').addEventListener('change', e => { STATE.wipers = Number(e.target.value); });
+  document.getElementById('selBrake').addEventListener('change', e => {
+    STATE.car.brake = e.target.value === 'auto' ? null : e.target.value === 'on';
+  });
+  const time = document.getElementById('sceneTime');
+  time.addEventListener('input', () => { STATE.sceneTime = time.value; });
+  document.getElementById('liveTime').addEventListener('click', () => { STATE.sceneTime = time.value = ''; });
+  bindS('sGx', v => { STATE.car.gx = v / 100; syncSteering(); document.getElementById('vGx').textContent = (v/100).toFixed(2) + ' G'; });
+  bindS('sGy', v => { STATE.car.gy = v / 100; document.getElementById('vGy').textContent = (v/100).toFixed(2) + ' G'; });
+
+  document.getElementById('selGear').addEventListener('change', e => {
+    manual();
+    const val = e.target.value;
+    if (val === 'P' && activeTheme().features.style === 'alpine-gt') park();
+    else if (val.length === 2) { STATE.car.prog = val[0]; STATE.car.gear = val[1]; }
+    else { STATE.car.prog = ''; STATE.car.gear = val; }
+    refreshIdrive();
+  });
+  document.getElementById('selMode').addEventListener('change', e => { STATE.car.mode = e.target.value; refreshIdrive(); });
+  document.getElementById('selCam').addEventListener('change', e => { STATE.cameraOverride = e.target.value; refreshIdrive(); });
+
+  document.getElementById('btnAutoDrive').addEventListener('click', () => {
+    STATE.autoDrive = !STATE.autoDrive;
+    const b = document.getElementById('btnAutoDrive');
+    b.textContent = 'Auto-Drive: ' + (STATE.autoDrive ? 'ON' : 'OFF');
+    b.classList.toggle('green', STATE.autoDrive);
+    refreshIdrive();
+  });
+  document.getElementById('btnBcStalk').addEventListener('click', pressBcStalk);
+  document.getElementById('btnUnits').addEventListener('click', () => {
+    STATE.units = STATE.units === 'mph' ? 'kmh' : 'mph';
+    document.getElementById('btnUnits').textContent = 'Units: ' + STATE.units.toUpperCase();
+    document.getElementById('sSpeed').max = STATE.units === 'kmh' ? 300 : 200;
+    refreshIdrive();
+  });
+  document.getElementById('btnScreenshot').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = activeTheme().id + '_3d.png';
+    a.href = document.getElementById('clusterCanvas').toDataURL('image/png');
+    a.click();
+  });
+  window.addEventListener('keydown', e => {
+    if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+    if (e.key === 'b' || e.key === 'B') pressBcStalk();
+  });
+
+  // Direct click interaction on the 1600x520 iDrive screen!
+  document.getElementById('idriveCanvas').addEventListener('click', e => {
+    const cv = e.target;
+    const rect = cv.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (1600 / rect.width);
+    const y = (e.clientY - rect.top) * (520 / rect.height);
+    for (let i = 0; i < STATE.idriveHits.length; i++) {
+      const h = STATE.idriveHits[i];
+      if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) {
+        appAction(h.action, h.payload);
+        break;
+      }
+    }
+  });
+}
+
+(async function boot() {
+  const qs = new URLSearchParams(location.search);
+  ASSETS = await fetch('/api/assets').then(r => r.json());
+  STATE.installedThemes = ASSETS.bundledThemes.map(t => Object.assign({}, t, { _bundled: true, _source: 'bundled' }));
+  initWebGL();
+  wireControls();
+  await reloadLocalRepo();
+  if (qs.has('theme')) STATE.activeThemeId = qs.get('theme');
+  if (qs.get('auto') === '0') { STATE.autoDrive = false; }
+  if (qs.get('monitor') === '1') setMonitor(true);
+  if (qs.get('units') === 'kmh') STATE.units = 'kmh';
+  if (qs.has('bc')) STATE.bcIdx = Number(qs.get('bc')) & 3;
+  if (['left','right','both','off'].includes(qs.get('turn'))) STATE.turn = qs.get('turn');
+  if (['0','1','2','3'].includes(qs.get('wipers'))) STATE.wipers = Number(qs.get('wipers'));
+  if (['auto','off','low','high'].includes(qs.get('headlights'))) STATE.headlights = qs.get('headlights');
+  if (['0','0.35','0.7','1'].includes(qs.get('fog'))) {
+    STATE.car.fog=Number(qs.get('fog'));
+    document.getElementById('selFog').value=qs.get('fog');
+  }
+  document.getElementById('selHeadlights').value = STATE.headlights;
+  document.getElementById('selIndicator').value = STATE.turn;
+  document.getElementById('selWipers').value = STATE.wipers;
+  if (qs.has('steer')) STATE.car.steer = Math.max(-120, Math.min(120, Number(qs.get('steer')) || 0));
+  if (/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(qs.get('time'))) STATE.sceneTime = qs.get('time');
+  document.getElementById('sceneTime').value = STATE.sceneTime;
+  if (['0','1'].includes(qs.get('brake'))) {
+    STATE.car.brake = qs.get('brake') === '1';
+    document.getElementById('selBrake').value = STATE.car.brake ? 'on' : 'off';
+  }
+  if (qs.has('metres')) STATE.car.sceneryMetres = Number(qs.get('metres'));
+  if (qs.has('speed')) STATE.car.speed = Number(qs.get('speed'));
+  if (qs.has('rpm')) STATE.car.rpm = Number(qs.get('rpm'));
+  if (qs.has('fuel')) STATE.car.fuel = Number(qs.get('fuel'));
+  if (qs.has('oil')) STATE.car.oil = Number(qs.get('oil'));
+  if (qs.has('gx')) STATE.car.gx = Number(qs.get('gx'));
+  if (qs.has('gy')) STATE.car.gy = Number(qs.get('gy'));
+  if (qs.has('gear')) STATE.car.gear = qs.get('gear');
+  if(qs.get('gear')==='P'){
+    STATE.autoDrive=false;
+    if(!qs.has('speed')) STATE.car.speed=0;
+    if(!qs.has('rpm')) STATE.car.rpm=760;
+    Object.assign(STATE.car,{prog:'',torque:0,boost:0});
+    document.getElementById('selGear').value='P';
+  }
+  if(qs.has('view')){
+    STATE.car.azimuth=Math.min(360,Math.max(0,Number(qs.get('view'))||0));
+    document.getElementById('orbitAngle').value=STATE.car.azimuth;
+  }
+  const glass=(qs.get('windows')||'').split(',');
+  document.querySelectorAll('[data-glass]').forEach((el,i)=>{
+    const v=i<4?glass[i]:qs.get(el.dataset.glass==='slide'?'roof':el.dataset.glass);
+    if(v && Number.isFinite(Number(v))) {el.value=v; el.oninput();}
+  });
+  if(qs.has('ambient')){
+    const el=document.getElementById('ambientSlot');
+    const index=Number(qs.get('ambient'));
+    if(Number.isInteger(index) && index>=0 && index<el.options.length){el.value=index;el.onchange({target:el});}
+  }
+  if(qs.get('locked')==='1')document.getElementById('foldLock').click();
+  const open=(qs.get('open')||'').split(',');
+  document.querySelectorAll('[data-panel]').forEach(b=>{
+    if(open.includes('all')||open.includes(b.dataset.panel))b.click();
+  });
+  if (qs.has('prog')) STATE.car.prog = qs.get('prog');
+  if (qs.has('mode')) STATE.car.mode = qs.get('mode');
+  if (qs.has('rangeKm')) STATE.car.rangeKm = Number(qs.get('rangeKm'));
+  if (qs.has('extC')) STATE.car.extC = Number(qs.get('extC'));
+  if (qs.get('flashOn') === '1') STATE.forceFlashOn = true;
+  if (qs.get('canvasOnly') === '1') {
+    STATE.singleCapture = true;
+    document.body.style.padding = '0';
+    document.body.style.margin = '0';
+    document.body.style.background = '#000';
+    document.querySelector('header').style.display = 'none';
+    document.querySelector('.grid').style.display = 'none';
+    document.getElementById('clusterTag').style.display = 'none';
+    const w = document.querySelector('.cluster-wrap');
+    w.style.border = 'none'; w.style.borderRadius = '0'; w.style.margin = '0'; w.style.boxShadow = 'none';
+  }
+  document.getElementById('selMode').value = STATE.car.mode;
+  document.getElementById('btnAutoDrive').textContent = 'Auto-Drive: ' + (STATE.autoDrive ? 'ON' : 'OFF');
+  document.getElementById('btnAutoDrive').classList.toggle('green', STATE.autoDrive);
+  document.getElementById('btnUnits').textContent = 'Units: ' + STATE.units.toUpperCase();
+  document.getElementById('sSpeed').max = STATE.units === 'kmh' ? 300 : 200;
+  syncSlidersFromCar();
+  syncEditor();
+  if (!STATE.singleCapture) {
+    refreshIdrive();
+    setInterval(refreshIdrive, 900);
+  }
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+{
+  "id": "cluster_3d",
+  "title": "Cluster 3D",
+  "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using a single cluster-render cr.mesh() layer, community GitHub theme repos, and live BC stalk button widget cycling.",
+  "version": "0.12.1",
+  "requires": {
+    "cluster-render": "0.8.19",
+    "mgu-deploy": "0.8.27"
+  },
+  "vendor": "Custom",
+  "license": "GPL-3.0-or-later",
+  "loggingId": "CL3D",
+  "iconGlyph": "3D",
+  "autostart": true,
+  "mguInternet": true,
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Cluster 3D",
+      "buttons": [
+        ["BTN_SHOW", "Show / Hide"],
+        ["BTN_TAB", "Switch Tab"],
+        ["BTN_THEME", "Next Theme"],
+        ["BTN_BC", "Next BC View"],
+        ["BTN_SETTINGS", "Settings"]
+      ]
+    }
+  ],
+  "signals": {
+    "de.bmw.body.DoorsWindowsRoofMirrors": {
+      "_optional": "Alpine GT panel contacts, locks, mirrors and roof",
+      "ExteriorMirrors": "s",
+      "PositionSHD": "s",
+      "CentralLockingSystemAndPanelStatus": "s",
+      "CentralLockingSystemAndPanelStatus2": "s"
+    },
+    "de.bmw.body.doorsandwindows.WindowsRoofMaster": {
+      "_optional": "Four window regulator positions",
+      "statusWindowsRoofMasterDRD": "s",
+      "statusWindowsRoofMasterDVDR": "s",
+      "statusWindowsRoofMasterPSD": "s",
+      "statusWindowsRoofMasterPSDR": "s"
+    },
+    "de.bmw.body.doorsandwindows.SunProtectionRoofWindows": {
+      "_optional": "Panoramic roof slide and tilt",
+      "statusPositionPanoramicRoof": "rs"
+    },
+    "de.bmw.infotainment.vehicle.A4A": {
+      "_optional": "Window and sunroof position fallback",
+      "statusA4AWindowRegulatorDRD": "rs",
+      "statusA4AWindowRegulatorPSD": "rs",
+      "statusA4AWindowRegulatorDRDR": "rs",
+      "statusA4AWindowRegulatorPSDR": "rs",
+      "statusSunroof2": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "Interior lighting hue and color selection",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.body.interiorillumination.AmbientLight": {
+      "_optional": "Interior lighting profile, power and brightness",
+      "ambientLightActive": "rs",
+      "brightnessAmbientLight": "rs",
+      "brightnessAmbientContourLine": "rs",
+      "currentInteriorLightProfile": "rs"
+    },
+    "de.bmw.chassis.SteeringAngle": {
+      "_optional": "Alpine GT steering wheel angle",
+      "ActualSteeringAngleDriver": "s",
+      "actualSteeringAngleDriverNoCRC": "s"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "statusLongitudinalAccelerationMassCenter": "rs",
+      "statusLateralAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs",
+      "statusZVStatus": "rs",
+      "statusLightStatus": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusActualValueTorque2": "rs",
+      "statusSwitchDriveDynamicSport2": "rs",
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusDSCSwitchHMI": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "safe KOMBI startup/shutdown hold guard",
+      "VehicleCondition": "s"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "_optional": "D/S/M gearbox program",
+      "dataDisplayGearbox": "s"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "outside ambient temperature",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "fuel level, range, odometer, avg consumption, Check Control pop-ups",
+      "statusRangeTankStatus": "rs",
+      "statusBordcomputerAverage": "rs",
+      "statusMenuCCMessage": "rs"
+    },
+    "de.bmw.body.Wiper": {
+      "_optional": "Alpine GT blade movement and rain intensity",
+      "rainSensorWiperSpeed": "s",
+      "wiper": "s"
+    },
+    "de.bmw.body.Light": {
+      "_optional": "BC button, indicators, brake lamp and headlight status",
+      "LampExterior2": "s",
+      "LowBeam": "s",
+      "StatusFunctionsIndicators": "s",
+      "StatusFunctionsIndicators2": "s",
+      "LampExterior": "s",
+      "IndicatorSteeringColumnComplete": "s",
+      "IndicatorSteeringColumn": "s"
+    }
+  },
+  "settings": [
+    {
+      "key": "show",
+      "label": "Show on the cluster",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        ["off", "Off (safe default)"],
+        ["on", "On (turn My Cluster off first)"]
+      ]
+    },
+    {
+      "key": "themeId",
+      "label": "Active 3D theme",
+      "type": "choice",
+      "default": "bmw-hyperion-3d",
+      "options": [
+        ["alpine-gt-3d", "Alpine GT 3D (Chronograph + Alpine Pass)"],
+        ["bmw-hyperion-3d", "BMW Monolith Hyperion 3D (Panoramic + 3D BMW Car)"],
+        ["bmw-vision-3d", "BMW Vision Neue-M 3D (Adaptive Eco/Comfort/Sport)"],
+        ["m5-heritage-3d", "M5 Heritage 3D (F90 Classic + Cyber)"],
+        ["m5-cyber-motorsport-3d", "M5 Cyber Motorsport 3D (Floating + Ribs)"],
+        ["m5-track-redline-3d", "M5 Track Redline 3D (G-Reticle + Curving)"],
+        ["cyber-crimson-3d", "Cyber Crimson 3D (Round OLED Red)"],
+        ["m-motorsport-3d", "M Motorsport 3D"],
+        ["cyber-cyan-3d", "Cyber Cyan 3D"],
+        ["corsa-red-3d", "Corsa Red 3D"],
+        ["gt-emerald-3d", "GT Emerald 3D"]
+      ]
+    },
+    {
+      "key": "performanceMonitor",
+      "label": "Performance monitor",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        ["off", "Off (default)"],
+        ["on", "On (iDrive Performance tab)"]
+      ]
+    },
+    {
+      "key": "cameraPreset",
+      "label": "3D camera override",
+      "type": "choice",
+      "default": "theme",
+      "options": [
+        ["theme", "Follow active theme (recommended)"],
+        ["cockpit", "Cockpit 3D (15° tilted pods)"],
+        ["dynamic", "Dynamic 3D (banks with G-force)"],
+        ["low", "Deep 3D (22° tilted pods)"],
+        ["flat", "Classic Flat"]
+      ]
+    },
+    {
+      "key": "onlineRepos",
+      "label": "Automatic theme checks",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        ["on", "On (auto-check while parked)"],
+        ["off", "Off (manual refresh only)"]
+      ]
+    },
+    {
+      "key": "bcAction",
+      "label": "BC stalk button action",
+      "type": "choice",
+      "default": "page",
+      "options": [
+        ["page", "Cycle center widget (Road / Vitals / Trip / G-Force)"],
+        ["camera", "Cycle 3D camera angle"],
+        ["palette", "Cycle installed 3D theme"],
+        ["off", "Disabled"]
+      ]
+    },
+    {
+      "key": "bcBit",
+      "label": "BC stalk trigger bit",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        ["auto", "Auto (any rising non-baseline bit)"],
+        ["0", "Bit 0 (0x01)"],
+        ["1", "Bit 1 (0x02)"],
+        ["2", "Bit 2 (0x04)"],
+        ["3", "Bit 3 (0x08)"],
+        ["4", "Bit 4 (0x10)"],
+        ["5", "Bit 5 (0x20)"],
+        ["6", "Bit 6 (0x40)"],
+        ["7", "Bit 7 (0x80)"]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Speed & distance units",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        ["auto", "Follow car (default mph)"],
+        ["mph", "MPH / Miles"],
+        ["kmh", "KM/H / Kilometers"]
+      ]
+    },
+    {
+      "key": "bottomStrip",
+      "label": "Bottom strip",
+      "type": "choice",
+      "default": "car",
+      "options": [
+        ["car", "Car's own bottom strip (y=646, safest)"],
+        ["full", "Full 720px height"]
+      ]
+    },
+    {
+      "key": "fuelTank",
+      "label": "Fuel tank capacity (litres)",
+      "type": "choice",
+      "default": "68",
+      "options": [
+        ["59", "59 L"],
+        ["68", "68 L (G12 / G30 / F90 default)"],
+        ["78", "78 L"],
+        ["83", "83 L"]
+      ]
+    },
+    {
+      "key": "timeZone",
+      "label": "Clock time zone",
+      "type": "choice",
+      "default": "car",
+      "options": [
+        ["car", "Car's own clock"],
+        ["America/New_York", "US Eastern"],
+        ["America/Chicago", "US Central"],
+        ["America/Denver", "US Mountain"],
+        ["America/Los_Angeles", "US Pacific"],
+        ["Europe/London", "Europe / London"],
+        ["Europe/Berlin", "Europe / Berlin"],
+        ["UTC", "UTC"]
+      ]
+    },
+    {
+      "key": "demo",
+      "label": "Demo mode",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        ["auto", "Auto (demo only off-car)"],
+        ["on", "Always demo"],
+        ["off", "Live car only"]
+      ]
+    }
+  ]
+}

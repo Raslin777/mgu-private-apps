@@ -1,0 +1,396 @@
+'use strict';
+/**
+ * vehicle.js - Read-only BMW SOME/IP vehicle signal + BC stalk button listener for Cluster 3D.
+ *
+ * Uses the kit's Car(ctx, groups, extra) constructor (one proxy per interface, automatic demo
+ * fallback when off-car, and BMW's exact scalings) plus `de.bmw.body.Light` for live BC stalk
+ * button cycling!
+ *
+ * Strictly read-only: NEVER writes anything to vehicle CAN/SOME/IP.
+ * Strictly Node 8.16.2 compatible.
+ */
+const {
+  SignalStore,
+  indicatorsOf,
+  brakeLampOf,
+  lowBeamOf,
+  dippedBeamOf,
+  highBeamOf,
+  vehicleBeamsOf,
+  wiperMovingOf,
+  wiperLevelOf,
+  driveModeOf,
+  boostOf,
+  GEAR_TEXT,
+  carUnitsOf,
+  averageConsumptionOf,
+  dscModeOf,
+} = require('./signals');
+const { parseTank } = require('./fuel');
+
+const BC_DEBOUNCE_MS = 260;
+
+/**
+ * VehicleCondition hold guard (same proven safety logic as My Cluster & Redline):
+ * 'drop' when car is off (<=5) or shutting down (12); 'wait' while waking up (8) or unknown.
+ */
+function holdFor(d) {
+  if (!d || d.demo) return null;
+  if (d.conditionKnown === false) return 'wait';
+  const c = d.condition;
+  if (typeof c !== 'number') return null;
+  if (c <= 5 || c === 12) return 'drop';
+  if (c === 8) return 'wait';
+  return null;
+}
+
+/**
+ * Tracks operationColumnStalks byte transitions and invokes onPress(bit, byteVal) when
+ * the BC button bit rises from baseline (0 -> 1).
+ * bitFilter: 'auto' (any rising non-baseline bit) or '0'..'7' (specific bit index).
+ */
+class BcStalkTracker {
+  constructor(opts) {
+    const o = opts || {};
+    this.bitFilter = o.bitFilter || (() => 'auto');
+    this.onPress = o.onPress || (() => {});
+    this.now = o.now || (() => Date.now());
+    this.baseline = null;
+    this.lastByte = null;
+    this.lastPressedBit = -1;
+    this.pressCount = 0;
+    this.lastPressAt = 0;
+    this.changedBits = 0;
+  }
+
+  feed(rawByte) {
+    if (typeof rawByte !== 'number' || !isFinite(rawByte)) return false;
+    const b = rawByte & 0xff;
+    if (this.baseline === null) {
+      this.baseline = b;
+      this.lastByte = b;
+      return false;
+    }
+    const prev = this.lastByte;
+    this.lastByte = b;
+    if (b === prev) return false;
+
+    const diff = (b ^ prev) & 0xff;
+    this.changedBits |= diff;
+    const activeNow = (b ^ this.baseline) & 0xff;
+    const activePrev = (prev ^ this.baseline) & 0xff;
+    const rising = activeNow & (~activePrev & 0xff);
+    if (!rising) return false;
+
+    const filter = String(this.bitFilter() || 'auto');
+    let hitBit = -1;
+    if (filter !== 'auto') {
+      const idx = Number(filter);
+      if (idx >= 0 && idx <= 7 && rising & (1 << idx)) hitBit = idx;
+    } else {
+      for (let i = 0; i < 8; i++) {
+        if (rising & (1 << i)) {
+          hitBit = i;
+          break;
+        }
+      }
+    }
+    if (hitBit < 0) return false;
+
+    const ts = this.now();
+    if (ts - this.lastPressAt < BC_DEBOUNCE_MS) return false;
+    this.lastPressAt = ts;
+    this.lastPressedBit = hitBit;
+    this.pressCount++;
+    this.onPress(hitBit, b);
+    return true;
+  }
+
+  status() {
+    return {
+      baseline: this.baseline,
+      lastByte: this.lastByte,
+      changedBits: this.changedBits,
+      lastPressedBit: this.lastPressedBit,
+      pressCount: this.pressCount,
+    };
+  }
+}
+
+function startVehicle(ctx, opts) {
+  const o = opts || {};
+  const Car = o.Car || require('./kit/car').Car;
+  const store = new SignalStore();
+  const log = ctx.log || console;
+
+  const bc = new BcStalkTracker({
+    bitFilter: o.bcBitFilter || (() => 'auto'),
+    onPress: (bit, byteVal) => {
+      log.info('Cluster 3D: BC stalk press (bit ' + bit + ', byte 0x' + byteVal.toString(16) + ')');
+      if (o.onBcPress) o.onBcPress(bit, byteVal);
+    },
+  });
+
+  let tank = null;
+  let carUnits = null;
+  let peakG = 0;
+
+  // Both variants carry the same signed wheel angle. Screen right is positive.
+  function steering(v) {
+    const raw = v && v.actualValueSteeringAngleDriver;
+    if (!Number.isInteger(raw) || raw < -32768 || raw >= 65535) return;
+    const degrees = -(raw >= 32768 ? raw - 65536 : raw) * 0.04395;
+    if (Math.abs(degrees) <= 900) store.set('chassis.steering.degrees', degrees, Date.now());
+  }
+
+  // Direction status comes from the lighting controller. Stalk bits remain
+  // dedicated to the BC button and never drive the display's blinkers.
+  function indicators(v) {
+    store.set('light.indicators', indicatorsOf(v), Date.now());
+  }
+
+  function setBeam(key, value) {
+    if (value == null) store.invalidate(key);
+    else store.set(key, value, Date.now());
+  }
+
+  // Both BMW panel wrappers use the same six contacts. Keep partial
+  // notifications independent. Never infer panel position from a lock.
+  const contacts = [
+    ['statusDoorSwitchDRD', 'fl', 'FAT_IST'],
+    ['statusDoorSwitchPSD', 'fr', 'BEIFAHRERTUER_IST'],
+    ['statusDoorSwitchDRDR', 'rl', 'FATH_IST'],
+    ['statusDoorSwitchPSDR', 'rr', 'BFTH_IST'],
+    ['statusContactBootLid', 'trunk', 'HK_IST'],
+    ['statusContactBonnet', 'hood', 'MOTORHAUBE'],
+  ];
+  function panels(v) {
+    if (!v) return;
+    const t = Date.now();
+    contacts.forEach(([field, key, prefix]) => {
+      const x = v[field];
+      if (x === 1 || x === prefix + '_OFFEN') store.set('panel.' + key, true, t);
+      if (x === 0 || x === prefix + '_GESCHLOSSEN') store.set('panel.' + key, false, t);
+    });
+  }
+  const extra = {
+    'de.bmw.body.DoorsWindowsRoofMirrors': {
+      CentralLockingSystemAndPanelStatus: panels,
+      CentralLockingSystemAndPanelStatus2: panels,
+    },
+    'de.bmw.infotainment.vehicle.Vehicle2': {
+      statusLightStatus: (v) => {
+        const beams = vehicleBeamsOf(v);
+        setBeam('light.vehicle.low', beams && beams.low);
+        setBeam('light.vehicle.high', beams && beams.high);
+      },
+    },
+    'de.bmw.chassis.SteeringAngle': {
+      ActualSteeringAngleDriver: steering,
+      actualSteeringAngleDriverNoCRC: steering,
+    },
+    'de.bmw.infotainment.drivingexcitement.FES': {
+      statusFESVehicleDynamicSwitchHMI: (v) => {
+        const m = driveModeOf(v);
+        if (m) store.set('vehicle.drive_mode', m, Date.now());
+      },
+      statusSwitchDriveDynamicSport2: (v) => {
+        const b = boostOf(v);
+        if (b !== null) store.set('engine.boost', b, Date.now());
+      },
+      statusDSCSwitchHMI: (v) => {
+        const dsc = dscModeOf(v);
+        if (dsc) store.set('vehicle.dsc', dsc, Date.now());
+      },
+    },
+    'de.bmw.infotainment.misc.MDrive': {
+      dataDisplayGearbox: (v) => {
+        if (!v) return;
+        const p = v.displayGearboxProgram || v.statusGearboxProgram || '';
+        if (p) {
+          const s = String(p).toUpperCase();
+          const prog = s.indexOf('M') >= 0 ? 'M' : s.indexOf('S') >= 0 ? 'S' : 'D';
+          store.set('transmission.program', prog, Date.now());
+        }
+      },
+    },
+    'de.bmw.infrastructure.EnvironmentalInformation': {
+      ExteriorTemperature: (v) => {
+        if (!v) return;
+        const raw = v.exteriorTemperature !== undefined ? v.exteriorTemperature : v.value;
+        if (typeof raw === 'number' && isFinite(raw) && raw > -60 && raw < 90) {
+          store.set('environment.outside.temp', raw, Date.now());
+        }
+      },
+    },
+    'de.bmw.infotainment.KombiIF': {
+      statusRangeTankStatus: (v) => {
+        const parsed = parseTank(v);
+        if (!parsed) return;
+        const t = Date.now();
+        tank = parsed;
+        if (parsed.litres !== null) {
+          const cap = Number((ctx.settings && ctx.settings.get('fuelTank')) || 68) || 68;
+          store.set('fuel.volume', parsed.litres, t);
+          store.set('fuel.level', Math.max(0, Math.min(100, (parsed.litres / cap) * 100)), t);
+        }
+        if (parsed.rangeKm !== null) store.set('vehicle.range', parsed.rangeKm, t);
+        if (parsed.odometerKm !== null) store.set('vehicle.odometer', parsed.odometerKm, t);
+        if (parsed.reserve !== null) store.set('fuel.low', parsed.reserve, t);
+      },
+      statusBordcomputerAverage: (v) => {
+        const avg = averageConsumptionOf(v);
+        if (avg !== null) store.set('fuel.avg_consumption', avg, Date.now());
+        const cu = carUnitsOf(v);
+        if (cu) carUnits = cu;
+      },
+      statusMenuCCMessage: (v) => {
+        if (o.onCheckControl) o.onCheckControl(v);
+      },
+    },
+    'de.bmw.body.Wiper': {
+      rainSensorWiperSpeed: (v) => store.set('wiper.level', wiperLevelOf(v), Date.now()),
+      wiper: (v) => {
+        if (wiperMovingOf(v) === true) store.set('wiper.sweep', true, Date.now());
+      },
+    },
+    'de.bmw.body.Light': {
+      LampExterior2: (v) => {
+        setBeam('light.dipped.left', dippedBeamOf(v));
+        setBeam('light.dipped.right', dippedBeamOf(v, true));
+        setBeam('light.main', highBeamOf(v));
+      },
+      LowBeam: (v) => setBeam('light.switch.low', lowBeamOf(v)),
+      StatusFunctionsIndicators: indicators,
+      StatusFunctionsIndicators2: indicators,
+      LampExterior: (v) => store.set('light.brake', brakeLampOf(v), Date.now()),
+      IndicatorSteeringColumnComplete: (v) => {
+        if (v && v.operationColumnStalks !== undefined) bc.feed(v.operationColumnStalks);
+      },
+      IndicatorSteeringColumn: (v) => {
+        if (v && v.operationColumnStalks !== undefined) bc.feed(v.operationColumnStalks);
+      },
+    },
+  };
+
+  // Direction fields may report only changes. Clear cached states on
+  // provider loss so an interrupted stream cannot leave hazards flashing.
+  const byProvider = {
+    'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
+    'de.bmw.body.Light': [
+      'light.indicators',
+      'light.brake',
+      'light.dipped.left',
+      'light.dipped.right',
+      'light.main',
+      'light.switch.low',
+    ],
+    'de.bmw.body.Wiper': ['wiper.level', 'wiper.sweep'],
+    'de.bmw.infotainment.vehicle.Vehicle2': ['light.vehicle.low', 'light.vehicle.high'],
+  };
+  require('./cabin_signals').addCabinSignals(store, extra, byProvider);
+  const car = new Car(ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
+  if (car.setRedline) car.setRedline(o.redline || 7000);
+
+  car.onSample((d, t) => {
+    if (!d) return;
+    if (typeof d.rpm === 'number' && isFinite(d.rpm)) store.set('engine.rpm', d.rpm, t);
+    if (typeof d.speed === 'number' && isFinite(d.speed)) store.set('vehicle.speed', d.speed, t);
+    if (typeof d.oil === 'number' && isFinite(d.oil)) store.set('engine.oil.temp', d.oil, t);
+    if (typeof d.coolant === 'number' && isFinite(d.coolant)) store.set('engine.coolant.temp', d.coolant, t);
+    if (typeof d.torque === 'number' && isFinite(d.torque)) store.set('engine.torque', d.torque, t);
+    if (typeof d.gLat === 'number' && isFinite(d.gLat)) store.set('chassis.g.lateral', d.gLat, t);
+    if (typeof d.gLong === 'number' && isFinite(d.gLong)) store.set('chassis.g.longitudinal', d.gLong, t);
+    if (typeof d.gLat === 'number' && typeof d.gLong === 'number') {
+      const mag = Math.sqrt(d.gLat * d.gLat + d.gLong * d.gLong);
+      if (mag > peakG && mag < 3.0) peakG = mag;
+      store.set('chassis.g.peak', peakG, t);
+    }
+
+    // Gear text from Car's stage + gear
+    if (d.stage === 'P' || d.stage === 'R' || d.stage === 'N') {
+      store.set('transmission.gear', d.stage, t);
+    } else if (typeof d.gear === 'number') {
+      if (d.gear === -1) store.set('transmission.gear', 'R', t);
+      else if (d.gear === 0) store.set('transmission.gear', d.stage || 'N', t);
+      else if (d.gear >= 1 && d.gear <= 10) store.set('transmission.gear', String(d.gear), t);
+    }
+
+    if (d.demo) {
+      if (!store.get('vehicle.drive_mode')) store.set('vehicle.drive_mode', 'SPORT_PLUS', t);
+      store.set('fuel.level', 74, t);
+      store.set('vehicle.range', 432, t);
+      store.set('vehicle.odometer', 34826, t);
+      store.set('fuel.avg_consumption', 10.4, t);
+      store.set('environment.outside.temp', 19.5, t);
+      store.set('engine.boost', Math.max(-0.4, ((d.rpm || 0) - 1800) / 4200), t);
+      store.set('transmission.program', 'S', t);
+    }
+  });
+
+  const connected = {};
+  const restamp = setInterval(() => {
+    const d = car.data();
+    for (const sub of car.subs || []) {
+      if (
+        sub.iface === 'de.bmw.infrastructure.VehicleInformation' ||
+        sub.iface === 'de.bmw.infotainment.vehicle.Vehicle2'
+      ) {
+        // The kit retains the previous selector and speed while reconnecting.
+        const name = sub.iface === 'de.bmw.infrastructure.VehicleInformation' ? 'gear' : 'speed';
+        store.set('provider.' + name, !!sub.available, Date.now());
+      }
+      const keys = byProvider[sub.iface];
+      if (!keys) continue;
+      if (connected[sub.iface] && !sub.available) keys.forEach((key) => store.invalidate(key));
+      connected[sub.iface] = sub.available;
+    }
+    // Re-stamp slow KombiIF values every second while live.
+    if (!d || d.demo || !tank) return;
+    const t = Date.now();
+    if (tank.litres !== null) {
+      const cap = Number((ctx.settings && ctx.settings.get('fuelTank')) || 68) || 68;
+      store.set('fuel.level', Math.max(0, Math.min(100, (tank.litres / cap) * 100)), t);
+    }
+    if (tank.rangeKm !== null) store.set('vehicle.range', tank.rangeKm, t);
+    if (tank.odometerKm !== null) store.set('vehicle.odometer', tank.odometerKm, t);
+  }, 1000);
+
+  const live = () =>
+    !!(car.data() && car.data().demo) ||
+    (car.subs && car.subs.some((s) => s.available)) ||
+    (car.lastCar > 0 && Date.now() - car.lastCar < 3000);
+
+  const hold = () => holdFor(car.data());
+
+  const status = () => ({
+    demo: !!(car.data() && car.data().demo),
+    bc: bc.status(),
+    providers: (car.subs || [])
+      .map((s) => s.iface.split('.').pop() + (s.available ? ' ok' : s.error ? ' err' : ' -'))
+      .join(', '),
+    values: store.snapshot(),
+  });
+
+  const stop = () => {
+    clearInterval(restamp);
+    if (car.subs) return Promise.all(car.subs.map((s) => s.shutdown()));
+    return Promise.resolve();
+  };
+
+  return {
+    store: store,
+    car: car,
+    bc: bc,
+    live: live,
+    hold: hold,
+    status: status,
+    carUnits: () => carUnits,
+    resetPeakG: () => {
+      peakG = 0;
+    },
+    stop: stop,
+  };
+}
+
+module.exports = { startVehicle, holdFor, BcStalkTracker, GEAR_TEXT };

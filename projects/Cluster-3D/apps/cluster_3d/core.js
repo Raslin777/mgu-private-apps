@@ -1,0 +1,206 @@
+'use strict';
+/**
+ * core.js - Background service controller for Cluster 3D v0.2.0.
+ *
+ * Manages:
+ *  - Dynamic 3D ThemeStore (bundled + downloaded repo themes)
+ *  - Community GitHub RepoManager (official repo + user-added owner/repo sources)
+ *  - Live 3D Cluster3DEngine over cluster-render cr.mesh()
+ *  - Live read-only BMW SOME/IP signals + BC stalk button cycling
+ */
+const { ClusterRender } = require('./cluster_render_client');
+const { Cluster3DEngine, CAMERAS, BC_PAGES } = require('./engine_3d');
+const { startVehicle } = require('./vehicle');
+const { ThemeStore } = require('./themes');
+const { RepoManager } = require('./repos');
+const checkControl = require('./check_control');
+const tz = require('./tz');
+
+const APP_ID = 'cluster_3d';
+const CAMERA_KEYS = ['theme'].concat(Object.keys(CAMERAS));
+
+function makeCore(ctx, deps) {
+  const d = deps || {};
+  const settings = ctx.settings;
+  const log = ctx.log || console;
+  const version = (ctx.spec && ctx.spec.version) || '0.2.0';
+  const dataDir = ctx.dataDir || process.cwd();
+  log.info('Cluster 3D ' + version + ' starting');
+
+  let stopAll = false;
+  if (ctx.onPanic) {
+    ctx.onPanic((on) => { stopAll = !!on; });
+  }
+
+  let bcPage = 0;
+  const listeners = [];
+  const notify = (what) => {
+    listeners.forEach((fn) => {
+      try { fn(what); } catch (e) { log.warn('Cluster 3D listener: ' + String(e)); }
+    });
+  };
+
+  const themeStore = new ThemeStore(dataDir, log);
+  const repos = new RepoManager({
+    dataDir: dataDir,
+    themeStore: themeStore,
+    log: log,
+    get: d.get,
+    readLease: d.readLease,
+    onChange: (what) => notify(what),
+  });
+
+  const activeThemeId = () => settings.get('themeId') || 'cyber-crimson-3d';
+  const activeTheme = () => themeStore.get(activeThemeId());
+
+  const ccWindow = new checkControl.CheckControlWindow();
+
+  const cycleBcPage = () => {
+    bcPage = (bcPage + 1) % BC_PAGES.length;
+    notify('bc');
+  };
+
+  const cycleCamera = () => {
+    const cur = settings.get('cameraPreset') || 'theme';
+    const idx = CAMERA_KEYS.indexOf(cur);
+    const next = CAMERA_KEYS[(idx < 0 ? 0 : idx + 1) % CAMERA_KEYS.length];
+    settings.set('cameraPreset', next);
+    notify('camera');
+  };
+
+  const cycleTheme = () => {
+    const list = themeStore.list();
+    if (!list.length) return;
+    const cur = activeThemeId();
+    const idx = list.findIndex((t) => t.id === cur);
+    const next = list[(idx < 0 ? 0 : idx + 1) % list.length];
+    settings.set('themeId', next.id);
+    notify('themes');
+  };
+
+  const selectTheme = (id) => {
+    settings.set('themeId', id);
+    notify('themes');
+  };
+
+  const handleBcButton = () => {
+    const action = settings.get('bcAction') || 'page';
+    if (action === 'page') cycleBcPage();
+    else if (action === 'camera') cycleCamera();
+    else if (action === 'palette') cycleTheme();
+  };
+
+  const vehicle = (d.startVehicle || startVehicle)(ctx, {
+    bcBitFilter: () => settings.get('bcBit') || 'auto',
+    onBcPress: handleBcButton,
+    onCheckControl: (v) => ccWindow.feed(v, Date.now()),
+  });
+
+  const moving = () => {
+    const v = vehicle.store.number('vehicle.speed');
+    return typeof v === 'number' && isFinite(v) && v > 3;
+  };
+
+  const carOffset = d.carOffset || (() => {
+    try { return require('./kit/carclock').offset(); } catch (e) { return null; }
+  });
+
+  const utcOffsetMinutes = () => {
+    const zone = settings.get('timeZone') || 'car';
+    const fixed = Number(settings.get('utcOffset')) || 0;
+    if (zone === 'car') {
+      const car = carOffset();
+      return typeof car === 'number' && isFinite(car) ? car : fixed;
+    }
+    return tz.offsetMinutes(zone, Date.now(), fixed);
+  };
+
+  const client = d.client || new ClusterRender(APP_ID);
+  const engine = new Cluster3DEngine({
+    client: client,
+    log: log,
+    target: 'panel',
+    signals: vehicle.store,
+    enabled: () => !stopAll && settings.get('show') === 'on',
+    live: () => vehicle.live(),
+    hold: () => vehicle.hold(),
+    themeProvider: activeTheme,
+    cameraKey: () => settings.get('cameraPreset') || 'theme',
+    units: () => {
+      const u = settings.get('units') || 'auto';
+      if (u === 'mph' || u === 'kmh') return u;
+      const cu = vehicle.carUnits();
+      return cu && cu.speed === 'kmh' ? 'kmh' : 'mph';
+    },
+    bottomStrip: () => settings.get('bottomStrip') || 'car',
+    bcPageIndex: () => bcPage,
+    utcOffsetMinutes: utcOffsetMinutes,
+    ccWindow: ccWindow,
+    settleMs: d.settleMs,
+    now: d.now,
+  });
+
+  // The car can start moving before the uplink is ready. Wait for a stop
+  // and allow two retries for a late connection. Never auto-install themes.
+  let stopped = false;
+  let refreshTimer;
+  function scheduleCheck(delay, attempt) {
+    clearTimeout(refreshTimer);
+    if (stopped || settings.get('onlineRepos') === 'off') return;
+    refreshTimer = setTimeout(() => {
+      if (moving() || repos.busy) return scheduleCheck(15000, attempt);
+      if (repos.listRepos()[0].state === 'ok') return;
+      repos.refreshAll().then(() => {
+        if (attempt < 2 && repos.listRepos()[0].state === 'error') {
+          scheduleCheck(attempt === 0 ? 30000 : 90000, attempt + 1);
+        }
+      });
+    }, delay);
+  }
+
+  engine.setPerformanceMonitor(settings.get('performanceMonitor') === 'on');
+  settings.onChange((key, value) => {
+    if (key === 'onlineRepos') scheduleCheck(0, 0);
+    if (key !== 'performanceMonitor') return;
+    engine.setPerformanceMonitor(value === 'on');
+    notify(key);
+  });
+  engine.start();
+
+  scheduleCheck(4000, 0);
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(refreshTimer);
+    engine.stop();
+    vehicle.stop();
+  };
+  if (ctx.app && ctx.app.on) ctx.app.on('shutdown', stop);
+  process.once('exit', stop);
+
+  return {
+    version: version,
+    vehicle: vehicle,
+    engine: engine,
+    themeStore: themeStore,
+    repos: repos,
+    moving: moving,
+    showing: () => settings.get('show') === 'on',
+    activeTheme: activeTheme,
+    toggleShow: () => {
+      const next = settings.get('show') === 'on' ? 'off' : 'on';
+      if (next === 'on') engine.releaseHold();
+      settings.set('show', next);
+      notify('show');
+    },
+    cycleBcPage: cycleBcPage,
+    cycleCamera: cycleCamera,
+    cycleTheme: cycleTheme,
+    selectTheme: selectTheme,
+    bcPageIndex: () => bcPage,
+    onChange: (fn) => listeners.push(fn),
+    stop: stop,
+  };
+}
+
+module.exports = { makeCore, APP_ID };

@@ -1,0 +1,16 @@
+# Notices & Third-Party Licenses
+
+Cluster 3D (`cluster_3d`) is distributed as a whole under GPL-3.0-or-later
+(`LICENSES/GPL-3.0.txt`), as declared by the app manifest. The MIT notice
+for Raslin777's original code remains in `LICENSE`. Third-party components
+retain their respective notices and licenses.
+
+- **iDrive 7 App Kit** (`kit/`): MIT License (`LICENSES/MIT-app-kit.txt`).
+- **cluster-render client** (`cluster_render_client.js`): Mozilla Public License 2.0 (Copyright (C) 2026 Robert Nisipeanu, `LICENSES/MPL-2.0.txt`).
+- **idv7lol runtime helpers** (`text.js`, `signals.js`, `fuel.js`, `check_control.js`, `tz.js`, `font_sans.js`, `font_sans.wad`): GNU General Public License v3.0 or later (Copyright (C) 2026 idv7lol contributors).
+- **Barlow Font** (`font_sans.wad` glyphs): SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Barlow.txt`).
+- **idv7lol network helpers** (`net.js`, `certs.js`): GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
+
+Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).
+
+No BMW proprietary SDK (`oap-sdk`) is included in this package.

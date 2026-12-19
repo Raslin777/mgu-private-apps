@@ -19,6 +19,7 @@ What we learned about the car's firmware along the way is written up under
 | Better Lighting | 0.1.1 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/better-lighting-v0.1.1) |
 | Button Tester | 0.1.0 | Shows live which steering wheel buttons, stalk positions (turn signals, BC, high beam), dash preset buttons 1-8, centre stack keys, iDrive controller moves and switches (Auto Start/Stop, DSC, driving mode) reach the head unit, with an event log and the state of each service. Read-only: it only listens. | [Guide and source](projects/Button-Tester/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/button-tester-v0.1.0) |
 | Camera Cluster | 0.1.1 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/camera-cluster-v0.1.1) |
+| Cluster 3D | 0.12.1 | 3D instrument cluster with 11 included themes, Alpine GT 750i, optional iDrive performance monitor and automatic [theme catalog](https://github.com/Raslin777/Cluster-3D-Themes) checks. Display off by default. Tested locally only. | [Guide and source](projects/Cluster-3D/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.12.1) |
 | DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
 | External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
 | HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
@@ -46,7 +47,7 @@ are as they were. No package without the tables has run on a car.
 
 Camera Cluster also needs **Cluster renderer 0.5.3 or newer**. HUD Blindspot
 needs **Cluster renderer 0.6.7 or newer**. My Cluster needs **Cluster renderer
-0.8.7 or newer**. Install that separate dependency
+0.8.7 or newer**. Cluster 3D needs **Cluster renderer 0.8.19 or newer**. Install that separate dependency
 from the upstream [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps) Store source.
 
 ## Install through MGU Store
@@ -138,6 +139,7 @@ app's About text or the file you took is enough.
   files list them: among others the MIT app kit by cauliflowermossgrape,
   which the apps here are built with, and Robert Nisipeanu's cluster
   renderer client (MPL-2.0).
+- Cluster 3D includes GPL-3.0-or-later components. See its [notices](projects/Cluster-3D/NOTICE.md).
 - My Cluster is different: it is a changed copy of idv7lol's car app and is
   under the GPL-3.0-or-later as a whole. A project that takes code from it has
   to be under that licence too, and keep the notices in its `NOTICE` file.
