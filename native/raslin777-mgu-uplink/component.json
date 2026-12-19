@@ -1,0 +1,16 @@
+{
+  "id":"raslin777-mgu-uplink","kind":"tool","version":"0.2.0",
+  "title":"Raslin777 Wi-Fi Uplink",
+  "description":"Read-only BSSID feed for Signal Watch, alongside the Store internet uplink.",
+  "optional":true,"uninstallable":true,"mguHmi":["ID7"],
+  "requires":{"mgu-uplink":"0.7.0"},
+  "build":["node","build.cjs"],
+  "files":[
+    {"path":"raslin777-mgu-uplink","from":"build/raslin777-mgu-uplink","mode":"0755"},
+    {"path":"LICENSE","from":"LICENSE","mode":"0644"},
+    {"path":"NOTICE.md","from":"NOTICE.md","mode":"0644"}
+  ],
+  "units":[{"name":"raslin777-mgu-uplink.service","from":"raslin777-mgu-uplink.service"}],
+  "enable":[{"unit":"raslin777-mgu-uplink.service","target":"multi-user.target"}],
+  "restart":["raslin777-mgu-uplink.service"]
+}

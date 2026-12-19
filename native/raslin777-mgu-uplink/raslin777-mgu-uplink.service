@@ -1,0 +1,23 @@
+[Unit]
+Description=Signal Watch local Wi-Fi status reader
+After=mgu-uplink.service
+RequiresMountsFor=/var/opt
+
+[Service]
+ExecStart=/var/opt/raslin777-mgu-uplink/current/raslin777-mgu-uplink
+Restart=on-failure
+RestartSec=10
+Group=tm_oap_app
+RuntimeDirectory=raslin777-mgu-uplink
+RuntimeDirectoryMode=0750
+UMask=0007
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateTmp=true
+MemoryLimit=40M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+{
+  "id": "signal_watch",
+  "title": "Signal Watch",
+  "description": "Wi-Fi signal trends and visual alerts for names and custom OUI prefixes. BSSID features use Raslin777 Wi-Fi Uplink.",
+  "vendor": "Raslin777",
+  "version": "0.3.0",
+  "loggingId": "SGWT",
+  "iconGlyph": "SW",
+  "autostart": false,
+  "signals": {},
+  "screens": [
+    {"name": "MAIN", "kind": "canvas", "title": "Signal Watch", "buttons": [
+      ["NEXT", "Next"], ["PREV", "Previous"], ["WATCH", "Watch OUI"],
+      ["PAUSE", "Pause"], ["OUIS", "OUI list"], ["BTN_SETTINGS", "Settings"]
+    ]}
+  ],
+  "settings": [
+    {"key":"watchBy","label":"Default watch action","type":"choice","default":"oui",
+     "options":[["oui","OUI when available"],["name","Network name when available"]]},
+    {"key": "refresh", "label": "Read Wi-Fi status every", "type": "choice", "default": "5",
+     "options": [["3","3 seconds"],["5","5 seconds"],["10","10 seconds"],["15","15 seconds"],["30","30 seconds"]]},
+    {"key": "threshold", "label": "Name and OUI alerts", "type": "choice", "default": "-65",
+     "options": [["-110","When listed"],["-75","At -75 dBm or stronger"],["-65","At -65 dBm or stronger"],["-55","At -55 dBm or stronger"],["off","Mute alerts"]]},
+    {"key": "privacy", "label": "Network privacy", "type": "choice", "default": "show",
+     "options": [["show","Show names and addresses"],["hide","Mask names and addresses"]]}
+  ]
+}

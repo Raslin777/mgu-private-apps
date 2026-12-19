@@ -13,6 +13,7 @@ What we learned about the car's firmware along the way is written up under
 
 | App | Published version | What it does | Source and setup | Download |
 |---|---|---|---|---|
+| Signal Watch | 0.3.0 | Wi-Fi dashboard with signal history and on-screen OUI alerts. Install Raslin777 Wi-Fi Uplink for BSSIDs, including hidden networks the radio reports. Hardware testing pending. | [Guide and source](projects/Signal-Watch/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/signal-watch-v0.3.0) |
 | Adaptive Check | 0.1.0 | Shows what the Adaptive driving mode is doing and why: works out its state by the car's own rules, 50 times a second, lists which rule voted, and shows the chassis setting the suspension unit was really given beside it. Read-only: it listens, and asks five control units for values. **Not car-tested.** | [Guide and source](projects/Adaptive-Check/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/adaptive-check-v0.1.0) |
 | AI Terminal | 0.3.0 | Ask Claude/OpenAI, create files and run approved commands; QR phone setup and chat. | [Guide](docs/AI_TERMINAL.md) · [Source](apps/mgu_ai_terminal) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ai-terminal-v0.3.0) |
 | AWD Diagnostic | 0.1.0 | Read AWD status and run the temporary PAD diagnostic for the G12 750i xDrive. | [Procedure](#awd-diagnostic) · [Source](apps/awd_diag) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/awd-diag-v0.1.0) |
@@ -42,6 +43,7 @@ are as they were. No package without the tables has run on a car.
 
 | Tool | Version | Used by | Source and setup | Download |
 |---|---|---|---|---|
+| Raslin777 Wi-Fi Uplink | 0.2.0 | Read-only BSSID feed for Signal Watch. Keep the built-in MGU Store uplink installed. | [Guide and source](native/raslin777-mgu-uplink/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/signal-watch-v0.3.0) |
 | AI Terminal root helper | 0.1.1 | Optional helper for approved root commands in AI Terminal. | [Guide](docs/AI_TERMINAL.md) · [Source](native/mgu-ai-root) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ai-terminal-v0.3.0) |
 | Camera Cluster feed | 0.1.0 | Required camera-stream feed for Camera Cluster. | [Guide](projects/Camera-Cluster/README.md) · [Source](projects/Camera-Cluster/native/camera-cluster-feed) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/custom-apps-2026-11-14) |
 
