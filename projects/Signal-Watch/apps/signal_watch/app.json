@@ -3,7 +3,7 @@
   "title": "Signal Watch",
   "description": "Wi-Fi signal trends and visual alerts for names and custom OUI prefixes. BSSID features use Raslin777 Wi-Fi Uplink.",
   "vendor": "Raslin777",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "loggingId": "SGWT",
   "iconGlyph": "SW",
   "autostart": false,
@@ -11,7 +11,7 @@
   "screens": [
     {"name": "MAIN", "kind": "canvas", "title": "Signal Watch", "buttons": [
       ["NEXT", "Next"], ["PREV", "Previous"], ["WATCH", "Watch OUI"],
-      ["PAUSE", "Pause"], ["OUIS", "OUI list"], ["BTN_SETTINGS", "Settings"]
+      ["PAUSE", "Pause"], ["OUIS", "OUI list"], ["FILTERS", "Hide / show"], ["BTN_SETTINGS", "Settings"]
     ]}
   ],
   "settings": [
@@ -22,6 +22,6 @@
     {"key": "threshold", "label": "Name and OUI alerts", "type": "choice", "default": "-65",
      "options": [["-110","When listed"],["-75","At -75 dBm or stronger"],["-65","At -65 dBm or stronger"],["-55","At -55 dBm or stronger"],["off","Mute alerts"]]},
     {"key": "privacy", "label": "Network privacy", "type": "choice", "default": "show",
-     "options": [["show","Show names and addresses"],["hide","Mask names and addresses"]]}
+     "options": [["show","Show names and addresses"],["names","Mask SSIDs only"],["addresses","Mask BSSIDs only"],["hide","Mask names and addresses"]]}
   ]
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,7 +15,7 @@ func TestFeed(t *testing.T) {
 	own := func() ([]point, error) { return rows, nil }
 	never := func() ([]point, error) { t.Fatal("unexpected radio read"); return nil, nil }
 	result := snapshot(data, never, own)
-	if !result.Available || len(result.Points) != 3 || result.Points[0].SSID != "Other" || result.Points[1] != (point{"Desk WiFi", "00:11:22:AA:BB:FF", -49}) {
+	if !result.Available || len(result.Points) != 3 || result.Points[0].SSID != "Other" || result.Points[1] != (point{"Desk WiFi", "00:11:22:AA:BB:FF", -49, nil}) {
 		t.Fatal(result)
 	}
 	a, b := net.Pipe()
@@ -51,12 +52,23 @@ func TestDBus(t *testing.T) {
 	if !ok || p.BSSID != "00:11:22:aa:bb:cc" || p.Signal != -55 || p.SSID != "Office" {
 		t.Fatal(p)
 	}
+	if p.Age != nil {
+		t.Fatal("invented an age")
+	}
+	for _, age := range []uint32{0, 1, 120} {
+		props["Age"] = dbusVariant{"u", age}
+		p, ok := decodeBSS(props)
+		data, _ := json.Marshal(p)
+		if !ok || p.Age == nil || *p.Age != age || !strings.Contains(string(data), fmt.Sprintf(`"age":%d`, age)) {
+			t.Fatal(string(data))
+		}
+	}
 	delete(props, "BSSID")
 	if _, ok := decodeBSS(props); ok {
 		t.Fatal("missing address")
 	}
 	for _, addr := range []string{"", "xx", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00", "00:11:22:33:44:55:66:77"} {
-		if len(filter([]point{{"Office", addr, -60}})) > 0 {
+		if len(filter([]point{{"Office", addr, -60, nil}})) > 0 {
 			t.Fatal(addr)
 		}
 	}
@@ -75,7 +87,7 @@ func TestNoStoreNames(t *testing.T) {
 			"00:11:22:ff:00:03\t2437\t-33\t[ESS]\tUnlisted\n"), nil
 	}
 	got := snapshot(data, nil, cache)
-	if !got.Available || len(got.Points) != 3 || got.Points[0].SSID != "Unlisted" || got.Points[2] != (point{"", "00:11:22:FF:00:02", -65}) {
+	if !got.Available || len(got.Points) != 3 || got.Points[0].SSID != "Unlisted" || got.Points[2] != (point{"", "00:11:22:FF:00:02", -65, nil}) {
 		t.Fatal(got)
 	}
 	s.WiFi.Backend = "car-supplicant"
@@ -98,10 +110,30 @@ func TestWeakReadings(t *testing.T) {
 		"00:11:22:ff:00:03\t2412\t0\t[ESS]\tMissing\n" +
 		"00:11:22:ff:00:04\t2412\tbad\t[ESS]\tInvalid\n")
 	for i := 0; i < 512; i++ {
-		rows = append(rows, point{"Nearby", fmt.Sprintf("02:11:22:33:%02x:%02x", i/256, i%256), -62})
+		rows = append(rows, point{"Nearby", fmt.Sprintf("02:11:22:33:%02x:%02x", i/256, i%256), -62, nil})
 	}
 	got := filter(rows)
 	if len(got) != 514 || got[512].Signal != -111 || got[513].Signal != -127 || got[513].SSID != "" {
 		t.Fatal("missing weak cache rows", len(got))
+	}
+}
+
+func TestAddressOnly(t *testing.T) {
+	rows := parseRows("02:11:22:33:44:01\t2412\t-72\t[ESS]\r\n" +
+		"02:11:22:33:44:02\t2412\t-80\n" +
+		"02:11:22:33:44:03\n" +
+		"02:11:22:33:44:02\n" +
+		"02:11:22:33:44:04\t2412\t\t[ESS]\t\r\n")
+	p, ok := decodeBSS(map[string]any{"BSSID": dbusVariant{"ay", []byte{2, 17, 34, 51, 68, 5}}})
+	if !ok {
+		t.Fatal("missing D-Bus address")
+	}
+	got := filter(append(rows, p))
+	if len(got) != 5 || got[0].Signal != -72 || got[1].Signal != -80 || got[4].BSSID != "02:11:22:33:44:05" {
+		t.Fatal(got)
+	}
+	data, _ := json.Marshal(got[4])
+	if string(data) != `{"ssid":"","bssid":"02:11:22:33:44:05"}` {
+		t.Fatal(string(data))
 	}
 }

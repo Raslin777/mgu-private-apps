@@ -18,9 +18,10 @@ const (
 )
 
 type point struct {
-	SSID   string `json:"ssid"`
-	BSSID  string `json:"bssid"`
-	Signal int    `json:"signal"`
+	SSID   string  `json:"ssid"`
+	BSSID  string  `json:"bssid"`
+	Signal int     `json:"signal,omitempty"` // zero means no reading
+	Age    *uint32 `json:"age,omitempty"`    // seconds since the radio saw this BSS, when reported
 }
 
 type state struct {
@@ -40,12 +41,12 @@ func filter(rows []point) []point {
 	for _, p := range rows {
 		// A suppressed name may be absent, empty or completely zero-padded.
 		// Never invent a name or ask the radio to reveal one.
-		if strings.Trim(p.SSID, "\x00") == "" {
+		if strings.Trim(p.SSID, "\x00 \t\r\n") == "" {
 			p.SSID = ""
 		}
 		// The Store summary can omit weaker networks. Use every negative
 		// reading in the radio cache, even when the SSID is absent there.
-		if p.Signal >= 0 {
+		if p.Signal > 0 || (p.Signal == 0 && p.SSID != "") {
 			continue
 		}
 		mac, err := net.ParseMAC(p.BSSID)
@@ -53,7 +54,7 @@ func filter(rows []point) []point {
 			continue
 		}
 		p.BSSID = strings.ToUpper(mac.String())
-		if old, ok := strongest[p.BSSID]; !ok || p.Signal > old.Signal {
+		if old, ok := strongest[p.BSSID]; !ok || (p.Signal < 0 && (old.Signal == 0 || p.Signal > old.Signal)) {
 			strongest[p.BSSID] = p
 		}
 	}
@@ -65,6 +66,9 @@ func filter(rows []point) []point {
 		if out[i].Signal == out[j].Signal {
 			return out[i].BSSID < out[j].BSSID
 		}
+		if out[i].Signal == 0 || out[j].Signal == 0 {
+			return out[j].Signal == 0
+		}
 		return out[i].Signal > out[j].Signal
 	})
 	return out
@@ -73,13 +77,24 @@ func filter(rows []point) []point {
 func parseRows(text string) []point {
 	var rows []point
 	for _, line := range strings.Split(text, "\n") {
-		f := strings.SplitN(line, "\t", 5)
-		if len(f) != 5 {
+		f := strings.SplitN(strings.TrimSuffix(line, "\r"), "\t", 5)
+		if len(f) == 1 {
+			// Some cached rows contain just the address. Validate it in filter.
+			if len(f[0]) == 17 {
+				rows = append(rows, point{BSSID: f[0]})
+			}
 			continue
 		}
+		if len(f) < 3 {
+			continue
+		}
+		var name string
+		if len(f) == 5 {
+			name = unescape(f[4])
+		}
 		sig, err := strconv.Atoi(f[2])
-		if err == nil {
-			rows = append(rows, point{unescape(f[4]), f[0], sig})
+		if err == nil || f[2] == "" {
+			rows = append(rows, point{SSID: name, BSSID: f[0], Signal: sig})
 		}
 	}
 	return rows
@@ -111,8 +126,12 @@ func cachedWPA() ([]point, error) {
 func decodeBSS(m map[string]any) (point, bool) {
 	name, _ := prop[[]byte](m, "SSID")
 	addr, _ := prop[[]byte](m, "BSSID")
-	sig, ok := prop[int16](m, "Signal")
-	return point{string(name), net.HardwareAddr(addr).String(), int(sig)}, ok && len(addr) == 6
+	sig, _ := prop[int16](m, "Signal")
+	p := point{SSID: string(name), BSSID: net.HardwareAddr(addr).String(), Signal: int(sig)}
+	if age, ok := prop[uint32](m, "Age"); ok {
+		p.Age = &age
+	}
+	return p, len(addr) == 6
 }
 
 func cachedCar() ([]point, error) {

@@ -2,25 +2,42 @@
 
 const mgu = require('./kit/mgu');
 const { readStatus, Watch } = require('./watch');
-const { draw, drawRules } = require('./view');
+const { draw, drawRules, drawFilters } = require('./view');
+const { Filters } = require('./filters');
 const { Rules } = require('./oui');
 
 mgu.run({
     async start(ctx) {
-        const watch = new Watch();
+        const filters = new Filters(ctx.dataDir);
+        const watch = new Watch(filters);
         const rules = new Rules(ctx.dataDir);
         const ui = ctx.ui;
-        const keys = ['NEXT','PREV','WATCH','PAUSE','OUIS'];
+        const keys = ['NEXT','PREV','WATCH','PAUSE','OUIS','FILTERS'];
         let lastLabels = [];
-        let due = 0, lastDraw = 0, generation = 0;
+        let lastReport = '', reportedAt = 0;
+        function report(model, now) {
+            if (!ctx.log || !ctx.log.info) return;
+            // Log aggregate state only. A successful poll does not imply a scan.
+            const summary = 'Wi-Fi ' + model.mode + ' poll=' + model.interval + 's feed=' + model.feed +
+                ' rows=' + (model.rows.length-model.recent) + ' hidden=' + model.hidden +
+                ' old=' + model.rows.filter(r=>r.stale).length + ' recent=' + model.recent;
+            if (summary !== lastReport || now < reportedAt || now-reportedAt >= 60000) {
+                ctx.log.info(summary + ' sameListSeconds=' + model.listSeconds);
+                lastReport = summary;
+                reportedAt = now;
+            }
+        }
+        let due = 0, lastDraw = 0, generation = 0, redrawFirst = false;
         function config() {
             const threshold = ctx.settings.get('threshold');
             const interval = Number(ctx.settings.get('refresh'));
+            const privacy = ctx.settings.get('privacy');
             return {
                 prefixes: rules.list,
                 interval: [3, 5, 10, 15, 30].indexOf(interval) >= 0 ? interval : 5,
                 threshold: threshold === 'off' ? null : Number(threshold) || -65,
-                mask: ctx.settings.get('privacy') === 'hide'
+                maskNames: privacy === 'hide' || privacy === 'names',
+                maskAddresses: privacy === 'hide' || privacy === 'addresses'
             };
         }
 
@@ -30,6 +47,13 @@ mgu.run({
         }
         const loop = ctx.loop('MAIN', 3, async () => {
             const now = Date.now();
+            if (filters.page) {
+                if (lastDraw) return;
+                const cv = ctx.canvas(1600,520);
+                drawFilters(cv,filters,config(),press);
+                lastDraw = now;
+                return ui.image('MAIN_GFX',cv);
+            }
             if (rules.page) {
                 if (lastDraw) return;
                 const cv = ctx.canvas(1600,520);
@@ -38,16 +62,21 @@ mgu.run({
                 return ui.image('MAIN_GFX',cv);
             }
             if (now < lastDraw || due > now + 30000) due = 0;
-            if (!watch.paused && now >= due) {
+            if (redrawFirst && watch.rows.length) {
+                redrawFirst = false;
+            } else if (!watch.paused && now >= due) {
+                redrawFirst = false;
                 const token = generation;
                 const result = await readStatus();
                 if (generation !== token || !ui.isVisible('MAIN')) return;
-                watch.update(result, now);
+                watch.update(result, Date.now());
                 updateLabels();
-                due = now + config().interval * 1000;
+                due = Date.now() + config().interval * 1000;
             } else if (lastDraw && now >= lastDraw && (watch.paused || now - lastDraw < 1000)) return;
             const cv = ctx.canvas(1600, 520);
-            draw(cv, watch.model(now, config()), id => {
+            const model = watch.model(Date.now(), config());
+            report(model, Date.now());
+            draw(cv, model, id => {
                 const row = watch.rows.find(r => watch.history.get(r.key).id === id);
                 if (row) { watch.selected = row.key; updateLabels(); invalidate(); }
             });
@@ -64,16 +93,23 @@ mgu.run({
             invalidate();
         }
         function press(key) {
-            if (rules.page || key === 'OUIS') {
+            if (filters.page || key === 'FILTERS') {
+                if (rules.page) return;
+                if (!filters.page) filters.open(watch.selection());
+                else if (filters.press(key)) watch.applyFilters();
+                generation++;
+                redrawFirst = true;
+                invalidate();
+            } else if (rules.page || key === 'OUIS') {
                 if (!rules.page) {
                     const row = watch.selection();
-                    rules.open(row && row.prefix ? [row] : [],config().mask);
+                    rules.open(row && row.prefix ? [row] : [],config().maskAddresses);
                 } else rules.press(key);
                 refresh();
             } else if (key === 'PAUSE') { watch.paused = !watch.paused; refresh(); }
             else if (key === 'WATCH' && selectedPrefix()) {
                 const prefix = selectedPrefix();
-                rules.open([watch.selection()],config().mask);
+                rules.open([watch.selection()],config().maskAddresses);
                 if (rules.list.indexOf(prefix) >= 0) {
                     rules.remove = prefix;
                     rules.page = 'confirm';
@@ -91,11 +127,15 @@ mgu.run({
             const prefix = selectedPrefix();
             const action = prefix ? (rules.list.indexOf(prefix) >= 0 ? 'Remove OUI' : 'Watch OUI') :
                 watch.watched ? 'Clear name' : watch.selection() ? 'Watch name' : '';
-            const labels = {
+            const count = filters.page ? filters.options.length + filters.list.length : 0;
+            const labels = filters.page ? [count>1?'Next':'',count>1?'Previous':'',
+                count && !filters.error ? (filters.index<filters.options.length?'Hide':'Restore') : '',
+                '','','Dashboard'] : {
                 list: ['Next','Previous','Select','', 'Dashboard'],
                 edit: ['Next digit','Previous','Save','Digit +','Cancel'],
                 confirm: ['','','Remove','','Cancel']
-            }[rules.page] || ['Next','Previous',action,watch.paused ? 'Resume' : 'Pause','OUI list'];
+            }[rules.page] || ['Next','Previous',action,watch.paused ? 'Resume' : 'Pause','OUI list',
+                filters.list.length ? 'Hide / show ('+filters.list.length+')' : 'Hide / show'];
             keys.forEach((id,i) => {
                 if (labels[i] === lastLabels[i]) return;
                 if (ui.text) ui.text(id,labels[i] || '-');
@@ -104,8 +144,29 @@ mgu.run({
             lastLabels = labels;
         }
         keys.forEach(id => ui.onClick(id, () => press(id)));
-        ui.onVisible(name => { if (name === 'MAIN') refresh(); });
-        ctx.settings.onChange(() => { rules.masked = config().mask; updateLabels(); refresh(); });
+        function redrawSettings() {
+            // Apply preferences to the displayed snapshot, even during a slow feed
+            // read. A settings event is not a new network snapshot.
+            generation++;
+            redrawFirst = true;
+            rules.masked = config().maskAddresses;
+            updateLabels();
+            invalidate();
+        }
+        ui.onVisible((name,visible) => {
+            if (name === 'MAIN' && !visible) generation++;
+            if ((name === 'MAIN' && visible) || (name === 'SETTINGS' && !visible)) {
+                due = 0;
+                redrawSettings();
+            }
+        });
+        if (ui.onFocus) ui.onFocus((name,focused) => {
+            if (name === 'MAIN' && focused) redrawSettings();
+        });
+        ctx.settings.onChange(key => {
+            if (key === 'refresh') due = Math.min(due, Date.now()+config().interval*1000);
+            redrawSettings();
+        });
         if (ctx.onLayout) ctx.onLayout(invalidate);
     }
 });

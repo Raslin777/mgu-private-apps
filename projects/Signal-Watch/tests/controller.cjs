@@ -15,8 +15,9 @@ module.exports = async function test(js, Recorder) {
     const modules = {
         './kit/mgu': {run: obj => { app = obj; }},
         './oui': require(path.join(js,'oui')),
+        './filters': require(path.join(js,'filters')),
         './watch': {...api, readStatus: async () => { reads++; return result; }},
-        './view': {drawRules: require(path.join(js,'view')).drawRules,draw(cv, model, select) {
+        './view': {drawFilters: require(path.join(js,'view')).drawFilters,drawRules: require(path.join(js,'view')).drawRules,draw(cv, model, select) {
             status = model;
             require(path.join(js,'view')).draw(cv,model,select);
         }}
@@ -24,7 +25,9 @@ module.exports = async function test(js, Recorder) {
     vm.runInNewContext(fs.readFileSync(path.join(js,'app.js'),'utf8'),{
         require: name => modules[name], Date: {now: () => time}
     });
+    const reports=[];
     await app.start({
+        log:{info:msg=>reports.push(msg)},
         loop: (id, fps, cb) => { tick = cb; return {kick() {}}; },
         canvas: (w,h) => new Recorder(w,h),
         settings: {get: k => config[k], onChange: cb => { change = cb; }},
@@ -72,6 +75,9 @@ module.exports = async function test(js, Recorder) {
     visible = true;
     onVisible('MAIN',true);
     await tick();
+    assert.equal(reads,3);
+    assert.equal(status.rows.length,2);
+    await tick();
     assert.equal(reads,4);
     controls.OUIS();
     await tick();
@@ -95,6 +101,8 @@ module.exports = async function test(js, Recorder) {
     result=hidden('');
     change();
     await tick();
+    time+=3000;
+    await tick();
     frame.targets[0].run();
     await tick();
     assert.equal(status.rules,1);
@@ -110,7 +118,7 @@ module.exports = async function test(js, Recorder) {
     controls.OUIS();
     controls.OUIS();
     result=hidden('Named');
-    change();
+    time+=3000;
     await tick();
     assert.equal(labels.WATCH,'Remove OUI');
     config.watchBy='name';
@@ -118,13 +126,13 @@ module.exports = async function test(js, Recorder) {
     await tick();
     assert.equal(labels.WATCH,'Watch name');
     result=hidden('');
-    change();
+    time+=3000;
     await tick();
     assert.equal(labels.WATCH,'Remove OUI');
     result=hidden('');
     result.rows[0].db=-127;
     config.threshold='-65';
-    change();
+    time+=3000;
     await tick();
     assert.equal(status.rows[0].db,-127);
     assert.equal(status.hits.length,0);
@@ -137,6 +145,75 @@ module.exports = async function test(js, Recorder) {
     await tick();
     assert.equal(status.rows[0].db,-127);
     assert.equal(status.hits.length,0);
+    const full=modules['./oui'].enrich(api.parseStatus({wifi:{enabled:true,link:'online',ssid:'Home',signal:-49}}),
+        {schema:1,available:true,points:Array.from({length:8},(_,i)=>({
+            bssid:'02:11:22:33:44:0'+i,ssid:i?'':'Home',signal:-49-i
+        }))});
+    result=full;
+    time+=3000;
+    await tick();
+    controls.PREV();
+    await tick();
+    const selected=status.rows.find(r=>r.selected).id;
+    const priorReads=reads;
+    for(const [key,value] of Object.entries({threshold:'-65',refresh:'5',watchBy:'oui',privacy:'hide'})){
+        config[key]=value;
+        change(key);
+        await tick();
+        assert.equal(reads,priorReads);
+        assert.equal(status.rows.length,8);
+        assert.equal(frame.targets.length,5);
+        assert.equal(status.rows.find(r=>r.selected).id,selected);
+    }
+    visible=false;onVisible('MAIN',false);
+    result={...full,rows:full.rows.slice(0,1)};
+    visible=true;onVisible('MAIN',true);
+    await tick();
+    assert.equal(status.rows.length,8);
+    await tick();
+    assert.equal(status.recent,7);
+    assert.equal(status.rows.length,8);
+    assert.equal(status.rows.find(r=>r.selected).id,selected);
+    result=full;
+    time+=5000;
+    await tick();
+    assert.equal(status.recent,0);
+    assert.equal(status.hidden,7);
+    assert.equal(status.rows.find(r=>r.selected).id,selected);
+    assert(reports.some(line=>line.includes('rows=8 hidden=7')));
+    assert(reports.some(line=>line.includes('One result')));
+    assert(!reports.some(line=>/Strong|Home|Named|00:11|02:11/.test(line)));
+    controls.FILTERS();
+    await tick();
+    assert.equal(frame.targets.length,1);
+    assert.equal(labels.WATCH,'Hide');
+    frame.targets[0].run();
+    await tick();
+    assert.equal(status.rows.length,7);
+    assert.equal(status.excluded,1);
+    assert.equal(labels.FILTERS,'Hide / show (1)');
+    controls.FILTERS();
+    await tick();
+    assert.equal(frame.targets.length,3);
+    controls.PREV();
+    await tick();
+    assert.equal(labels.WATCH,'Restore');
+    controls.WATCH();
+    await tick();
+    assert.equal(status.rows.length,8);
+    controls.FILTERS();
+    controls.NEXT();
+    controls.WATCH();
+    await tick();
+    assert.equal(status.rows.length,7);
+    assert.equal(status.hidden,7);
+    assert.equal(status.excluded,1);
+    controls.FILTERS();
+    controls.FILTERS();
+    await tick();
+    assert.equal(status.rows.length,7);
+    console.log('Hide, restore and cancel passed using the controller and touch targets.');
+    console.log('All four settings, visibility, single-hotspot fallback and full list recovery passed.');
     console.log('Default prefix action, hidden names and optional name preference passed.');
     console.log('App startup, touch selection, buttons, pause, interval and visibility passed.');
 };

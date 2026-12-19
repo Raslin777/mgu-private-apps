@@ -10,7 +10,17 @@ Use MGU Store with **mgu-uplink 0.7.4 or newer** recommended for iDrive 7. In th
 
 In MGU Store, add `Raslin777/mgu-private-apps` as a GitHub source, choose **Releases**, and select **Check now**. Install **Raslin777 Wi-Fi Uplink** and **Signal Watch**. Keep the built-in internet uplink installed. Without companion data, Signal Watch continues to provide network names and signal history.
 
-For weak signals, update **both** Signal Watch to 0.4.0 and Raslin777 Wi-Fi Uplink to 0.3.0. The [two-package catalog](https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.4.0/catalog.json) is also available as an alternative HTTPS source.
+For radio-reported reading ages, use Signal Watch 0.4.1 and Raslin777 Wi-Fi Uplink 0.3.1 together. Some radios omit the age. The [shared catalog](https://github.com/Raslin777/mgu-private-apps/releases/tag/catalog) lists both packages.
+
+## Hide or restore networks
+
+Select a row and open **Hide / show**. Select **BSSID** to hide that one access point, including an unnamed one. Select **SSID** to hide every access point with the same case-sensitive name. Each option appears only when the corresponding value is available. An address filter cannot match a name-only result.
+
+Hidden rows are excluded from the dashboard and alerts. The app leaves saved OUI rules and the Store's Wi-Fi connections alone. Open **Hide / show** again and choose **Restore** next to a saved filter to remove it, even if no networks are visible. If two filters match, remove both to see the row again.
+
+![Hide and restore controls with example data](filters.png)
+
+To keep rows and alerts visible while concealing identifiers, choose **Settings → Network privacy**. Mask SSIDs, BSSIDs, or both. Masking BSSIDs also masks the OUI prefix in alerts and saved rules.
 
 ## Weak signals
 
@@ -39,13 +49,17 @@ An amber alert appears on the open dashboard when a matching access point reache
 
 ## Reading the display
 
-The app reads the [Store uplink status](https://github.com/Raslin777/mgu-store/blob/main/native/mgu-uplink/README.md#statusjson) while visible. The Store summary may include only 20 names. The [companion](../../native/raslin777-mgu-uplink) reads the radio cache separately, including hidden networks and names missing from that summary. There is no fixed row limit. The radio, its cache and read timeouts still determine which readings reach the app. **Last change** also accounts for changes in BSSIDs.
+The app reads the [Store uplink status](https://github.com/Raslin777/mgu-store/blob/main/native/mgu-uplink/README.md#statusjson) while visible. The Store summary may include only 20 names. The [companion](../../native/raslin777-mgu-uplink) reads the radio cache separately, including hidden networks and names missing from that summary. There is no fixed row limit. The radio, its cache and read timeouts still determine which readings reach the app.
 
-**Last change** measures time since the app saw a change in names or signal levels. The history line holds up to 32 status readings. Repeated values can come from cached results. The feed has no radio scan timestamp. A 3-second refresh cannot guarantee a new radio scan every 3 seconds. Open Wi-Fi in the Store to request a scan if the list stays empty. On some head units wireless CarPlay shares the radio.
+**Read every** is how often Signal Watch checks existing results. **Same list for** tracks the set of addresses and name-only entries, regardless of signal changes or ordering. **Scan reported** means the Store reports scan activity. It cannot confirm a completed scan. **Recent readings** means the radio reports at least one observation under 15 seconds old. **List unchanged** appears after a minute with the same set of entries. A stationary car can see an unchanged list even after a scan.
+
+If the list stops updating, park and select **Scan** on the MGU Store Wi-Fi page. Check that Signal Watch is running and **Pause** is available. If the button says **Resume**, select it. When joined to a hotspot, the Store may stop searching automatically. Wireless CarPlay or Android Auto can also share the radio.
+
+When the radio supplies the age of a reading, the app marks it **Old reading** after 60 seconds and suppresses alerts for it. If only one joined or saved network remains, other rows are kept in memory as **Last seen** for up to five minutes without triggering alerts. A BSSID without signal strength shows **No reading** and only matches **When listed**. The history line holds up to 32 readings. The app logs status transitions, counts and timing for troubleshooting without including network names or addresses in those messages.
 
 Name watches use the exact network name. Prefix watches compare the first three bytes of a Wi-Fi BSSID. Local or randomized addresses can also match a prefix and cannot reliably identify a vendor. A match cannot identify an owner, vehicle, distance or direction. Bluetooth is outside this feed.
 
-The app does not join networks, initiate scans, control vehicle functions, upload data or save a network log. Name selection and readings are kept in memory. Prefix rules are saved locally. Masking hides names and addresses on the dashboard and saved rules in the list. Manual entry shows the digits being edited. The app kit stores preferences and may cache the latest rendered screen.
+The app does not join networks, initiate scans, control vehicle functions, upload data or save a network log. The current selection and readings stay in memory. Prefix rules and the exact identifiers you choose to hide are saved locally in the app data directory. Privacy settings control display only. Manual OUI entry shows the digits being edited. The app kit stores preferences and may cache the latest rendered screen.
 
 ## Build and test
 

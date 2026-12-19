@@ -22,22 +22,28 @@ function enrich(result, reply) {
     const points = new Map();
     for (const p of reply.points) {
         if (!p || typeof p.bssid !== 'string' || !/^([a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(p.bssid) ||
-            p.bssid === '00:00:00:00:00:00' || !validSignal(p.signal)) continue;
-        if (typeof p.ssid !== 'string' || p.ssid.length > 64) continue;
-        const name = /^\x00*$/.test(p.ssid) ? '' : p.ssid;
+            p.bssid === '00:00:00:00:00:00') continue;
+        const ssid = p.ssid == null ? '' : p.ssid;
+        if (typeof ssid !== 'string' || ssid.length > 64) continue;
+        const name = /^[\x00\s]*$/.test(ssid) ? '' : ssid;
+        const db = validSignal(p.signal) ? p.signal : null;
+        if (db === null && (name || (p.signal != null && p.signal !== 0))) continue;
         const row = byName.get(name);
         const prefix = normalize(p.bssid.slice(0,8));
         if (!prefix) continue;
         const address = p.bssid.toUpperCase();
         const previous = points.get(address);
-        if (previous && previous.db >= p.signal) continue;
-        points.set(address,{name, db:p.signal, address, prefix, saved: !!(row && row.saved)});
+        if (previous && (db === null || (previous.db !== null && previous.db >= db))) continue;
+        const age = Number.isSafeInteger(p.age) && p.age >= 0 && p.age <= 4294967295 ? p.age : null;
+        points.set(address,{name, db, address, prefix, age, saved: !!(row && row.saved)});
     }
     // The Store's joined flag identifies an SSID, not a particular radio.
     const addressed = new Set();
     for (const point of points.values()) addressed.add(point.name);
     result.rows = result.rows.filter(r => !addressed.has(r.name)).concat(Array.from(points.values()));
-    result.rows.sort((a,b) => b.db - a.db || (a.address || a.name).localeCompare(b.address || b.name));
+    result.rows.sort((a,b) => Number(a.db === null) - Number(b.db === null) ||
+        b.db - a.db || (a.address || a.name).localeCompare(b.address || b.name));
+    result.feed = true;
     return result;
 }
 
