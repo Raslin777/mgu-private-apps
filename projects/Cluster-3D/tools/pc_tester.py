@@ -21,6 +21,7 @@ import subprocess
 import sys
 import urllib.request
 import webbrowser
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / 'apps' / 'cluster_3d'
@@ -104,6 +105,7 @@ const ops = [];
 const cv = {
   clear: (c) => ops.push(['clear', c]),
   rrect: (x, y, w, h, r, c) => ops.push(['rrect', x, y, w, h, r, c]),
+  picture: (key, slot, x, y, w, h) => ops.push(['picture', key, x, y, w, h]),
   text: (s, x, y, sz, c, align, weight) => ops.push(['text', s, x, y, sz, c, align || 'left', weight || 'normal']),
 };
 const res = page.drawPage(cv, st) || { hits: [] };
@@ -335,6 +337,11 @@ def make_handler(assets_json: bytes, state_box: dict):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)
+            elif re.fullmatch(r'/api/preview/[a-zA-Z0-9_-]+-(456|960)', p):
+                file = APP_DIR / 'previews' / (p.rsplit('/', 1)[1] + '.wad')
+                if not file.is_file():
+                    return self._send(404, 'text/plain', b'Missing preview')
+                self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
             elif p == '/api/local-repo':
                 self._send_json(200, load_local_repo(state_box['local_repo']))
             else:

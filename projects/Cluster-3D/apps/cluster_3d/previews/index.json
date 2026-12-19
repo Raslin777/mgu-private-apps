@@ -1,0 +1,68 @@
+{
+  "alpine-gt-3d": {
+    "version": "2.4.0",
+    "sha256": "7460600320c8ac49d075ac4e73b6745f6289867d2e2d8c1f42cdcf5fea8ef554",
+    "previewSha256": "c0e0d83ed4b6afbf5e8449d9c16a4bbd82b2fd4eb40bc2a372b19fabca584cb4",
+    "builtin": "alpine-gt-3d"
+  },
+  "bmw-hyperion-3d": {
+    "version": "1.0.0",
+    "sha256": "67a0848fc212a5dd20b9fc85657fc2b1af5a9ab2d02bdca2f584c60884275847",
+    "previewSha256": "3ec7f4df16d543acd6eb1b0dfc1b8d86a6748037d0125df32b34dcddebf3b6f0",
+    "builtin": "bmw-hyperion-3d"
+  },
+  "bmw-vision-3d": {
+    "version": "1.0.0",
+    "sha256": "d92e1920f27504ff170db17d678f8a1b97d21754077b0902d76b396938b4eb2b",
+    "previewSha256": "e86e1685d037a54af2862ad1ea260376b1d8adadd2df7827b5a309e4b245610a",
+    "builtin": "bmw-vision-3d"
+  },
+  "m5-heritage-3d": {
+    "version": "1.0.0",
+    "sha256": "86427e8d1105a67a13485a358f105d3ede0f57417bbcebbd912fbf5f20ce5d1a",
+    "previewSha256": "b09baad3564dfe9843038d6af6da346a7c63d78edcdb940d691c0672e71e7f34",
+    "builtin": "m5-heritage-3d"
+  },
+  "m5-cyber-motorsport-3d": {
+    "version": "1.0.0",
+    "sha256": "b2b087c4cb728b0f4d9702676278148e164b7b0aee2a19e53bc9b78bba2ccc32",
+    "previewSha256": "e569a34ed6cca72dc465213bc98d4e5b45ecaa034aad47742b6e34253203c910",
+    "builtin": "m5-cyber-motorsport-3d"
+  },
+  "m5-track-redline-3d": {
+    "version": "1.0.0",
+    "sha256": "0cd9ae48335af402c320dfb3d7445f51907445ee177c816bc08122622681206f",
+    "previewSha256": "99a7d40bee0dcb775075f5faaf2d6de2195b174076d249c6a5e86f7f483d7767",
+    "builtin": "m5-track-redline-3d"
+  },
+  "cyber-crimson-3d": {
+    "version": "1.0.0",
+    "sha256": "8648b7271d262c2ec438459062627afa99e147d20a4ead2367b9453d89e2ac38",
+    "previewSha256": "577faec9076dbe0a1887e51ae3113355d7d0532c051106ef0d074c74a7d92fae",
+    "builtin": "cyber-crimson-3d"
+  },
+  "m-motorsport-3d": {
+    "version": "1.0.0",
+    "sha256": "cbc625dfef2d6b2a30733f14281e35c132c7f72e1e920a319506666e002b34fc",
+    "previewSha256": "08eee04d57f7a94f6a280b32610c114b4cc3bb30d8ba87e4b14ed55ed20fc2bf",
+    "builtin": "m-motorsport-3d-builtin"
+  },
+  "cyber-cyan-3d": {
+    "version": "1.0.0",
+    "sha256": "13e552a56fd45978c5fbc53735b3187fa4d8bf66de99a2c36531651aeee121c3",
+    "previewSha256": "c19b5bf1d65cbaf6e22a023315bc751921d33eefbaaf405f9dc90a8e6d163c6f",
+    "builtin": "cyber-cyan-3d-builtin"
+  },
+  "corsa-red-3d": {
+    "version": "1.0.0",
+    "sha256": "18c15dfe34dbf55d7f30241968dfe2efe8a20e84de758eb1a43557a8450f406e",
+    "previewSha256": "3299148f53848cc5d40767640d4a5caa70294470fd2b94d52b07f96ae8645591",
+    "builtin": "corsa-red-3d-builtin"
+  },
+  "gt-emerald-3d": {
+    "version": "1.0.0",
+    "sha256": "f82b7fd3fde50f238d999686a2cf9e7f0b8c158371352e9cd669cc0e3419d575",
+    "previewSha256": "010e87ab4013591ddd4c7025ae781d1ea8613980843af17da9ee33df1caccfc3",
+    "builtin": "gt-emerald-3d-builtin"
+  }
+}

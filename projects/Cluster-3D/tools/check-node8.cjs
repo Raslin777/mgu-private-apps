@@ -137,6 +137,41 @@ if (fs.existsSync(path.join(kit, 'record.js'))) {
   const canvas = play(recorder.words(), new Canvas(page.W, page.H));
   assert(canvas.png().length > 5000);
   console.log('MGU display recorder and software playback passed');
+  const { RenderClient } = require(path.join(kit, 'renderd'));
+  const packagedPage = require(path.join(kit, '../page'));
+  const themes = BUNDLED_THEMES.map(t => Object.assign({}, t, {_bundled:true}));
+  const state = {version:'test', tab:1, themes, engine:monitored};
+  recorder.reset();
+  const cards = packagedPage.drawPage(recorder, state);
+  assert.strictEqual(recorder.images.size, 3);
+  state.expanded = cards.hits.find(h => h.action === 'previewTheme').payload;
+  recorder.reset();
+  packagedPage.drawPage(recorder, state);
+  assert.strictEqual(recorder.images.size, 1);
+  const pixels = play(recorder.words(), new Canvas(page.W, page.H));
+  assert(pixels.png().length > 90000);
+  const original = new Uint32Array(recorder.words());
+  for (const native of [false, true]) {
+    const client = new RenderClient('cluster_3d');
+    client.native = native;
+    client.ready = true;
+    client.placement = {};
+    const packets = [];
+    client._write = packet => packets.push(packet);
+    client.frame(recorder);
+    client.frame(recorder);
+    const uploads = packets.filter(b => b.readUInt32LE(0) === (native ? 10 : 9));
+    assert.strictEqual(uploads.length, 1);
+    assert.strictEqual(uploads[0].length, 20 + 960 * 323 * 4);
+    const id = uploads[0].readUInt32LE(8);
+    const wire = packets[packets.length - 1];
+    const pos = wire.indexOf(Buffer.from(Uint32Array.from(native ? [18,0x42500000] : [18,id]).buffer));
+    assert(pos >= 8);
+    assert.strictEqual(wire.readUInt32LE(pos + (native ? 24 : 4)), id);
+    assert.strictEqual(wire.readFloatLE(pos + (native ? 12 : 20)), 960);
+    assert.deepStrictEqual(recorder.words(), original);
+  }
+  console.log('Gallery detail, software playback and both GPU picture formats passed');
 }
 
 engine.stop();

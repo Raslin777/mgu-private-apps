@@ -12,6 +12,7 @@
  * BMW iDrive touch AND the PC Tester reuse the exact same UI interaction logic!
  */
 
+const gallery = require('./theme_gallery');
 const W = 1600;
 const H = 520;
 const TABS = ['Cockpit', 'Themes', 'Repos'];
@@ -151,66 +152,81 @@ function drawCockpitTab(cv, st) {
 
 function drawThemesTab(cv, st, hits) {
   const local = st.themes || [];
-  const remote = (st.remoteThemes || []).filter((rt) => !local.some((lt) => lt.id === rt.id && !lt._bundled));
-  const items = local.map((t) => ({ kind: 'local', theme: t }))
-    .concat(remote.map((r) => ({ kind: 'remote', entry: r })));
-  const activeId = st.activeThemeId || 'm-motorsport-3d';
-
-  cv.text('INSTALLED & REPO 3D THEMES (' + items.length + ')', 36, 102, 18, C.blue, 'left', 'bold');
-  if (st.note) cv.text(st.note, W - 36, 102, 17, C.amber, 'right');
-
-  const cols = 3;
-  const cardW = 492;
-  const cardH = 164;
-  const gapX = 26;
-  const gapY = 20;
-  const page = st.themePage || 0;
-  const start = page * 6;
-  const slice = items.slice(start, start + 6);
-
-  slice.forEach((it, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const x = 36 + col * (cardW + gapX);
-    const y = 122 + row * (cardH + gapY);
-
-    if (it.kind === 'local') {
-      const t = it.theme;
-      const isActive = t.id === activeId;
-      cv.rrect(x, y, cardW, cardH, 14, isActive ? C.cardHi : C.card);
-      // Color swatch bar on left
-      cv.rrect(x + 14, y + 16, 10, cardH - 32, 5, rgbHex(t.palette.accent));
-      cv.rrect(x + 28, y + 16, 6, cardH - 32, 3, rgbHex(t.palette.accent2));
-      cv.text(t.name, x + 48, y + 40, 22, C.text, 'left', 'bold');
-      cv.text((t._bundled ? 'Built-in' : 'Repo: ' + (t._source || 'installed')) + '  |  v' + t.version, x + 48, y + 66, 15, C.sub, 'left');
-      cv.text((t.description || '').slice(0, 52), x + 48, y + 94, 15, C.sub, 'left');
-      cv.text(t.features && t.features.style === 'alpine-gt' ? 'Adaptive 3D  |  G-force' : 'Tilt ' + t.camera.podTilt + '°  |  ' + (t.camera.dynamic ? 'Dynamic 3D' : 'Fixed 3D'), x + 48, y + 118, 15, C.blue, 'left');
-
-      if (isActive) {
-        cv.rrect(x + cardW - 146, y + 114, 130, 36, 10, C.green);
-        cv.text('ACTIVE', x + cardW - 81, y + 139, 17, '#080A0F', 'center', 'bold');
-      } else {
-        btn(cv, hits, x + cardW - 146, y + 114, 130, 36, 'APPLY', C.blue, '#080A0F', 'applyTheme', t.id);
-      }
-      if (!t._bundled) {
-        btn(cv, hits, x + cardW - 252, y + 114, 96, 36, 'DEL', '#3A1D24', '#FF7B85', 'deleteTheme', t.id);
-      }
-    } else {
-      const r = it.entry;
-      cv.rrect(x, y, cardW, cardH, 14, C.card);
-      cv.rrect(x + 14, y + 16, 10, cardH - 32, 5, C.amber);
-      cv.text(r.name || r.id, x + 38, y + 40, 22, C.text, 'left', 'bold');
-      cv.text('Online: ' + r.repo + '  |  v' + (r.version || '1.0'), x + 38, y + 66, 15, C.amber, 'left');
-      cv.text((r.description || '').slice(0, 54), x + 38, y + 94, 15, C.sub, 'left');
-      btn(cv, hits, x + cardW - 156, y + 114, 140, 36, 'INSTALL', C.amber, '#080A0F', 'installRemote', r);
+  const remote = (st.remoteThemes || []).filter(r => !local.some(t => !t._bundled && t.id === r.id));
+  const online = !!st.online;
+  const items = online ? remote : local;
+  const pages = Math.max(1, Math.ceil(items.length / 3));
+  const page = Math.max(0, Math.min(pages - 1, st.themePage || 0));
+  const idOf = t => (t.repo || t._source || '') + '/' + t.id;
+  const source = t => t._bundled ? 'Built-in' : (online ? t.repo : t._source || 'Installed');
+  const color = online ? C.amber : C.blue;
+  const cut = (s, n) => s.length > n ? s.slice(0, n - 3) + '...' : s;
+  const keyOf = t => gallery.previewKey(t, online, st.preview);
+  const drawImage = (t, slot, x, y, w, h) => {
+    cv.rrect(x, y, w, h, 8, '#060911');
+    const key = keyOf(t);
+    if (key && cv.picture && cv.picture(key, slot, x, y, w, h)) {
+      if (slot !== 3) hits.push({ x, y, w, h, action:'previewTheme', payload:idOf(t) });
+      return true;
     }
-  });
-
-  if (items.length > 6) {
-    btn(cv, hits, 36, H - 46, 140, 36, '< Prev Page', C.card, C.text, 'themePagePrev');
-    btn(cv, hits, 190, H - 46, 140, 36, 'Next Page >', C.card, C.text, 'themePageNext');
+    cv.text('Preview unavailable', x + w / 2, y + h / 2 + 6, 19, C.sub, 'center');
+    return false;
+  };
+  const action = (t, x, y, width) => {
+    if (!online && t.id === st.activeThemeId) {
+      cv.rrect(x, y, width, 44, 10, '#123829');
+      cv.text('ACTIVE', x + width / 2, y + 29, 18, C.green, 'center', 'bold');
+    } else {
+      btn(cv, hits, x, y, width, 44, online ? 'INSTALL' : 'APPLY', color, '#060C14',
+          online ? 'installRemote' : 'applyTheme', online ? t : t.id);
+    }
+  };
+  const selected = st.expanded && items.find(t => idOf(t) === st.expanded);
+  if (selected) {
+    const t = selected;
+    cv.rrect(36, 82, 992, 360, 16, C.card);
+    drawImage(t, 3, 52, 100, 960, 323);
+    cv.rrect(1046, 82, 518, 360, 16, C.card);
+    cv.text((online ? 'ONLINE' : t._bundled ? 'BUILT-IN' : 'INSTALLED') + '    /    v' + t.version,
+      1074, 123, 17, color, 'left', 'bold');
+    cv.text(cut(t.name || t.id, 30), 1074, 169, 27, C.text, 'left', 'bold');
+    const lines = [];
+    (t.description || '').split(/\s+/).forEach(word => {
+      const last = lines.length - 1;
+      if (last < 0 || lines[last].length + word.length >= 46) lines.push(word);
+      else lines[last] += ' ' + word;
+    });
+    lines.slice(0,4).forEach((s,i) => cv.text(cut(s,46),1074,207+i*26,18,C.sub,'left'));
+    cv.text(cut(source(t),45),1074,342,18,C.sub,'left');
+    action(t,1074,374,462);
+    btn(cv,hits,36,458,210,44,'Back to themes',C.cardHi,C.text,'previewTheme',null);
+    cv.text(cut(st.note && /failed|Stop the car/.test(st.note) ? st.note : 'Preview only. Your cluster is unchanged.',96),1564,488,18,C.sub,'right');
+    return;
   }
-  btn(cv, hits, W - 260, H - 46, 224, 36, 'Refresh Repos', C.cardHi, C.blue, 'refreshRepos');
+
+  btn(cv,hits,36,76,180,40,'In car  ·  ' + local.length,online ? C.card : C.cardHi,online ? C.sub : C.blue,'themeGroup',false);
+  btn(cv,hits,226,76,180,40,'Online  ·  ' + remote.length,online ? C.cardHi : C.card,online ? C.amber : C.sub,'themeGroup',true);
+  cv.text(cut(st.note || 'Select an image for a larger preview',88),1564,103,18,C.sub,'right');
+
+  if (!items.length) {
+    cv.text('No online themes available',800,258,30,C.text,'center','bold');
+    cv.text('Refresh the catalog while parked or check the Repos tab.',800,302,21,C.sub,'center');
+  }
+  items.slice(page*3,page*3+3).forEach((t,i) => {
+    const x = 36 + i * 518;
+    cv.rrect(x,132,492,307,16,C.card);
+    const hasImage = drawImage(t,i,x+18,148,456,153);
+    cv.text(cut(t.name || t.id,32),x+18,334,23,C.text,'left','bold');
+    cv.text('v' + t.version,x+474,333,16,C.sub,'right');
+    cv.text(cut(source(t),48),x+18,362,17,online ? C.amber : C.sub,'left');
+    if (hasImage) btn(cv,hits,x+18,379,148,44,'Preview',C.cardHi,C.text,'previewTheme',idOf(t));
+    if (!online && !t._bundled) btn(cv,hits,x+178,379,92,44,'DEL','#3A1D24','#FF7B85','deleteTheme',t.id);
+    action(t,x+286,379,188);
+  });
+  if (page > 0) btn(cv,hits,36,458,156,44,'< Prev Page',C.cardHi,C.text,'themePagePrev');
+  cv.text((page+1) + '  /  ' + pages,250,487,19,C.sub,'center','bold');
+  if (page+1 < pages) btn(cv,hits,308,458,156,44,'Next Page >',C.cardHi,C.text,'themePageNext');
+  btn(cv,hits,1340,458,224,44,'Refresh Repos',C.cardHi,C.blue,'refreshRepos');
 }
 
 const KB_ROWS = [
@@ -327,6 +343,7 @@ function drawPerformance(cv, st) {
 function drawPage(surface, st) {
   const cv = surface.roundRect ? {
     clear: color => surface.clear(color),
+    picture: (key, slot, x, y, w, h) => gallery.picture(surface, key, slot, x, y, w, h),
     rrect: (x, y, w, h, r, color) => surface.roundRect(x, y, w, h, r, color),
     text: (s, x, y, size, color, align, weight) => surface.text(s, x, y, size, color, {
       align: align, literal: true, font: size >= 50 ? 'num' : weight === 'bold' ? 'bold' : 'label'

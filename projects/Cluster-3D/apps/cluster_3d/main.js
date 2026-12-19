@@ -17,6 +17,8 @@ mgu.run({
     const core = ctx.background || makeCore(ctx);
     let tab = core.engine.monitor ? page.PERFORMANCE : 0;
     let themePage = 0;
+    let online = false;
+    let expanded = null;
     let typing = null;
     let note = '';
     let dirty = true;
@@ -39,21 +41,35 @@ mgu.run({
     const handleAction = (action, payload) => {
       if (action === 'tab') {
         tab = payload;
+        expanded = null;
         typing = null;
         dirty = true;
       } else if (action === 'toggleShow') {
         core.toggleShow();
+      } else if (action === 'themeGroup') {
+        online = payload;
+        themePage = 0;
+        expanded = null;
+        setNote('');
+      } else if (action === 'previewTheme') {
+        expanded = payload;
+        dirty = true;
       } else if (action === 'applyTheme') {
+        expanded = null;
         core.selectTheme(payload);
         setNote('Applied theme: ' + payload);
       } else if (action === 'deleteTheme') {
         if (core.moving()) return setNote('Stop the car before deleting themes.');
         core.themeStore.remove(payload);
+        expanded = null;
         setNote('Removed theme: ' + payload);
       } else if (action === 'installRemote') {
         if (core.moving()) return setNote('Stop the car before installing online themes.');
         core.repos.installRemote(payload)
           .then((saved) => {
+            expanded = null;
+            online = false;
+            themePage = 0;
             core.selectTheme(saved.id);
             setNote('Installed & applied: ' + saved.name);
           })
@@ -102,6 +118,7 @@ mgu.run({
     ctx.ui.onClick('BTN_SHOW', () => core.toggleShow());
     ctx.ui.onClick('BTN_BC', () => core.cycleBcPage());
     ctx.ui.onClick('BTN_TAB', () => {
+      expanded = null;
       tab = (tab + 1) % page.tabsFor(!!core.engine.monitor).length;
       typing = null;
       dirty = true;
@@ -132,6 +149,8 @@ mgu.run({
         version: core.version,
         tab: tab,
         themePage: themePage,
+        online: online,
+        expanded: expanded,
         typing: typing,
         note: note || core.repos.note,
         showing: core.showing(),

@@ -32,7 +32,9 @@ def main():
         if target.is_symlink() or not target.resolve().is_relative_to(kit):
             raise SystemExit('Build cleanup would leave the kit: ' + str(target))
         shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(ROOT / 'apps' / APP, kit / 'apps' / APP)
+    # Install the previews directly below. The kit would otherwise also
+    # archive the entire directory as an unused previews.pack.
+    shutil.copytree(ROOT / 'apps' / APP, kit / 'apps' / APP, ignore=shutil.ignore_patterns('previews'))
 
     sys.path.insert(0, str(kit / 'kit' / 'tools'))
     source = (kit / 'kit' / 'tools' / 'build.py').read_text(encoding='utf-8')
@@ -52,6 +54,30 @@ def main():
     module['build'](APP)
 
     stage = kit / 'dist' / APP / 'source'
+    # Pixel uploads in the pinned client only implement the upstream dialect.
+    # Adapt the staged copy to mgu-render/1, keeping its touch routing intact.
+    renderer = stage / 'javascript/kit/renderd.js'
+    code = renderer.read_text(encoding='utf-8')
+    for before, after in (
+        ("        if (this.native) { if (!this.imgWarned) { this.imgWarned = true; this.log.warn('renderd: pixel images need the upstream dialect'); } return; }",
+         "        // Native picture message 10 accepts opaque RGBA up to 1024 per side."),
+        ("b.writeUInt32LE(M.IMAGE, 0);", "b.writeUInt32LE(this.native ? 10 : M.IMAGE, 0);"),
+        ("return this._write(msg(M.FRAME, words(r.words())));",
+         "const data = this.native && r.images && r.images.size ? require('../preview_wire')(r.words(), rec.OP) : r.words();\n"
+         "        return this._write(msg(M.FRAME, words(data)));"),
+    ):
+        if code.count(before) != 1:
+            raise SystemExit('Pinned iDrive picture transport changed')
+        code = code.replace(before, after)
+    renderer.write_text(code, encoding='utf-8', newline='\n')
+    images = ROOT / 'apps' / APP / 'previews'
+    target = stage / 'javascript/previews'
+    target.mkdir()
+    index = json.loads((images / 'index.json').read_text(encoding='utf-8'))
+    shutil.copy2(images / 'index.json', target)
+    for name in set(index) | {entry['builtin'] for entry in index.values()}:
+        for width in (456, 960):
+            shutil.copy2(images / f'{name}-{width}.wad', target)
     # Ensure binary SDF font & studio RGBA texture assets (.wad) are copied into stage/javascript
     for wad_name in ('font_sans.wad', 'font_m5.wad', 'vision_mat.wad', 'vision_emblem.wad'):
         wad_src = ROOT / 'apps' / APP / wad_name

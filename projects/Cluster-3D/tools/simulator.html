@@ -217,6 +217,8 @@ const STATE = {
   showing: true,
   tab: 0,
   themePage: 0,
+  online: false,
+  expanded: null,
   typing: null,
   note: 'Connected to local Cluster-3D-Themes repo',
   units: 'mph',
@@ -323,10 +325,10 @@ function pressBcStalk() {
   setTimeout(() => { STATE.bcLastByte = 0x00; }, 180);
 }
 
-async function reloadLocalRepo() {
+async function reloadLocalRepo(catalogOnly = false) {
   const res = await fetch('/api/local-repo').then(r => r.json());
   if (res.localPath) document.getElementById('localPathInput').value = res.localPath;
-  upsertRepo(res, true);
+  upsertRepo(res, true, catalogOnly);
 }
 
 async function browseLocalFolder() {
@@ -395,7 +397,7 @@ async function addCommunityRepo(slugArg) {
   if (slugArg === undefined) inp.value = '';
 }
 
-function upsertRepo(repoData, replaceLocal) {
+function upsertRepo(repoData, replaceLocal, catalogOnly) {
   if (replaceLocal) {
     STATE.repos = STATE.repos.filter(r => !r.repo.startsWith('local/'));
     STATE.repos.unshift(repoData);
@@ -405,7 +407,7 @@ function upsertRepo(repoData, replaceLocal) {
     else STATE.repos.push(repoData);
   }
   // Install local repo themes automatically so edits show immediately
-  if (repoData.repo.startsWith('local/') && repoData.state === 'ok') {
+  if (!catalogOnly && repoData.repo.startsWith('local/') && repoData.state === 'ok') {
     repoData.themes.forEach(item => {
       const th = Object.assign({}, item.theme, { _bundled: false, _source: repoData.repo });
       const ti = STATE.installedThemes.findIndex(x => x.id === th.id);
@@ -459,11 +461,14 @@ function setMonitor(enabled) {
 document.addEventListener('visibilitychange', () => { if (monitor) monitor.reset(); });
 
 function appAction(act, payload) {
+  if (['tab','nextTab','monitor','applyTheme','themeGroup','installRemote'].includes(act)) STATE.expanded = null;
   if (act === 'toggleShow') {
     STATE.showing = !STATE.showing;
     if (monitor) monitor.reset();
   }
   else if (act === 'monitor') setMonitor(!monitor);
+  else if (act === 'themeGroup') { STATE.online = payload; STATE.themePage = 0; STATE.note = ''; }
+  else if (act === 'previewTheme') STATE.expanded = payload;
   else if (act === 'nextTab') { STATE.tab = (STATE.tab + 1) % (monitor ? 4 : 3); STATE.typing = null; }
   else if (act === 'tab') { STATE.tab = payload; STATE.typing = null; }
   else if (act === 'nextTheme') {
@@ -475,6 +480,8 @@ function appAction(act, payload) {
     syncEditor();
   } else if (act === 'deleteTheme') {
     STATE.installedThemes = STATE.installedThemes.filter(t => t.id !== payload);
+    const builtin = ASSETS.bundledThemes.find(t => t.id === payload);
+    if (builtin) STATE.installedThemes.push(Object.assign({}, builtin, { _bundled:true, _source:'bundled' }));
     if (STATE.activeThemeId === payload) STATE.activeThemeId = STATE.installedThemes[0].id;
     syncEditor();
   } else if (act === 'installRemote') {
@@ -482,13 +489,16 @@ function appAction(act, payload) {
     if (match && match._themeObj) {
       const th = Object.assign({}, match._themeObj, { _bundled: false, _source: match.repo });
       const ti = STATE.installedThemes.findIndex(x => x.id === th.id);
-      if (ti >= 0) STATE.installedThemes[ti] = th; else STATE.installedThemes.unshift(th);
+      if (ti >= 0) STATE.installedThemes.splice(ti, 1);
+      STATE.installedThemes.unshift(th);
+      STATE.online = false;
+      STATE.themePage = 0;
       STATE.activeThemeId = th.id;
       STATE.note = 'Installed & applied ' + th.name + ' from ' + match.repo;
       syncEditor();
     }
   } else if (act === 'refreshRepos') {
-    reloadLocalRepo();
+    reloadLocalRepo(true);
   } else if (act === 'startAddRepo') {
     STATE.typing = '';
   } else if (act === 'removeRepo') {
@@ -513,7 +523,10 @@ function appAction(act, payload) {
   refreshIdrive();
 }
 
+const previewImages = new Map();
+let drawRequest = 0, lastPainted = 0;
 async function refreshIdrive() {
+  const seq = ++drawRequest;
   const th = activeTheme();
   const cam = activeCamera(th);
   const style = th.features.style;
@@ -527,10 +540,12 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.12.1',
+    version: '0.13.0',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
+    online: STATE.online,
+    expanded: STATE.expanded,
     typing: STATE.typing,
     note: STATE.note,
     showing: STATE.showing,
@@ -572,6 +587,15 @@ async function refreshIdrive() {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }).then(r => r.json());
+  await Promise.all((res.ops || []).filter(op => op[0] === 'picture').map(async ([,key,,,w,h]) => {
+    const name = key + '-' + w;
+    if (previewImages.has(name)) return;
+    const response = await fetch('/api/preview/' + name);
+    if (response.ok) previewImages.set(name, new ImageData(new Uint8ClampedArray(await response.arrayBuffer()),w,h));
+  }));
+  if (seq <= lastPainted || payload.tab !== STATE.tab || payload.online !== STATE.online ||
+      payload.expanded !== STATE.expanded || payload.themePage !== STATE.themePage) return;
+  lastPainted = seq;
   STATE.idriveHits = res.hits || [];
   drawIdriveCanvas(res.ops || []);
 }
@@ -582,7 +606,11 @@ function drawIdriveCanvas(ops) {
   ops.forEach(op => {
     const k = op[0];
     if (k === 'clear') { ctx.fillStyle = op[1]; ctx.fillRect(0, 0, 1600, 520); }
-    else if (k === 'rrect') {
+    else if (k === 'picture') {
+      const [,key,x,y,w] = op;
+      const data = previewImages.get(key + '-' + w);
+      if (data) ctx.putImageData(data,x,y);
+    } else if (k === 'rrect') {
       const [_, x, y, w, h, r, c] = op;
       ctx.fillStyle = c; ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h);
@@ -1646,7 +1674,8 @@ function wireControls() {
   STATE.installedThemes = ASSETS.bundledThemes.map(t => Object.assign({}, t, { _bundled: true, _source: 'bundled' }));
   initWebGL();
   wireControls();
-  await reloadLocalRepo();
+  await reloadLocalRepo(true);
+  if (qs.has('gallery')) { STATE.tab = 1; STATE.online = qs.get('gallery') === 'online'; STATE.note = ''; }
   if (qs.has('theme')) STATE.activeThemeId = qs.get('theme');
   if (qs.get('auto') === '0') { STATE.autoDrive = false; }
   if (qs.get('monitor') === '1') setMonitor(true);
@@ -1728,7 +1757,7 @@ function wireControls() {
   syncEditor();
   if (!STATE.singleCapture) {
     refreshIdrive();
-    setInterval(refreshIdrive, 900);
+    setInterval(() => { if (STATE.tab !== 1) refreshIdrive(); }, 900);
   }
   requestAnimationFrame(renderFrame);
 })();

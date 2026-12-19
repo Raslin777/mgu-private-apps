@@ -1204,3 +1204,69 @@ runTest('Current SDK-free package includes all eleven themes, meshes, shaders an
   assert(ids.indexOf('m5-cyber-motorsport-3d') >= 0, 'Missing m5-cyber-motorsport-3d');
   assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
 });
+
+runTest('Previewing all eleven online themes preserves selection and requires explicit install', () => {
+  const index = require(path.join(appDir,'previews/index.json'));
+  const repo = 'Raslin777/Cluster-3D-Themes';
+  const remoteThemes = BUNDLED_THEMES.map(t => Object.assign({repo}, t, index[t.id]));
+  const st = {version:'test', tab:1, online:true, engine:{}, activeThemeId:'bmw-hyperion-3d',
+    themes:BUNDLED_THEMES.map(t => Object.assign({_bundled:true}, t)), remoteThemes};
+  const images = [];
+  const cv = {clear(){},rrect(){},text(){},picture(key, slot){images.push([key,slot]);return true;}};
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    st.themePage = i;
+    const hits = page.drawPage(cv, st).hits;
+    const cards = hits.filter(h => h.action === 'previewTheme' && h.w === 456);
+    assert.strictEqual(cards.length, i === 3 ? 2 : 3);
+    assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 3);
+    cards.forEach(card => {
+      st.expanded = card.payload;
+      const detail = page.drawPage(cv,st).hits;
+      const install = detail.find(h => h.action === 'installRemote');
+      assert(install && install.payload.repo === repo);
+      assert.deepStrictEqual(images[images.length - 1], [install.payload.id,3]);
+      assert(detail.some(h => h.action === 'previewTheme' && h.payload === null));
+      assert(!detail.some(h => h.action === 'applyTheme'));
+      seen.push(install.payload.id);
+      st.expanded = null;
+    });
+  }
+  assert.deepStrictEqual(seen.sort(), Object.keys(index).sort());
+  assert.strictEqual(st.activeThemeId, 'bmw-hyperion-3d');
+});
+
+runTest('Unknown, stale and unrelated repo cards never reuse an official image by name', () => {
+  const {previewKey} = require(path.join(appDir,'theme_gallery'));
+  const index = require(path.join(appDir,'previews/index.json'));
+  const id = 'cyber-cyan-3d';
+  const t = Object.assign({id,repo:'Raslin777/Cluster-3D-Themes'},index[id]);
+  assert.strictEqual(previewKey(t,true), id);
+  assert.strictEqual(previewKey(Object.assign({},t,{_bundled:true}),false), index[id].builtin);
+  for (const change of [{id:'unknown'}, {repo:'test/other'}, {version:'9.0.0'}, {sha256:'bad'}, {previewSha256:'bad'}]) {
+    assert.strictEqual(previewKey(Object.assign({},t,change),true), null);
+  }
+});
+
+runTest('Release includes one copy of each compressed preview and matches the published images', () => {
+  const zlib = require('zlib');
+  const spec = require(path.join(appDir,'app.json'));
+  const index = require(path.join(appDir,'previews/index.json'));
+  const repo = path.resolve(appDir, '../../../Cluster-3D-Themes');
+  const packageFile = path.resolve(appDir, '../../dist/cluster_3d@' + spec.version + '.tgz');
+  const files = execFileSync('tar',['-tzf',packageFile],{encoding:'utf8'}).split(/\r?\n/);
+  assert(!files.includes('package/javascript/previews.pack'));
+  const keys = new Set(Object.keys(index));
+  assert.strictEqual(keys.size,11);
+  for (const id of Object.keys(index)) {
+    keys.add(index[id].builtin);
+    const file = path.join(repo,'previews',id+'.png');
+    if (fs.existsSync(file)) assert.strictEqual(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'),index[id].previewSha256);
+  }
+  for (const key of keys) for (const [w,h] of [[456,153],[960,323]]) {
+    const name = key+'-'+w+'.wad';
+    assert(files.includes('package/javascript/previews/'+name));
+    const data = zlib.inflateSync(fs.readFileSync(path.join(appDir,'previews',name)));
+    assert.strictEqual(data.length,w*h*4);
+  }
+});

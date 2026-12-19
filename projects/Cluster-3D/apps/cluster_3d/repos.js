@@ -245,7 +245,7 @@ class RepoManager {
           throw new Error('SHA-256 mismatch for ' + entry.id);
         }
       }
-      const saved = this.themeStore.install(res.json, entry.repo);
+      const saved = this.themeStore.install(res.json, entry.repo, entry.sha256);
       this.note = 'Installed ' + saved.name + ' from ' + entry.repo;
       this.onChange('themes');
       return saved;

@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using a single cluster-render cr.mesh() layer, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"

@@ -595,6 +595,7 @@ class ThemeStore {
         const parsed = JSON.parse(raw);
         const theme = sanitizeTheme(parsed);
         theme._source = parsed._source || 'installed';
+        theme._catalogHash = parsed._catalogHash;
         theme._bundled = false;
         this.installed.set(theme.id, theme);
       } catch (e) {
@@ -623,9 +624,10 @@ class ThemeStore {
     return Object.assign({}, DEFAULT_THEME, { _bundled: true, _source: 'bundled' });
   }
 
-  install(rawJson, sourceLabel) {
+  install(rawJson, sourceLabel, catalogHash) {
     const clean = sanitizeTheme(rawJson);
     const toSave = Object.assign({}, clean, { _source: sourceLabel || 'repo' });
+    if (catalogHash) toSave._catalogHash = catalogHash;
     const text = JSON.stringify(toSave, null, 2);
     if (Buffer.byteLength(text, 'utf8') > MAX_THEME_BYTES) throw new Error('theme file too large');
     this._ensureDir();
