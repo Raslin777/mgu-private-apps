@@ -77,11 +77,11 @@ const Alpine = (function () {
       'mat_tex',
       ['accent', 'tach', 'metal', 'bowl', 'low', 'high', 'red', 'shift'],
     ],
-    ['marks', 'DIAL_TEXT_VS', 'ALPINE_MARK', null, ['redline', 'red']],
+    ['marks', 'DIAL_TEXT_VS', 'ALPINE_INSTRUMENT', null, ['pass', 'redline', 'red']],
     ['numbers', 'DIAL_TEXT_VS', 'DIAL_TEXT_FS', 'font', ['alpha', 'halo_on', 'needle_ang']],
-    ['hand', 'DIAL_TEXT_VS', 'ALPINE_HAND', null, ['needle']],
+    ['hand', 'DIAL_TEXT_VS', 'ALPINE_INSTRUMENT', null, ['pass', 'needle']],
     ['emblem', 'ALPINE_QUAD_VS', 'ALPINE_ROUNDEL', null, ['alpha']],
-    ['icons', 'DIAL_TEXT_VS', 'ALPINE_ICON', null, ['accent', 'page']],
+    ['icons', 'DIAL_TEXT_VS', 'ALPINE_INSTRUMENT', null, ['pass', 'accent', 'page']],
     ['scope', 'ALPINE_QUAD_VS', 'GFORCE_FS', null, ['accent', 'accent2', 'g', 'alpha']],
   ];
   const bg = ['bg', 'accent', 'sun', 'light', 'state', 'bars', 'radius', 'weather', 'headlampIcon', 'fog'];
@@ -483,6 +483,7 @@ const Alpine = (function () {
     const sky = sun.concat(0);
     const lampLevels = [u.beams[0], u.beams[1], u.beams[2], 0];
     function uniform(key, name) {
+      if (name === 'pass') return [key === 'marks' ? 0 : key === 'hand' ? 1 : 2];
       if (name === 'sun' && (key === 'road' || key === 'sedan' || key === 'fog')) return sky;
       if (name === 'beams' && key === 'sedan') return lampLevels;
       if (

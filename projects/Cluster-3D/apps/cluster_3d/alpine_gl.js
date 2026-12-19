@@ -1403,29 +1403,30 @@ void main() {
   gl_FragColor=vec4(col,1.);
 }`;
 
-const ALPINE_MARK = surface + `
+// One program for the three small dial passes keeps the complete Alpine
+// scene at 16 distinct shader pairs, including the text and bottom strip.
+const ALPINE_INSTRUMENT = surface + `
+uniform float u_pass;
 uniform float u_redline;
 uniform vec4 u_red;
-void main() {
-  vec3 col=mix(vec3(.66,.76,.86),vec3(1.),v_col.y);
-  if(v_uv.x+.0001>=u_redline) col=u_red.rgb*1.22;
-  gl_FragColor=vec4(col*v_col.x,1.);
-}`;
-
-const ALPINE_HAND = surface + `
 uniform vec4 u_needle;
-void main() {
-  vec3 col=mix(u_needle.rgb*1.32,vec3(1.,.91,.65),exp(-abs(v_uv.x)*4.));
-  col=mix(col,vec3(.41,.055,.024),smoothstep(.68,.77,abs(v_uv.x)));
-  gl_FragColor=vec4(col*v_col.x,1.);
-}`;
-
-const ALPINE_ICON = surface + `
 uniform float u_page;
 void main() {
-  if (v_uv.x>=0. && abs(u_page-v_uv.x)>.5) discard;
-  gl_FragColor=vec4(v_uv.x<0. ? vec3(.57,.69,.8) : u_accent.rgb,1.);
+  vec3 col;
+  if (u_pass < .5) {
+    col=mix(vec3(.66,.76,.86),vec3(1.),v_col.y);
+    if(v_uv.x+.0001>=u_redline) col=u_red.rgb*1.22;
+    col*=v_col.x;
+  } else if (u_pass < 1.5) {
+    col=mix(u_needle.rgb*1.32,vec3(1.,.91,.65),exp(-abs(v_uv.x)*4.));
+    col=mix(col,vec3(.41,.055,.024),smoothstep(.68,.77,abs(v_uv.x)));
+    col*=v_col.x;
+  } else {
+    if (v_uv.x>=0. && abs(u_page-v_uv.x)>.5) discard;
+    col=v_uv.x<0. ? vec3(.57,.69,.8) : u_accent.rgb;
+  }
+  gl_FragColor=vec4(col,1.);
 }`;
 
-module.exports = { ALPINE_QUAD_VS, ALPINE_GLASS, ALPINE_SPRAY_VS, ALPINE_SPRAY, ALPINE_FOG_VS, ALPINE_FOG, ALPINE_ROUNDEL, ALPINE_RAIN_VS, ALPINE_RAIN, ALPINE_FOREST_VS, ALPINE_FOREST, ALPINE_RANGE_VS, ALPINE_CAR_VS, ALPINE_ICON, ALPINE_BG, ALPINE_MOUNTAINS, ALPINE_ROAD, ALPINE_CAR, ALPINE_DIAL, ALPINE_MARK, ALPINE_HAND };
+module.exports = { ALPINE_QUAD_VS, ALPINE_GLASS, ALPINE_SPRAY_VS, ALPINE_SPRAY, ALPINE_FOG_VS, ALPINE_FOG, ALPINE_ROUNDEL, ALPINE_RAIN_VS, ALPINE_RAIN, ALPINE_FOREST_VS, ALPINE_FOREST, ALPINE_RANGE_VS, ALPINE_CAR_VS, ALPINE_INSTRUMENT, ALPINE_BG, ALPINE_MOUNTAINS, ALPINE_ROAD, ALPINE_CAR, ALPINE_DIAL };
 

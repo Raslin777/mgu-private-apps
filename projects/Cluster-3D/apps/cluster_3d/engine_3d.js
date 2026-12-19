@@ -234,6 +234,11 @@ class Cluster3DEngine {
     this.shown = false;
     this.connected = false;
     this.failed = false;
+    this.renderError = '';
+    this.mountedTheme = null;
+    this.previousTheme = null;
+    this.meshShown = false;
+    this.onReject = opts.onReject;
     this.targetShown = false;
     this.wantSince = null;
     this.offAt = [];
@@ -296,6 +301,7 @@ class Cluster3DEngine {
     this.cr.on('disconnected', () => {
       this.connected = false;
       this.targetShown = false;
+      this.meshShown = false;
       if (this.monitor) this.monitor.reset();
     });
     this.cr.on('target', (target, state) => {
@@ -318,10 +324,42 @@ class Cluster3DEngine {
     this.cr.on('budget', (capKb, maxKb, reason) => {
       this.budget = { capKb: capKb || 0, maxKb: maxKb || 0, reason: reason || '' };
     });
-    this.cr.on('refused', (op, ref, reason) => {
-      this.log.warn('Cluster 3D: renderer refused ' + op + ' ref ' + ref + ': ' + reason);
-      if (op === 'layer' || op === 'part') this.failed = true;
+    this.cr.on('layer', (ref, state, reason) => {
+      if (state === 'error') this._reject('layer', ref, reason);
+      if (ref === this.refs.mesh && state === 'shown') this.meshShown = true;
     });
+    this.cr.on('refused', (op, ref, reason) => {
+      if (['layer', 'part', 'mesh', 'asset'].includes(op)) this._reject(op, ref, reason);
+      else this.log.warn('Cluster 3D: renderer refused ' + op + ' ref ' + ref + ': ' + reason);
+    });
+  }
+
+  _reject(op, ref, reason) {
+    // Replies can arrive after a switch. A retired ref cannot fail the new scene.
+    if (!this.mountedTheme || this.failed || !ref) return;
+    const name = Object.keys(this.refs).find(k => this.refs[k] === ref) ||
+      Object.keys(this.refs.texts).find(k => this.refs.texts[k].ref === ref);
+    if (!name) return;
+    const theme = this.mountedTheme;
+    this.renderError = theme.name + ' / ' + name + ' (' + op + '): ' +
+      String(reason || 'renderer refused the scene').replace(/\s+/g, ' ').slice(0, 180);
+    this.log.warn('Cluster 3D: ' + this.renderError);
+    this.failed = true;
+    this.wantSince = null;
+    const prior = this.previousTheme;
+    this.previousTheme = null;
+    this._dropAll();
+    // Only restore an earlier theme whose mesh the renderer actually showed.
+    // Consume this option once, so a second rejection cannot ping-pong.
+    if (this.onReject && prior && prior.id !== theme.id && this._activeTheme().id === theme.id) {
+      this.onReject(prior, theme);
+    }
+  }
+
+  retryRender() {
+    if (this.failed) this.wantSince = null;
+    this.failed = false;
+    this.renderError = '';
   }
 
   start() {
@@ -451,6 +489,7 @@ class Cluster3DEngine {
       shown: this.shown,
       targetShown: this.targetShown,
       failed: this.failed,
+      renderError: this.renderError,
       held: this.heldUntil > this.now(),
       themeId: th.id,
       themeName: th.name,
@@ -494,6 +533,7 @@ class Cluster3DEngine {
     const H = this._layerHeight();
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const theme = this._activeTheme();
+    this.mountedTheme = theme;
     const pal = theme.palette;
     const mat = theme.materials;
     const feat = theme.features || {};
@@ -1373,6 +1413,8 @@ class Cluster3DEngine {
   }
 
   _dropAll() {
+    this.mountedTheme = null;
+    this.meshShown = false;
     const cr = this.cr;
     if (cr) {
       if (this.lastCcOpen) {
@@ -1516,6 +1558,10 @@ class Cluster3DEngine {
     this.lastTickAt = t;
 
     const holdState = this.hold();
+    if (this.failed) {
+      const selected = this._activeTheme();
+      if (selected.id + '@' + selected.version !== this.lastThemeSig) this.failed = false;
+    }
     const want = this.enabled() && this.live() && !this.failed && this.heldUntil <= t && holdState !== 'drop';
 
     if (!want) {
@@ -1535,6 +1581,13 @@ class Cluster3DEngine {
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const wantGeoSig = this._geoSigFor(theme, speedMax);
     if (this.lastBottomStrip !== this.bottomStrip() || this.mountedGeoSig !== wantGeoSig) {
+      if (this.meshShown && this.mountedTheme) this.previousTheme = this.mountedTheme;
+      if (this.connected && this.settleMs > 0) {
+        // Release the old mesh and textures before uploading another full scene.
+        this._dropAll();
+        this.wantSince = t;
+        return;
+      }
       this._buildAll();
     }
 
@@ -1547,6 +1600,7 @@ class Cluster3DEngine {
     const themeSig = theme.id + '@' + theme.version;
     const cKey = this.cameraKey();
     if (themeSig !== this.lastThemeSig || this.paletteKey() !== this.lastPaletteKey) {
+      this.mountedTheme = theme;
       this.lastThemeSig = themeSig;
       this.lastPaletteKey = this.paletteKey();
       this._applyTheme(theme);

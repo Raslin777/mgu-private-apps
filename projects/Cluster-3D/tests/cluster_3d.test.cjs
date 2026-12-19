@@ -1073,6 +1073,67 @@ runTest('Alpine keeps forest bounds on the whole tree and only pads text after t
   }
 });
 
+runTest('A refused Alpine switch restores the shown Hyperion once and never locks out other themes', () => {
+  const client = new ClusterRender('cluster_3d');
+  client.connect = () => client.emit('ready');
+  const values = {show:'on',themeId:'bmw-hyperion-3d',onlineRepos:'off'};
+  const listeners = [];
+  const settings = {
+    get: k => values[k], onChange: fn => listeners.push(fn),
+    set(k, v) { values[k] = v; listeners.forEach(fn => fn(k,v)); }
+  };
+  let now = 10000;
+  const core = require(path.join(appDir, 'core')).makeCore({
+    settings, log:{info(){},warn(){}}, dataDir:fs.mkdtempSync(path.join(os.tmpdir(),'c3d-switch-'))
+  }, {
+    client, now:()=>now, settleMs:100,
+    startVehicle:()=>({store:new SignalStore(), live:()=>true, hold:()=>null, carUnits:()=>null, stop(){}})
+  });
+  const e = core.engine;
+  function settle() { e.tick(); now+=101; e.tick(); }
+  try {
+    settle();
+    const first = e.refs.mesh;
+    assert(first && e.refs.texts.lHdr);
+    client._event({ev:'layer',ref:first,state:'shown'});
+    core.selectTheme('alpine-gt-3d');
+    e.status();
+    e.tick();
+    assert.strictEqual(client.layers.size,0);
+    now+=101;
+    e.tick();
+    const alpine = e.refs.mesh;
+    assert(alpine && e.refs.texts.page);
+    client._event({ev:'error',op:'part',ref:first,reason:'late error'});
+    assert(!e.failed && e.shown);
+    client._event({ev:'error',op:'part',ref:alpine,reason:'effect did not compile'});
+    assert.strictEqual(client.layers.size,0);
+    assert.strictEqual(values.themeId,'bmw-hyperion-3d');
+    settle();
+    assert(e.refs.texts.lHdr && !e.failed && e.shown);
+    assert(e.status().renderError.includes('effect did not compile'));
+    client._event({ev:'error',op:'mesh',ref:alpine,reason:'no such part'});
+    assert(!e.failed);
+    client._event({ev:'layer',ref:e.refs.backdrop,state:'error',reason:'refused'});
+    settle();
+    assert(e.failed && !e.shown && !client.layers.size);
+    assert.strictEqual(values.themeId,'bmw-hyperion-3d');
+    core.selectTheme('bmw-vision-3d');
+    settle();
+    assert(e.shown && !e.failed && !e.status().renderError);
+    client._event({ev:'error',op:'layer',ref:e.refs.mesh,reason:'too many layers'});
+    core.toggleShow();
+    settle();
+    assert(!e.shown && !client.layers.size);
+    core.toggleShow();
+    settle();
+    assert(e.shown && !e.failed && !e.renderError);
+  } finally {
+    core.stop();
+    fs.rmSync(path.dirname(core.themeStore.dir), { recursive:true, force:true });
+  }
+});
+
 runTest('Alpine GT renders on native client, swaps with Hyperion after status polls, and retains safety strip', () => {
   const cr = new ClusterRender('cluster_3d');
   const store = new SignalStore();
@@ -1092,6 +1153,17 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   assert(engine.refs.band);
   assert(!engine.refs.visionEmblemAsset);
   const m = engine.refs.mesh, mem = engine.memoryStats();
+  const programs = new Set();
+  cr.layers.forEach(l => {
+    if (l.kind === 'effect') programs.add(l.opts.fs);
+    l.parts.forEach(p => programs.add(p.msg.vs + '\n' + p.msg.fs));
+  });
+  assert(programs.size <= 16);
+  const uniforms = cr.layers.get(m).uniforms;
+  for (const [i, key] of ['marks','hand','icons'].entries()) {
+    const part = require(path.join(appDir,'alpine')).parts.findIndex(p => p[0] === key) + 1;
+    assert.strictEqual(uniforms[part + ':u_pass'].v, String(i));
+  }
   assert(mem.layers < 64 && mem.rendererBytes < 16 * 1024 * 1024);
   assert.strictEqual(cr.layers.get(m).parts.size, mem.meshParts);
   cr.layers.get(m).parts.forEach(p => assert(Buffer.isBuffer(p.geometry)));

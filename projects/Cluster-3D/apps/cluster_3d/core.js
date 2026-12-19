@@ -116,6 +116,7 @@ function makeCore(ctx, deps) {
   };
 
   const client = d.client || new ClusterRender(APP_ID);
+  let restoring = false;
   const engine = new Cluster3DEngine({
     client: client,
     log: log,
@@ -125,6 +126,13 @@ function makeCore(ctx, deps) {
     live: () => vehicle.live(),
     hold: () => vehicle.hold(),
     themeProvider: activeTheme,
+    onReject: (prior) => {
+      const available = themeStore.get(prior.id);
+      if (available.id !== prior.id || available.version !== prior.version) return;
+      restoring = true;
+      try { settings.set('themeId', prior.id); } finally { restoring = false; }
+      notify('restored');
+    },
     cameraKey: () => settings.get('cameraPreset') || 'theme',
     units: () => {
       const u = settings.get('units') || 'auto';
@@ -160,6 +168,7 @@ function makeCore(ctx, deps) {
 
   engine.setPerformanceMonitor(settings.get('performanceMonitor') === 'on');
   settings.onChange((key, value) => {
+    if (!restoring && (key === 'themeId' || (key === 'show' && value === 'on'))) engine.retryRender();
     if (key === 'onlineRepos') scheduleCheck(0, 0);
     if (key !== 'performanceMonitor') return;
     engine.setPerformanceMonitor(value === 'on');

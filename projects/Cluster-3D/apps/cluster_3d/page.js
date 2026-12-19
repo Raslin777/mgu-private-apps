@@ -145,6 +145,13 @@ function drawCockpitTab(cv, st) {
 
   // Bottom quick-help strip
   cv.rrect(36, 370, W - 72, 120, 16, C.card);
+  if (st.engine.renderError) {
+    cv.text(st.engine.failed ? 'RENDER ERROR' : 'THEME SWITCH', 60, 406, 18, C.amber, 'left', 'bold');
+    cv.text(st.engine.renderError.slice(0, 125), 60, 438, 18, C.text, 'left');
+    cv.text(st.engine.failed ? 'While parked, choose another theme or switch cluster output off and back on to retry.' :
+      'Selected ' + st.engine.themeName + '. You can choose another theme while parked.', 60, 468, 18, C.sub, 'left');
+    return;
+  }
   cv.text('ARCHITECTURE & SAFETY', 60, 406, 17, C.blue, 'left', 'bold');
   cv.text('The active theme uses ' + mem.meshParts + ' parts in one 3D mesh, ' + mem.layers + ' layers and ' + fmtMb(mem.rendererBytes) + ' of renderer memory.', 60, 438, 18, C.text, 'left');
   cv.text('Use the Themes & Repos tabs to install community 3D themes from GitHub. Turn My Cluster OFF before turning Cluster 3D ON.', 60, 468, 18, C.sub, 'left');
@@ -206,7 +213,7 @@ function drawThemesTab(cv, st, hits) {
 
   btn(cv,hits,36,76,180,40,'In car  ·  ' + local.length,online ? C.card : C.cardHi,online ? C.sub : C.blue,'themeGroup',false);
   btn(cv,hits,226,76,180,40,'Online  ·  ' + remote.length,online ? C.cardHi : C.card,online ? C.amber : C.sub,'themeGroup',true);
-  cv.text(cut(st.note || 'Select an image for a larger preview',88),1564,103,18,C.sub,'right');
+  cv.text(cut(st.engine.renderError || st.note || 'Select an image for a larger preview',88),1564,103,18,st.engine.renderError ? C.amber : C.sub,'right');
 
   if (!items.length) {
     cv.text('No online themes available',800,258,30,C.text,'center','bold');

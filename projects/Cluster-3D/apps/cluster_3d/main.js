@@ -25,6 +25,12 @@ mgu.run({
     let lastHits = [];
 
     core.onChange((key) => {
+      if (key === 'restored') {
+        tab = 0;
+        note = '';
+        expanded = typing = null;
+        lastHits = [];
+      }
       if (key === 'performanceMonitor') {
         tab = core.engine.monitor ? page.PERFORMANCE : 0;
         typing = null;
@@ -57,7 +63,7 @@ mgu.run({
       } else if (action === 'applyTheme') {
         expanded = null;
         core.selectTheme(payload);
-        setNote('Applied theme: ' + payload);
+        setNote('Selected theme: ' + payload);
       } else if (action === 'deleteTheme') {
         if (core.moving()) return setNote('Stop the car before deleting themes.');
         core.themeStore.remove(payload);
