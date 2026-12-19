@@ -119,7 +119,7 @@ class BcStalkTracker {
 
 function startVehicle(ctx, opts) {
   const o = opts || {};
-  const Car = o.Car || require('./kit/car').Car;
+  const Car = o.Car || require('./kit/car');
   const store = new SignalStore();
   const log = ctx.log || console;
 

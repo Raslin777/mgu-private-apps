@@ -1171,6 +1171,30 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   assert.strictEqual(cr.layers.size, 0);
 });
 
+runTest('Release starts with the packaged Car and draws Cockpit and Themes without live providers', () => {
+  const spec = require(path.join(appDir, 'app.json'));
+  const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'c3d-boot-'));
+  try {
+    execFileSync('tar', ['-xzf', tgz, '-C', root]);
+    const sdk = path.join(root, 'node_modules', 'oap-sdk');
+    fs.mkdirSync(sdk, { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'boot-sdk.cjs'), path.join(sdk, 'index.js'));
+    fs.mkdirSync(path.join(root, 'rhmiData', 'resources'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'package/rhmiData/application.json'), path.join(root, 'rhmiData/application.json'));
+    const data = path.join(root, 'data');
+    fs.mkdirSync(data);
+    fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onlineRepos: 'off' }));
+    const out = execFileSync(process.env.CLUSTER_TEST_NODE || process.execPath, [path.join(root, 'package')], {
+      cwd: data, timeout: 10000, encoding: 'utf8', env: { ...process.env, MGU_RENDERER: 'software' },
+    });
+    assert(out.includes('Cockpit and Themes displayed'));
+    assert(!/ERROR|FATAL/.test(fs.readFileSync(path.join(data, 'cluster_3d.log'), 'utf8')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 runTest('Current SDK-free package includes all eleven themes, meshes, shaders and font assets', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
