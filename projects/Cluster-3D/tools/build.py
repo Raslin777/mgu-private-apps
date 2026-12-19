@@ -70,6 +70,16 @@ def main():
             raise SystemExit('Pinned iDrive picture transport changed')
         code = code.replace(before, after)
     renderer.write_text(code, encoding='utf-8', newline='\n')
+    # The pinned kit only delivers vertical deltas. Give the gallery the
+    # complete gesture so dragging over Apply or Delete cannot fire a tap.
+    display = stage / 'javascript/kit/display.js'
+    code = display.read_text(encoding='utf-8')
+    hook = '    _touch(phase, x, y) {'
+    if code.count(hook) != 1:
+        raise SystemExit('Pinned iDrive touch handler changed')
+    code = code.replace(hook, hook + """
+        if (this.onPageTouch && !this.sheet && this.onPageTouch(phase, x, y)) return;""", 1)
+    display.write_text(code, encoding='utf-8', newline='\n')
     images = ROOT / 'apps' / APP / 'previews'
     target = stage / 'javascript/previews'
     target.mkdir()

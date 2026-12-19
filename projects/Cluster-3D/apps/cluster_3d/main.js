@@ -17,24 +17,34 @@ mgu.run({
     const core = ctx.background || makeCore(ctx);
     let tab = core.engine.monitor ? page.PERFORMANCE : 0;
     let themePage = 0;
+    let repoPage = 0;
     let online = false;
     let expanded = null;
     let typing = null;
     let note = '';
     let dirty = true;
-    let lastHits = [];
+    let lastPage = 0;
+
+    function movePage(step) {
+      if ((tab !== 1 && tab !== 2) || expanded || typing !== null) return false;
+      const current = tab === 1 ? themePage : repoPage;
+      const next = Math.max(0, Math.min(lastPage, current + step));
+      if (next === current) return false;
+      if (tab === 1) themePage = next;
+      else repoPage = next;
+      dirty = true;
+      return true;
+    }
 
     core.onChange((key) => {
       if (key === 'restored') {
         tab = 0;
         note = '';
         expanded = typing = null;
-        lastHits = [];
       }
       if (key === 'performanceMonitor') {
         tab = core.engine.monitor ? page.PERFORMANCE : 0;
         typing = null;
-        lastHits = [];
       }
       dirty = true;
     });
@@ -111,12 +121,10 @@ mgu.run({
         typing = null;
         setNote('Added ' + res.repo + ' — refreshing...');
         core.repos.refreshAll();
-      } else if (action === 'themePagePrev') {
-        themePage = Math.max(0, themePage - 1);
-        dirty = true;
-      } else if (action === 'themePageNext') {
-        themePage++;
-        dirty = true;
+      } else if (action === 'repoPage') {
+        movePage(payload);
+      } else if (action === 'themePagePrev' || action === 'themePageNext') {
+        movePage(action === 'themePagePrev' ? -1 : 1);
       }
     };
 
@@ -131,18 +139,8 @@ mgu.run({
     });
     ctx.ui.onClick('BTN_THEME', () => core.cycleTheme());
 
-    const tap = (x, y) => {
-      const hit = lastHits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h);
-      if (hit) handleAction(hit.action, hit.payload);
-    };
-    if (ctx.onTap) {
-      ctx.onTap(tap);
-    } else if (ctx.ui.onTouch) {
-      ctx.ui.onTouch('MAIN_GFX', (ev) => {
-        if (!ev || (ev.phase && ev.phase !== 'up' && ev.phase !== 3)) return;
-        tap(ev.x, ev.y);
-      });
-    }
+    const bind = require('./navigation')(ctx, handleAction, movePage);
+    if (ctx.onLayout) ctx.onLayout(() => { dirty = true; });
 
     let lastDraw = 0;
     ctx.loop('MAIN', 4, () => {
@@ -151,23 +149,30 @@ mgu.run({
       dirty = false;
       lastDraw = now;
       const cv = ctx.canvas(page.W, page.H);
+      const themes = core.themeStore.list();
+      const remoteThemes = core.repos.remoteThemes().filter(r => !themes.some(t => !t._bundled && t.id === r.id));
+      const repos = core.repos.listRepos();
+      const themeLast = Math.max(0, Math.ceil((online ? remoteThemes : themes).length / 3) - 1);
+      const repoLast = Math.max(0, Math.ceil(repos.length / 5) - 1);
+      themePage = Math.min(themePage, themeLast);
+      repoPage = Math.min(repoPage, repoLast);
+      lastPage = tab === 1 ? themeLast : tab === 2 ? repoLast : 0;
       const res = page.drawPage(cv, {
         version: core.version,
         tab: tab,
         themePage: themePage,
+        repoPage: repoPage,
         online: online,
         expanded: expanded,
         typing: typing,
         note: note || core.repos.note,
         showing: core.showing(),
         activeThemeId: core.activeTheme().id,
-        themes: core.themeStore.list(),
-        remoteThemes: core.repos.remoteThemes(),
-        repos: core.repos.listRepos(),
+        themes, availableThemes: remoteThemes, repos,
         engine: core.engine.status(tab === page.PERFORMANCE),
         vehicle: core.vehicle.status(),
       });
-      lastHits = (res && res.hits) || [];
+      bind(cv, res.hits, lastPage > 0 && !expanded && typing === null);
       return ctx.ui.image('MAIN_GFX', cv);
     });
   },

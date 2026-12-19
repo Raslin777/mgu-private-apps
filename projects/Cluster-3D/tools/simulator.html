@@ -217,6 +217,7 @@ const STATE = {
   showing: true,
   tab: 0,
   themePage: 0,
+  repoPage: 0,
   online: false,
   expanded: null,
   typing: null,
@@ -515,6 +516,8 @@ function appAction(act, payload) {
     const typed = STATE.typing;
     STATE.typing = null;
     addCommunityRepo(typed);
+  } else if (act === 'repoPage') {
+    STATE.repoPage = Math.max(0, Math.min(Math.ceil(STATE.repos.length / 5) - 1, STATE.repoPage + payload));
   } else if (act === 'themePagePrev') {
     STATE.themePage = Math.max(0, STATE.themePage - 1);
   } else if (act === 'themePageNext') {
@@ -540,10 +543,11 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.3',
+    version: '0.13.4',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
+    repoPage: STATE.repoPage,
     online: STATE.online,
     expanded: STATE.expanded,
     typing: STATE.typing,
@@ -594,7 +598,7 @@ async function refreshIdrive() {
     if (response.ok) previewImages.set(name, new ImageData(new Uint8ClampedArray(await response.arrayBuffer()),w,h));
   }));
   if (seq <= lastPainted || payload.tab !== STATE.tab || payload.online !== STATE.online ||
-      payload.expanded !== STATE.expanded || payload.themePage !== STATE.themePage) return;
+      payload.expanded !== STATE.expanded || payload.themePage !== STATE.themePage || payload.repoPage !== STATE.repoPage) return;
   lastPainted = seq;
   STATE.idriveHits = res.hits || [];
   drawIdriveCanvas(res.ops || []);
@@ -1652,8 +1656,42 @@ function wireControls() {
     if (e.key === 'b' || e.key === 'B') pressBcStalk();
   });
 
-  // Direct click interaction on the 1600x520 iDrive screen!
-  document.getElementById('idriveCanvas').addEventListener('click', e => {
+  const screen = document.getElementById('idriveCanvas');
+  const canBrowse = () => (STATE.tab === 1 && !STATE.expanded) || (STATE.tab === 2 && STATE.typing == null);
+  const browse = d => {
+    if (!canBrowse()) return false;
+    const action = STATE.tab === 2 ? 'repoPage' : d > 0 ? 'themePageNext' : 'themePagePrev';
+    if (!STATE.idriveHits.some(h => h.action === action && (action !== 'repoPage' || h.payload === d))) return false;
+    appAction(action, d);
+    return true;
+  };
+  let start, dragged = false, wheelAt = -Infinity;
+  screen.addEventListener('wheel', e => {
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!canBrowse() || !delta) return;
+    const now = performance.now();
+    if (now - wheelAt < 220 || browse(Math.sign(delta))) {
+      if (now - wheelAt >= 220) wheelAt = now;
+      e.preventDefault();
+    }
+  }, {passive:false});
+  screen.style.touchAction = 'none';
+  screen.addEventListener('pointerdown', e => {
+    dragged = false;
+    start = {x:e.clientX, y:e.clientY};
+    screen.setPointerCapture(e.pointerId);
+  });
+  screen.addEventListener('pointercancel', () => { start = null; dragged = true; });
+  screen.addEventListener('pointerup', e => {
+    if (!start) return;
+    const dx = start.x-e.clientX, dy = start.y-e.clientY;
+    start = null;
+    const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+    dragged = Math.abs(delta) >= 12;
+    if (Math.abs(delta) >= 30) browse(Math.sign(delta));
+  });
+  screen.addEventListener('click', e => {
+    if (dragged) return;
     const cv = e.target;
     const rect = cv.getBoundingClientRect();
     const x = (e.clientX - rect.left) * (1600 / rect.width);

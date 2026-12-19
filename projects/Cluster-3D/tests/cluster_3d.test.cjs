@@ -1243,6 +1243,41 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   assert.strictEqual(cr.layers.size, 0);
 });
 
+runTest('All themes use valid shader identifiers and link when GLSLANG_VALIDATOR is supplied', () => {
+  // Match the renderer's default effect vertex interface. Check only the
+  // program pairs actually submitted by the cluster client.
+  const quad = '#version 100\nattribute vec2 a_position; uniform mat4 u_mvp; varying vec2 v_uv;\n' +
+    'void main(){ v_uv=vec2(a_position.x,1.0-a_position.y); gl_Position=u_mvp*vec4(a_position,0.,1.); }';
+  const seen = new Set();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'c3d-shaders-'));
+  try {
+    for (const theme of BUNDLED_THEMES) {
+      const cr = new ClusterRender('cluster_3d');
+      const engine = new Cluster3DEngine({client:cr, signals:new SignalStore(), themeProvider:()=>theme,
+        enabled:()=>true, live:()=>true, settleMs:0, log:{info(){},warn(){}}});
+      const check = (vs,fsrc) => {
+        assert(vs && fsrc,theme.id);
+        const pair = vs+'\0'+fsrc;
+        if (seen.has(pair)) return;
+        seen.add(pair);
+        assert(!/\bactive\b/.test(pair.replace(/\/\/[^\n]*/g,'')),theme.id+' uses a reserved GLSL identifier');
+        if (!process.env.GLSLANG_VALIDATOR) return;
+        const vert = path.join(tmp,'program.vert'), frag = path.join(tmp,'program.frag');
+        fs.writeFileSync(vert,vs);
+        fs.writeFileSync(frag,fsrc);
+        execFileSync(process.env.GLSLANG_VALIDATOR,['-l',vert,frag]);
+      };
+      engine.tick();
+      cr.layers.forEach(l => {
+        if (l.kind === 'effect') check(l.opts.vs || quad, l.opts.fs);
+        l.parts.forEach(p => check(p.msg.vs, p.msg.fs));
+      });
+      engine.stop();
+    }
+    assert(seen.size > 0);
+  } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+});
+
 runTest('Release starts with the packaged Car and draws Cockpit and Themes without live providers', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
@@ -1262,6 +1297,10 @@ runTest('Release starts with the packaged Car and draws Cockpit and Themes witho
     });
     assert(out.includes('Cockpit and Themes displayed'));
     assert(!/ERROR|FATAL/.test(fs.readFileSync(path.join(data, 'cluster_3d.log'), 'utf8')));
+    const nav = execFileSync(process.env.CLUSTER_TEST_NODE || process.execPath,
+      [path.join(__dirname, 'gallery-navigation.cjs'),path.join(root, 'package/javascript')],
+      {cwd:data, timeout:10000, encoding:'utf8', env:{...process.env, MGU_RENDERER:'software'}});
+    assert(nav.includes('Gallery navigation passed'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

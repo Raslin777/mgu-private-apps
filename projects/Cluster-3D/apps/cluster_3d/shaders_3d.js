@@ -227,8 +227,8 @@ const ARC_FS =
   '    return;\n' +
   '  }\n' +
   '  // Volumetric 3D ribbed ruby trail sweeping behind needle with raised glowing laser ridge!\n' +
-  '  float active = 1.0 - smoothstep(u_progress - 0.004, u_progress + 0.002, s);\n' +
-  '  if (active > 0.001 && u_progress > 0.002) {\n' +
+  '  float arcCoverage = 1.0 - smoothstep(u_progress - 0.004, u_progress + 0.002, s);\n' +
+  '  if (arcCoverage > 0.001 && u_progress > 0.002) {\n' +
   '    float distBehind = max(0.0, u_progress - s);\n' +
   '    float cometWake = exp(-distBehind * 5.8);\n' +
   '    float hotLeading = exp(-distBehind * 26.0);\n' +
@@ -244,7 +244,7 @@ const ARC_FS =
   '    float innerRim = exp(-pow((r - 0.12) * 22.0, 2.0)) * 0.42 * (0.35 + 0.65 * cometWake);\n' +
   '    vec3 lit = baseCol * (0.80 + 0.56 * cometWake) + mix(baseCol, vec3(1.0, 0.78, 0.68), 0.55) * (ridgeTube * (0.48 + 0.52 * cometWake) + hotLeading * r * 0.75);\n' +
   '    if (u_warn_pulse > 0.01) lit = mix(lit, vec3(1.0, 0.35, 0.05), u_warn_pulse);\n' +
-  '    float alpha = clamp((slopeGlow * (0.48 + 0.44 * cometWake) + ridgeTube * (0.58 + 0.40 * cometWake) + innerRim + hotLeading * 0.38 * r) * active, 0.0, 1.0);\n' +
+  '    float alpha = clamp((slopeGlow * (0.48 + 0.44 * cometWake) + ridgeTube * (0.58 + 0.40 * cometWake) + innerRim + hotLeading * 0.38 * r) * arcCoverage, 0.0, 1.0);\n' +
   '    col = vec4(mix(col.rgb, lit, alpha), max(col.a, alpha));\n' +
   '  }\n' +
   '  gl_FragColor = vec4(clamp(col.rgb, 0.0, 1.0), col.a);\n' +
@@ -1038,8 +1038,8 @@ const HYPERION_RPM_FS =
   '    gl_FragColor = vec4(clamp(fc, 0.0, 1.0), fa);\n' +
   '    return;\n' +
   '  }\n' +
-  '  float active = 1.0 - smoothstep(u_progress - 0.006, u_progress + 0.004, s);\n' +
-  '  if (active > 0.001 && u_progress > 0.002) {\n' +
+  '  float arcCoverage = 1.0 - smoothstep(u_progress - 0.006, u_progress + 0.004, s);\n' +
+  '  if (arcCoverage > 0.001 && u_progress > 0.002) {\n' +
   '    float distBehind = max(0.0, u_progress - s);\n' +
   '    float comet = exp(-distBehind * 5.2);\n' +
   '    float leadHot = exp(-distBehind * 30.0);\n' +
@@ -1055,7 +1055,7 @@ const HYPERION_RPM_FS =
   '    if (s >= u_red_from) baseC = mix(baseC, u_color_red.rgb, smoothstep(u_red_from, min(1.0, u_red_from + 0.06), s));\n' +
   '    float ridge = exp(-pow((r - 0.78) * 11.0, 2.0));\n' +
   '    vec3 lit = baseC * (0.85 + 0.48 * comet) + vec3(1.0, 0.94, 0.90) * (ridge * (0.30 + 0.48 * comet) + leadHot * 0.85);\n' +
-  '    float a = clamp((cell * edgeY * (0.78 + 0.22 * comet) + ridge * 0.55 + leadHot * 0.45) * active, 0.0, 1.0);\n' +
+  '    float a = clamp((cell * edgeY * (0.78 + 0.22 * comet) + ridge * 0.55 + leadHot * 0.45) * arcCoverage, 0.0, 1.0);\n' +
   '    col = vec4(mix(col.rgb, lit, a), max(col.a, a));\n' +
   '  }\n' +
   '  gl_FragColor = vec4(clamp(col.rgb, 0.0, 1.0), col.a);\n' +

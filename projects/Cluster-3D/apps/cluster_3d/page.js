@@ -59,29 +59,33 @@ function btn(cv, hits, x, y, w, h, label, bg, fg, action, payload) {
   hits.push({ x: x, y: y, w: w, h: h, action: action, payload: payload });
 }
 
-function drawHeader(cv, st, hits) {
-  cv.text('CLUSTER 3D', 36, 44, 32, C.text, 'left', 'bold');
-  cv.text('v' + st.version, 240, 42, 18, C.sub, 'left');
+function drawHeader(cv, st, hits, nativeHeader) {
+  if (!nativeHeader) {
+    cv.text('CLUSTER 3D', 36, 44, 32, C.text, 'left', 'bold');
+    cv.text('v' + st.version, 240, 42, 18, C.sub, 'left');
 
-  // Interactive tab pills
-  tabsFor(st.engine.monitoring).forEach((name, idx) => {
-    const x = 350 + idx * 184;
-    const sel = st.tab === idx;
-    cv.rrect(x, 14, 170, 42, 21, sel ? C.blue : C.card);
-    cv.text(name, x + 85, 42, 19, sel ? '#070A10' : C.sub, 'center', 'bold');
-    hits.push({ x: x, y: 14, w: 170, h: 42, action: 'tab', payload: idx });
-  });
+    // Interactive tab pills
+    tabsFor(st.engine.monitoring).forEach((name, idx) => {
+      const x = 350 + idx * 184;
+      const sel = st.tab === idx;
+      cv.rrect(x, 14, 170, 42, 21, sel ? C.blue : C.card);
+      cv.text(name, x + 85, 42, 19, sel ? '#070A10' : C.sub, 'center', 'bold');
+      hits.push({ x: x, y: 14, w: 170, h: 42, action: 'tab', payload: idx });
+    });
 
-  // Live cluster status pill
+  }
+  // Full-screen iDrive draws the tabs in its title bar and clips the top
+  // of the page. Keep the cluster switch inside the content area.
   const active = st.showing && st.engine.shown && st.engine.connected;
   const pillCol = st.engine.failed || st.engine.held ? C.accent : active ? C.green : st.showing ? C.amber : '#34415A';
   const pillTxt = st.engine.failed ? 'RENDER ERROR'
     : st.engine.held ? 'FLAP GUARD HOLD'
     : active ? (st.preview ? 'PC PREVIEW' : st.engine.targetShown ? 'LIVE ON CLUSTER' : 'READY / WAITING')
     : st.showing ? 'STARTING...' : 'OFF (SAFE)';
-  cv.rrect(W - 300, 14, 264, 42, 21, pillCol);
-  cv.text(pillTxt, W - 168, 42, 18, '#080A0F', 'center', 'bold');
-  hits.push({ x: W - 300, y: 14, w: 264, h: 42, action: 'toggleShow' });
+  const y = nativeHeader ? 41 : 14, h = nativeHeader ? 30 : 42;
+  cv.rrect(W - 300, y, 264, h, h / 2, pillCol);
+  cv.text(pillTxt, W - 168, y + h/2 + 7, 18, '#080A0F', 'center', 'bold');
+  hits.push({ x: W - 300, y, w: 264, h, action: 'toggleShow' });
 }
 
 function drawCockpitTab(cv, st) {
@@ -159,7 +163,7 @@ function drawCockpitTab(cv, st) {
 
 function drawThemesTab(cv, st, hits) {
   const local = st.themes || [];
-  const remote = (st.remoteThemes || []).filter(r => !local.some(t => !t._bundled && t.id === r.id));
+  const remote = st.availableThemes || (st.remoteThemes || []).filter(r => !local.some(t => !t._bundled && t.id === r.id));
   const online = !!st.online;
   const items = online ? remote : local;
   const pages = Math.max(1, Math.ceil(items.length / 3));
@@ -213,7 +217,7 @@ function drawThemesTab(cv, st, hits) {
 
   btn(cv,hits,36,76,180,40,'In car  ·  ' + local.length,online ? C.card : C.cardHi,online ? C.sub : C.blue,'themeGroup',false);
   btn(cv,hits,226,76,180,40,'Online  ·  ' + remote.length,online ? C.cardHi : C.card,online ? C.amber : C.sub,'themeGroup',true);
-  cv.text(cut(st.engine.renderError || st.note || 'Select an image for a larger preview',88),1564,103,18,st.engine.renderError ? C.amber : C.sub,'right');
+  cv.text(cut(st.engine.renderError || st.note || 'Swipe to browse  ·  Select an image to preview',88),1564,103,18,st.engine.renderError ? C.amber : C.sub,'right');
 
   if (!items.length) {
     cv.text('No online themes available',800,258,30,C.text,'center','bold');
@@ -270,7 +274,9 @@ function drawReposTab(cv, st, hits) {
   cv.text('CONNECTED 3D THEME REPOSITORIES (' + repos.length + ')', 36, 102, 18, C.blue, 'left', 'bold');
   if (st.note) cv.text(st.note, W - 36, 102, 17, C.amber, 'right');
 
-  repos.slice(0, 5).forEach((r, i) => {
+  const pages = Math.max(1, Math.ceil(repos.length / 5));
+  const page = Math.max(0, Math.min(pages - 1, st.repoPage || 0));
+  repos.slice(page * 5, page * 5 + 5).forEach((r, i) => {
     const y = 122 + i * 64;
     cv.rrect(36, y, W - 72, 54, 12, C.card);
     cv.text(r.repo, 58, y + 34, 21, C.text, 'left', 'bold');
@@ -292,7 +298,11 @@ function drawReposTab(cv, st, hits) {
 
   btn(cv, hits, 36, H - 56, 260, 42, '+ Add GitHub Repo', C.green, '#080A0F', 'startAddRepo');
   btn(cv, hits, 314, H - 56, 220, 42, 'Refresh All Now', C.blue, '#080A0F', 'refreshRepos');
-  cv.text('Format: owner/repo (reads raw.githubusercontent.com/<owner>/<repo>/HEAD/catalog.json)', 560, H - 28, 17, C.sub, 'left');
+  if (pages > 1) {
+    if (page) btn(cv,hits,1000,464,180,42,'Previous',C.cardHi,C.text,'repoPage',-1);
+    cv.text((page+1)+' / '+pages,1260,492,19,C.sub,'center');
+    if (page+1 < pages) btn(cv,hits,1340,464,224,42,'Next',C.cardHi,C.text,'repoPage',1);
+  } else cv.text('Enter a GitHub repository as owner/repo', 560, H - 28, 17, C.sub, 'left');
 }
 
 function drawPerformance(cv, st) {
@@ -358,7 +368,8 @@ function drawPage(surface, st) {
   } : surface;
   cv.clear(C.bg);
   const hits = [];
-  drawHeader(cv, st, hits);
+  if (surface.chrome) surface.chrome.tabs = { tabs: tabsFor(st.engine.monitoring), sel: st.tab, badges: [] };
+  drawHeader(cv, st, hits, !!surface.chrome);
   if (st.tab === 1) drawThemesTab(cv, st, hits);
   else if (st.tab === 2) drawReposTab(cv, st, hits);
   else if (st.tab === PERFORMANCE && st.engine.monitoring && st.engine.performance) drawPerformance(cv, st);
