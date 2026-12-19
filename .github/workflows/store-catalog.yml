@@ -1,0 +1,43 @@
+name: Refresh MGU Store catalog
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited, released, deleted, unpublished]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mgu-store-catalog
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'Raslin777/mgu-private-apps' && github.event.release.tag_name != 'catalog'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_store_catalog.py
+      - name: Validate release packages and build catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/store_catalog.py
+      - name: Update the catalog asset only when its contents changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/previous
+          gh release download catalog -p catalog.json -D dist/previous
+          if cmp -s dist/previous/catalog.json dist/store/catalog.json; then exit 0; fi
+          for wait in 1 5 20; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then exit 0; fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/previous/catalog.json || true
+          exit 1

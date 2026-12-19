@@ -59,8 +59,16 @@ from the upstream [robertnisipeanu/idrive-apps](https://github.com/robertnisipea
 3. Choose the app by its name above and install its latest version. Install
    the supporting tools and renderer listed for it as well.
 
-Use the release's catalog.json as an alternative catalog source where one
-is attached. AWD Diagnostic's release supplies its installable package directly.
+The [shared catalog](https://github.com/Raslin777/mgu-private-apps/releases/tag/catalog)
+identifies apps and supporting tools separately. If a working tool such as
+Raslin777 Wi-Fi Uplink still shows **Install**, select **Check now** on the
+existing Releases source and reopen the tool page. An installed tool should
+show its version and **Remove**.
+
+The [catalog workflow](.github/workflows/store-catalog.yml) refreshes the
+shared listing from stable releases. Maintainers can also run **Refresh MGU
+Store catalog** from GitHub Actions after changing release assets.
+
 If an account token is needed, add it under **Settings → Accounts**, including
 through the Store's phone access page. A fine-grained GitHub token only needs
 repository **Contents: Read-only** access for installation.
