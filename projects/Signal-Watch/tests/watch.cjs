@@ -46,6 +46,16 @@ for (let i=0;i<60;i++) w.update(status([net('X\nY',-60),net('item'+i,-90)]),9000
 assert.equal(w.history.size,2);
 assert.equal(w.model(70000,cfg).rows[0].label,'X?Y');
 assert.equal(w.model(70000,cfg).rows[0].samples.length,32);
+const many = Array.from({length: 25}, (_,i) => net('Network ' + i, -50-i));
+const weak = new Watch();
+weak.update(status(many.concat([net('Distant',-123),net('bad','-121'),net('invalid',-1.2)])),0);
+assert.equal(weak.rows.length,26);
+weak.move(-1);
+weak.toggle();
+assert.equal(weak.selection().db,-123);
+assert.equal(weak.model(0,cfg).alert,false);
+assert.equal(weak.model(0,{...cfg,threshold:-110}).alert,true);
+assert.equal(weak.model(0,{...cfg,threshold:null}).rows.length,26);
 console.log('Wi-Fi parsing, change detection, masking, selection, watch, dropout and history passed.');
 
 if (process.argv[2]) {

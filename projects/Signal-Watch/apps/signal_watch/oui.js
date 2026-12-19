@@ -6,6 +6,10 @@ const net = require('net');
 const SOCKET = '/run/raslin777-mgu-uplink/status.sock';
 const MAX = 32;
 
+function validSignal(n) {
+    return Number.isSafeInteger(n) && n < 0;
+}
+
 function normalize(s) {
     if (typeof s !== 'string' || !/^(?:[0-9a-f]{6}|[0-9a-f]{2}([:-])[0-9a-f]{2}\1[0-9a-f]{2})$/i.test(s.trim())) return null;
     const digits = s.trim().replace(/[:-]/g, '').toUpperCase();
@@ -16,14 +20,14 @@ function enrich(result, reply) {
     if (!reply || reply.schema !== 1 || reply.available !== true || !Array.isArray(reply.points)) return result;
     const byName = new Map(result.rows.map(r => [r.name,r]));
     const points = new Map();
-    for (const p of reply.points.slice(0,64)) {
+    for (const p of reply.points) {
         if (!p || typeof p.bssid !== 'string' || !/^([a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(p.bssid) ||
-            p.bssid === '00:00:00:00:00:00' || !Number.isInteger(p.signal) || p.signal >= 0 || p.signal < -110) continue;
-        if (typeof p.ssid !== 'string') continue;
+            p.bssid === '00:00:00:00:00:00' || !validSignal(p.signal)) continue;
+        if (typeof p.ssid !== 'string' || p.ssid.length > 64) continue;
         const name = /^\x00*$/.test(p.ssid) ? '' : p.ssid;
         const row = byName.get(name);
         const prefix = normalize(p.bssid.slice(0,8));
-        if ((name && !row) || !prefix) continue;
+        if (!prefix) continue;
         const address = p.bssid.toUpperCase();
         const previous = points.get(address);
         if (previous && previous.db >= p.signal) continue;
@@ -40,7 +44,7 @@ function enrich(result, reply) {
 function readPoints(socketPath) {
     return new Promise(resolve => {
         const client = net.createConnection(socketPath || SOCKET);
-        const timer = setTimeout(() => finish(null), 2600);
+        const timer = setTimeout(() => finish(null), 5000);
         let data = '', done = false;
         function finish(reply) {
             if (done) return;
@@ -52,7 +56,8 @@ function readPoints(socketPath) {
         client.setEncoding('utf8');
         client.on('data', chunk => {
             data += chunk;
-            if (data.length > 32768) return finish(null);
+            // Bound malformed responses independently of the number or strength of APs.
+            if (data.length > 4 * 1024 * 1024) return finish(null);
             if (data.indexOf('\n') >= 0) {
                 try { finish(JSON.parse(data)); } catch (e) { finish(null); }
             }
@@ -145,4 +150,4 @@ class Rules {
     }
 }
 
-module.exports = { normalize, Rules, readPoints, enrich };
+module.exports = { normalize, Rules, readPoints, enrich, validSignal };

@@ -16,7 +16,7 @@ module.exports = async function test(js, Recorder, render, preview) {
     const reply={schema:1,available:true,points:[
         {ssid:'Studio WiFi',bssid:'00:11:22:AA:BB:01',signal:-44},
         {ssid:'Studio WiFi',bssid:'10:22:33:aa:bb:02',signal:-62},
-        {ssid:'Other',bssid:'10:22:33:AA:BB:03',signal:-30},
+        {ssid:'Other',bssid:'10:22:33:AA:BB:03',signal:-112},
         {ssid:'Studio WiFi',bssid:'00:00:00:00:00:00',signal:-45}
     ]};
     const server=net.createServer(c => c.end(JSON.stringify(reply)+'\n'));
@@ -59,7 +59,7 @@ module.exports = async function test(js, Recorder, render, preview) {
         assert.equal(model.hits[0].db,-62);
         assert.equal(model.rows.filter(row => row.label === 'Studio WiFi').length,2);
         assert.equal(model.rows.find(row => row.hit).address,'10:22:33:AA:BB:02');
-        assert(!model.rows.some(row => row.label === 'Other'));
+        assert(model.rows.some(row => row.label === 'Other' && row.db === -112 && !row.hit));
         assert.equal(w.model(158000,{...cfg,threshold:-55}).hits.length,0);
         assert.equal(w.model(158000,{...cfg,threshold:null}).hits.length,0);
         const masked=w.model(158000,{...cfg,mask:true});
@@ -92,6 +92,24 @@ module.exports = async function test(js, Recorder, render, preview) {
         render('hidden',hm);
         w.update(enrich(parseStatus(data),{...reply,points:reply.points.concat(hidden.points)}),164000);
         render('mixed',w.model(165000,cfg));
+        reply.points=Array.from({length:504},(_,i)=>({
+            ssid:'Extra network '+i, signal:-60,
+            bssid:'02:11:22:33:'+Math.floor(i/256).toString(16).padStart(2,'0')+':'+(i%256).toString(16).padStart(2,'0')
+        }));
+        reply.points.push({ssid:'Outside summary',bssid:'10:22:33:00:01:01',signal:-111},
+                          {ssid:'',bssid:'10:22:33:00:01:02',signal:-127});
+        assert(JSON.stringify(reply).length>32768);
+        const dense=new Watch();
+        dense.update(enrich(parseStatus({wifi:{enabled:true,link:'idle'}}),await readPoints(socket)),0);
+        dense.move(-1);
+        assert.equal(dense.selection().db,-127);
+        assert.equal(dense.rows.length,506);
+        assert.equal(dense.model(0,cfg).hits.length,0);
+        const all=dense.model(0,{...cfg,threshold:-110});
+        assert.deepEqual(all.hits.map(r=>r.db),[-111,-127]);
+        assert.equal(all.rows[505].label,'Hidden network');
+        assert.equal(dense.model(0,{...cfg,threshold:null}).rows.length,506);
+        render('weak',all);
         rules.open([parsed.rows[0]],false);
         assert.equal(rules.items()[rules.index].value,'00:11:22');
         rules.press('WATCH');

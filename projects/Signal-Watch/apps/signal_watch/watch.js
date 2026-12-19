@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('fs');
-const { readPoints, enrich } = require('./oui');
+const { readPoints, enrich, validSignal } = require('./oui');
 const STATUS = '/run/mgu-uplink/status.json';
 
 function readStatus() {
@@ -19,10 +19,6 @@ function readStatus() {
     });
 }
 
-function validSignal(n) {
-    return Number.isInteger(n) && n >= -110 && n < 0;
-}
-
 function parseStatus(data) {
     const w = data && data.wifi;
     if (!w || typeof w.enabled !== 'boolean') return { issue: 'unsupported' };
@@ -30,7 +26,7 @@ function parseStatus(data) {
     if (w.link === 'unavailable' || w.link === 'failed') return { issue: w.link };
     const joined = w.link === 'connected' || w.link === 'online';
     const byName = new Map();
-    for (const item of (Array.isArray(w.networks) ? w.networks : []).slice(0, 20)) {
+    for (const item of (Array.isArray(w.networks) ? w.networks : [])) {
         if (!item || typeof item.ssid !== 'string' || !item.ssid.length || item.ssid.length > 64) continue;
         if (!validSignal(item.signal)) continue;
         const prev = byName.get(item.ssid);
@@ -126,14 +122,16 @@ class Watch {
         const prefixes = config.prefixes || [];
         const hits = [];
         let available = false;
+        // -110 is the existing stored option for "When listed", not an RSSI floor.
         const enabled = !this.paused && !this.suspended && config.threshold !== null;
+        const alertsAt = db => enabled && (config.threshold === -110 || db >= config.threshold);
         this.rows.forEach((r,i) => {
             if (!r.address) return;
             available = true;
             rows[i].address = config.mask ? 'BSSID masked' : r.address;
             const index = prefixes.indexOf(r.prefix);
             rows[i].matched = index >= 0;
-            if (index < 0 || !enabled || r.db < config.threshold) return;
+            if (index < 0 || !alertsAt(r.db)) return;
             rows[i].hit = true;
             hits.push({label:rows[i].label, db:r.db, prefix:config.mask ? 'Rule ' + (1+index) : r.prefix});
         });
@@ -144,7 +142,7 @@ class Watch {
             paused: this.paused, interval: config.interval, masked: config.mask,
             age: this.changed === null ? null : Math.max(0, Math.floor((now - this.changed) / 1000)),
             watch: this.watched && (target ? target.label : config.mask ? 'Masked network' : clean(this.watched)), target, threshold: config.threshold,
-            alert: !!target && enabled && target.db >= config.threshold
+            alert: !!target && alertsAt(target.db)
         };
     }
 }

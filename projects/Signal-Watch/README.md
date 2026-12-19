@@ -10,7 +10,13 @@ Use MGU Store with **mgu-uplink 0.7.4 or newer** recommended for iDrive 7. In th
 
 In MGU Store, add `Raslin777/mgu-private-apps` as a GitHub source, choose **Releases**, and select **Check now**. Install **Raslin777 Wi-Fi Uplink** and **Signal Watch**. Keep the built-in internet uplink installed. Without companion data, Signal Watch continues to provide network names and signal history.
 
-If you already installed these versions from `Raslin777/mgu-store`, keep that installation. Both sources offer the same packages. The [two-package catalog](https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.3.0/catalog.json) is also available as an alternative HTTPS source.
+For weak signals, update **both** Signal Watch to 0.4.0 and Raslin777 Wi-Fi Uplink to 0.3.0. The [two-package catalog](https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.4.0/catalog.json) is also available as an alternative HTTPS source.
+
+## Weak signals
+
+Signal Watch lists every valid negative dBm reading it receives, including readings below −110 dBm. Press **Previous** from the first row to jump to the weakest reading. **Settings → Name and OUI alerts** controls notifications only. Choose **When listed** to alert on matches at any strength. The default remains −65 dBm.
+
+![Simulated dashboard with weak named and hidden networks](weak.png)
 
 ## OUI alerts
 
@@ -33,7 +39,7 @@ An amber alert appears on the open dashboard when a matching access point reache
 
 ## Reading the display
 
-The app reads the [Store uplink status](https://github.com/Raslin777/mgu-store/blob/main/native/mgu-uplink/README.md#statusjson) while visible. The uplink lists up to 20 names. The [companion](../../native/raslin777-mgu-uplink) supplies up to 64 individual access points, including unnamed ones. **Last change** also accounts for changes in BSSIDs.
+The app reads the [Store uplink status](https://github.com/Raslin777/mgu-store/blob/main/native/mgu-uplink/README.md#statusjson) while visible. The Store summary may include only 20 names. The [companion](../../native/raslin777-mgu-uplink) reads the radio cache separately, including hidden networks and names missing from that summary. There is no fixed row limit. The radio, its cache and read timeouts still determine which readings reach the app. **Last change** also accounts for changes in BSSIDs.
 
 **Last change** measures time since the app saw a change in names or signal levels. The history line holds up to 32 status readings. Repeated values can come from cached results. The feed has no radio scan timestamp. A 3-second refresh cannot guarantee a new radio scan every 3 seconds. Open Wi-Fi in the Store to request a scan if the list stays empty. On some head units wireless CarPlay shares the radio.
 

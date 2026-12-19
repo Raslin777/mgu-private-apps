@@ -26,7 +26,10 @@ function text(cv, value, x, y, size, color, width, align, bold) {
     cv.text(str, x, y, size, color, opts);
 }
 
-function fraction(db) { return Math.max(0, Math.min(1, (db + 95) / 65)); }
+// Fit weak readings on the existing dial without flattening them all at -95.
+function fraction(db) {
+    return db < -75 ? (20 / 65) * (20 / (-55 - db)) : Math.min(1, (db + 95) / 65);
+}
 
 function drawMeter(cv, row) {
     const db = row.db, f = fraction(db);
@@ -35,9 +38,10 @@ function drawMeter(cv, row) {
     text(cv, row.address ? row.address + (row.matched ? '   /   OUI' : '') : 'BSSID unavailable', 300, 134, 21, MUTED, 521, 'center');
     for (let i = 0; i < 44; i++) {
         const a = -121 + i * 5.5;
-        cv.arc(300, 290, 120, 136, a, a + 4.3, i < Math.round(f * 44) ? ink : LINE);
+        cv.arc(300, 290, 120, 136, a, a + 4.3, i < Math.max(1, Math.round(f * 44)) ? ink : LINE);
     }
-    text(cv, db, 300, 287, 85, WHITE, 217, 'center', true);
+    const size = Math.min(85, Math.floor(208 / cv.textWidth(String(db), 85, {literal:true, font:'bold'}) * 85));
+    text(cv, db, 300, 287, size, WHITE, 217, 'center', true);
     text(cv, 'dBm', 300, 324, 25, MUTED, 110, 'center');
     text(cv, db >= -55 ? 'Strong' : db >= -75 ? 'Moderate' : 'Weak', 300, 370, 27, ink, 205, 'center', true);
     const samples = row.samples, points = samples.map((v, i) => [548 - (samples.length - 1 - i) * 16, 443 - fraction(v) * 48]);
@@ -50,7 +54,8 @@ function drawMeter(cv, row) {
 
 function drawList(cv, m, select) {
     const selected = m.rows.findIndex(r => r.selected);
-    const offset = Math.floor(selected / 5) * 5;
+    // Keep the weakest signals together on a full last page when possible.
+    const offset = Math.min(Math.floor(selected / 5) * 5, Math.max(0, m.rows.length - 5));
     text(cv, 'Wi-Fi access points', 638, 109, 27, WHITE, 385, 'left', true);
     text(cv, (selected + 1) + ' of ' + m.rows.length, 1548, 109, 23, MUTED, 250, 'right');
     m.rows.slice(offset, offset + 5).forEach((row, i) => {

@@ -27,7 +27,6 @@ type state struct {
 	WiFi struct {
 		Enabled               bool
 		Link, Backend, Paused string
-		Networks              []struct{ SSID string }
 	}
 }
 type response struct {
@@ -36,7 +35,7 @@ type response struct {
 	Points    []point `json:"points"`
 }
 
-func filter(rows []point, names map[string]bool) []point {
+func filter(rows []point) []point {
 	strongest := make(map[string]point)
 	for _, p := range rows {
 		// A suppressed name may be absent, empty or completely zero-padded.
@@ -44,7 +43,9 @@ func filter(rows []point, names map[string]bool) []point {
 		if strings.Trim(p.SSID, "\x00") == "" {
 			p.SSID = ""
 		}
-		if (p.SSID != "" && !names[p.SSID]) || p.Signal >= 0 || p.Signal < -110 {
+		// The Store summary can omit weaker networks. Use every negative
+		// reading in the radio cache, even when the SSID is absent there.
+		if p.Signal >= 0 {
 			continue
 		}
 		mac, err := net.ParseMAC(p.BSSID)
@@ -66,9 +67,6 @@ func filter(rows []point, names map[string]bool) []point {
 		}
 		return out[i].Signal > out[j].Signal
 	})
-	if len(out) > 64 {
-		out = out[:64]
-	}
 	return out
 }
 
@@ -143,10 +141,11 @@ func cachedCar() ([]point, error) {
 	if m == nil {
 		return nil, errors.New("no status")
 	}
-	end := time.Now().Add(time.Second)
+	// Keep a time budget for an unresponsive bus, without a BSSID count limit.
+	end := time.Now().Add(3 * time.Second)
 	var rows []point
-	for i, b := range paths(m, "BSSs") {
-		if i >= 128 || time.Now().After(end) {
+	for _, b := range paths(m, "BSSs") {
+		if time.Now().After(end) {
 			break
 		}
 		if p, ok := decodeBSS(props(b, "BSS")); ok {
@@ -171,10 +170,6 @@ func snapshot(data []byte, car, own func() ([]point, error)) response {
 	default:
 		return empty
 	}
-	names := map[string]bool{}
-	for _, n := range w.Networks {
-		names[n.SSID] = true
-	}
 	var rows []point
 	var err error
 	switch w.Backend {
@@ -188,7 +183,7 @@ func snapshot(data []byte, car, own func() ([]point, error)) response {
 	if err != nil {
 		return empty
 	}
-	return response{1, true, filter(rows, names)}
+	return response{1, true, filter(rows)}
 }
 
 func serve(c net.Conn, res response) {
