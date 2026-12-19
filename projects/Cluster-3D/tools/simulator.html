@@ -540,7 +540,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.0',
+    version: '0.13.1',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,

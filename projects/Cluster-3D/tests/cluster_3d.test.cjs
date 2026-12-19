@@ -519,6 +519,12 @@ runTest('BMW panel events decode both contact wrappers and isolate all six switc
   } finally {vehicle.stop();}
 });
 
+runTest('Panoramic roof uses notifications only because the ID7 getter ID is zero', () => {
+  const {signals} = require(path.join(appDir, 'app.json'));
+  const roof = signals['de.bmw.body.doorsandwindows.SunProtectionRoofWindows'];
+  assert.strictEqual(roof.statusPositionPanoramicRoof, 's');
+});
+
 runTest('Cabin telemetry handles all four regulators, reverse counts, redundant providers and invalid readings', () => {
   class CabinCar {
     constructor(ctx, groups, extra) { this.fields=extra; }
