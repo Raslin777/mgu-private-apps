@@ -325,6 +325,31 @@ test('socket errors, fragmented startup progress, receiver faults and frames sta
     assert.throws(()=>new Reader(()=>{}).push(header(15)),/independent picture/);
     assert.throws(()=>new Reader(()=>{}).push(header(16)),/stream headers/);
 });
+test('a cancelled open cannot reconnect after the view closes',()=>{
+    const net=require('net'), {EventEmitter}=require('events'), feed=require(path.join(dir,'feed'));
+    const original=net.createConnection, schedule=global.setTimeout, cancel=global.clearTimeout;
+    const sockets=[],paths=[],events=[];
+    let pending=null,cleared=false;
+    try {
+        net.createConnection=path=>{
+            const s=new EventEmitter();
+            s.destroy=()=>s.emit('close');
+            paths.push(path);sockets.push(s);
+            return s;
+        };
+        global.setTimeout=(cb,ms)=>{assert.equal(ms,3000);pending=cb;return 42;};
+        global.clearTimeout=id=>{assert.equal(id,42);cleared=true;};
+        const client=feed.open(assert.fail,assert.fail,name=>events.push(name));
+        sockets[0].emit('error',{code:'ENOENT'});
+        sockets[1].emit('error',{code:'ENOENT'});
+        assert.deepStrictEqual(paths,['/dev/shm/virtual-view-feed/ctl.sock','/run/virtual-view-feed/ctl.sock']);
+        assert.deepStrictEqual(events,['Waiting for receiver']);
+        client.close();assert(cleared);
+        pending();assert.equal(sockets.length,2);
+    } finally {
+        net.createConnection=original;global.setTimeout=schedule;global.clearTimeout=cancel;
+    }
+});
 test('View 02 preserves the confirmed camera report and the receiver failure separately',async()=>{
     const {c,io,set,advance,calls}=fixture('P');
     let step,end;

@@ -33,6 +33,6 @@ cp -L /lib64/ld-linux-x86-64.so.2 "$root/lib/"
 for lib in libm.so.6 libdl.so.2 libc.so.6 libpthread.so.0; do cp -L "/lib/x86_64-linux-gnu/$lib" "$root/lib/"; done
 printf 'FROM scratch\nCOPY . /\nENV LD_LIBRARY_PATH=/lib\n' > "$root/Dockerfile"
 docker build --network none -q -t "$image" "$root"
-for mode in ok late legacy repeat rtp intel intel-rtp intel-busy intel-3d intel-side switch fail-init fail-sync fail-pool fail-vpp fail-bad fail-old fail-empty fail-busy wrong-user missing-registration missing-socket; do
+for mode in ok late legacy repeat rtp intel intel-rtp intel-busy intel-3d intel-side switch fail-init fail-sync fail-pool fail-vpp fail-bad fail-old fail-empty fail-busy wrong-user missing-registration missing-socket missing-file wrong-owner denied; do
     docker run --rm --network none --security-opt no-new-privileges -e "VV_FIXTURE=$mode" "$image" /activate "$mode" "$socket"
 done

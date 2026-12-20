@@ -1,7 +1,29 @@
 'use strict';
 const net = require('net');
+const fs = require('fs');
 // The old socket can remain active during a Store update until the next boot.
-const SOCKETS = ['/dev/shm/virtual-view-feed/ctl.sock','/run/virtual-view-feed/ctl.sock'];
+const DIR='/dev/shm/virtual-view-feed';
+const SOCKETS = [DIR+'/ctl.sock','/run/virtual-view-feed/ctl.sock'];
+function missingReason() {
+    for(const path of ['/dev/shm',DIR,SOCKETS[0]]) {
+        try { fs.lstatSync(path); }
+        catch(e) {
+            if(e.code!=='ENOENT') return 'Cannot inspect receiver path ('+(e.code || 'error')+')';
+            if(path==='/dev/shm') return 'Shared memory missing (ENOENT)';
+            if(path===DIR) return 'Receiver folder missing (ENOENT)';
+            return 'Receiver folder present, socket missing (ENOENT)';
+        }
+    }
+    return 'Receiver path changed (ENOENT)';
+}
+function ownedSocket() {
+    // /dev/shm is shared. systemd creates the directory and socket as root.
+    try {
+        const parent=fs.lstatSync(DIR),sock=fs.lstatSync(SOCKETS[0]);
+        return parent.isDirectory() && parent.uid===0 && !(parent.mode&0o022) &&
+            sock.isSocket() && sock.uid===0 && !(sock.mode&0o002);
+    } catch(e) {return false;}
+}
 const MAX = 960*512*4;
 const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unavailable',
     'BMW stream unavailable', 'Decoder error', 'No camera packets',
@@ -13,8 +35,8 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
 const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture',
     'Intel hardware','OpenH264'];
 function socketFailure(code,stage) {
-    const reason={ENOENT:'Receiver missing. Check installed receiver',
-        ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
+    if(code==='ENOENT') return missingReason();
+    const reason={ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
         EPERM:'Receiver socket access denied'}[code] || (stage+' failed');
     return reason+' ('+(code || 'closed')+')';
 }
@@ -83,6 +105,7 @@ function open(frame, failed, progress) {
         const current=socket=net.createConnection(SOCKETS[index]);
         current.once('connect', () => {
             if(closed || current!==socket) return;
+            if(index===0 && !ownedSocket()) return fail('Receiver socket ownership unconfirmed');
             connected=true;
             mark('Receiver startup');
             current.write('V');

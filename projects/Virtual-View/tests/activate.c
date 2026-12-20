@@ -42,7 +42,8 @@ int main(int argc,char **argv) {
         assert(mkdir("/dev/dri",0755)==0);
         assert(symlink("/dev/null","/dev/dri/renderD128")==0);
     }
-    int missing=!strcmp(mode,"missing-socket");
+    int missing=!strcmp(mode,"missing-socket") || !strcmp(mode,"missing-file");
+    if(!strcmp(mode,"missing-file")) assert(mkdir("/dev/shm/virtual-view-feed",0755)==0);
     const char *reg="/var/opt/public/oap/oap_12201/data/apps/virtual_view.json";
     if(strcmp(mode,"missing-registration")) {
         FILE *f=fopen(reg,"w"); assert(f);
@@ -62,7 +63,8 @@ int main(int argc,char **argv) {
             perror("socket activation");return 1;
         }
         for(int i=0;i<300 && access(path,F_OK)!=0;i++) usleep(10000);
-        assert(chown(path,0,12202)==0 && chmod(path,0660)==0);
+        assert(chown(path,!strcmp(mode,"wrong-owner")?12243:0,12202)==0);
+        assert(chmod(path,!strcmp(mode,"denied")?0600:0660)==0);
     }
     check(early?early:client(mode));
     if(!strcmp(mode,"repeat"))for(int i=1;i<24;i++)check(client(mode));

@@ -3,7 +3,9 @@ const assert=require('assert');
 const feed=require('/package/javascript/feed');
 const mode=process.argv[2];
 const errors={'wrong-user':/rejected the app identity/,'missing-registration':/registration missing/,
-    'missing-socket':/ENOENT/,'intel-side':/3D video mode unconfirmed/};
+    'missing-socket':/folder missing .*ENOENT/,'missing-file':/folder present, socket missing .*ENOENT/,
+    'denied':/access denied .*EACCES/,'wrong-owner':/ownership unconfirmed/,
+    'intel-side':/3D video mode unconfirmed/};
 const stages=[];
 let success=false,count=0;
 const timer=setTimeout(()=>{throw Error('No receiver result');},8500);
@@ -30,6 +32,9 @@ const client=feed.open(pic=>{
 },err=>{
     clearTimeout(timer);
     assert(errors[mode] && errors[mode].test(err),err);
+    if(mode.startsWith('missing-') && mode!=='missing-registration')
+        assert.deepStrictEqual(stages,['Waiting for receiver','Waiting for receiver']);
+    if(mode==='denied' || mode==='wrong-owner') assert.deepStrictEqual(stages,[]);
     success=true;
 },stage=>stages.push(stage));
 process.on('exit',()=>{if(!success)process.exitCode=1;});
