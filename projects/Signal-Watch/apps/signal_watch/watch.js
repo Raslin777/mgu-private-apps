@@ -25,6 +25,9 @@ function parseStatus(data) {
     if (!w.enabled || w.link === 'off') return { issue: 'off' };
     if (w.link === 'unavailable' || w.link === 'failed') return { issue: w.link };
     const joined = w.link === 'connected' || w.link === 'online';
+    // Keep the dashboard timer through a transient scan. The companion
+    // rechecks the current link before asking the manager for a refresh.
+    const refreshable = joined || w.link === 'idle' || w.link === 'scanning';
     const byName = new Map();
     for (const item of (Array.isArray(w.networks) ? w.networks : [])) {
         if (!item || typeof item.ssid !== 'string' || !item.ssid.length || item.ssid.length > 64) continue;
@@ -40,7 +43,7 @@ function parseStatus(data) {
         byName.set(w.ssid, { name: w.ssid, db: w.signal, current: true, saved: true });
     }
     const rows = Array.from(byName.values()).sort((a, b) => b.db - a.db || a.name.localeCompare(b.name));
-    return { rows, scanning: !!w.scanning || w.link === 'scanning', error: !!w.error, suspended: !!w.paused, joined };
+    return { rows, scanning: !!w.scanning || w.link === 'scanning', error: !!w.error, suspended: !!w.paused, joined, refreshable };
 }
 
 function clean(name) {

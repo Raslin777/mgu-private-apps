@@ -4,7 +4,7 @@ const net = require('net');
 const SOCKET = '/run/raslin777-mgu-uplink/scan.sock';
 
 // The companion accepts no commands or arguments. Connecting asks it to
-// request one scan if Wi-Fi is still joined. Status reads stay independent.
+// request one scan if the radio is available. Status reads stay independent.
 class HotspotScans {
     constructor() {
         this.timer = null;

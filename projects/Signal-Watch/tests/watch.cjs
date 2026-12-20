@@ -18,6 +18,8 @@ assert.equal(status([], {enabled: false}).issue, 'off');
 assert.equal(status([], {link: 'unavailable'}).issue, 'unavailable');
 assert.equal(status([], {link: 'failed'}).issue, 'failed');
 assert.equal(status([], {link: 'connected', ssid: 'Phone', signal: -40}).rows[0].current, true);
+for (const link of ['idle','scanning','online','connected']) assert.equal(status([],{link}).refreshable,true);
+for (const link of ['off','unavailable','failed','connecting','unknown',undefined]) assert(!status([],{link}).refreshable);
 w.update(feed, 1000);
 w.move(-1);
 w.toggle();
@@ -87,6 +89,10 @@ if (process.argv[2]) {
     for (const issue of ['missing','unreadable','off','unavailable','failed','unsupported']) {
         session.update({issue},159000);
         render(issue,session.model(159000,cfg));
+    }
+    session.update(status([]),160000);
+    for (const scanState of ['requested','missing','denied','unavailable','waiting','idle']) {
+        render('empty-'+scanState, {...session.model(160000,cfg),scanState});
     }
     console.log('Rendered dashboard, masked page and uplink states with the kit renderer.');
     require('./oui.cjs')(js, Recorder, render, preview)

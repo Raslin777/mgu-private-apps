@@ -43,7 +43,7 @@ module.exports = async function test(js, Recorder) {
     });
     await tick();
     assert.equal(frame.targets.length,2);
-    assert.equal(scans.clients.length,0,'disconnected dashboard must not scan');
+    assert.equal(scans.clients.length,1,'dashboard must refresh unjoined Wi-Fi without the Store UI');
     frame.targets[1].run();
     controls.WATCH();
     await tick();
@@ -155,10 +155,11 @@ module.exports = async function test(js, Recorder) {
     result=full;
     time+=3000;
     await tick();
-    assert.equal(scans.clients.length,1);
-    scans.clients[0].emit('data',Buffer.from('requested\n'));
+    const before=scans.clients.length;
+    assert.equal(scans.timers.size,1);
+    scans.clients[before-1].emit('data',Buffer.from('requested\n'));
     scans.tick();
-    assert.equal(scans.clients.length,2);
+    assert.equal(scans.clients.length,before+1);
     controls.PREV();
     await tick();
     const selected=status.rows.find(r=>r.selected).id;
@@ -174,7 +175,7 @@ module.exports = async function test(js, Recorder) {
     }
     visible=false;onVisible('MAIN',false);
     assert.equal(scans.timers.size,0);
-    assert(scans.clients[1].destroyed);
+    assert(scans.clients[before].destroyed);
     result={...full,rows:full.rows.slice(0,1)};
     visible=true;onVisible('MAIN',true);
     await tick();
@@ -247,10 +248,37 @@ module.exports = async function test(js, Recorder) {
     time+=5000;
     await tick();
     assert.equal(scans.timers.size,1);
-    result={...full,joined:false};
+    // A closed Store and an empty cache must not strand the dashboard.
+    function radio(link, extra) {
+        return api.parseStatus({wifi:{enabled:true, link, networks:[], ...extra}});
+    }
+    for(const link of ['connecting','idle','scanning','idle']) {
+        result=radio(link);
+        time+=5000;
+        await tick();
+        assert.equal(scans.timers.size,link==='connecting'?0:1);
+    }
+    assert.equal(status.rows.length,0);
+    const emptyRequests=scans.clients.length;
+    scans.clients[emptyRequests-1].emit('data',Buffer.from('requested\n'));
+    scans.tick();
+    assert.equal(scans.clients.length,emptyRequests+1);
+    result=modules['./oui'].enrich(radio('idle'),{schema:1,available:true,
+        points:[{ssid:'Test hotspot',bssid:'02:11:22:33:44:AB',signal:-45}]});
     time+=5000;
     await tick();
-    assert.equal(scans.timers.size,0);
+    assert.equal(status.rows.length,1);
+    assert.equal(status.rows[0].address,'BSSID masked');
+    config.privacy='show'; change('privacy');
+    await tick();
+    assert.equal(status.rows[0].address,'02:11:22:33:44:AB');
+    for(const unavailable of [radio('idle',{paused:'carplay'}),radio('off'),{issue:'missing'},radio('unknown')]) {
+        result=unavailable;
+        time+=5000;
+        await tick();
+        assert.equal(scans.timers.size,0);
+    }
+    console.log('Empty cache, repeated unjoined refresh, returning results and radio holds passed.');
     console.log('Hotspot-only, pause, menus, cache-only mode, radio hold and disconnect passed.');
     console.log('Hide, restore and cancel passed using the controller and touch targets.');
     console.log('Settings, visibility, single-hotspot fallback and full list recovery passed.');

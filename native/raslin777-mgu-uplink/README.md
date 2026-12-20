@@ -20,9 +20,9 @@ The optional `age` is the radio's BSS age in seconds. Zero indicates a new obser
 
 ## Foreground refresh
 
-Signal Watch 0.5.0 and companion 0.4.0 add a separate socket at `/run/raslin777-mgu-uplink/scan.sock`. The dashboard connects once on detecting a joined link and then every five seconds while visible and active. Each connection requests at most one scan. The companion has no scan timer and accepts no command text or arguments. The status socket stays read-only.
+Signal Watch 0.5.1 and companion 0.4.1 use a separate socket at `/run/raslin777-mgu-uplink/scan.sock`. The dashboard connects on the first usable Wi-Fi status and then every five seconds while visible and active. It needs neither a joined network nor an open Store window. Each connection requests at most one scan. The companion has no scan timer and accepts no command text or arguments. The status socket stays read-only.
 
-The service checks the peer UID against the current `signal_watch` entry in the OAP manager's `uids.txt` on every connection. Missing or ambiguous identities are denied. It checks that Wi-Fi is enabled, joined, on a supported backend and free of any reported suspension. A 4.5-second minimum spacing prevents duplicate requests on rapid reopens while allowing timer jitter. The only operation sent to the built-in uplink is `{"op":"wifi-scan"}`. Keep its control socket permissions unchanged.
+The service checks the peer UID against the current `signal_watch` entry in the OAP manager's `uids.txt` on every connection. Missing or ambiguous identities are denied. It checks that Wi-Fi is enabled on a supported backend with no reported suspension. Idle, connected and online links can request refreshes. An active scan returns waiting. Connecting and unknown links stay on hold. A 4.5-second minimum spacing prevents duplicate requests on rapid reopens while allowing timer jitter. The only operation sent to the built-in uplink is `{"op":"wifi-scan"}`. Keep its control socket permissions unchanged.
 
 The single-line response is `requested`, `waiting` (rate limited), `idle` (ineligible link), `denied` or `unavailable`. The manager may accept a request while another scan is in progress. Its eight-second `scanning` indicator is unsuitable for timing five-second requests. Neither that indicator nor acceptance guarantees new readings.
 
@@ -32,9 +32,9 @@ Build Signal Watch first. From the root of this repository run the commands belo
 
 ```sh
 node "$STORE/deploy/hu" artifact native/raslin777-mgu-uplink --out dist/signal-watch
-python native/raslin777-mgu-uplink/catalog.py projects/Signal-Watch/dist/signal_watch@0.5.0.tgz --store "$STORE" --previous previous/mgu-store.json --url https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.5.0
+python native/raslin777-mgu-uplink/catalog.py projects/Signal-Watch/dist/signal_watch@0.5.1.tgz --store "$STORE" --previous previous/mgu-store.json --url https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.5.1
 ```
 
 The GPLv3 source includes the upstream D-Bus client and network name decoder. Go 1.22 or newer and Node.js are required. The component's build.cjs cross-compiles a static Linux amd64 executable. The MGU Store deploy packager creates the tool artifact from component.json. The catalog generator checks both archives and runs the updater's catalog parser. The distribution includes source for the modified tool.
 
-Run `go test ./...` in this directory for the data feed, UID mapping, connected-link checks, timing and control protocol. Hardware verification is pending. While parked, join a hotspot, close the Store and check that Signal Watch detects a second test hotspot while the first stays connected. Pause and resume, verify that disabling Wi-Fi stops requests and confirm the Store can still check for updates.
+Run `go test ./...` in this directory for the data feed, UID mapping, idle and connected link checks, timing and control protocol. Hardware verification is pending. While parked, close the Store and check for a new test hotspot from the dashboard both before and after joining a network. Pause and resume, verify that disabling Wi-Fi stops requests and confirm the Store can still check for updates.

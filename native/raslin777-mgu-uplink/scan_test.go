@@ -23,7 +23,7 @@ func TestOnlySignalWatch(t *testing.T) {
 	}
 }
 
-func TestConnectedScans(t *testing.T) {
+func TestForegroundScans(t *testing.T) {
 	for _, backend := range []string{"car-supplicant", "mgu-wpa"} {
 		var gate scanGate
 		calls := 0
@@ -32,7 +32,7 @@ func TestConnectedScans(t *testing.T) {
 			return []byte(`{"wifi":{"enabled":true,"link":"` + link + `","scanning":true,"backend":"` + backend + `"}}`)
 		}
 		start := time.Unix(10000, 0)
-		for i, link := range []string{"connected", "online", "online", "connected"} {
+		for i, link := range []string{"idle", "idle", "connected", "online", "idle"} {
 			now := start.Add(time.Duration(i) * 5 * time.Second)
 			if gate.refresh(now, status(link), request) != "requested" {
 				t.Fatal(backend, link, "missed tick", i)
@@ -41,15 +41,20 @@ func TestConnectedScans(t *testing.T) {
 				t.Fatal("duplicate request")
 			}
 		}
-		if calls != 4 {
+		if calls != 5 {
 			t.Fatal(calls)
 		}
-		for _, link := range []string{"off", "connecting", "scanning", "unavailable", "failed", "idle", ""} {
+		for _, link := range []string{"off", "connecting", "unavailable", "failed", "unknown", ""} {
 			if gate.refresh(start.Add(time.Minute), status(link), request) != "idle" {
 				t.Fatal(link)
 			}
 		}
+		if gate.refresh(start.Add(time.Minute), status("scanning"), request) != "waiting" {
+			t.Fatal("scan already in progress")
+		}
 		for _, bad := range []string{
+			`{"wifi":{"enabled":true,"link":"idle","paused":"carplay","backend":"car-supplicant"}}`,
+			`{"wifi":{"enabled":false,"link":"idle","backend":"mgu-wpa"}}`,
 			`{"wifi":{"enabled":true,"link":"online","paused":"android-auto","backend":"mgu-wpa"}}`,
 			`{"wifi":{"enabled":true,"link":"connected","paused":"carplay","backend":"car-supplicant"}}`,
 			`{"wifi":{"enabled":false,"link":"connected","backend":"mgu-wpa"}}`,
@@ -58,14 +63,14 @@ func TestConnectedScans(t *testing.T) {
 		} {
 			gate.refresh(start.Add(time.Minute), []byte(bad), request)
 		}
-		if calls != 4 {
+		if calls != 5 {
 			t.Fatal("scanned in invalid state")
 		}
 		now := start.Add(2 * time.Minute)
 		if gate.refresh(now, status("online"), func() bool { return false }) != "unavailable" {
 			t.Fatal("ignored rejection")
 		}
-		if gate.refresh(now.Add(5*time.Second), status("online"), request) != "requested" || calls != 5 {
+		if gate.refresh(now.Add(5*time.Second), status("online"), request) != "requested" || calls != 6 {
 			t.Fatal("did not recover")
 		}
 	}

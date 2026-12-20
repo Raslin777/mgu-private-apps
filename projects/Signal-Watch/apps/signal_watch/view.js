@@ -10,9 +10,9 @@ const MESSAGES = {
     off: ['Wi-Fi is off', 'Enable Wi-Fi in MGU Store settings.'],
     unavailable: ['Radio unavailable', 'The car may be using Wi-Fi. Try again later.'],
     failed: ['Wi-Fi did not start', 'Check Wi-Fi in MGU Store settings.'],
-    empty: ['No networks listed', 'Open Wi-Fi in MGU Store to request a scan.'],
+    empty: ['No networks listed', 'Waiting for Wi-Fi results.'],
     filtered: ['All results hidden', 'Open Hide / show to restore an SSID or BSSID.'],
-    scanning: ['Scanning for networks', 'Waiting for the Store to report Wi-Fi names.'],
+    scanning: ['Scanning for networks', 'Waiting for the radio to return results.'],
     error: ['Wi-Fi reported an error', 'Check the Wi-Fi page in MGU Store.']
 };
 
@@ -95,6 +95,21 @@ function drawList(cv, m, select) {
     });
 }
 
+function refreshNote(m) {
+    if (m.paused) return 'Select Resume to refresh Wi-Fi.';
+    if (m.suspended) return 'The Wi-Fi manager has paused the radio.';
+    if (m.cacheOnly) return 'Read cache only is on. Change Refresh Wi-Fi on dashboard in Settings.';
+    switch (m.scanState) {
+    case 'missing': return 'Install Raslin777 Wi-Fi Uplink 0.4.1 or later for automatic refresh.';
+    case 'denied': return 'The companion could not verify Signal Watch. Check both installations.';
+    case 'unavailable': return 'Refresh failed. Signal Watch will retry while this dashboard is open.';
+    case 'idle': return 'Refresh on hold. Check for Raslin777 Wi-Fi Uplink 0.4.1 or later.';
+    case 'requested': return 'Refresh requested every 5 seconds. Waiting for new results.';
+    case 'waiting': return 'Waiting for the Wi-Fi manager. Signal Watch will retry automatically.';
+    default: return '';
+    }
+}
+
 function draw(cv, m, select) {
     cv.clear(BG);
     cv.fillRect(32, 68, 1536, 2, LINE);
@@ -107,7 +122,7 @@ function draw(cv, m, select) {
     text(cv, mode, 501, 46, 25, state, 230);
     const scanLabel = { requested: 'Scan requests 5 s', missing: 'Update uplink', denied: 'Scan denied',
         unavailable: 'Scan unavailable', waiting: 'Scan pending', idle: 'Scan on hold' }[m.scanState];
-    text(cv, scanLabel || 'Read every ' + m.interval + ' s', 775, 46, 24,
+    text(cv, scanLabel || (m.cacheOnly ? 'Cache only' : 'Read every ' + m.interval + ' s'), 775, 46, 24,
         scanLabel && m.scanState !== 'requested' ? AMBER : MUTED, 256);
     text(cv, m.threshold === null ? 'Alerts muted' : m.rules + (m.rules===1 ? ' OUI rule' : ' OUI rules'), 1032,46,23,m.threshold === null ? AMBER : BLUE,210);
     const change = m.listSeconds === null ? 'List unavailable' : 'Same list for ' + (m.listSeconds > 119 ? Math.floor(m.listSeconds / 60) + ' min' : m.listSeconds + ' s');
@@ -119,7 +134,8 @@ function draw(cv, m, select) {
     } else {
         const msg = MESSAGES[m.issue || (m.excluded ? 'filtered' : m.error ? 'error' : m.scanning ? 'scanning' : 'empty')];
         text(cv, msg[0], 800, 233, 52, WHITE, 1350, 'center', true);
-        text(cv, msg[1], 800, 301, 32, MUTED, 1430, 'center');
+        const note = !m.issue && !m.excluded && refreshNote(m);
+        text(cv, note || msg[1], 800, 301, 32, MUTED, 1430, 'center');
     }
     if (m.hits.length) {
         const hit = m.hits[0];
@@ -135,14 +151,10 @@ function draw(cv, m, select) {
         text(cv, m.watch, 759, 486, 25, WHITE, 380, 'left', true);
         text(cv, info + '   /   ' + condition, 1548, 486, 22, WHITE, 395, 'right');
     } else if (m.rows.length) {
-        const note = m.suspended ? 'Radio paused by the Store' :
-            m.scanState === 'missing' ? 'Install Raslin777 Wi-Fi Uplink 0.4.0 or later for hotspot scans.' :
-            m.scanState === 'denied' ? 'The companion could not verify this app. Showing cached results.' :
-            m.scanState === 'unavailable' ? 'Scan request failed. Retrying while the dashboard is open.' :
-            m.scanState && (m.single || m.listSeconds >= 60) ? 'Showing the latest results available from the radio.' :
-            m.single || m.listSeconds >= 60 ? 'While parked, use Scan in MGU Store Wi-Fi to refresh the list.' :
+        const note = (m.scanState !== 'requested' && refreshNote(m)) ||
+            (m.single || m.listSeconds >= 60 ? 'Showing the latest results available from the radio.' :
             !m.available ? 'Name alerts only. Waiting for BSSID data.' :
-            m.rules ? (m.threshold === null ? 'OUI alerts muted' : 'Watching ' + m.rules + (m.rules===1 ? ' prefix' : ' prefixes')) : 'An OUI matches the first three bytes of a Wi-Fi address.';
+            m.rules ? (m.threshold === null ? 'OUI alerts muted' : 'Watching ' + m.rules + (m.rules===1 ? ' prefix' : ' prefixes')) : 'An OUI matches the first three bytes of a Wi-Fi address.');
         text(cv, note, 638, 484, 24, MUTED, 900);
     }
 }

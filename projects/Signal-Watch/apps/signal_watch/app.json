@@ -1,9 +1,9 @@
 {
   "id": "signal_watch",
   "title": "Signal Watch",
-  "description": "Wi-Fi signal trends, filters and visual alerts. Five-second hotspot scans require Raslin777 Wi-Fi Uplink 0.4.0 or later.",
+  "description": "Wi-Fi signal trends, filters and visual alerts. Refresh with the Store closed, even without a hotspot. Requires Raslin777 Wi-Fi Uplink 0.4.1 or newer for automatic refresh while unjoined.",
   "vendor": "Raslin777",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "loggingId": "SGWT",
   "iconGlyph": "SW",
   "autostart": false,
@@ -15,7 +15,7 @@
     ]}
   ],
   "settings": [
-    {"key":"hotspotScan","label":"Request scans while connected","type":"choice","default":"on",
+    {"key":"hotspotScan","label":"Refresh Wi-Fi on dashboard","type":"choice","default":"on",
      "options":[["on","Every 5 seconds"],["off","Read cache only"]]},
     {"key":"watchBy","label":"Default watch action","type":"choice","default":"oui",
      "options":[["oui","OUI when available"],["name","Network name when available"]]},

@@ -91,8 +91,15 @@ func (g *scanGate) refresh(now time.Time, data []byte, request func() bool) stri
 	w := s.WiFi
 	// wifi.scanning stays true for eight seconds after a request. It is
 	// a UI hint, not the interface's actual link state.
-	if !w.Enabled || w.Paused != "" || (w.Link != "connected" && w.Link != "online") ||
-		(w.Backend != "mgu-wpa" && w.Backend != "car-supplicant") {
+	if !w.Enabled || w.Paused != "" || (w.Backend != "mgu-wpa" && w.Backend != "car-supplicant") {
+		return "idle"
+	}
+	switch w.Link {
+	case "idle", "connected", "online":
+		// The manager accepts refresh requests before a network is joined.
+	case "scanning":
+		return "waiting"
+	default:
 		return "idle"
 	}
 	// Debounce reopens. Allow scheduling jitter between five-second ticks.

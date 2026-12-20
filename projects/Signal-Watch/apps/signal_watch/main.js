@@ -14,9 +14,9 @@ mgu.run({
         const rules = new Rules(ctx.dataDir);
         const ui = ctx.ui;
         const scans = new HotspotScans();
-        let joined = false;
+        let refreshable = false;
         function syncScans() {
-            scans.setActive(joined && !watch.paused && !watch.suspended && !watch.issue &&
+            scans.setActive(refreshable && !watch.paused && !watch.suspended && !watch.issue &&
                 !filters.page && !rules.page && ui.isVisible('MAIN') && !ui.isVisible('SETTINGS') &&
                 ctx.settings.get('hotspotScan') !== 'off');
         }
@@ -78,7 +78,7 @@ mgu.run({
                 const result = await readStatus();
                 if (generation !== token || !ui.isVisible('MAIN')) return;
                 watch.update(result, Date.now());
-                joined = !!result.joined;
+                refreshable = !!result.refreshable;
                 syncScans();
                 updateLabels();
                 due = Date.now() + config().interval * 1000;
@@ -86,6 +86,7 @@ mgu.run({
             const cv = ctx.canvas(1600, 520);
             const model = watch.model(Date.now(), config());
             model.scanState = scans.state;
+            model.cacheOnly = ctx.settings.get('hotspotScan') === 'off';
             report(model, Date.now());
             draw(cv, model, id => {
                 const row = watch.rows.find(r => watch.history.get(r.key).id === id);
@@ -168,7 +169,7 @@ mgu.run({
         ui.onVisible((name,visible) => {
             if ((name === 'MAIN' && !visible) || (name === 'SETTINGS' && visible)) {
                 generation++;
-                joined = false;
+                refreshable = false;
                 scans.setActive(false);
             }
             if ((name === 'MAIN' && visible) || (name === 'SETTINGS' && !visible)) {

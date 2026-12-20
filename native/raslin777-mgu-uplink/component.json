@@ -1,7 +1,7 @@
 {
-  "id":"raslin777-mgu-uplink","kind":"tool","version":"0.4.0",
+  "id":"raslin777-mgu-uplink","kind":"tool","version":"0.4.1",
   "title":"Raslin777 Wi-Fi Uplink",
-  "description":"Signal Watch access point data and foreground scan requests through the Store internet uplink.",
+  "description":"Signal Watch access point data and dashboard refresh through the built-in uplink, with or without a joined network.",
   "optional":true,"uninstallable":true,"mguHmi":["ID7"],
   "requires":{"mgu-uplink":"0.7.0"},
   "build":["node","build.cjs"],
