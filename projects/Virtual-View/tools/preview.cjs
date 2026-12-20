@@ -1,5 +1,5 @@
 'use strict';
-// Render the packaged selector with the low-speed availability label. No camera input.
+// Render the packaged selector with the ready label. No camera input.
 const path = require('path');
 const dir = path.resolve(process.argv[2]);
 const {Canvas} = require(path.join(dir,'kit/canvas'));

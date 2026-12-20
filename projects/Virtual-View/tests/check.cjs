@@ -82,17 +82,18 @@ test('camera flight invalidates first match, continued flight ends a live view',
     f.io.frame(image());assert(f.c.pic);
     f.set('state',free(254));assert(!f.c.job && !f.c.pic && f.io.closed);
 });
-test('3D opens in moving Drive and stays through stop, creep and forward shifts',async()=>{
-    for (const speed of [1,64,192,319]) {
+test('Drive has no speed cutoff, changes angles and honors camera withdrawal',async()=>{
+    for (const speed of [1,64,319,320,640,2240,3200,6400,8320,12800,65533]) {
         const f=fixture('D');
         f.set('speed',speed);
         await start(f,3);
         f.set('speed',0);f.set('gear','_1');f.set('speed',250);f.set('gear','_2');
         assert(f.c.pic && f.c.job);
         f.c.press('VIEW7');await flush();
-        f.set('state',free(6));f.advance(350);f.set('speed',319);f.set('state',free(6));
+        f.set('state',free(6));f.advance(350);f.set('speed',speed);f.set('state',free(6));
         f.io.frame(image());f.io.frame(image());assert(f.c.pic);
-        f.set('speed',320);assert(!f.c.pic && !f.c.job && f.io.closed);
+        f.set('speed',6400);assert(f.c.pic && f.c.job);
+        f.set('status','CAMERA_INHIBITED');assert(!f.c.pic && !f.c.job && f.io.closed);
         f.set('speed',20);await flush();assert(!f.c.job);
         assert.deepStrictEqual(f.calls.map(x=>x[0]),['clientAttach','changeState','changeState','clientDetach']);
     }
@@ -101,30 +102,30 @@ test('non-Drive movement, invalid readings, and stale speed cannot show a frame'
     for(const gear of ['P','N','R']) {
         const f=fixture(gear);f.set('speed',1);f.c.press('VIEW2');assert(!f.calls.length);
     }
-    for(const speed of [320,640,65534,65535,-1,NaN,0.5,'10',null,undefined]) {
+    for(const speed of [65534,65535,-1,NaN,0.5,'10',null,undefined]) {
         const f=fixture('D');f.set('speed',speed);f.c.press('VIEW2');assert(!f.calls.length);
     }
     const f=fixture();await start(f,1);
     f.set('speed',120);f.advance(701);f.io.frame(image());
     assert(!f.c.job && !f.c.pic && f.io.closed);
 });
-test('speed limit while attaching releases late cookie without a view request',async()=>{
+test('invalid speed while attaching releases late cookie without a view request',async()=>{
     const f=fixture();let resolve;
     f.io.pending=new Promise(r=>{resolve=r;});
-    f.set('speed',128);f.c.press('VIEW1');f.set('speed',321);resolve(15);await flush();
+    f.set('speed',128);f.c.press('VIEW1');f.set('speed',65535);resolve(15);await flush();
     assert.deepStrictEqual(f.calls.slice(1),[['clientDetach',{cookie:15}]]);
     assert(!f.c.releasing && !f.c.job && !f.io.frame);
 });
-test('busy, inhibited, over limit, bad selector, stale and missing data block entry',()=>{
+test('busy, inhibited, bad selector, stale and missing data block entry',()=>{
     for(const [k,v] of [['state',free(1)],['state',{application:'DR_STANDBY'}],['status',3],
-        ['status',2],['speed',320],['gear',2],['stage','R'],['stage',null],['stage',99],['speed',null]]) {
+        ['status',2],['speed',undefined],['gear',2],['stage','R'],['stage',null],['stage',99],['speed',null]]) {
         const f=fixture();f.set(k,v);f.c.press('VIEW1');assert(!f.calls.length);
     }
     const f=fixture();f.advance(1601);f.c.press('VIEW1');assert(!f.calls.length);
 });
 test('loss of video, camera priority, focus or vehicle eligibility closes exactly once',async()=>{
     for(const end of [
-        f=>f.set('speed',320),f=>f.set('stage','P'),f=>f.set('gear','R'),
+        f=>f.set('speed',null),f=>f.set('stage','P'),f=>f.set('gear','R'),
         f=>f.set('state',free(3)),f=>f.set('state',off),f=>f.set('status',3),
         f=>f.io.fail('Camera lost'),f=>f.advance(901),f=>{f.io.focused=()=>false;},
         f=>{f.io.online=()=>false;},f=>f.c.stop()
@@ -152,7 +153,7 @@ test('recheck eligibility inside the native queue',async()=>{
         call:(p,m,a,t)=>new Promise((ok,bad)=>{run=()=>{try{ok(p.callMethod(m,a,t));}catch(e){bad(e);}};})
     }},()=>{});
     car.start();await flush();f.io.call=car.call;f.c.press('VIEW2');run();await flush();
-    const change=run;f.set('speed',320);change();await flush();run();await flush();
+    const change=run;f.set('speed',65535);change();await flush();run();await flush();
     assert.deepStrictEqual(calls,['clientAttach','clientDetach']);car.stop();
 });
 test('bounded frame reader and both app kit rendering paths',()=>{
@@ -220,8 +221,8 @@ test('touch targets, controller buttons, hidden overlay, Stop all and shutdown',
         ctx.canvas=(w,h)=>new Canvas(w,h);render();
     }
     function ready(){
-        handlers.statusCarSpeed2({speedVehicleCentreOfGravity:0});
-        handlers.DataPowerTrain2({statusGearSelectionDrive:3});
+        handlers.statusCarSpeed2({speedVehicleCentreOfGravity:6400});
+        handlers.DataPowerTrain2({statusGearSelectionDrive:12});
         handlers.currentState(off);handlers.cameraProxyState(0);
     }
     clicks.VIEW1(); assert(!calls.length);

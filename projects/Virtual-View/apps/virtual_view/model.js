@@ -17,10 +17,6 @@ function selector(stage, gear) {
     return a && b && a !== b ? null : a || b;
 }
 
-// Vehicle2.statusCarSpeed2 has 64 counts per km/h. Use the raw value
-// for comparison so rounding the displayed speed cannot extend a session.
-const COUNTS_PER_KMH = 64;
-const LIMIT_KMH = 5;
 const inactive = s => is(s, 'CAMERA_INACTIVE', 0);
 const ready = s => is(s, 'CAMERA_READY', 2);
 const matches = (s, i) => free(s) && s.perspective === i;
@@ -49,8 +45,9 @@ class Controller {
         const gear = this.position();
         if (!gear) return 'Waiting for gear position';
         if (gear === 'R') return 'Reverse selected';
-        if (speed >= LIMIT_KMH*COUNTS_PER_KMH) return 'Available below '+LIMIT_KMH+' km/h';
-        if (gear !== 'D' && speed > 0) return 'Stop in Park or Neutral';
+        // Drive has no app speed threshold. An inhibited, lost or changed
+        // camera state still ends the session without a retry.
+        if (gear !== 'D' && speed > 0) return 'Park and Neutral require a stop';
         const j = this.job;
         if (j && gear !== j.gear) return 'Gear position changed';
         const state = this.get('state'), status = this.get('status');
@@ -187,4 +184,4 @@ class Controller {
     }
     stop() { this.closed = true; this.finish(''); }
 }
-module.exports = {Controller,selector,LIMIT_KMH};
+module.exports = {Controller,selector};
