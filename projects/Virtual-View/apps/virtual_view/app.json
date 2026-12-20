@@ -2,8 +2,8 @@
   "id": "virtual_view",
   "title": "Virtual View",
   "vendor": "Raslin777",
-  "version": "0.4.0",
-  "description": "Choose one of eight 3D angles in BMW Parking View at a standstill in Drive, Neutral or Park. Requires iDrive 7 and Surround View.",
+  "version": "0.5.0",
+  "description": "View eight camera angles inside Virtual View at a standstill in Drive, Neutral or Park. Requires iDrive 7 and compatible ICAM2 Surround View.",
   "autostart": false,
   "loggingId": "VIVW",
   "iconGlyph": "VV",
@@ -16,14 +16,10 @@
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {"statusCarSpeed2":"rs"},
     "de.bmw.infrastructure.VehicleInformation": {"statusGearboxDrive":"s","DataPowerTrain2":"s"},
-    "de.bmw.dass.XView3D": {"CurrentState":"rs","DegradationTopView":"rs","_methods":["changePerspective"]},
-    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {"_instances":"HMI_CID","currentGraphicalContext":"rs"},
-    "de.bmw.infotainment.hmi.hmicontrol.HMIControl": {"_instances":"HMI_CID","_methods":["requestGraphicalContext"],"_optional":"Open the center display from the app"},
-    "de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu": {
-      "_methods":["assistSelectCameraMode"],"_optional":"Ask the parking menu to activate free camera"
-    },
-    "de.bmw.infotainment.video.dasvideo.DasVideo": {"dasVideoState":"rs","watchdogState":"rs","_methods":["startVideo"],"_optional":"Start and confirm native parking video"},
-    "de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus": {"videoDisplayStatus":"rs","_optional":"Confirm camera playback"}
+    "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
+      "_instances":"1","currentState":"rs","cameraProxyState":"rs",
+      "_methods":["clientAttach","changeState","clientDetach"]
+    }
   },
   "settings": []
 }

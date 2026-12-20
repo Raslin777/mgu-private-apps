@@ -1,67 +1,74 @@
 'use strict';
+process.env.MGU_RENDERD_PROTO = 'upstream';
 const mgu = require('./kit/mgu');
+const record = require('./kit/record');
 const {Controller} = require('./model');
 const {attach} = require('./vehicle');
 const {draw, hit, snapshot} = require('./view');
+const feed = require('./feed');
 
 function now() {
     const t = process.hrtime();
-    return t[0] * 1000 + Math.floor(t[1] / 1e6);
+    return t[0]*1000 + Math.floor(t[1]/1e6);
 }
 
 mgu.run({
     async start(ctx) {
         const ui = ctx.ui, buttons = ctx.spec.screens[0].buttons;
-        let suspended = false, closed = false, watching = false, last = '', bar = '';
-        const car = attach(ctx, (channel, field, value) => control.update(channel, field, value));
+        let suspended = false, closed = false, watching = false, last = '', bar = '', loop;
+        const car = attach(ctx,(channel,field,value) => control.update(channel,field,value));
+        const focused = () => !closed && !suspended && ui.isVisible('MAIN') && ui.hasFocus('MAIN');
         const control = new Controller({
-            now, log:s => ctx.log.info(s), online:car.online, call:car.call,
-            focused:() => !suspended && ui.isVisible('MAIN') && ui.hasFocus('MAIN')
+            now, focused, log:s=>ctx.log.info(s), online:car.online, call:car.call, open:feed.open,
+            clear() {
+                record.setImage(41,1,1,Buffer.alloc(4));
+                last = '';
+                if (loop) loop.kick();
+            }
         });
         function sync() {
-            // The parking overlay hides MAIN. Keep subscriptions only for
-            // the single bounded request that handed off to BMW.
-            const need = !closed && !suspended && (ui.isVisible('MAIN') || !!control.job);
+            if (!focused()) control.finish('');
+            const need = focused() || control.releasing;
             if (watching === need) return;
             watching = need;
             if (need) car.start();
             else { car.stop(); control.data = {}; }
         }
-        ui.onVisible((name, on) => {
+        function visibility(name) {
             if (name !== 'MAIN') return;
-            if (on) { last = ''; bar = ''; }
+            last = bar = '';
             sync();
-        });
-        ctx.onPanic(on => {
-            suspended = on;
-            if (on) control.finish('Request cancelled.');
-            last = '';
-            sync();
-        });
+            if (loop) loop.kick();
+        }
+        ui.onVisible(visibility);
+        ui.onFocus(visibility);
+        ctx.onPanic(on => { suspended = on; visibility('MAIN'); });
         const timer = setInterval(() => {
             if (control.job) control.tick();
             sync();
-        }, 100);
+            if (closed && !control.releasing) clearInterval(timer);
+        }, 75);
         ctx.app.on('shutdown', () => {
             closed = true;
-            clearInterval(timer);
             control.stop();
             sync();
         });
-        const loop = ctx.loop('MAIN', 4, () => {
-            const model = snapshot(control);
-            const mode = model.busy ? 'cancel' : model.blocked ? 'wait' : 'ready';
+        loop = ctx.loop('MAIN', 6, () => {
+            if (control.job) control.tick();
+            const m = snapshot(control);
+            const mode = m.busy ? (control.pic ? 'view' : 'opening')+m.selection : m.blocked ? 'wait' : 'ready';
             if (bar !== mode) {
                 bar = mode;
                 buttons.forEach(([id,label],i) => {
-                    ui.text(id,model.busy && !i ? 'Cancel' : label);
-                    ui.enabled(id,model.busy ? !i : !model.blocked);
+                    const close = m.busy && i+1===m.selection;
+                    ui.text(id,close ? 'Close' : label);
+                    ui.enabled(id,close || !!control.pic || (!m.busy && !m.blocked));
                 });
             }
-            const key = JSON.stringify(model);
+            const key = JSON.stringify(m);
             if (last === key) return;
             const cv = ctx.canvas(1600,520);
-            draw(cv,model);
+            draw(cv,m,control.pic,record);
             last = key;
             return ui.image('MAIN_GFX',cv);
         });
@@ -70,10 +77,7 @@ mgu.run({
             control.press(key);
             loop.kick();
         }
-        buttons.forEach(([key],i) => ui.onClick(key, () => {
-            if (bar === 'cancel') { if (!i && control.job) choose('CANCEL'); }
-            else choose(key);
-        }));
+        buttons.forEach(([key]) => ui.onClick(key,() => choose(key)));
         if (ctx.onTap) ctx.onTap((x,y) => choose(hit(x,y,!!control.job)));
         if (ctx.onLayout) ctx.onLayout(() => { last = ''; });
         sync();

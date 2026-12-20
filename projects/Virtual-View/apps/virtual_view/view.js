@@ -2,22 +2,48 @@
 const white = '#f2f7ff', blue = '#50ceff', muted = '#9eb5cb', amber = '#ffc276';
 const box = i => [490 + (i % 4)*262, 96 + Math.floor(i/4)*148, 244, 130];
 
+const tile = i => [1000+(i%4)*142,133+Math.floor(i/4)*100,127,84];
 function snapshot(c) {
-    return {blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message,
+    return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message,
         seconds:c.job && Math.max(0, Math.ceil((c.job.expires-c.io.now())/1000))};
 }
 function hit(x,y,busy) {
-    if (busy) return x>=1300 && x<1520 && y>=405 && y<490 ? 'CANCEL' : null;
+    if (busy && x>=1000 && x<1553 && y>=352 && y<433) return 'CANCEL';
     for (let i=0;i<8;i++) {
-        const [l,t,w,h]=box(i);
+        const [l,t,w,h]=busy ? tile(i) : box(i);
         if (x>=l && x<l+w && y>=t && y<t+h) return 'VIEW'+(i+1);
     }
     return null;
 }
-function draw(c,m) {
+function draw(c,m,pic,record) {
     const text = (s,x,y,size,color,bold,align) =>
         c.text(s,x,y,size,color,{font:bold?'bold':'label',align:align || 'left'});
     c.clear('#08121f');
+    if (m.busy) {
+        c.fillRect(0,0,955,520,'#040910');
+        if (pic) {
+            const scale = Math.min(955/pic.w,520/pic.h);
+            const w=Math.round(pic.w*scale), h=Math.round(pic.h*scale);
+            const x=Math.floor((955-w)/2), y=Math.floor((520-h)/2);
+            if (c.drawImage) c.drawImage(pic.data,pic.w,pic.h,x,y,w,h);
+            else { record.setImage(41,pic.w,pic.h,pic.data); c.image(41,x,y,w,h); }
+        } else {
+            c.arc(478,206,36,41,30,315,blue);
+            text(m.message,478,306,34,white,true,'center');
+        }
+        text('Virtual View',1000,63,38,white,true);
+        text(m.seconds+' s',1553,61,26,muted,true,'right');
+        text(pic ? 'View 0'+m.selection : m.message,1000,104,24,blue,true);
+        for (let i=0;i<8;i++) {
+            const [l,t,w,h]=tile(i), on=i+1===m.selection;
+            c.roundRect(l,t,w,h,12,on ? blue : '#1a334b');
+            text('0'+(i+1),l+64,t+55,35,on ? '#071b30' : pic ? white : muted,true,'center');
+        }
+        c.roundRect(1000,352,553,81,12,'#234460');
+        text('Close view',1276,403,29,white,true,'center');
+        text('Image may lag. Check surroundings directly.',1000,481,23,amber);
+        return;
+    }
     c.gradientRect(0,0,1600,380,[[0,'#10253a'],[1,'#08121f']]);
     text('Virtual View',54,68,42,white,true);
     text('3D SURROUND VIEW',490,59,24,blue,true);
@@ -42,7 +68,7 @@ function draw(c,m) {
         c.roundRect(x+dx*29-10,y-89,20,8,3,'#ffffff');
         c.roundRect(x+dx*29-10,y+82,20,8,3,'#ff766d');
     }
-    text('BMW Parking View',x,461,28,muted,true,'center');
+    text('Virtual camera',x,461,28,muted,true,'center');
     for (let i=0;i<8;i++) {
         const [l,t,w,h] = box(i), on = i+1===m.selection && !m.blocked;
         c.roundRect(l,t,w,h,15,on ? blue : '#1a334b');
@@ -51,14 +77,7 @@ function draw(c,m) {
         c.line(l+193,t+54,l+205,t+66,4,color);
         c.line(l+205,t+66,l+193,t+78,4,color);
     }
-    const label=m.blocked ? (m.blocked === 'Stop the vehicle' ?
-        'Stop the vehicle to choose a view.' : 'Views will be available when BMW is ready.') :
-        m.message || 'Choose a view to open the BMW cameras.';
-    text(label,490,435,29,m.blocked ? amber : white,true);
-    text(m.busy ? 'Waiting for iDrive   /   '+m.seconds+' s' : 'Check your surroundings directly.',490,477,24,muted);
-    if (m.busy) {
-        c.roundRect(1300,405,220,85,12,'#234460');
-        text('Cancel',1410,457,28,white,true,'center');
-    }
+    text(m.blocked || m.message || 'Choose a camera angle.',490,435,29,m.blocked ? amber : white,true);
+    text('Check your surroundings directly.',490,477,24,muted);
 }
 module.exports = {draw,hit,snapshot};

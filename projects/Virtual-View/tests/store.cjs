@@ -13,7 +13,7 @@ try {
     assert(end>0);
     const validate=new Function('require','__dirname',code.slice(0,end)+'\nreturn validateArtifact;')(require,stage);
     const {components}=catalog.parse(fs.readFileSync(path.join(dist,'catalog.json'),'utf8'));
-    assert.equal(components.length,1);
+    assert.equal(components.length,2);
     for(const c of components) {
         assert.equal(c.version,require('../apps/virtual_view/app.json').version);assert.equal(c.mguHmi.join(),'ID7');
         const file=path.join(dist,c.artifact.name);
@@ -21,9 +21,9 @@ try {
         assert.equal(c.artifact.sha256,digest);
         const artifact=validate(file,stage);
         assert.equal(artifact.id,c.id);assert.equal(artifact.kind,c.kind);assert.equal(artifact.version,c.version);
-        assert.equal(c.kind,'app');
-        assert.equal(c.id,'virtual_view');
-        assert.deepStrictEqual(c.requires || {},{});
+        if(c.kind==='app') {
+            assert.equal(c.id,'virtual_view');assert.equal(c.requires['virtual-view-feed'],require('../apps/virtual_view/app.json').version);
+        } else assert.equal(c.id,'virtual-view-feed');
         console.log('PASS Store validator',c.id,c.version);
     }
 } finally {fs.rmSync(stage,{recursive:true,force:true});}

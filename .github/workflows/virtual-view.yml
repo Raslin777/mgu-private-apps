@@ -22,6 +22,20 @@ jobs:
           ref: ecccf90f64ab3db57012f15344784c36e5c25d64
           path: upstream
           persist-credentials: false
+      - name: Build receiver and verify packet handling
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python3 -m pip install --target "$RUNNER_TEMP/toolchain" --no-deps ziglang==0.13.0
+          export ZIG="$RUNNER_TEMP/toolchain/ziglang/zig"
+          export CODEC="$RUNNER_TEMP/openh264"
+          git init -q "$CODEC"
+          git -C "$CODEC" fetch --depth=1 https://github.com/cisco/openh264.git 1bca62311e447fd9c39fc93de2c4b96cd5ce971c
+          git -C "$CODEC" checkout -q --detach FETCH_HEAD
+          sh projects/Virtual-View/native/compile.sh
       - name: Check app, build and validate the Store package
         working-directory: projects/Virtual-View
         run: |
