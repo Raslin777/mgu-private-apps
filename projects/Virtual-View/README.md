@@ -1,25 +1,25 @@
-# Virtual View 0.4.0 for iDrive 7
+# Virtual View 0.5.0 for iDrive 7
 
-Pick a numbered angle to request BMW's own 3D Parking View on the center display. You need Surround View with the factory 3D option. Choose a view at zero speed in Drive, Neutral or Park. Reverse stays with the factory rear camera.
+Choose one of eight camera angles and see the video inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![The eight choices in Virtual View](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.4.0/Virtual-View-0.4.0.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.0/Virtual-View-0.5.0.png)
 
 ## Install and use
 
-1. In MGU Store, refresh **Raslin777/mgu-private-apps** under **Releases**. Install or update **Virtual View** to **0.4.0**. After updating, you can remove the old **Virtual View camera receiver**. This version runs on its own.
-2. Stop the vehicle and keep it stationary. Open **Virtual View** and select **View 1** through **View 8** using iDrive or a touch tile. This single selection requests the parking screen, camera angle and playback. There is no button-press step.
-3. Use the native BMW controls to rotate or close the view. **Cancel** cancels pending requests and leaves any active BMW view under factory control.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.0**. The older receiver is incompatible.
+2. With the car stationary in Drive, Neutral or Park, open **Virtual View**. Select **View 1** through **View 8** with touch or iDrive.
+3. Pick another angle to switch. Select the highlighted view again or choose **Close view** to exit. Sessions end after one minute. The app also closes the feed on movement, gear change, loss of focus, stale data or interruption.
 
-**Vehicle verification is still needed.** A specific head unit may decline activation or show a blank screen. Status reports cannot prove that a live image appeared. If the view is unavailable, the request ends without retrying. Always check your surroundings directly.
+**Vehicle verification pending.** Requires compatible iDrive 7 Surround View hardware. The camera service can decline a request. Whether the unit supplies a complete stitched 3D view over this stream is unconfirmed. Images can lag. Check surroundings directly.
 
-## How activation works
+## How it works
 
-Virtual View requests the parking screen, checks the camera state and requests the chosen perspective. It waits for BMW to start the picture. If both video reports and the watchdog are still idle after the angle matches, it makes one video-start request with the watchdog enabled.
+The app handles the controls, angle selection, decoding and display. BMW still supplies the shared cameras and image processing. The firmware exposes one indirect client slot. Avoid running other camera or recorder apps at the same time. A dormant client may be displaced even when the camera reports idle. Reverse and active camera use block new requests. The app sends no command to turn off other camera users.
 
-The app requires fresh zero speed and a consistent selector position throughout the request. It cancels on motion, a gear change, loss of required data, competing camera use, a closed screen, Stop all or shutdown.
+The receiver runs locally on demand and sends pixels over a Unix socket to the installed app. There is no photo mode, recording or upload. If video fails, Virtual View closes the request and reports the problem. It has no fallback into the parking menu.
 
-See [the button and camera trace](BUTTON-TRACE.md) for the hardware path, firmware evidence and remaining uncertainty.
+See [camera access and the historical parking button trace](BUTTON-TRACE.md) for the firmware evidence and limits.
 
-## Build
+## Build and checks
 
-Run `node tests/check.cjs` then `python3 tools/build.py` with Git, Node.js and Python 3. The build uses the pinned [iDrive 7 App Kit](https://github.com/cauliflowermossgrape/idrive7-apps/tree/ae2776251708a2aa32d6a78d62c9c619931f39ba). It preserves both language and graphical context permissions in the generated manifest. MGU Store supplies the SDK on the head unit. On Linux, run `node tests/store.cjs /path/to/mgu-store dist` to validate the release package without installing it. See the [build workflow](../../.github/workflows/virtual-view.yml).
+Run `node tests/check.cjs` and `python3 tools/build.py --app-only` for the controller and packaged app checks. For a full Linux build, follow the [workflow](../../.github/workflows/virtual-view.yml) to compile the receiver, test H.264 decoding with synthetic input, run `python3 tools/build.py` and validate both packages against MGU Store. The build uses the pinned [iDrive 7 App Kit](https://github.com/cauliflowermossgrape/idrive7-apps/tree/ae2776251708a2aa32d6a78d62c9c619931f39ba). MGU Store supplies the SDK on the head unit.

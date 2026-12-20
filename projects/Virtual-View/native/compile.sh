@@ -10,7 +10,7 @@ make -C "$CODEC" -s -j4 USE_ASM=No CXX="$ZIG c++ -target $target -fno-sanitize=a
     CC="$ZIG cc -target $target -fno-sanitize=all" libdecoder.a libcommon.a
 mkdir -p ../.cache
 # A synthetic codec fixture is only used by the decoder test, never shipped.
-ffmpeg -loglevel error -y -f lavfi -i 'testsrc2=size=682x512:rate=1' -frames:v 1 -c:v libx264 -qp 10 -pix_fmt yuv420p -f h264 ../.cache/sample.h264
+ffmpeg -loglevel error -y -f lavfi -i 'testsrc2=size=960x720:rate=25' -frames:v 1 -c:v libx264 -profile:v baseline -tune zerolatency -threads 1 -qp 14 -pix_fmt yuv420p -f h264 ../.cache/sample.h264
 for build in receiver test-packets; do
     flags=""
     source=receiver.cpp

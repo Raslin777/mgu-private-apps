@@ -1,4 +1,19 @@
-# How the BMW parking button reaches the screen
+# Virtual View camera access
+
+## Version 0.5.0
+
+The app talks to the local ICAM2 camera proxy on the head unit. The following path is based on the unit's interface catalog, the ICAM2 proxy program and the media transport library in the firmware. It has been checked offline.
+
+1. Read speed and selector position. Require fresh zero speed, a consistent P/N/D position, an inactive camera and an OFF camera application.
+2. Attach as an indirect client using `ICAM2Proxy` instance 1. This interface inherits client attachment, detachment and camera status from `CameraProxy`. Use the returned cookie to request `TOPREARVIEW` with `FREE_CAMERA` and perspective 0 through 7. The screen labels these 1 through 8. Directions are unverified.
+3. Wait for the request to complete, the camera to report ready and the active state to match. The local receiver then subscribes to the camera H.264 stream through the head unit's AVB media bridge. Virtual View displays decoded frames on its own canvas. An angle change clears the image and waits for new confirmation and a short settling interval.
+4. Close the receiver and detach the app's cookie on exit or interruption. The app never requests a direct client or sends a global OFF command.
+
+The proxy still uses BMW's shared XView3D camera pipeline internally. Its log strings indicate that a direct client takes priority and another indirect attachment can replace an earlier one. The exposed state does not identify the owner. An idle report cannot rule out every conflict. The app has no calls to the parking menu, graphical context switcher, XView3D or DasVideo.
+
+The catalog establishes the request format. It cannot prove the camera grants this mode to an indirect client, the receiver can subscribe on a specific vehicle, or the returned stream includes every layer of the factory 3D composition.
+
+## Historical parking button path through version 0.4.0
 
 This static trace draws on BMW service documents, ECU fault definitions, the head-unit interface catalog and the iDrive 7 application. It cannot establish the exact order and timing of messages on a particular car.
 
@@ -14,7 +29,7 @@ In the HmiMain3D parking subsystem from SWFK 00005cca version 018_027_001, CDevP
 
 CSevParking coordinates menu layout, camera state and video. Its video activation path calls the camera service's video start and handles DAS video activation. CDevOnboardVideo uses DasVideo, which distinguishes idle, no data and active playback and exposes watchdog state. A camera perspective and a displayed picture are separate conditions.
 
-## Virtual View 0.4.0
+## Superseded Virtual View 0.4.0 behavior
 
 Selecting a tile makes a bounded request through the app interfaces. It does not reproduce the physical button's vehicle-wide effects.
 
