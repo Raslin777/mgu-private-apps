@@ -147,7 +147,7 @@ def build(kit):
         app = dict(info, id=APP, version=pkg['version'], kind='app', mguHmi=['ID7'],
                    uninstallable=True, requires=pkg['requires'], artifact=artifact(asset))
         helper = dict(feed, id=spec['id'], version=spec['version'], kind='tool', mguHmi=['ID7'],
-                      optional=True, uninstallable=True, requires={}, artifact=artifact(tool))
+                      optional=True, uninstallable=True, requires=spec['requires'], artifact=artifact(tool))
         return (json.dumps(dict(schema=2, components=[app, helper]), indent=2) + '\n').encode()
     catalog.write_bytes(manifest(True))
     screenshot = out / ('Virtual-View-' + pkg['version'] + '.png')

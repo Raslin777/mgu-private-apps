@@ -1,6 +1,7 @@
 'use strict';
 const net = require('net');
-const SOCKET = '/run/virtual-view-feed/ctl.sock';
+// The old socket can remain active during a Store update until the next boot.
+const SOCKETS = ['/dev/shm/virtual-view-feed/ctl.sock','/run/virtual-view-feed/ctl.sock'];
 const MAX = 960*512*4;
 const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unavailable',
     'BMW stream unavailable', 'Decoder error', 'No camera packets',
@@ -12,7 +13,7 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
 const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture',
     'Intel hardware','OpenH264'];
 function socketFailure(code,stage) {
-    const reason={ENOENT:'Receiver socket missing. Check Store restart',
+    const reason={ENOENT:'Receiver missing. Check installed receiver',
         ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
         EPERM:'Receiver socket access denied'}[code] || (stage+' failed');
     return reason+' ('+(code || 'closed')+')';
@@ -48,7 +49,7 @@ class Reader {
 }
 
 function open(frame, failed, progress) {
-    const socket = net.createConnection(SOCKET);
+    let socket=null, retries=0;
     let closed = false, timer, waiting = true, last = 0;
     let stage='connection', decoder='';
     function mark(name) {
@@ -59,7 +60,7 @@ function open(frame, failed, progress) {
     function close() {
         closed = true;
         clearTimeout(timer);
-        socket.destroy();
+        if(socket) socket.destroy();
     }
     function fail(reason) {
         if (closed) return;
@@ -76,15 +77,41 @@ function open(frame, failed, progress) {
         frame(pic);
         if (!closed) timer = setTimeout(() => { waiting = true; socket.write('N'); }, 125);
     },mark);
-    socket.once('connect', () => {
-        if (!closed) { mark('Receiver startup'); socket.write('V'); }
-    });
-    socket.on('error', e => fail(socketFailure(e.code,stage)));
-    socket.on('close', () => fail(socketFailure('EOF',stage)));
-    socket.on('data', buf => {
-        if (closed) return;
-        try { reader.push(buf); } catch (e) { fail(e.message); }
-    });
+    function connect(index) {
+        if(closed) return;
+        let connected=false;
+        const current=socket=net.createConnection(SOCKETS[index]);
+        current.once('connect', () => {
+            if(closed || current!==socket) return;
+            connected=true;
+            mark('Receiver startup');
+            current.write('V');
+        });
+        current.on('error', e => {
+            if(closed || current!==socket) return;
+            // Retry only before the first request. Never replay a session or
+            // mask an authorization, protocol or camera error.
+            if(!connected && (e.code==='ENOENT' || e.code==='ECONNREFUSED')) {
+                socket=null;
+                current.destroy();
+                if(index===0 && e.code==='ENOENT') return connect(1);
+                if(retries++<2) {
+                    mark('Waiting for receiver');
+                    timer=setTimeout(()=>connect(0),3000);
+                    return;
+                }
+            }
+            fail(socketFailure(e.code,stage));
+        });
+        current.on('close', () => {
+            if(current===socket) fail(socketFailure('EOF',stage));
+        });
+        current.on('data', buf => {
+            if(closed || current!==socket) return;
+            try { reader.push(buf); } catch (e) { fail(e.message); }
+        });
+    }
+    connect(0);
     return {close};
 }
 module.exports = {Reader,open,socketFailure};

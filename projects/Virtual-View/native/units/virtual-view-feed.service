@@ -1,7 +1,7 @@
 [Unit]
 Description=Virtual View camera receiver
 Requires=virtual-view-feed.socket
-After=virtual-view-feed.socket ufipc_daemon.service avbstreamhandler.service
+After=local-fs.target virtual-view-feed.socket ufipc_daemon.service avbstreamhandler.service
 RequiresMountsFor=/var/opt
 
 [Service]
@@ -16,5 +16,6 @@ NoNewPrivileges=yes
 LimitCORE=1
 Nice=10
 TimeoutStopSec=2
-Restart=no
+Restart=on-failure
+RestartSec=5
 StandardError=journal

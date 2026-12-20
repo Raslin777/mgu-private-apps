@@ -1,10 +1,11 @@
 {
-  "id":"virtual-view-feed", "version":"0.5.9", "kind":"tool",
+  "id":"virtual-view-feed", "version":"0.5.10", "kind":"tool",
   "title":"Virtual View camera receiver",
   "description":"Local 3D video receiver with Intel hardware decoding and automatic OpenH264 fallback.",
   "mguHmi":["ID7"], "optional":true, "uninstallable":true,
   "license":"MIT AND BSD-2-Clause",
-  "requires": {},
+  "requires": {"mgu-deploy":"0.7.11"},
+  "crashNames":["virtual-view-feed"],
   "enable":[{"unit":"virtual-view-feed.socket","target":"sockets.target"}],
   "restart":["virtual-view-feed.service"],
   "recmgr":["virtual-view-feed"]

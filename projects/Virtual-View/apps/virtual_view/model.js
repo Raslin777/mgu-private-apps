@@ -235,6 +235,9 @@ class Controller {
                 j.deadline = this.io.now()+900;
             }, reason => { if (this.job === j) this.finish(reason); }, stage => {
                 if(this.job!==j) return;
+                // A delayed socket activation still gets the full first-picture
+                // window. Retry attempts themselves never extend the deadline.
+                if(!this.pic && stage==='Receiver startup') j.deadline=this.io.now()+9000;
                 this.io.log('View '+this.selection+' +'+(this.io.now()-j.began)+'ms '+stage);
                 j.receiver=stage;
                 if(!j.starting && !this.pic) this.message=stage;

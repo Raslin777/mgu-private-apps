@@ -12,6 +12,7 @@ const client=feed.open(pic=>{
     const intel=mode.startsWith('intel') || (mode==='switch' && !count);
     const expected=intel?'Intel hardware':'OpenH264';
     assert.equal(pic.decoder,expected);
+    if(!count && mode==='late') assert.equal(stages.shift(),'Waiting for receiver');
     if(!count) assert.deepStrictEqual(stages,['Receiver startup','Starting decoder','Joining camera stream',
         'Waiting for camera packets','Decoding first picture',expected,'Receiving video']);
     else assert.equal(stages[stages.length-1],'OpenH264');

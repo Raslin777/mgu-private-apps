@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <sys/time.h>
 #include <dlfcn.h>
 #include <unistd.h>
@@ -330,13 +331,31 @@ static int identityError(int fd) {
     return uid==cred.uid ? 0 : 7;
 }
 int main() {
-    // systemd owns the listening socket. Each process handles just one client.
+    // systemd passes the listener on fd 3. Keep only the listener warm
+    // between nearby opens, so they don't each consume a service start.
+    // No decoder or AVB thread is initialized in this parent.
     pollfd listener{3,POLLIN,0};
-    if (poll(&listener,1,2000)<=0) return 1;
-    int fd=accept(3,nullptr,nullptr); if(fd<0) return 1;
-    serve(fd,identityError(fd));
-    close(fd);
-    return 0;
+    for(;;) {
+        int ready=poll(&listener,1,45000);
+        if(!ready) return 0;
+        if(ready<0 && errno==EINTR) continue;
+        if(ready<0 || !(listener.revents&POLLIN)) return 1;
+        int fd=accept(3,nullptr,nullptr);
+        if(fd<0 && (errno==EINTR || errno==EAGAIN)) continue;
+        if(fd<0) return 1;
+        pid_t pid=fork();
+        if(pid==0) {
+            close(3);
+            serve(fd,identityError(fd));
+            close(fd);
+            return 0;
+        }
+        close(fd);
+        if(pid<0) return 1;
+        int status;
+        while(waitpid(pid,&status,0)<0) if(errno!=EINTR) return 1;
+        if(!WIFEXITED(status) || WEXITSTATUS(status)) return 1;
+    }
 }
 #else
 int main() {serve(3,0);return 0;}

@@ -9,7 +9,12 @@ trap 'rm -rf "$root"; docker image rm "$image" >/dev/null 2>&1 || true' EXIT
 mkdir -p "$root/lib" "$root/run/virtual-view-feed" "$root/var/opt/virtual-view-feed/current" "$root/var/opt/public/oap/oap_12201/data/apps"
 tar -xzf dist/virtual-view-feed@*.tgz -C "$root"
 tar -xzf dist/virtual_view@*.tgz -C "$root" package/javascript/feed.js
-grep -Fx 'ListenStream=/run/virtual-view-feed/ctl.sock' "$root/units/virtual-view-feed.socket"
+socket=$(sed -n 's/^ListenStream=//p' "$root/units/virtual-view-feed.socket")
+test "$socket" = /dev/shm/virtual-view-feed/ctl.sock
+grep -Fx 'SocketMode=0660' "$root/units/virtual-view-feed.socket"
+grep -Fx 'SocketGroup=tm_oap_app' "$root/units/virtual-view-feed.socket"
+grep -Fx 'WantedBy=sockets.target' "$root/units/virtual-view-feed.socket"
+grep -Fx 'Requires=virtual-view-feed.socket' "$root/units/virtual-view-feed.service"
 grep -Fx 'ExecStart=/var/opt/virtual-view-feed/current/virtual-view-feed' "$root/units/virtual-view-feed.service"
 mv "$root/files/virtual-view-feed" "$root/var/opt/virtual-view-feed/current/"
 cp .cache/sample.h264 .cache/rtp.bin tests/client.cjs "$root/"
@@ -19,7 +24,8 @@ ln -s libmfxhw64.so "$root/lib/libva.so.1"
 ln -s libmfxhw64.so "$root/lib/libva-drm.so.1"
 cc -O2 -Wall -Werror tests/activate.c -o "$root/activate"
 cp "$(command -v node)" "$root/node"
-for bin in "$root/node" "$root/activate"; do
+cp "$(command -v systemd-socket-activate)" "$root/listen"
+for bin in "$root/node" "$root/activate" "$root/listen"; do
     ldd "$bin" | awk '$2=="=>" && $3 ~ /^\// {print $3}' | while read -r lib; do cp -L "$lib" "$root/lib/"; done
     patchelf --set-interpreter /lib/ld-linux-x86-64.so.2 "$bin"
 done
@@ -27,6 +33,6 @@ cp -L /lib64/ld-linux-x86-64.so.2 "$root/lib/"
 for lib in libm.so.6 libdl.so.2 libc.so.6 libpthread.so.0; do cp -L "/lib/x86_64-linux-gnu/$lib" "$root/lib/"; done
 printf 'FROM scratch\nCOPY . /\nENV LD_LIBRARY_PATH=/lib\n' > "$root/Dockerfile"
 docker build --network none -q -t "$image" "$root"
-for mode in ok rtp intel intel-rtp intel-busy intel-3d intel-side switch fail-init fail-sync fail-pool fail-vpp fail-bad fail-old fail-empty fail-busy wrong-user missing-registration missing-socket; do
-    docker run --rm --network none --security-opt no-new-privileges -e "VV_FIXTURE=$mode" "$image" /activate "$mode"
+for mode in ok late legacy repeat rtp intel intel-rtp intel-busy intel-3d intel-side switch fail-init fail-sync fail-pool fail-vpp fail-bad fail-old fail-empty fail-busy wrong-user missing-registration missing-socket; do
+    docker run --rm --network none --security-opt no-new-privileges -e "VV_FIXTURE=$mode" "$image" /activate "$mode" "$socket"
 done

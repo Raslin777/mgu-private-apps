@@ -23,7 +23,16 @@ try {
         assert.equal(artifact.id,c.id);assert.equal(artifact.kind,c.kind);assert.equal(artifact.version,c.version);
         if(c.kind==='app') {
             assert.equal(c.id,'virtual_view');assert.equal(c.requires['virtual-view-feed'],require('../apps/virtual_view/app.json').version);
-        } else assert.equal(c.id,'virtual-view-feed');
+        } else {
+            assert.equal(c.id,'virtual-view-feed');
+            const spec=JSON.parse(fs.readFileSync(path.join(artifact.dir,'component.json'),'utf8'));
+            assert.equal(c.requires['mgu-deploy'],'0.7.11');
+            assert.deepStrictEqual(spec.requires,c.requires);
+            assert.deepStrictEqual(spec.enable,[{unit:c.id+'.socket',target:'sockets.target'}]);
+            assert.deepStrictEqual(spec.restart,[c.id+'.service']);
+            assert.deepStrictEqual(spec.recmgr,[c.id]);
+            assert.deepStrictEqual(spec.crashNames,[c.id]);
+        }
         console.log('PASS Store validator',c.id,c.version);
     }
 } finally {fs.rmSync(stage,{recursive:true,force:true});}
