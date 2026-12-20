@@ -208,6 +208,7 @@ class Cluster3DEngine {
     this.bottomStrip = opts.bottomStrip || (() => 'car');
     this.bcPageIndex = opts.bcPageIndex || (() => 0);
     this.utcOffsetMinutes = opts.utcOffsetMinutes || (() => 0);
+    this.alpineDaylight = opts.alpineDaylight || (() => 'north');
     this.clockFormat = opts.clockFormat || (() => 'auto');
     this.redline = opts.redline || 7000;
     this.settleMs = opts.settleMs !== undefined ? opts.settleMs : SETTLE_MS;
@@ -1371,7 +1372,7 @@ class Cluster3DEngine {
     const label = !valid ? '--:--' : twelve
       ? formatClock(d.getUTCHours(), d.getUTCMinutes(), 0, { format: '12h', showSuffix: true })
       : time;
-    return { time, label };
+    return { time, label, localDate: valid ? d : null };
   }
 
   _tickHyperion(theme, cam, t, isKmh, bcIdx) {

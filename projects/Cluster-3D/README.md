@@ -1,6 +1,14 @@
-# Cluster 3D (`cluster_3d` v0.13.14)
+# Cluster 3D (`cluster_3d` v0.13.15)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Alpine GT daylight in 0.13.15
+
+Alpine GT now uses the local date and time to shorten winter days and extend summer evenings. **Settings → Alpine GT daylight** defaults to **Northern seasons**. Choose **Southern seasons** to reverse the calendar or **Fixed 6 AM to 6 PM** for the original schedule. Times are approximate and require no GPS or network access.
+
+![Simulated December light at 7:24 AM, noon, 4:24 PM and 5:32 PM](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.15/alpine-daylight-0.13.15.jpg)
+
+If the cluster clock is unavailable, the scene follows BMW's day/night status, then the low beams if available. With no readings it shows twilight. A valid clock takes over automatically. If the small clock stays blank or shows the wrong hour, choose your region under **Settings → Clock time zone**.
 
 ## Alpine GT steering signal in 0.13.14
 
@@ -18,7 +26,7 @@ The thermometer beside Alpine GT's clock shows outside temperature in °F with M
 
 Select Alpine GT and open **Cockpit → Steering** while parked. This row shows the BMW input source, measured wheel angle, interpreted direction and saved sensitivity. **Primary** is `ActualSteeringAngleDriver` and **NoCRC** is `actualSteeringAngleDriverNoCRC`. **No angle** means neither field has supplied a valid reading since startup or the last detected disconnect. A straight road in Park is intentional. You can check the angle with cluster output off.
 
-**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
+**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.15/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
 
 ## Cluster fit and M-Track handoff in 0.13.11
 
@@ -77,20 +85,20 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.10](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.10).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.15](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.15).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
 
 **Theme catalog.** [Raslin777/Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) is preconfigured. The app checks for themes at startup, waits if the car is moving, and retries twice if the connection is late. Downloads require tapping **INSTALL**. Turn off **Settings → Automatic theme checks** for manual refresh only. The display, monitor and automatic checks have separate controls.
 
-[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/Cluster-3D-theme-guide.zip)
+[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.15/Cluster-3D-theme-guide.zip)
 
 ## Alpine GT 3D
 
 ![Alpine GT at sunset](previews/polish_curve.png)
 
-[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
+[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.15/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
 Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and opens first in the PC tester. The in-car default remains Hyperion. Use Cluster 3D 0.13.8 or later for Alpine GT 2.4.1.
 
@@ -126,7 +134,7 @@ A green symbol indicates dipped beams and blue indicates high beams. Steering ai
 
 **Brake lights.** A fresh `LampExterior.controlFunctionBrakeLight` reading takes priority, including at a stop. If unavailable for 1.5 seconds, the model estimates braking from longitudinal acceleration or changing speed. That fallback can trigger during engine braking and cannot detect a held pedal at a stop. All lighting and wiper subscriptions are read-only.
 
-The sky, mountain snow, trees, asphalt and paint follow the displayed clock. Dawn and dusk are centered on 06:00 and 18:00 local time year-round. The in-car **Clock time zone** setting defaults to the car clock. After dusk the stars and crescent moon appear.
+The sky, mountain snow, trees, asphalt and paint follow the displayed clock. The default northern schedule puts dusk near 4:24 PM in late December and 8:36 PM in late June. The in-car **Clock time zone** setting defaults to the car clock. After dusk the stars and crescent moon appear.
 
 The central tachometer is 20% smaller in diameter than in 0.6.0 and reads 0–8,000 rpm. Speed and gear stay fixed while the car pitches under acceleration and braking. Shift lamps start at 4,800 rpm, with PREP at 5,300 and SHIFT at 6,000 in the bundled theme. The shift cue reads engine speed directly while the needle uses smoothed data. Camera overrides affect the sedan while the dial remains aligned with its readouts.
 

@@ -183,6 +183,7 @@ function makeCore(ctx, deps) {
     panelFit: () => settings.get('panelFit') || 'protected',
     bcPageIndex: () => bcPage,
     utcOffsetMinutes: utcOffsetMinutes,
+    alpineDaylight: () => settings.get('alpineDaylight') || 'north',
     clockFormat: () => settings.get('clockFormat') || 'auto',
     ccWindow: ccWindow,
     settleMs: d.settleMs,

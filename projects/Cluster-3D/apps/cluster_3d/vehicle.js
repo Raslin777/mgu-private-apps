@@ -202,6 +202,15 @@ function startVehicle(ctx, opts) {
       CentralLockingSystemAndPanelStatus: panels,
       CentralLockingSystemAndPanelStatus2: panels,
     },
+    'de.bmw.infotainment.vehicle.Vehicle': {
+      statusDayNightChangeOver: (v) => {
+        const code = v && typeof v === 'object' ? v.dayNightChangeOver : v;
+        // Zero / KEINE_AENDERUNG means keep the previous state.
+        if (code === 1 || code === 'TAG') store.set('light.night', false);
+        else if (code === 2 || code === 'NACHT') store.set('light.night', true);
+        else if (code === 3 || code === 'SIGNAL_UNGUELTIG') store.invalidate('light.night');
+      },
+    },
     'de.bmw.infotainment.vehicle.Vehicle2': {
       statusLightStatus: (v) => {
         const beams = vehicleBeamsOf(v);
@@ -325,6 +334,7 @@ function startVehicle(ctx, opts) {
       'light.switch.low',
     ],
     'de.bmw.body.Wiper': ['wiper.level', 'wiper.sweep'],
+    'de.bmw.infotainment.vehicle.Vehicle': ['light.night'],
     'de.bmw.infotainment.vehicle.Vehicle2': ['light.vehicle.low', 'light.vehicle.high'],
   };
   require('./cabin_signals').addCabinSignals(store, extra, byProvider);

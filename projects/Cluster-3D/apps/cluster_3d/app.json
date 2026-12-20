@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.13.14",
+  "version": "0.13.15",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"
@@ -77,6 +77,10 @@
     "de.bmw.infotainment.vehicle.CDS2": {
       "statusLongitudinalAccelerationMassCenter": "rs",
       "statusLateralAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "Alpine GT day/night fallback while waiting for the car clock",
+      "statusDayNightChangeOver": "rs"
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs",
@@ -355,6 +359,17 @@
         ["68", "68 L (G12 / G30 / F90 default)"],
         ["78", "78 L"],
         ["83", "83 L"]
+      ]
+    },
+    {
+      "key": "alpineDaylight",
+      "label": "Alpine GT daylight",
+      "type": "choice",
+      "default": "north",
+      "options": [
+        ["north", "Northern seasons"],
+        ["south", "Southern seasons"],
+        ["fixed", "Fixed 6 AM to 6 PM"]
       ]
     },
     {

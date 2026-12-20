@@ -283,10 +283,32 @@ const Alpine = (function () {
     !label ? first(value) : [{ text: label, secondary: true }, { text: String(value) }];
   const headings = ['PERFORMANCE', 'VITALS', 'TRIP & FUEL', 'G-FORCE'];
 
-  // Local clock schedule. A continuous sun arc also drives the opposite moon arc.
-  function lighting(clock) {
-    const hour = Number(clock.slice(0, 2)) + Number(clock.slice(3, 5)) / 60;
-    const phase = ((hour - 6) * Math.PI) / 12;
+  // Local civil time, independent of the display's AM/PM label. The native
+  // and PC clocks both pass local calendar fields in a UTC-based Date.
+  function lighting(clock, car) {
+    const d = car.localDate;
+    let hour = d ? d.getUTCHours() + d.getUTCMinutes() / 60
+      : Number(clock.slice(0, 2)) + Number(clock.slice(3, 5)) / 60;
+    let dawn = 6, duration = 12;
+    if (d && car.daylight !== 'fixed') {
+      // Approximate mid-latitude seasons without requesting GPS. The arc
+      // gets longer and its midpoint later in summer. Use calendar days
+      // so midnight and the year boundary join without a visible jump.
+      const y = d.getUTCFullYear();
+      const date = Date.UTC(y, d.getUTCMonth(), d.getUTCDate());
+      const year = Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1);
+      const season = Math.cos(2 * Math.PI * (date - Date.UTC(y, 5, 21)) / year)
+        * (car.daylight === 'south' ? -1 : 1);
+      duration = 12.2 + 3.2 * season;
+      dawn = 12.4 + 0.5 * season - duration / 2;
+    } else if (d === null) {
+      // Waiting for a valid BMW clock. Never interpret the MGU's UTC as
+      // local time. With no vehicle indication either, show neutral dusk.
+      hour = car.night == null ? 18 : car.night ? 0 : 12;
+    }
+    const elapsed = (hour - dawn + 24) % 24;
+    const phase = Math.PI * (elapsed < duration ? elapsed / duration
+      : 1 + (elapsed - duration) / (24 - duration));
     const height = Math.sin(phase);
     const blend = ratio(height, -0.26, 0.32);
     const day = blend * blend * (3 - 2 * blend);
@@ -383,7 +405,7 @@ const Alpine = (function () {
       gy = car.gy || 0;
     const shift = red ? p.arcRed : [1, 0.72, 0.09, 1];
     const metres = car.sceneryMetres || 0;
-    const light = lighting(clock);
+    const light = lighting(clock, car);
     const day = light[0],
       dusk = light[1];
     const sun = [0.35 + 0.63 * day, 0.58 + 0.35 * day, 1].map(

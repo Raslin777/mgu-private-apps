@@ -217,6 +217,12 @@ function tick(engine, theme, cam, t, km, page, dt) {
   };
   const clock = engine.localClock(t, km);
   car.clockLabel = clock.label;
+  car.localDate = clock.localDate;
+  car.daylight = engine.alpineDaylight();
+  if (!car.localDate) {
+    const night = read('light.night');
+    car.night = night == null ? car.lowLeft : night;
+  }
   const frame = Alpine.frame(theme, car, km, page, clock.time, cam, engine.layout.alpine);
   Alpine.bg.forEach((name) => engine._setUniform(refs.backdrop, 'u_' + name, frame.uniform('bg', name)));
   // Several passes use the same pose. Avoid formatting identical

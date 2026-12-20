@@ -1404,6 +1404,90 @@ runTest('BMW sport display and exterior notifications reach Alpine GT with the l
   } finally { Date.now = original; core.stop(); }
 });
 
+runTest('Alpine follows the local winter and summer sun through live clock and settings changes', () => {
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  const client = new ClusterRender('cluster_3d');
+  const tz = require(path.join(appDir,'tz'));
+  let now, mode = 'north', format = '12h';
+  const e = new Cluster3DEngine({
+    client, signals: new SignalStore(), themeProvider: () => theme, now: () => now,
+    enabled: () => true, live: () => true, settleMs: 0, log: {info(){},warn(){}},
+    utcOffsetMinutes: ms => tz.offsetMinutes('America/New_York', ms),
+    alpineDaylight: () => mode, clockFormat: () => format
+  });
+  const render = (month,h,m) => {
+    now = Date.UTC(2026,month,21,h,m);
+    e.tick();
+    const light = e.lastSent[e.refs.backdrop + ':0:u_light'];
+    const all = Object.keys(e.lastSent).filter(k => k.endsWith(':u_light'));
+    assert(all.length >= 6);
+    for (const k of all) assert.deepStrictEqual(e.lastSent[k],light);
+    return light;
+  };
+  try {
+    assert.strictEqual(render(5,21,32)[0],1); // 5:32 PM, summer
+    assert(render(5,24,36)[1] > .99); // 8:36 PM, already tomorrow in UTC
+    assert.strictEqual(render(11,10,0)[0],0);
+    assert(render(11,12,24)[1] > .99); // 7:24 AM
+    assert.strictEqual(render(11,17,0)[0],1);
+    assert(render(11,21,24)[1] > .99); // 4:24 PM
+    const winter = render(11,22,32);
+    assert(winter[0] < .01 && winter[3] < 0);
+    assert(e.lastText.clock.includes('5:32|1:PM'));
+    format = '24h';
+    assert.deepStrictEqual(render(11,22,32),winter);
+    assert(e.lastText.clock.includes('17:32'));
+    mode = 'south';
+    assert.strictEqual(render(11,22,32)[0],1);
+    mode = 'fixed';
+    assert.strictEqual(render(11,23,0)[1],1);
+    mode = 'north';
+    assert.strictEqual(render(11,29,0)[0],0); // local midnight
+  } finally { e.stop(); }
+});
+
+runTest('Alpine uses BMW day/night while awaiting a clock and hands back to local time', () => {
+  class Car {
+    constructor(ctx,groups,extra) { this.extra = extra; }
+    onSample() {}
+    data() { return {}; }
+  }
+  const v = require(path.join(appDir,'vehicle')).startVehicle({}, {Car});
+  const iface = 'de.bmw.infotainment.vehicle.Vehicle';
+  assert.strictEqual(require(path.join(appDir,'app.json')).signals[iface].statusDayNightChangeOver, 'rs');
+  const signal = v.car.extra[iface].statusDayNightChangeOver;
+  const client = new ClusterRender('cluster_3d');
+  let now = Date.UTC(2026,11,21,17);
+  const e = new Cluster3DEngine({
+    client, signals: v.store, now: () => now, utcOffsetMinutes: () => v.store.number('clock.offsetMinutes',null),
+    themeProvider: () => BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d'),
+    enabled: () => true, live: () => true, settleMs: 0, log: {info(){},warn(){}}
+  });
+  const day = () => { now += 50; e.tick(); return e.lastSent[e.refs.backdrop + ':0:u_light'][0]; };
+  const realNow = Date.now;
+  try {
+    Date.now = () => now;
+    signal({dayNightChangeOver:'NACHT'});
+    assert.strictEqual(day(),0); // UTC would give daylight
+    signal(0);
+    assert.strictEqual(day(),0);
+    signal(1);
+    assert.strictEqual(day(),1);
+    v.store.set('light.vehicle.low',true);
+    assert.strictEqual(day(),1);
+    signal(3);
+    assert.strictEqual(day(),0);
+    signal(2);
+    v.car.extra['de.bmw.infotainment.KombiIF'].statusShowTimeDate({
+      statusDisplayClockTimeDate:1, displayHour:12, displayMinute:0
+    });
+    assert.strictEqual(day(),1);
+    signal('TAG');
+    now += 6 * 3600000;
+    assert.strictEqual(day(),0);
+  } finally { Date.now = realNow; e.stop(); v.stop(); }
+});
+
 runTest('Clock choices cover DST, midnight, noon and the widest AM/PM label without changing daylight', () => {
   const tz = require(path.join(appDir,'tz'));
   const winter=Date.UTC(2026,11,20,18,31), summer=Date.UTC(2026,6,20,18,31);
