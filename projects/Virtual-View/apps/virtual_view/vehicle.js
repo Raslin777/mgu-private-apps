@@ -1,6 +1,6 @@
 'use strict';
 const sources = {
-    speed:['de.bmw.infotainment.vehicle.Vehicle2', 450, {statusCarSpeed2:['speed','speedVehicleCentreOfGravity']}],
+    speed:['de.bmw.infotainment.vehicle.Vehicle2', 200, {statusCarSpeed2:['speed','speedVehicleCentreOfGravity']}],
     gear:['de.bmw.infrastructure.VehicleInformation', 0, {
         statusGearboxDrive:['stage','statusActualStageDrive'], DataPowerTrain2:['gear','statusGearSelectionDrive']
     }],

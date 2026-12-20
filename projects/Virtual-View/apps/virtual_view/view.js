@@ -1,4 +1,5 @@
 'use strict';
+const {LIMIT_KMH} = require('./model');
 const white = '#f2f7ff', blue = '#50ceff', muted = '#9eb5cb', amber = '#ffc276';
 const box = i => [490 + (i % 4)*262, 96 + Math.floor(i/4)*148, 244, 130];
 
@@ -41,13 +42,13 @@ function draw(c,m,pic,record) {
         }
         c.roundRect(1000,352,553,81,12,'#234460');
         text('Close view',1276,403,29,white,true,'center');
-        text('Image may lag. Check surroundings directly.',1000,481,23,amber);
+        text('Image may lag. Watch your surroundings.',1000,481,23,amber);
         return;
     }
     c.gradientRect(0,0,1600,380,[[0,'#10253a'],[1,'#08121f']]);
     text('Virtual View',54,68,42,white,true);
     text('3D SURROUND VIEW',490,59,24,blue,true);
-    text(m.blocked || 'Stationary   /   0 km/h',1520,58,25,m.blocked ? amber : '#7ce0ba',true,'right');
+    text(m.blocked || 'Drive below '+LIMIT_KMH+' km/h',1520,58,25,m.blocked ? amber : '#7ce0ba',true,'right');
 
     // Static locator illustration, never a representation of live surroundings.
     const x=236,y=250;

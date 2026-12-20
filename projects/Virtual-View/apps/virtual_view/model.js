@@ -17,6 +17,10 @@ function selector(stage, gear) {
     return a && b && a !== b ? null : a || b;
 }
 
+// Vehicle2.statusCarSpeed2 has 64 counts per km/h. Use the raw value
+// for comparison so rounding the displayed speed cannot extend a session.
+const COUNTS_PER_KMH = 64;
+const LIMIT_KMH = 5;
 const inactive = s => is(s, 'CAMERA_INACTIVE', 0);
 const ready = s => is(s, 'CAMERA_READY', 2);
 const matches = (s, i) => free(s) && s.perspective === i;
@@ -34,17 +38,19 @@ class Controller {
     }
     get(key) {
         const s = this.data[key];
-        if (s && this.io.online(s.channel) && this.io.now()-s.time <= 1600) return s.value;
+        if (s && this.io.online(s.channel) && this.io.now()-s.time <= (key === 'speed' ? 700 : 1600)) return s.value;
     }
     position() { return selector(this.get('stage'),this.get('gear')); }
     block() {
         if (this.closed) return 'App stopped';
         if (this.releasing) return 'Closing camera';
         const speed = this.get('speed');
-        if (speed !== 0) return speed > 0 && speed < 65535 ? 'Stop the vehicle' : 'Waiting for zero speed';
+        if (!Number.isInteger(speed) || speed < 0 || speed >= 0xfffe) return 'Waiting for vehicle speed';
         const gear = this.position();
         if (!gear) return 'Waiting for gear position';
         if (gear === 'R') return 'Reverse selected';
+        if (speed >= LIMIT_KMH*COUNTS_PER_KMH) return 'Available below '+LIMIT_KMH+' km/h';
+        if (gear !== 'D' && speed > 0) return 'Stop in Park or Neutral';
         const j = this.job;
         if (j && gear !== j.gear) return 'Gear position changed';
         const state = this.get('state'), status = this.get('status');
@@ -181,4 +187,4 @@ class Controller {
     }
     stop() { this.closed = true; this.finish(''); }
 }
-module.exports = {Controller,selector};
+module.exports = {Controller,selector,LIMIT_KMH};

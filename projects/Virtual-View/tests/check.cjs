@@ -56,7 +56,7 @@ test('eight presets, in-app switching and release in P, N and D',async()=>{
         assert(!c.pic && old.data.every(x=>!x));io.frame(image());assert(!c.pic);
         assert.equal(calls[2][1].cookie,37);assert.equal(calls[2][1].desiredState.perspective,next);
         set('state',free(254));io.frame(image());assert(c.job && !c.pic);
-        set('state',free(next));advance(400);io.frame(image());assert(!c.pic);
+        set('state',free(next));set('speed',0);advance(400);io.frame(image());assert(!c.pic);
         set('state',free(next));io.frame(image());assert(!c.pic);
         io.frame(image());assert(c.pic);
         c.press('VIEW'+(next+1));await flush();
@@ -78,20 +78,53 @@ test('wrong angle, camera, recorder and grid never open a feed',async()=>{
 test('camera flight invalidates first match, continued flight ends a live view',async()=>{
     const f=fixture();f.c.press('VIEW2');await flush();
     f.set('status',2);f.set('state',free(1));f.advance(350);f.set('state',free(254));
-    f.set('state',free(1));assert(!f.io.frame);f.advance(350);f.set('state',free(1));
+    f.set('state',free(1));assert(!f.io.frame);f.set('speed',80);f.advance(350);f.set('state',free(1));
     f.io.frame(image());assert(f.c.pic);
     f.set('state',free(254));assert(!f.c.job && !f.c.pic && f.io.closed);
 });
-test('busy, inhibited, motion, bad selector, stale and missing data block entry',()=>{
+test('3D opens in moving Drive and stays through stop, creep and forward shifts',async()=>{
+    for (const speed of [1,64,192,319]) {
+        const f=fixture('D');
+        f.set('speed',speed);
+        await start(f,3);
+        f.set('speed',0);f.set('gear','_1');f.set('speed',250);f.set('gear','_2');
+        assert(f.c.pic && f.c.job);
+        f.c.press('VIEW7');await flush();
+        f.set('state',free(6));f.advance(350);f.set('speed',319);f.set('state',free(6));
+        f.io.frame(image());f.io.frame(image());assert(f.c.pic);
+        f.set('speed',320);assert(!f.c.pic && !f.c.job && f.io.closed);
+        f.set('speed',20);await flush();assert(!f.c.job);
+        assert.deepStrictEqual(f.calls.map(x=>x[0]),['clientAttach','changeState','changeState','clientDetach']);
+    }
+});
+test('non-Drive movement, invalid readings, and stale speed cannot show a frame',async()=>{
+    for(const gear of ['P','N','R']) {
+        const f=fixture(gear);f.set('speed',1);f.c.press('VIEW2');assert(!f.calls.length);
+    }
+    for(const speed of [320,640,65534,65535,-1,NaN,0.5,'10',null,undefined]) {
+        const f=fixture('D');f.set('speed',speed);f.c.press('VIEW2');assert(!f.calls.length);
+    }
+    const f=fixture();await start(f,1);
+    f.set('speed',120);f.advance(701);f.io.frame(image());
+    assert(!f.c.job && !f.c.pic && f.io.closed);
+});
+test('speed limit while attaching releases late cookie without a view request',async()=>{
+    const f=fixture();let resolve;
+    f.io.pending=new Promise(r=>{resolve=r;});
+    f.set('speed',128);f.c.press('VIEW1');f.set('speed',321);resolve(15);await flush();
+    assert.deepStrictEqual(f.calls.slice(1),[['clientDetach',{cookie:15}]]);
+    assert(!f.c.releasing && !f.c.job && !f.io.frame);
+});
+test('busy, inhibited, over limit, bad selector, stale and missing data block entry',()=>{
     for(const [k,v] of [['state',free(1)],['state',{application:'DR_STANDBY'}],['status',3],
-        ['status',2],['speed',1],['gear',2],['stage','R'],['stage',null],['stage',99],['speed',null]]) {
+        ['status',2],['speed',320],['gear',2],['stage','R'],['stage',null],['stage',99],['speed',null]]) {
         const f=fixture();f.set(k,v);f.c.press('VIEW1');assert(!f.calls.length);
     }
     const f=fixture();f.advance(1601);f.c.press('VIEW1');assert(!f.calls.length);
 });
 test('loss of video, camera priority, focus or vehicle eligibility closes exactly once',async()=>{
     for(const end of [
-        f=>f.set('speed',1),f=>f.set('stage','P'),f=>f.set('gear','R'),
+        f=>f.set('speed',320),f=>f.set('stage','P'),f=>f.set('gear','R'),
         f=>f.set('state',free(3)),f=>f.set('state',off),f=>f.set('status',3),
         f=>f.io.fail('Camera lost'),f=>f.advance(901),f=>{f.io.focused=()=>false;},
         f=>{f.io.online=()=>false;},f=>f.c.stop()
@@ -119,7 +152,7 @@ test('recheck eligibility inside the native queue',async()=>{
         call:(p,m,a,t)=>new Promise((ok,bad)=>{run=()=>{try{ok(p.callMethod(m,a,t));}catch(e){bad(e);}};})
     }},()=>{});
     car.start();await flush();f.io.call=car.call;f.c.press('VIEW2');run();await flush();
-    const change=run;f.set('speed',10);change();await flush();run();await flush();
+    const change=run;f.set('speed',320);change();await flush();run();await flush();
     assert.deepStrictEqual(calls,['clientAttach','clientDetach']);car.stop();
 });
 test('bounded frame reader and both app kit rendering paths',()=>{

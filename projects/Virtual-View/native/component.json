@@ -1,5 +1,5 @@
 {
-  "id":"virtual-view-feed", "version":"0.5.1", "kind":"tool",
+  "id":"virtual-view-feed", "version":"0.5.2", "kind":"tool",
   "title":"Virtual View camera receiver",
   "description":"On-demand local H.264 decoder for Virtual View. Checks tagged 3D video and decodes it locally.",
   "mguHmi":["ID7"], "optional":true, "uninstallable":true,
