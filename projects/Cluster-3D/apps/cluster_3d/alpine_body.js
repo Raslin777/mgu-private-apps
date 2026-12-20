@@ -1,6 +1,6 @@
 'use strict';
 
-// 750i bodywork visible away from the chase camera. Model coordinates:
+// Alpine GT bodywork visible away from the chase camera. Model coordinates:
 // +X passenger side, +Y up, +Z rearwards, with axle centers at -106/-475.
 // The hinge ID travels with every surface including trim and interior skins.
 module.exports = function buildBody(emit, grid) {

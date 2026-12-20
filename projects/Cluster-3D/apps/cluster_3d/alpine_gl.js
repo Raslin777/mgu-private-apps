@@ -895,16 +895,6 @@ uniform vec2 u_weather; // falling rain, road wetness
 varying vec4 v_col;
 varying vec3 v_n;
 varying vec3 v_eye;
-float seriesBadge(vec2 p) {
-  p.x-=.16*p.y;
-  float seven=min(seg(p,vec2(-12.,3.),vec2(-6.,3.)),seg(p,vec2(-6.,3.),vec2(-10.,-3.)));
-  float five=min(min(seg(p,vec2(-4.,3.),vec2(1.,3.)),seg(p,vec2(-4.,.2),vec2(-4.,3.))),
-    min(seg(p,vec2(-4.,.2),vec2(1.,.2)),min(seg(p,vec2(1.,0.),vec2(1.,-3.)),seg(p,vec2(-4.,-3.),vec2(1.,-3.)))));
-  vec2 q=abs(p-vec2(5.9,0.))-vec2(1.35,1.6);
-  float zero=abs(length(max(q,0.))+min(0.,max(q.x,q.y))-1.34);
-  float i=min(seg(p,vec2(11.,-3.),vec2(11.,.65)),length(p-vec2(11.,2.85)));
-  return 1.-smoothstep(.38,1.,min(min(seven,five),min(zero,i)));
-}
 // Screen-sized enamel stripes and a slanted block M on the plate.
 vec3 mPlate(vec2 p) {
   p.x-=.46*p.y;
@@ -1170,15 +1160,10 @@ void main() {
     col+=vec3(.15,.21,.29)*reflection*(.55+u_weather.y)*(1.-tread);
     col*=.53+.47*smoothstep(0.,10.,shade);
   } else if(m<8.5) {
-    if(x<7.) {
-      float d=length(vec2(x,y-100.));
-      if(d>5.6) discard;
-      col=d>4.8?vec3(.83):d>3.6?vec3(.012):
-        v_uv.x*(y-100.)>0.?vec3(.93):vec3(.05,.38,.91);
-    } else {
-      col=vec3(.91,.95,1.)*seriesBadge(vec2((x-55.)*1.05,(y-100.)*1.12));
-      if(length(col)<.05) discard;
-    }
+    float d=length(vec2(x,y-100.));
+    if(d>5.6) discard;
+    col=d>4.8?vec3(.83):d>3.6?vec3(.012):
+      v_uv.x*(y-100.)>0.?vec3(.93):vec3(.05,.38,.91);
   } else {
     col=mPlate(v_uv-vec2(0.,73.5));
     col+=.59*band(length(vec2(x-26.,y-78.)),.78);

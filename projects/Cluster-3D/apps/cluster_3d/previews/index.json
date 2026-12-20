@@ -1,8 +1,8 @@
 {
   "alpine-gt-3d": {
-    "version": "2.4.0",
-    "sha256": "7460600320c8ac49d075ac4e73b6745f6289867d2e2d8c1f42cdcf5fea8ef554",
-    "previewSha256": "c0e0d83ed4b6afbf5e8449d9c16a4bbd82b2fd4eb40bc2a372b19fabca584cb4",
+    "version": "2.4.1",
+    "sha256": "d96ed6b92a3087b8bb88dbfc3401229f897f66fbf0defe91235baf0c99419f22",
+    "previewSha256": "a943e107d22f7763080a7077936ca215f2e422f00db3f0e8c9c0f80ba03d11d2",
     "builtin": "alpine-gt-3d"
   },
   "bmw-hyperion-3d": {

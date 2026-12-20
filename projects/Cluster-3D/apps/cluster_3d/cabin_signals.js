@@ -1,6 +1,6 @@
 'use strict';
 
-// Read-only callbacks for the 750i. Keep providers separate: these fields
+// Read-only callbacks for the Alpine GT. Keep providers separate: these fields
 // can stay quiet between changes and disappear independently at shutdown.
 const body = 'de.bmw.body.DoorsWindowsRoofMirrors';
 const windows = 'de.bmw.body.doorsandwindows.WindowsRoofMaster';

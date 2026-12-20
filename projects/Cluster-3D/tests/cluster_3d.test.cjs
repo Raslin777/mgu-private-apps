@@ -503,6 +503,40 @@ runTest('Alpine GT has registered geometry, complete BC pages and matching catal
   assert.strictEqual(render({}, false, 3).uniform('scope','alpha')[0], 0);
 });
 
+runTest('Alpine GT keeps only the centered roundel and M plate on the trunk', () => {
+  const mesh = require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics).parts.sedan;
+  const roundel = [], plate = [];
+  for (let i=0; i<mesh.colors.length; i+=4) {
+    const m = mesh.colors[i];
+    if (m !== 8 && m !== 9) continue;
+    assert.strictEqual(mesh.colors[i+3],5);
+    (m === 8 ? roundel : plate).push(mesh.texcoords[i/2]);
+  }
+  assert.deepStrictEqual(roundel,[-6,6,6,-6]);
+  assert.deepStrictEqual(plate,[-30,30,30,-30]);
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  assert(!/\b\d{3}i\b/i.test(theme.description));
+});
+
+runTest('An installed Alpine GT 2.4.0 keeps its materials and shows the current description and preview', () => {
+  const {previewKey} = require(path.join(appDir,'theme_gallery'));
+  const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  const old = Object.assign({},theme,{version:'2.4.0',description:'Old model description',
+    _source:'Raslin777/Cluster-3D-Themes',_catalogHash:'7460600320c8ac49d075ac4e73b6745f6289867d2e2d8c1f42cdcf5fea8ef554'});
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'alpine-metadata-'));
+  try {
+    fs.mkdirSync(path.join(dir,'themes'));
+    fs.writeFileSync(path.join(dir,'themes',old.id+'.json'),JSON.stringify(old));
+    const saved = new ThemeStore(dir).get(old.id);
+    assert.strictEqual(saved.description,theme.description);
+    assert.strictEqual(saved.version,old.version);
+    assert.deepStrictEqual(saved.materials,old.materials);
+    assert.strictEqual(previewKey(saved,false),theme.id);
+    assert.strictEqual(previewKey(Object.assign({},saved,{_source:'unrelated/repo'}),false),null);
+    assert.strictEqual(previewKey(Object.assign({},saved,{_catalogHash:'bad'}),false),null);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
 runTest('Alpine shares terrain stations within the mesh budget and wraps only outside the visible pass', () => {
   const {parts, stats} = require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics);
   // Regression targets for Alpine 2.4, independent of the renderer limits.
@@ -531,7 +565,7 @@ runTest('Alpine shares terrain stations within the mesh budget and wraps only ou
   }
 });
 
-runTest('Alpine 750i fog moves at rest, follows the headlamps and leaves the roundel and readouts separate', () => {
+runTest('Alpine GT fog moves at rest, follows the headlamps and leaves the roundel and readouts separate', () => {
   const scene = require(path.join(appDir, 'alpine'));
   const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
   const index = key => scene.parts.findIndex(p => p[0] === key);
@@ -559,7 +593,7 @@ runTest('Alpine 750i fog moves at rest, follows the headlamps and leaves the rou
   assert.strictEqual(a.uniform('emblem','alpha')[0],1);
 });
 
-runTest('Alpine 750i shift boundary, dial alignment and speed-linked travel', () => {
+runTest('Alpine GT shift boundary, dial alignment and speed-linked travel', () => {
   const scene = require(path.join(appDir, 'alpine'));
   const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
   const render = (rpm, metres) => scene.frame(theme,

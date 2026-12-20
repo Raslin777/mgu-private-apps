@@ -1,4 +1,4 @@
-# Cluster 3D (`cluster_3d` v0.13.7)
+# Cluster 3D (`cluster_3d` v0.13.8)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
 
@@ -13,6 +13,8 @@ While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enla
 The app includes compressed previews for the eleven official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
+
+**Alpine GT in 0.13.8.** The graphite sedan has a clean trunk with a centered roundel and M plate. Update the app to get the new bodywork and gallery images. Existing Alpine GT downloads keep their settings.
 
 **Drive modes and steering in 0.13.7.** While parked, open **Cluster 3D → Settings**. Both choices are saved on the head unit.
 
@@ -31,26 +33,26 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.7](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.7).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.8](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.8).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
 
 **Theme catalog.** [Raslin777/Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) is preconfigured. The app checks for themes at startup, waits if the car is moving, and retries twice if the connection is late. Downloads require tapping **INSTALL**. Turn off **Settings → Automatic theme checks** for manual refresh only. The display, monitor and automatic checks have separate controls.
 
-[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.7/Cluster-3D-theme-guide.zip)
+[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.8/Cluster-3D-theme-guide.zip)
 
 ## Alpine GT 3D
 
 ![Alpine GT at sunset](previews/polish_curve.png)
 
-[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
+[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.8/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
-Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.7 and opens first in the PC tester. The in-car default remains Hyperion. Alpine GT 2.4.0 requires the updated renderer in 0.11.0.
+Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.8 and opens first in the PC tester. The in-car default remains Hyperion. Use Cluster 3D 0.13.8 or later for Alpine GT 2.4.1.
 
-[Watch the windows, roof, mirrors and ambient lighting](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_cabin.mp4) · [Earlier orbit and driving sequence](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_orbit.mp4) · [Hood](previews/orbit_hood.png) · [Doors](previews/orbit_doors.png) · [On the road](previews/orbit_bend.png)
+[Hood](previews/orbit_hood.png) · [Doors](previews/orbit_doors.png) · [On the road](previews/orbit_bend.png)
 
-**Parked view.** With an explicit P and zero speed, the camera circles the 750i once every 24 seconds. Leaving P or detecting movement immediately restores the driving view. The gauges stay fixed. The view shows the cabin, engine bay, trunk lining, mirrors and lights from every angle.
+**Parked view.** With an explicit P and zero speed, the camera circles the sedan once every 24 seconds. Leaving P or detecting movement immediately restores the driving view. The gauges stay fixed. The view shows the cabin, engine bay, trunk lining, mirrors and lights from every angle.
 
 **Body contacts.** Both `CentralLockingSystemAndPanelStatus` variants from `de.bmw.body.DoorsWindowsRoofMirrors` supply six read-only switches. The left-hand-drive model maps DRD and DRDR to the left doors, PSD and PSDR to the right. `statusContactBootLid` and `statusContactBonnet` control the trunk and hood. Contact values report open or closed. Hinge travel, timing and intermediate positions are simulated. Missing fields and invalid values leave the last valid state unchanged. Unavailable panels default to closed at startup or after a provider disconnect. The model does not command any hardware.
 
@@ -60,15 +62,15 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.7 and 
 
 **Ambient lighting.** ComfortFunctionIuK supplies hue or menu selection and AmbientLight supplies the fallback profile, on/off state and two brightness levels. The renderer assumes degrees until a hue above 359 suggests tenths of a degree. Brightness uses a 0–100 scale. Without a usable color it shows blue. Without a brightness reading it uses 82%. To approximate a coded lighting scheme, edit the 12 entries in `materials.ambientSlots` in the Alpine theme. Use `#RRGGBB` for both zones or `#RRGGBB/#RRGGBB` for main and upper trim. The first 11 defaults follow this [iDrive preset reference](https://f90.bimmerpost.com/forums/attachment.php?attachmentid=2528852&d=1613348714#page=10). The twelfth defaults to cyan. A valid direct hue takes priority for the main color. Preset colors and hue scaling require in-car verification. The app reads reported settings only and cannot measure the physical LEDs.
 
-The 2020 BMW 750i is a procedural long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
+Alpine GT renders a long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
 
 The steering-wheel angle controls the road, car heading and beam direction. A steady 90-degree input requests about half the visual bend. The scene smooths changes over a 180 ms time constant and limits rapid reversals. The front wheels use the measured angle with separate smoothing, so a gentler road curve keeps the same wheel travel. While parked the wheels can turn and the road stays straight.
 
 Steering bends the road, lane lines and guardrails together. The renderer projects both axle centers onto the lane curve to determine the heading. The body rolls slightly on its suspension. When neither optional BMW steering angle feed has updated for 1.5 seconds, lateral G drives the scene.
 
-**Wheels and suspension.** Each wheel rolls according to its own path through a bend. The front wheels use Ackermann steering. A 351 mm rolling radius and 14:1 steering ratio are visual assumptions. The body squats under acceleration, dives under braking and settles on damped springs. Longitudinal G drives the animation with speed changes as a fallback. The tires stay grounded. A tricolor M plate sits below the 750i trunk badge.
+**Wheels and suspension.** Each wheel rolls according to its own path through a bend. The front wheels use Ackermann steering. A 351 mm rolling radius and 14:1 steering ratio are visual assumptions. The body squats under acceleration, dives under braking and settles on damped springs. Longitudinal G drives the animation with speed changes as a fallback. The tires stay grounded. A tricolor M plate sits below the centered roundel.
 
-**Headlights.** The 750i uses the left and right dipped lamps and main beam reported by BMW Light through `LampExterior2`. A valid `Vehicle2.statusLightStatus` supplies missing beam states, including the main-beam flasher. The older `LowBeam` switch is the last vehicle fallback. Explicit off readings keep the beams off even at night. Without usable low-beam telemetry the clock provides dusk-to-dawn illumination, with no lamp symbol. High beams require a reported or simulated high-beam state.
+**Headlights.** The sedan uses the left and right dipped lamps and main beam reported by BMW Light through `LampExterior2`. A valid `Vehicle2.statusLightStatus` supplies missing beam states, including the main-beam flasher. The older `LowBeam` switch is the last vehicle fallback. Explicit off readings keep the beams off even at night. Without usable low-beam telemetry the clock provides dusk-to-dawn illumination, with no lamp symbol. High beams require a reported or simulated high-beam state.
 
 A green symbol indicates dipped beams and blue indicates high beams. Steering aims the light across the inside shoulder, wet pavement and evergreens. The beam shape and turn response are visual approximations. All vehicle inputs are read-only.
 
@@ -88,10 +90,10 @@ Press **B** in the tester or use the BC stalk in page mode to cycle through four
 
 | View | Readings |
 | --- | --- |
-| [Performance](previews/alpine_750i_comfort.png) | Boost, torque, oil temperature and coolant temperature |
-| [Vitals](previews/alpine_750i_vitals.png) | Oil and coolant temperatures, engine speed and stability control |
-| [Trip & Fuel](previews/alpine_750i_eco.png) | Session distance, average consumption, fuel volume and odometer |
-| [G-Force](previews/alpine_750i_sport.png) | Lateral, longitudinal, combined and peak acceleration |
+| [Performance](previews/alpine_gt_comfort.png) | Boost, torque, oil temperature and coolant temperature |
+| [Vitals](previews/alpine_gt_vitals.png) | Oil and coolant temperatures, engine speed and stability control |
+| [Trip & Fuel](previews/alpine_gt_eco.png) | Session distance, average consumption, fuel volume and odometer |
+| [G-Force](previews/alpine_gt_sport.png) | Lateral, longitudinal, combined and peak acceleration |
 
 Session distance uses the change in odometer since Alpine first received a reading during the app session. Unavailable readings show dashes. The PC tester simulates session distance from speed and fuel volume from a 68 L tank.
 
@@ -101,6 +103,7 @@ Session distance uses the change in odometer since Alpine first received a readi
 | --- | ---: | ---: | ---: | ---: |
 | 2.3.0 | 82,045 | 83,724 | 3,546 KiB | 6.12 MiB |
 | 2.4.0 | 59,479 | 74,216 | 2,641 KiB | 5.23 MiB |
+| 2.4.1 | 59,475 | 74,214 | 2,640 KiB | 5.23 MiB |
 
 **Renderer update in 0.11.1.** Alpine GT 2.4.0 keeps the same 1920 × 646 scene, mesh, materials, fog samples and particle counts. The shaders skip sky calculations below the horizon, branches outside the scenery, disabled lighting and empty glyph blocks. The native client avoids sending redundant steering, wheel, tachometer and weather data to passes that do not need them.
 
@@ -153,7 +156,7 @@ With the theme repository beside this project, update the theme JSON and run its
 Run the commands below from `projects/Cluster-3D` with Python 3.10+, Git and Node.js. To run the packaged startup check under Node 8.16.2, set CLUSTER_TEST_NODE to the absolute path of that executable and launch the test suite with a current Node.js version. See [NOTICE.md](NOTICE.md) for license details.
 
 ```powershell
-python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.7.tgz
+python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.8.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test

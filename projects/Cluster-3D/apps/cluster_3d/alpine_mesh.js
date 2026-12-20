@@ -264,10 +264,10 @@ function highway() {
   return finish(b);
 }
 
-// G12 LCI 750i rear body in local model coordinates, with the road at y = 0.
+// Sedan rear body in local model coordinates, with the road at y = 0.
 // The profile follows the bumper, trunk, rear screen and roof in turn.
 // Each ring is swept around the rear corners, with a recessed plate pocket.
-function sedan750() {
+function sedanBody() {
   const panes = createBuilder(true, true, true);
   const b = createBuilder(true, true, true);
   const paint = 1,
@@ -592,7 +592,7 @@ function sedan750() {
     );
   }
   hinge = 5;
-  // Recessed display plate, deck roundel and the chrome 750i script.
+  // Recessed M plate and centered deck roundel.
   quad(
     [
       [-31, 65, 11],
@@ -619,16 +619,6 @@ function sedan750() {
       [6, 94, 14],
       [6, 106, 14],
       [-6, 106, 14],
-    ],
-    badge,
-    1
-  );
-  quad(
-    [
-      [39, 95, 12],
-      [71, 95, 12],
-      [71, 105, 12],
-      [39, 105, 12],
     ],
     badge,
     1
@@ -924,7 +914,7 @@ function buildAlpine(font) {
       spray: particles(true),
       dial: instrument(),
     },
-    sedan750(),
+    sedanBody(),
     scaleMarks(font),
     { hand: hand(), emblem: buildGForceQuad(31 / S), scope: buildGForceQuad(120 / S), icons: icons() }
   );

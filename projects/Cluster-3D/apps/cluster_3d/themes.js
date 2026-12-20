@@ -87,8 +87,8 @@ const BUNDLED_THEMES = [
     "id": "alpine-gt-3d",
     "name": "Alpine GT 3D",
     "author": "Cluster-3D",
-    "version": "2.4.0",
-    "description": "Graphite 2020 BMW 750i with twin projector lamps, machined alloys, working panels and ambient lighting. Alpine light, rain and fog. Four BC views and a 6,000 rpm shift cue. Requires Cluster 3D 0.11.0 or later.",
+    "version": "2.4.1",
+    "description": "Graphite sedan with an M plate and ambient lighting. Explore an alpine pass in rain and fog. Four BC views and a 6,000 rpm shift cue. Use Cluster 3D 0.13.8 or later.",
     "palette": {"accent": [0.3, 0.83, 1, 1], "accent2": [1, 0.5, 0.21, 1], "arcLo": [0.04, 0.4, 0.96, 1], "arcHi": [0.64, 0.96, 1, 1], "arcRed": [1, 0.12, 0.16, 1], "textHi": [0.98, 0.99, 1, 1], "textSub": [0.65, 0.74, 0.82, 1], "bgBase": [0.006, 0.012, 0.025, 1]},
     "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
     "materials": {"bezelMetallic": 0.92, "bezelColor": [0.78, 0.86, 0.96, 1], "bowlColor": [0.014, 0.024, 0.04, 1], "needleColor": [1, 0.22, 0.05, 1], "redlineRpm": 6000, "maxRpm": 8000, "shiftStartRpm": 4800, "ambientSlots": ["#ff9546", "#ff9546/#eaf4ff", "#ff4612", "#ff4612/#eaf4ff", "#eff6ff", "#166aff", "#166aff/#eaf4ff", "#15ed8c", "#15ed8c/#eaf4ff", "#b355ff", "#b355ff/#eaf4ff", "#26d9ff"]},
@@ -492,7 +492,11 @@ function sanitizeTheme(raw) {
   const name = String(raw.name || id).trim().slice(0, 48);
   const author = String(raw.author || 'Community').trim().slice(0, 40);
   const version = String(raw.version || '1.0.0').trim().slice(0, 20);
-  const description = String(raw.description || '').trim().slice(0, 240);
+  // Older official downloads keep their saved materials and version. The
+  // app supplies the current bodywork, so use its description for those too.
+  const legacyAlpine = id === 'alpine-gt-3d' && author === 'Cluster-3D' && version === '2.4.0';
+  const description = legacyAlpine ? BUNDLED_THEMES.find(t => t.id === id).description
+    : String(raw.description || '').trim().slice(0, 240);
 
   const p = raw.palette || {};
   const dp = DEFAULT_THEME.palette;
