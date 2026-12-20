@@ -65,9 +65,70 @@ test('eight presets, in-app switching and release in P, N and D',async()=>{
         assert.equal(hit(1030+i%4*142,144+Math.floor(i/4)*100,true),'VIEW'+(i+1));
     }
 });
-test('wrong angle, camera, recorder and grid never open a feed',async()=>{
-    for(const bad of [free(7),free(99),{application:1,mode:0,perspective:0},
-        {application:1,mode:3,perspective:0},{application:2,mode:5,perspective:0},
+test('View 02 waits for startup and the exact angle even with reports before the method reply',async()=>{
+    const f=fixture('P'), {c,set,io,advance,calls}=f;
+    let reply;
+    const call=io.call;
+    io.call=async(...args)=>{
+        const result=await call(...args);
+        if(args[1]==='changeState') return new Promise(r=>{reply=r;});
+        return result;
+    };
+    set('status',2);c.press('VIEW2');await flush();
+    set('status',1);
+    set('state',{application:'SIGNAL_UNFILLED',mode:'SIGNAL_UNFILLED',perspective:255});
+    set('state',{application:'TOPREARVIEW',mode:'AUTOMATIC_CAMERA',perspective:0});
+    assert(c.job && !io.frame);
+    reply();await flush();
+    set('status',2);
+    for(const p of [253,0,254,12,1,253,1]) {
+        advance(150);set('speed',0);set('state',free(p));
+        assert(c.job && !io.frame && !c.pic);
+    }
+    advance(299);set('state',free(1));assert(!io.frame);
+    advance(51);set('state',free(1));assert(io.frame);io.frame(image());assert(c.pic);
+    assert.equal(calls[1][1].desiredState.perspective,1);
+    assert.deepStrictEqual(calls.map(a=>a[0]),['clientAttach','changeState']);
+    c.press('CANCEL');await flush();assert(!snapshot(c).lastResponse);
+});
+test('wrong angles and startup modes never open a feed or extend the deadline',async()=>{
+    for(const bad of [free(7),free(253),free(255),{application:1,mode:0,perspective:0},
+        {application:1,mode:'FIXED_CAMERA',perspective:1},{application:1,mode:3,perspective:0}]) {
+        const {c,set,io,advance,calls}=fixture();
+        c.press('VIEW1');await flush();
+        set('status',2);set('state',free(0));
+        for(let i=0;i<25;i++){
+            advance(400);set('state',bad);set('speed',0);set('stage','D');set('status',2);
+            assert(!io.frame && !c.pic);
+        }
+        await flush();assert(!c.job);
+        assert.equal(c.message,'Selected 3D angle not confirmed');
+        assert.deepStrictEqual(calls.map(a=>a[0]),['clientAttach','changeState','clientDetach']);
+        set('state',off);set('status',0);
+        const snap=snapshot(c);
+        assert.equal(snap.camera,'Camera idle');
+        assert.equal(snap.lastResponse,'ICAM2 1 / '+(bad.mode==='FIXED_CAMERA'?1:bad.mode)+' / '+bad.perspective+'   Ready');
+        c.press('VIEW2');assert(!snapshot(c).lastResponse);c.stop();await flush();
+    }
+});
+test('intermediate states never replace live 3D or survive an interrupted selection',async()=>{
+    for(const state of [free(253),free(0),{application:1,mode:0,perspective:1}]) {
+        const f=fixture();await start(f,1);
+        f.set('state',state);
+        assert(f.io.closed && !f.c.pic && !f.c.job);
+    }
+    for(const stop of [f=>f.c.press('CANCEL'),f=>f.set('stage','R'),f=>f.set('status',3),
+        f=>f.set('state',{application:52,mode:50,perspective:7}),f=>f.advance(701)]) {
+        const f=fixture();f.c.press('VIEW2');await flush();
+        f.set('status',2);f.set('state',free(253));assert(f.c.job);
+        stop(f);f.c.tick();await flush();
+        assert(!f.c.job && !f.io.frame && !f.c.pic);
+        assert.equal(f.calls[2][0],'clientDetach');
+    }
+});
+test('unexpected camera, gesture, recorder and grid cancel immediately',async()=>{
+    for(const bad of [free(99),free(9),{application:1,mode:8,perspective:0},
+        {application:1,mode:50,perspective:0},{application:2,mode:5,perspective:0},
         {application:51,mode:50,perspective:7},{application:3,mode:11,perspective:0}]) {
         const f=fixture();f.c.press('VIEW1');await flush();
         f.set('status',2);f.set('state',free(0));f.advance(400);f.set('state',bad);

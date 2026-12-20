@@ -25,6 +25,12 @@ In the 008_003_003 camera build, `SEIData::setCurrentData` at `0x1f4178` reads t
 
 The earlier 012_002_001 executable lacks this SEI implementation. On an untagged stream the check relies on repeated ICAM2 state reports. There is no independent way in this interface to prove which pixels arrived in an untagged frame. No single camera, Drive Recorder mosaic, photo or parking-screen fallback is offered.
 
+## Startup reports in 0.5.6
+
+The 008_003_003 build keeps separate requested and current camera indices. `CameraButterflyManipulator::setNewCamIndex` (0x1c179c) writes a destination, and `updateCamIndex` (0x1c1790) copies it to the current index. `generateXView3DPerspective` reads the current index when the internal mode is 2 and the internal perspective is 12. `setWaitingForAnimation` (0x2449a0) and the free-camera waiting state (0x2481c4) set perspective 253. The flight code uses 254. This explains why the first reported angle may differ from the requested one. It does not establish which values a particular car publishes.
+
+Within the existing 10-second selection deadline, the app can wait through an unfilled report, intermediate Surround View modes and other preset indices. A mismatch resets angle confirmation. There is no second command or fallback image. Only two matching free-camera reports at least 300 ms apart with the service ready can authorize playback. After confirmation, losing the selected angle still ends the session immediately. A failed selection retains the last non-idle camera report in memory until a new selection or app restart.
+
 ## Live cameras while driving
 
 - [SZS Blindspot's vehicle report](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#status) describes side images on a moving G05. Its [camera code](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/apps/szs_blindspot/camera.js) selects Drive Recorder camera perspectives.
