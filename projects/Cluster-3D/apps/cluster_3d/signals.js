@@ -421,7 +421,7 @@ function carUnitsOf(raw) {
 
 /** FES.statusSwitchDriveDynamicSport2.displayBoostPressure: hundredths of a bar, 255 = no value. */
 function boostOf(raw) {
-  return typeof raw === 'number' && raw >= 0 && raw < 255 ? raw / 100 : null;
+  return Number.isInteger(raw) && raw >= 0 && raw < 255 ? raw / 100 : null;
 }
 
 const GEAR_TEXT = (gear, stage) => {

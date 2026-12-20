@@ -27,7 +27,32 @@ const ZONES = {
   arizona: { off: -7, dst: null },
   'us-pacific': { off: -8, dst: 'us' },
 };
+// The settings store the original IANA names. Keep those saved choices
+// working on the head unit, which has no time-zone database.
+const ZONE_IDS = {
+  'America/New_York': 'us-eastern',
+  'America/Chicago': 'us-central',
+  'America/Denver': 'us-mountain',
+  'America/Los_Angeles': 'us-pacific',
+  'Europe/London': 'uk',
+  'Europe/Berlin': 'cet',
+  UTC: 'utc',
+};
 const H = 3600000;
+
+// The cluster reports its local wall clock. Ignore hidden/unfilled times,
+// and round out transport delay and missing seconds at quarter-hour zones.
+function carOffsetMinutes(v, now) {
+  if (!v) return null;
+  const status = v.statusDisplayClockTimeDate, hour = v.displayHour, minute = v.displayMinute;
+  if (!Number.isInteger(status) || status < 1 || status >= 15 || !(status & 1) ||
+      !Number.isInteger(hour) || hour < 0 || hour >= 24 ||
+      !Number.isInteger(minute) || minute < 0 || minute >= 60) return null;
+  const utc = new Date(now);
+  const delta = hour * 60 + minute - utc.getUTCHours() * 60 - utc.getUTCMinutes();
+  const offset = Math.round((delta + 1440) / 15) * 15 % 1440;
+  return offset > 840 ? offset - 1440 : offset;
+}
 
 /** The day of month of the n-th (1..) or last (n = -1) Sunday of a month (0-based), in UTC. */
 function sunday(y, m, n) {
@@ -57,9 +82,9 @@ function inDst(z, ms) {
  * the Clock offset setting.
  */
 function offsetMinutes(id, ms, fixedMinutes) {
-  const z = ZONES[id];
+  const z = ZONES[ZONE_IDS[id] || id];
   if (!z) return fixedMinutes || 0;
   return Math.round((z.off + (inDst(z, ms) ? 1 : 0)) * 60);
 }
 
-module.exports = { ZONES, offsetMinutes, inDst };
+module.exports = { ZONES, offsetMinutes, inDst, carOffsetMinutes };

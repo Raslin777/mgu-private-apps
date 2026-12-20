@@ -1255,6 +1255,100 @@ runTest('Repeated waiting / none / slot locked releases the panel until a stable
   }
 });
 
+runTest('BMW sport display and exterior notifications reach Alpine GT with the local cluster time', () => {
+  class Car {
+    constructor(ctx, groups, extra) { this.extra = extra; }
+    onSample(fn) { this.sample = fn; }
+    data() { return {}; }
+  }
+  const vehicle = require(path.join(appDir,'vehicle')).startVehicle({}, {Car});
+  const extra = vehicle.car.extra;
+  const boost = extra['de.bmw.infotainment.drivingexcitement.FES'].statusSwitchDriveDynamicSport2;
+  const temp = extra['de.bmw.infrastructure.EnvironmentalInformation'].ExteriorTemperature;
+  const clock = extra['de.bmw.infotainment.KombiIF'].statusShowTimeDate;
+  const client = new ClusterRender('cluster_3d');
+  client.connect = () => client.emit('ready');
+  const values = {show:'on', themeId:'alpine-gt-3d', onlineRepos:'off', units:'mph'};
+  const settings = {get:k=>values[k], onChange(){}, set(k,v){values[k]=v;}};
+  let now = Date.UTC(2026,11,20,18,31);
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(),'c3d-clock-'));
+  const core = require(path.join(appDir,'core')).makeCore({settings,dataDir,log:{info(){},warn(){}}}, {
+    client, now:()=>now, settleMs:100, startVehicle:()=>Object.assign(vehicle,{live:()=>true})
+  });
+  const e = core.engine;
+  const tick = () => { now+=150; e.tick(); };
+  const original = Date.now;
+  try {
+    Date.now = () => now;
+    assert.strictEqual(e.localClock(now,false).label,'--:--');
+    clock({statusDisplayClockTimeDate:1,displayHour:13,displayMinute:31});
+    assert.strictEqual(e.utcOffsetMinutes(),-300);
+    clock({statusDisplayClockTimeDate:15,displayHour:0,displayMinute:0});
+    assert.strictEqual(e.utcOffsetMinutes(),-300);
+    vehicle.car.sample({demo:true},now);
+    vehicle.car.sample({demo:false},now);
+    assert.strictEqual(vehicle.store.number('engine.boost',null),null);
+    assert.strictEqual(vehicle.store.number('environment.outside.temp',null),null);
+    boost({displayBoostPressure:0, displayMaximumValueBoostPressure:116});
+    temp({temperatureExterior:92});
+    tick(); tick();
+    assert.strictEqual(e.lastText.clock,'0:1:31|1:PM@0');
+    assert(e.lastText.ambient.includes('43°F'));
+    assert(e.lastText.value0.includes('0.0|1:bar'));
+    boost({displayBoostPressure:120});
+    values.clockFormat='24h';
+    tick();
+    assert(e.lastText.value0.includes('+1.2|1:bar'));
+    assert(e.lastText.clock.includes('13:31'));
+    assert.strictEqual(e.localClock(now,false).time,'13:31');
+    values.timeZone='America/Los_Angeles';
+    values.clockFormat='auto';
+    tick();
+    assert(e.lastText.clock.includes('10:31|1:AM'));
+    values.units='kmh';
+    tick(); tick(); // Unit changes remount the gauge.
+    assert(e.lastText.ambient.includes('6°C'));
+    assert(e.lastText.clock.includes('10:31|1:@'));
+    values.clockFormat='12h';
+    tick();
+    assert(e.lastText.clock.includes('10:31|1:AM'));
+    temp({temperatureExterior:0});
+    assert.strictEqual(vehicle.store.number('environment.outside.temp'),-40);
+    for (const bad of [255,-1,NaN,null,undefined,'92']) {
+      boost({displayBoostPressure:bad});
+      temp({temperatureExterior:bad});
+      tick();
+      assert(e.lastText.value0.includes('--|1:bar'));
+      assert(e.lastText.ambient.includes('--'));
+    }
+  } finally { Date.now = original; core.stop(); }
+});
+
+runTest('Clock choices cover DST, midnight, noon and the widest AM/PM label without changing daylight', () => {
+  const tz = require(path.join(appDir,'tz'));
+  const winter=Date.UTC(2026,11,20,18,31), summer=Date.UTC(2026,6,20,18,31);
+  const zones=require(path.join(appDir,'app.json')).settings.find(s=>s.key==='timeZone').options.slice(1);
+  assert.deepStrictEqual(zones.map(([id])=>[tz.offsetMinutes(id,winter),tz.offsetMinutes(id,summer)]),
+    [[-300,-240],[-360,-300],[-420,-360],[-480,-420],[0,60],[60,120],[0,0]]);
+  const time={statusDisplayClockTimeDate:1,displayHour:20,displayMinute:15};
+  assert.strictEqual(tz.carOffsetMinutes(time,Date.UTC(2026,11,21,1,15)),-300);
+  for (const bad of [{displayHour:24},{displayMinute:-1},{displayMinute:60},{statusDisplayClockTimeDate:2}])
+    assert.strictEqual(tz.carOffsetMinutes(Object.assign({},time,bad),winter),null);
+  const e = new Cluster3DEngine({client:new ClusterRender('cluster_3d'),signals:new SignalStore()});
+  const a=require(path.join(appDir,'alpine'));
+  const theme=BUNDLED_THEMES.find(t=>t.id==='alpine-gt-3d');
+  const [,,w,h,align,scale]=a.layout.clock;
+  for (const hour of [0,12,23]) {
+    const c=e.localClock(Date.UTC(2026,0,1,hour,59),false);
+    assert.strictEqual(c.label,hour===0?'12:59 AM':hour===12?'12:59 PM':'11:59 PM');
+    const frame=a.frame(theme,{clockLabel:c.label},false,0,c.time,theme.camera);
+    const layout=require(path.join(appDir,'text')).layoutLine(frame.text.clock,fontMetrics,w/h,align,a.tracking('clock'),scale,true);
+    assert(layout.width*h<=w+.01);
+    assert.strictEqual(layout.codes.filter(x=>x>=0).length,7);
+    assert.deepStrictEqual(frame.uniform('bg','sun'),a.frame(theme,{},false,0,c.time,theme.camera).uniform('bg','sun'));
+  }
+});
+
 runTest('Every display combination uses FES, releases excluded modes and respects the master switch', () => {
   const {startVehicle} = require(path.join(appDir,'vehicle'));
   class Car {
@@ -1903,6 +1997,8 @@ runTest('Current SDK-free package includes all eleven themes, meshes, shaders an
   assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
   const listing = execFileSync('tar', ['-tzf', tgz], { encoding: 'utf8' });
   const pkg = JSON.parse(execFileSync('tar', ['-xOzf', tgz, 'package/package.json'], { encoding: 'utf8' }));
+  const manifest = JSON.parse(execFileSync('tar', ['-xOzf', tgz, 'package/manifest.json'], {encoding:'utf8'}));
+  assert.strictEqual(manifest.proxies['de.bmw.infotainment.KombiIF'].attributes.statusShowTimeDate,'rs');
   assert.strictEqual(pkg.mguInternet, true);
   assert.strictEqual(pkg.mguAppStartType, 'autostart');
   assert.strictEqual(pkg.license, spec.license);
@@ -1925,7 +2021,7 @@ runTest('Current SDK-free package includes all eleven themes, meshes, shaders an
   const ids = BUNDLED_THEMES.map((t) => t.id);
   assert.strictEqual(ids.length, 11);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
-  ['performance','core','page','cabin_signals','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));

@@ -1,12 +1,18 @@
-# Cluster 3D (`cluster_3d` v0.13.12)
+# Cluster 3D (`cluster_3d` v0.13.13)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Clock, outside temperature and boost in 0.13.13
+
+**Settings → Clock format** defaults to AM/PM with MPH and 24-hour time with km/h. Choose either format explicitly to keep it when changing units. **Clock time zone → Car's own clock** uses the BMW cluster's time offset. If the clock stays at `--:--`, select a time zone such as **US Eastern**. The named zones adjust for daylight saving. Alpine GT uses the same local hour for lighting regardless of clock format.
+
+The thermometer beside Alpine GT's clock shows outside temperature in °F with MPH or °C with km/h. Boost comes from BMW's sport display in bar. A reported zero reads **0.0 bar**. Dashes indicate that the car has not supplied a usable value.
 
 ## Alpine GT steering in 0.13.12
 
 Select Alpine GT and open **Cockpit → Steering** while parked. This row shows the BMW input source, measured wheel angle, interpreted direction and saved sensitivity. **Primary** is `ActualSteeringAngleDriver` and **NoCRC** is `actualSteeringAngleDriverNoCRC`. **No angle** means neither field has supplied a valid reading since startup or the last detected disconnect. A straight road in Park is intentional. You can check the angle with cluster output off.
 
-**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.12/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
+**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.13/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
 
 ## Cluster fit and M-Track handoff in 0.13.11
 
@@ -72,13 +78,13 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **Theme catalog.** [Raslin777/Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) is preconfigured. The app checks for themes at startup, waits if the car is moving, and retries twice if the connection is late. Downloads require tapping **INSTALL**. Turn off **Settings → Automatic theme checks** for manual refresh only. The display, monitor and automatic checks have separate controls.
 
-[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.10/Cluster-3D-theme-guide.zip)
+[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.13/Cluster-3D-theme-guide.zip)
 
 ## Alpine GT 3D
 
 ![Alpine GT at sunset](previews/polish_curve.png)
 
-[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.12/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
+[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.13/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
 Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and opens first in the PC tester. The in-car default remains Hyperion. Use Cluster 3D 0.13.8 or later for Alpine GT 2.4.1.
 

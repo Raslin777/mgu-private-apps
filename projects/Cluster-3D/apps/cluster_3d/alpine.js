@@ -255,7 +255,7 @@ const Alpine = (function () {
   // Box top-left, dimensions, horizontal alignment, secondary scale, ink.
   const layout = {
     mode: [151, 76, 305, 33, 0, 1, 'hi'],
-    clock: [133, 544, 120, 36, 0],
+    clock: [133, 544, 120, 36, 0, 0.66],
     ambient: [298, 546, 112, 33, 0],
     odo: [444, 547, 181, 31, 0],
     speed: [832, 243, 256, 122, 0.5],
@@ -478,9 +478,10 @@ const Alpine = (function () {
     transforms.glazing = transforms.sedan;
     transforms.spray = transforms.sedan;
     const gear = car.gear || '--';
+    const clockParts = (car.clockLabel || clock).split(' ');
     const text = {
       mode: first(mode),
-      clock: first(clock),
+      clock: first(clockParts[0], clockParts[1]),
       ambient: first(car.extC == null ? '--' : num(temp(car.extC, km)) + deg),
       odo: first(odo, dist),
       speed: first(num(car.speed)),

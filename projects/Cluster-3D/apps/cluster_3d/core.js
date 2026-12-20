@@ -144,18 +144,11 @@ function makeCore(ctx, deps) {
     return typeof v === 'number' && isFinite(v) && v > 3;
   };
 
-  const carOffset = d.carOffset || (() => {
-    try { return require('./kit/carclock').offset(); } catch (e) { return null; }
-  });
-
-  const utcOffsetMinutes = () => {
+  const carOffset = d.carOffset || (() => vehicle.store.number('clock.offsetMinutes', null));
+  const utcOffsetMinutes = (ms) => {
     const zone = settings.get('timeZone') || 'car';
-    const fixed = Number(settings.get('utcOffset')) || 0;
-    if (zone === 'car') {
-      const car = carOffset();
-      return typeof car === 'number' && isFinite(car) ? car : fixed;
-    }
-    return tz.offsetMinutes(zone, Date.now(), fixed);
+    if (zone === 'car') return carOffset();
+    return tz.offsetMinutes(zone, ms == null ? Date.now() : ms, 0);
   };
 
   const client = d.client || new ClusterRender(APP_ID);
@@ -190,6 +183,7 @@ function makeCore(ctx, deps) {
     panelFit: () => settings.get('panelFit') || 'protected',
     bcPageIndex: () => bcPage,
     utcOffsetMinutes: utcOffsetMinutes,
+    clockFormat: () => settings.get('clockFormat') || 'auto',
     ccWindow: ccWindow,
     settleMs: d.settleMs,
     now: d.now,

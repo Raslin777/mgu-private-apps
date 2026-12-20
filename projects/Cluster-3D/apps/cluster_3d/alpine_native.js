@@ -215,8 +215,9 @@ function tick(engine, theme, cam, t, km, page, dt) {
     rawRpm: read('engine.rpm'),
     sceneryMetres: sm.sceneryMetres,
   };
-  const clock = new Date(t + engine.utcOffsetMinutes() * 60000).toISOString().slice(11, 16);
-  const frame = Alpine.frame(theme, car, km, page, clock, cam, engine.layout.alpine);
+  const clock = engine.localClock(t, km);
+  car.clockLabel = clock.label;
+  const frame = Alpine.frame(theme, car, km, page, clock.time, cam, engine.layout.alpine);
   Alpine.bg.forEach((name) => engine._setUniform(refs.backdrop, 'u_' + name, frame.uniform('bg', name)));
   // Several passes use the same pose. Avoid formatting identical
   // rotations and translations once for every attached mesh part.

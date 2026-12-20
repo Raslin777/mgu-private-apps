@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.13.12",
+  "version": "0.13.13",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"
@@ -107,6 +107,7 @@
     },
     "de.bmw.infotainment.KombiIF": {
       "_optional": "fuel level, range, odometer, avg consumption, Check Control pop-ups",
+      "statusShowTimeDate": "rs",
       "statusRangeTankStatus": "rs",
       "statusBordcomputerAverage": "rs",
       "statusMenuCCMessage": "rs"
@@ -344,6 +345,17 @@
         ["68", "68 L (G12 / G30 / F90 default)"],
         ["78", "78 L"],
         ["83", "83 L"]
+      ]
+    },
+    {
+      "key": "clockFormat",
+      "label": "Clock format",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        ["auto", "Auto (12h with MPH, 24h with km/h)"],
+        ["12h", "12-hour (AM/PM)"],
+        ["24h", "24-hour"]
       ]
     },
     {

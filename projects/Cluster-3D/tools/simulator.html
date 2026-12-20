@@ -555,7 +555,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.12',
+    version: '0.13.13',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -799,6 +799,8 @@ function meshDrawer(cam, GEOS) {
 
 function drawAlpine(theme, cam, fm, km, fit) {
   const clock = STATE.sceneTime || new Date().toTimeString().slice(0,5);
+  const hour = Number(clock.slice(0, 2));
+  STATE.car.clockLabel = km ? clock : (hour % 12 || 12) + clock.slice(2, 5) + (hour < 12 ? ' AM' : ' PM');
   const frame = Alpine.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam, fit);
   const textures = {font:fontTexSans,mat_tex:visionMatTex};
   const bind = (p,key,names) => names.forEach(name => {

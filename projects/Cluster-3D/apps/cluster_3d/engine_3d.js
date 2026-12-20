@@ -208,6 +208,7 @@ class Cluster3DEngine {
     this.bottomStrip = opts.bottomStrip || (() => 'car');
     this.bcPageIndex = opts.bcPageIndex || (() => 0);
     this.utcOffsetMinutes = opts.utcOffsetMinutes || (() => 0);
+    this.clockFormat = opts.clockFormat || (() => 'auto');
     this.redline = opts.redline || 7000;
     this.settleMs = opts.settleMs !== undefined ? opts.settleMs : SETTLE_MS;
     this.now = opts.now || (() => Date.now());
@@ -1359,6 +1360,20 @@ class Cluster3DEngine {
     this.log.info('Cluster 3D Hyperion: built ' + this.memoryStats().layers + ' layers, ' + bundle.stats.partCount + ' 3D parts');
   }
 
+  localClock(ms, km) {
+    const offset = this.utcOffsetMinutes(ms);
+    const valid = Number.isFinite(offset);
+    const d = new Date(ms + (valid ? offset : 0) * 60000);
+    const preference = this.clockFormat();
+    const twelve = preference === '12h' || (preference !== '24h' && !km);
+    // Lighting always needs the unambiguous 24-hour time, even with AM/PM text.
+    const time = formatClock(d.getUTCHours(), d.getUTCMinutes(), 0, { format: '24h' });
+    const label = !valid ? '--:--' : twelve
+      ? formatClock(d.getUTCHours(), d.getUTCMinutes(), 0, { format: '12h', showSuffix: true })
+      : time;
+    return { time, label };
+  }
+
   _tickHyperion(theme, cam, t, isKmh, bcIdx) {
     const m = this.refs.mesh;
     const s = this.signals;
@@ -1377,7 +1392,7 @@ class Cluster3DEngine {
     const oilFrac = oilC !== null ? clamp((oilC - 70) / 100, 0, 1) : 0.35;
     const coolFrac = coolC !== null ? clamp((coolC - 50) / 75, 0, 1) : 0.52;
     const boostVal = s.number('engine.boost', null);
-    const boostFrac = clamp(((boostVal !== null ? boostVal : 0.6) + 0.5) / 2.5, 0, 1);
+    const boostFrac = boostVal === null ? 0 : clamp((boostVal + 0.5) / 2.5, 0, 1);
 
     const inRedShift = this.smooth.rpm >= redlineRpm;
     const inYellowShift = !inRedShift && this.smooth.rpm >= redlineRpm - 700;
@@ -1476,7 +1491,7 @@ class Cluster3DEngine {
       const distU = isKmh ? ' km' : ' mi';
       const rngVal = rangeKm !== null ? Math.round(isKmh ? rangeKm : rangeKm * 0.621371) : 320;
       const tripVal = odoKm !== null ? ((isKmh ? odoKm : odoKm * 0.621371) % 100).toFixed(1) : '0.1';
-      const extStr = extC !== null ? (isKmh ? formatNumber(extC, '+0.0') + '°C' : Math.round(extC * 1.8 + 32) + '°F') : '65°F';
+      const extStr = extC !== null ? (isKmh ? formatNumber(extC, '+0.0') + '°C' : Math.round(extC * 1.8 + 32) + '°F') : (isKmh ? '--°C' : '--°F');
       const oilDisp = oilC !== null ? (isKmh ? Math.round(oilC) + '°C' : Math.round(oilC * 1.8 + 32) + '°F') : '--';
       const coolDisp = coolC !== null ? (isKmh ? Math.round(coolC) + '°C' : Math.round(coolC * 1.8 + 32) + '°F') : '--';
 
@@ -1491,7 +1506,7 @@ class Cluster3DEngine {
       this._setText('gear', [{ text: '', secondary: false }], 0.5);
 
       this._setText('lHdr', [{ text: 'PROPULSION', secondary: false }], 0.5);
-      this._setText('lLine1', [{ text: 'BOOST ', secondary: true }, { text: (boostVal !== null ? formatNumber(boostVal, '+0.0') : '+0.6') + ' bar', secondary: false }], 0.5);
+      this._setText('lLine1', [{ text: 'BOOST ', secondary: true }, { text: (boostVal !== null ? formatNumber(boostVal, '+0.0') : '--') + ' bar', secondary: false }], 0.5);
       this._setText('lLine2', [{ text: 'TORQUE ', secondary: true }, { text: (torq !== null ? Math.round(torq) : 420) + ' Nm', secondary: false }], 0.5);
       this._setText('lLine3', [{ text: 'FUEL ', secondary: true }, { text: Math.round(fuelFrac * 100) + '% · ' + rngVal + distU, secondary: false }], 0.5);
 
@@ -1499,9 +1514,7 @@ class Cluster3DEngine {
       this._setText('rLine1', [{ text: 'OIL ', secondary: true }, { text: oilDisp, secondary: false }], 0.5);
       this._setText('rLine2', [{ text: 'COOL ', secondary: true }, { text: coolDisp, secondary: false }], 0.5);
 
-      const offMin = this.utcOffsetMinutes();
-      const d = new Date(t + offMin * 60000);
-      const clockStr = formatClock(d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), { format: '24h' });
+      const clockStr = this.localClock(t, isKmh).label;
       this._setText('bottomBar', [
         { text: clockStr + '   ', secondary: true },
         { text: 'TRIP ', secondary: false },
@@ -2087,9 +2100,7 @@ class Cluster3DEngine {
     }
 
     // Bottom cockpit status bar + M5 Fuel pod live range
-    const offMin = this.utcOffsetMinutes();
-    const d = new Date(now + offMin * 60000);
-    const clockStr = formatClock(d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), { format: '24h' });
+    const clockStr = this.localClock(now, isKmh).label;
     const extC = s.number('environment.outside.temp', null);
     const extStr = extC !== null
       ? (isKmh ? formatNumber(extC, '+0.0') + '°C' : Math.round(extC * 1.8 + 32) + '°F')

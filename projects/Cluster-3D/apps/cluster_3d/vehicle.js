@@ -27,6 +27,7 @@ const {
   dscModeOf,
 } = require('./signals');
 const { parseTank } = require('./fuel');
+const { carOffsetMinutes } = require('./tz');
 
 const BC_DEBOUNCE_MS = 260;
 
@@ -211,8 +212,9 @@ function startVehicle(ctx, opts) {
         else store.invalidate('vehicle.drive_mode');
       },
       statusSwitchDriveDynamicSport2: (v) => {
-        const b = boostOf(v);
-        if (b !== null) store.set('engine.boost', b, Date.now());
+        const b = boostOf(v && typeof v === 'object' ? v.displayBoostPressure : v);
+        if (b === null) store.invalidate('engine.boost');
+        else store.set('engine.boost', b, Date.now());
       },
       statusDSCSwitchHMI: (v) => {
         const dsc = dscModeOf(v);
@@ -232,14 +234,19 @@ function startVehicle(ctx, opts) {
     },
     'de.bmw.infrastructure.EnvironmentalInformation': {
       ExteriorTemperature: (v) => {
-        if (!v) return;
-        const raw = v.exteriorTemperature !== undefined ? v.exteriorTemperature : v.value;
-        if (typeof raw === 'number' && isFinite(raw) && raw > -60 && raw < 90) {
-          store.set('environment.outside.temp', raw, Date.now());
-        }
+        const raw = v && typeof v === 'object' ? v.temperatureExterior : null;
+        // BMW sends half-degree steps starting at -40 C. 255 is unavailable.
+        if (Number.isInteger(raw) && raw >= 0 && raw < 255)
+          store.set('environment.outside.temp', raw * 0.5 - 40, Date.now());
+        else store.invalidate('environment.outside.temp');
       },
     },
     'de.bmw.infotainment.KombiIF': {
+      statusShowTimeDate: (v) => {
+        const now = Date.now();
+        const offset = carOffsetMinutes(v, now);
+        if (offset !== null) store.set('clock.offsetMinutes', offset, now);
+      },
       statusRangeTankStatus: (v) => {
         const parsed = parseTank(v);
         if (!parsed) return;
@@ -293,7 +300,8 @@ function startVehicle(ctx, opts) {
   // provider loss so an interrupted stream cannot leave hazards flashing.
   const byProvider = {
     'de.bmw.chassis.SteeringAngle': [steeringKey, steeringSource],
-    'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw'],
+    'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw', 'engine.boost'],
+    'de.bmw.infrastructure.EnvironmentalInformation': ['environment.outside.temp'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [
       'light.indicators',
@@ -311,8 +319,16 @@ function startVehicle(ctx, opts) {
   const car = new Car(parkInputs.ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
   if (car.setRedline) car.setRedline(o.redline || 7000);
 
+  let wasDemo = false;
   car.onSample((d, t) => {
     if (!d) return;
+    if (wasDemo && !d.demo) {
+      for (const key of ['environment.outside.temp', 'engine.boost']) {
+        const value = store.get(key);
+        if (value && value.demo) store.invalidate(key);
+      }
+    }
+    wasDemo = !!d.demo;
     if (typeof d.rpm === 'number' && isFinite(d.rpm)) store.set('engine.rpm', d.rpm, t);
     if (typeof d.speed === 'number' && isFinite(d.speed)) store.set('vehicle.speed', d.speed, t);
     if (typeof d.oil === 'number' && isFinite(d.oil)) store.set('engine.oil.temp', d.oil, t);
@@ -346,6 +362,8 @@ function startVehicle(ctx, opts) {
       store.set('fuel.avg_consumption', 10.4, t);
       store.set('environment.outside.temp', 19.5, t);
       store.set('engine.boost', Math.max(-0.4, ((d.rpm || 0) - 1800) / 4200), t);
+      store.get('environment.outside.temp').demo = true;
+      store.get('engine.boost').demo = true;
       store.set('transmission.program', 'S', t);
     }
   });
