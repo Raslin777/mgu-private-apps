@@ -70,10 +70,30 @@ class Reader {
     }
 }
 
-function open(frame, failed, progress) {
+function open(frame, failed, progress, now=Date.now) {
     let socket=null, retries=0;
     let closed = false, timer, waiting = true, last = 0;
     let stage='connection', decoder='';
+    let alarm=null, roundStart=0, lastError='';
+    // A delayed JS timer must not strand the next attempt. The controller
+    // also checks this deadline when it handles a fresh vehicle update.
+    function disarm() {
+        if(alarm) clearTimeout(alarm.timer);
+        alarm=null;
+    }
+    function arm(ms,fn) {
+        disarm();
+        const entry=alarm={due:now()+ms};
+        entry.run=()=>{
+            if(closed || alarm!==entry) return;
+            disarm();
+            fn();
+        };
+        entry.timer=setTimeout(entry.run,ms);
+    }
+    function tick() {
+        if(alarm && now()>=alarm.due) alarm.run();
+    }
     function mark(name) {
         if(name===STAGES[4] || name===STAGES[5]) decoder=name;
         stage=name;
@@ -81,7 +101,8 @@ function open(frame, failed, progress) {
     }
     function close() {
         closed = true;
-        clearTimeout(timer);
+        disarm();
+        if(timer!=null) clearTimeout(timer);
         if(socket) socket.destroy();
     }
     function fail(reason) {
@@ -101,10 +122,28 @@ function open(frame, failed, progress) {
     },mark);
     function connect(index) {
         if(closed) return;
+        if(index===0) roundStart=now();
         let connected=false;
-        const current=socket=net.createConnection(SOCKETS[index]);
+        let current;
+        try { current=socket=net.createConnection(SOCKETS[index]); }
+        catch(e) { return fail(socketFailure(e.code,'connection')); }
+        const endpoint=index===0?'Shared socket':'Legacy socket';
+        function retry(code) {
+            disarm();
+            socket=null;
+            current.destroy();
+            if(index===0 && code==='ENOENT') return connect(1);
+            lastError=code==='ETIMEDOUT' ? endpoint+' connect timeout (ETIMEDOUT)' :
+                socketFailure(code,'connection');
+            if(retries++>=2) return fail(lastError);
+            mark('Waiting for receiver');
+            if(!closed) arm(Math.max(0,roundStart+3000-now()),()=>connect(0));
+        }
+        arm(1200,()=>retry('ETIMEDOUT'));
         current.once('connect', () => {
             if(closed || current!==socket) return;
+            disarm();
+            lastError='';
             if(index===0 && !ownedSocket()) return fail('Receiver socket ownership unconfirmed');
             connected=true;
             mark('Receiver startup');
@@ -114,16 +153,7 @@ function open(frame, failed, progress) {
             if(closed || current!==socket) return;
             // Retry only before the first request. Never replay a session or
             // mask an authorization, protocol or camera error.
-            if(!connected && (e.code==='ENOENT' || e.code==='ECONNREFUSED')) {
-                socket=null;
-                current.destroy();
-                if(index===0 && e.code==='ENOENT') return connect(1);
-                if(retries++<2) {
-                    mark('Waiting for receiver');
-                    timer=setTimeout(()=>connect(0),3000);
-                    return;
-                }
-            }
+            if(!connected && ['ENOENT','ECONNREFUSED','ETIMEDOUT'].includes(e.code)) return retry(e.code);
             fail(socketFailure(e.code,stage));
         });
         current.on('close', () => {
@@ -135,6 +165,6 @@ function open(frame, failed, progress) {
         });
     }
     connect(0);
-    return {close};
+    return {close,tick,connectionError:()=>lastError};
 }
 module.exports = {Reader,open,socketFailure};

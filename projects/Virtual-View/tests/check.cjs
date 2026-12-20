@@ -337,15 +337,63 @@ test('a cancelled open cannot reconnect after the view closes',()=>{
             paths.push(path);sockets.push(s);
             return s;
         };
-        global.setTimeout=(cb,ms)=>{assert.equal(ms,3000);pending=cb;return 42;};
+        global.setTimeout=(cb,ms)=>{assert(ms===1200 || ms===3000);pending=cb;return 42;};
         global.clearTimeout=id=>{assert.equal(id,42);cleared=true;};
-        const client=feed.open(assert.fail,assert.fail,name=>events.push(name));
+        const client=feed.open(assert.fail,assert.fail,name=>events.push(name),()=>0);
         sockets[0].emit('error',{code:'ENOENT'});
         sockets[1].emit('error',{code:'ENOENT'});
         assert.deepStrictEqual(paths,['/dev/shm/virtual-view-feed/ctl.sock','/run/virtual-view-feed/ctl.sock']);
         assert.deepStrictEqual(events,['Waiting for receiver']);
-        client.close();assert(cleared);
+        cleared=false;client.close();assert(cleared);
         pending();assert.equal(sockets.length,2);
+    } finally {
+        net.createConnection=original;global.setTimeout=schedule;global.clearTimeout=cancel;
+    }
+});
+test('receiver retries survive stalled connects and delayed timers without replaying a request',async()=>{
+    const net=require('net'), {EventEmitter}=require('events'), feed=require(path.join(dir,'feed'));
+    const original=net.createConnection, schedule=global.setTimeout, cancel=global.clearTimeout;
+    const sockets=[],writes=[],timers=[];
+    try {
+        net.createConnection=()=>{
+            const s=new EventEmitter();
+            s.destroy=()=>{s.dead=true;s.emit('close');};
+            s.write=b=>writes.push(b);
+            sockets.push(s);
+            return s;
+        };
+        // Simulate a delayed timer queue. Only vehicle events drive deadlines.
+        global.setTimeout=cb=>timers.push(cb);
+        global.clearTimeout=()=>{};
+        const {c,io,advance,set,calls}=fixture('P');
+        io.open=feed.open;
+        c.press('VIEW1');await flush();
+        const refresh=ms=>{
+            for(;ms>0;ms-=100) {
+                advance(Math.min(ms,100));
+                set('stage','P');set('speed',0);set('status',2);set('state',free(0));
+            }
+        };
+        refresh(400);assert.equal(sockets.length,1);
+        refresh(1200);assert(sockets[0].dead);
+        sockets[0].emit('connect');assert.deepStrictEqual(writes,[]);
+        refresh(1800);assert.equal(sockets.length,2);
+        sockets[1].emit('error',{code:'ENOENT'});
+        sockets[2].emit('connect');assert.deepStrictEqual(writes,['V']);
+        for(const cb of timers) cb();
+        refresh(3500);assert.equal(sockets.length,3);
+        sockets[2].emit('error',{code:'ECONNREFUSED'});
+        await flush();
+        assert(!c.job && c.message.includes('ECONNREFUSED'));
+        assert.deepStrictEqual(calls.map(a=>a[0]),['clientAttach','changeState','clientDetach']);
+        assert.deepStrictEqual(writes,['V']);
+        sockets.length=0;
+        let now=0,err;
+        const client=feed.open(assert.fail,reason=>{err=reason;},null,()=>now);
+        for(now=0;now<=7200;now+=100) client.tick();
+        assert.equal(sockets.length,3);
+        assert(sockets.every(s=>s.dead));
+        assert.equal(err,'Shared socket connect timeout (ETIMEDOUT)');
     } finally {
         net.createConnection=original;global.setTimeout=schedule;global.clearTimeout=cancel;
     }

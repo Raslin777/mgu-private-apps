@@ -146,7 +146,8 @@ class Controller {
         if (!j) return false;
         const reason = !this.io.focused() ? 'View closed' : this.block() ||
             (this.io.now() >= j.deadline ? (this.pic ? 'Camera stream interrupted' :
-                !j.starting ? 'Timeout / '+j.receiver : j.response ? 'Selected 3D angle not confirmed' :
+                !j.starting ? (j.feed && j.feed.connectionError && j.feed.connectionError()) ||
+                    'Timeout / '+j.receiver : j.response ? 'Selected 3D angle not confirmed' :
                 'Camera did not respond') : '');
         if (reason) this.finish(reason);
         return !reason;
@@ -205,7 +206,11 @@ class Controller {
     tick() {
         if (!this.guard()) return;
         const j = this.job;
-        if (!j.starting || !j.accepted) return;
+        if (!j.starting) {
+            if(j.feed && j.feed.tick) j.feed.tick();
+            return;
+        }
+        if (!j.accepted) return;
         const s=this.get('state'), linked=ready(this.get('status'));
         if (!linked || !matches(s,j.target)) {
             j.confirmedAt = null;
@@ -241,7 +246,7 @@ class Controller {
                 this.io.log('View '+this.selection+' +'+(this.io.now()-j.began)+'ms '+stage);
                 j.receiver=stage;
                 if(!j.starting && !this.pic) this.message=stage;
-            });
+            },this.io.now);
         }
     }
     clear() {
