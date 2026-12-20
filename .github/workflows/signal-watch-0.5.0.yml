@@ -1,0 +1,122 @@
+name: Publish Signal Watch 0.5.0
+on:
+  push:
+    branches: ['release/signal-watch-v0.5.0']
+    paths: ['.github/workflows/signal-watch-0.5.0.yml']
+permissions:
+  contents: read
+env:
+  RELEASE_COMMIT: 'cee599f696350d579e72a26ecc7665096761a75a'
+  TAG: 'signal-watch-v0.5.0'
+jobs:
+  build:
+    if: github.repository == 'Raslin777/mgu-private-apps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: 'ecccf90f64ab3db57012f15344784c36e5c25d64'
+          path: upstream
+          persist-credentials: false
+      - name: Test and build both ID7 packages
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          node projects/Signal-Watch/tests/watch.cjs
+          python3 projects/Signal-Watch/tools/build.py
+          (cd native/raslin777-mgu-uplink && go test -race ./... && go vet ./...)
+          node upstream/deploy/hu artifact native/raslin777-mgu-uplink --out dist/signal-watch
+          curl -fsSL --retry 3 'https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.4.1/mgu-store.json' -o previous.json
+          echo '22e3d63ed6e768d405160274f93fcd8b6481b588ee7aa69dff4719490ba92eda  previous.json' | sha256sum -c -
+          python3 native/raslin777-mgu-uplink/catalog.py projects/Signal-Watch/dist/signal_watch@0.5.0.tgz \
+            --store upstream --previous previous.json --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          (cd dist/signal-watch && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signal-watch-id7
+          path: dist/signal-watch/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: mgu-store-catalog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signal-watch-id7
+          path: dist/signal-watch
+      - name: Check the release and catalog tooling
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_store_catalog.py
+          cd dist/signal-watch
+          sha256sum -c SHA256SUMS.txt
+          test -s signal_watch@0.5.0.tgz
+          test -s raslin777-mgu-uplink@0.4.0.tgz
+          test -s signal_watch.png
+          test -s catalog.json
+          test -s mgu-store.json
+      - name: Publish both packages from the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download catalog -p catalog.json -D dist/previous
+          cat > notes.md <<'NOTES'
+          In MGU Store, open **Raslin777/mgu-private-apps**, choose **Releases**, select **Check now**, and update both **Signal Watch 0.5.0** and **Raslin777 Wi-Fi Uplink 0.4.0**. Leave the built-in Internet Uplink installed and Wi-Fi enabled.
+
+          - While connected to a phone hotspot or another Wi-Fi network, Signal Watch requests a scan every five seconds while its dashboard is visible. MGU Store can stay closed.
+          - Pause or leave the dashboard to stop new requests. To turn off automatic requests, choose **Settings → Request scans while connected → Read cache only**.
+          - **Scan requests 5 s** indicates that the Wi-Fi manager accepted a request. The radio can combine requests or return cached results. The separate status read interval still controls when the dashboard reads results.
+
+          Software tests cover timing, disconnects, pause and resume, and the packaged dashboard. In-car verification is pending. While parked, check that a second test hotspot appears while the first stays connected.
+
+          [Guide](https://github.com/Raslin777/mgu-private-apps/blob/signal-watch-v0.5.0/projects/Signal-Watch/README.md) · [Companion details](https://github.com/Raslin777/mgu-private-apps/tree/signal-watch-v0.5.0/native/raslin777-mgu-uplink)
+          NOTES
+          cd dist/signal-watch
+          gh release create "$TAG" --target "$RELEASE_COMMIT" --latest=false \
+            --title 'Signal Watch 0.5.0 and Raslin777 Wi-Fi Uplink 0.4.0' --notes-file ../../notes.md \
+            signal_watch@0.5.0.tgz raslin777-mgu-uplink@0.4.0.tgz catalog.json mgu-store.json signal_watch.png SHA256SUMS.txt
+      # Releases created by GITHUB_TOKEN do not trigger the usual release event workflow.
+      - name: Rebuild and verify the shared Store catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for wait in 2 5 15; do
+            sleep "$wait"
+            if python3 tools/store_catalog.py && \
+              jq -e '.components | any(.id=="signal_watch" and .version=="0.5.0") and any(.id=="raslin777-mgu-uplink" and .version=="0.4.0")' dist/store/catalog.json; then
+              break
+            fi
+            if [ "$wait" = 15 ]; then exit 1; fi
+          done
+          jq -e --slurpfile old dist/previous/catalog.json '([$old[0].components[].id] - [.components[].id]) | length == 0' dist/store/catalog.json
+          for wait in 1 5 20; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then
+              gh release download catalog -p catalog.json -D dist/check
+              cmp dist/store/catalog.json dist/check/catalog.json
+              jq -r '.components[] | select(.id=="signal_watch" or .id=="raslin777-mgu-uplink") | [.id,.version,.artifact.sha256] | @tsv' dist/check/catalog.json
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/previous/catalog.json || true
+          exit 1
