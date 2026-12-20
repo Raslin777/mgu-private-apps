@@ -41,9 +41,10 @@ async function start(f,i) {
     assert.deepStrictEqual(calls,[['clientAttach',{type:'CLIENT_INDIRECT'}],
         ['changeState',{cookie:37,desiredState:{application:'TOPREARVIEW',mode:'FREE_CAMERA',perspective:i}}]]);
     set('status',1);set('state',free(i));assert(!io.frame);
-    set('status','CAMERA_READY');assert(io.frame);
-    io.frame(image());assert(!c.pic);
-    advance(310);io.frame(image());assert(c.pic);
+    set('status','CAMERA_READY');assert(!io.frame);
+    advance(310);c.tick();assert(!io.frame);
+    set('state',free(i));assert(io.frame);
+    io.frame(image());assert(c.pic);
 }
 test('eight presets, in-app switching and release in P, N and D',async()=>{
     for(let i=0;i<8;i++) {
@@ -54,12 +55,32 @@ test('eight presets, in-app switching and release in P, N and D',async()=>{
         c.press('VIEW'+(next+1));await flush();
         assert(!c.pic && old.data.every(x=>!x));io.frame(image());assert(!c.pic);
         assert.equal(calls[2][1].cookie,37);assert.equal(calls[2][1].desiredState.perspective,next);
-        set('state',free(next));advance(400);io.frame(image());assert(c.pic);
+        set('state',free(254));io.frame(image());assert(c.job && !c.pic);
+        set('state',free(next));advance(400);io.frame(image());assert(!c.pic);
+        set('state',free(next));io.frame(image());assert(!c.pic);
+        io.frame(image());assert(c.pic);
         c.press('VIEW'+(next+1));await flush();
         assert(io.closed && !c.job && !c.pic);
         assert.deepStrictEqual(calls.slice(3),[['clientDetach',{cookie:37}]]);
         assert.equal(hit(1030+i%4*142,144+Math.floor(i/4)*100,true),'VIEW'+(i+1));
     }
+});
+test('wrong angle, camera, recorder and grid never open a feed',async()=>{
+    for(const bad of [free(7),free(99),{application:1,mode:0,perspective:0},
+        {application:1,mode:3,perspective:0},{application:2,mode:5,perspective:0},
+        {application:51,mode:50,perspective:7},{application:3,mode:11,perspective:0}]) {
+        const f=fixture();f.c.press('VIEW1');await flush();
+        f.set('status',2);f.set('state',free(0));f.advance(400);f.set('state',bad);
+        assert(!f.c.job && !f.io.frame && !f.c.pic);
+        assert.equal(f.calls[2][0],'clientDetach');
+    }
+});
+test('camera flight invalidates first match, continued flight ends a live view',async()=>{
+    const f=fixture();f.c.press('VIEW2');await flush();
+    f.set('status',2);f.set('state',free(1));f.advance(350);f.set('state',free(254));
+    f.set('state',free(1));assert(!f.io.frame);f.advance(350);f.set('state',free(1));
+    f.io.frame(image());assert(f.c.pic);
+    f.set('state',free(254));assert(!f.c.job && !f.c.pic && f.io.closed);
 });
 test('busy, inhibited, motion, bad selector, stale and missing data block entry',()=>{
     for(const [k,v] of [['state',free(1)],['state',{application:'DR_STANDBY'}],['status',3],
@@ -103,7 +124,7 @@ test('recheck eligibility inside the native queue',async()=>{
 });
 test('bounded frame reader and both app kit rendering paths',()=>{
     const {Reader}=require(path.join(dir,'feed'));
-    const bytes=Buffer.from('5656350000010001000000011f63eaff','hex');
+    const bytes=Buffer.from('5656350100010001000000011f63eaff','hex');
     const list=[], reader=new Reader(f=>list.push(f));
     for(const b of bytes) reader.push(Buffer.from([b]));
     assert.deepStrictEqual(list,[image()]);

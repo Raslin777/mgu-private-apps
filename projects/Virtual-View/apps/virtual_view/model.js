@@ -53,8 +53,11 @@ class Controller {
         if (!ready(status) && !(j.starting && (inactive(status) || is(status,'CAMERA_INITIALIZING',1))))
             return 'Camera unavailable';
         if (matches(state,j.target)) return '';
+        // ICAM2 uses 254 during a camera flight. Only tolerate it while
+        // waiting for the requested free view, with the screen blank.
+        if (j.starting && matches(state,254)) return '';
         if (j.starting && (j.previous == null ? off(state) : matches(state,j.previous))) return '';
-        return 'Camera view changed';
+        return '3D view unavailable';
     }
     update(channel,key,value) {
         if (this.closed) return;
@@ -89,8 +92,9 @@ class Controller {
         this.selection = target+1;
         j.starting = true;
         j.accepted = false;
-        j.deadline = this.io.now()+5500;
-        this.message = j.feed ? 'Changing view' : 'Opening camera';
+        j.confirmedAt = null;
+        j.deadline = this.io.now()+10000;
+        this.message = j.feed ? 'Changing 3D view' : 'Opening 3D view';
         this.request(j);
     }
     async request(j) {
@@ -122,15 +126,24 @@ class Controller {
     tick() {
         if (!this.guard()) return;
         const j = this.job;
-        if (!j.starting || !j.accepted || !ready(this.get('status')) || !matches(this.get('state'),j.target)) return;
+        if (!j.starting || !j.accepted) return;
+        if (!ready(this.get('status')) || !matches(this.get('state'),j.target)) {
+            j.confirmedAt = null;
+            return;
+        }
+        // Wait for a second fresh report of this exact free-camera angle.
+        // Time alone cannot establish that the camera has settled.
+        if (j.confirmedAt == null) j.confirmedAt = this.io.now();
+        if (this.data.state.time < j.confirmedAt+300) return;
         j.starting = false;
-        this.message = 'Waiting for video';
+        this.message = 'Waiting for 3D video';
         j.deadline = this.io.now()+7000;
-        // Drain frames already queued at the time of an angle change.
-        j.showAfter = this.io.now()+300;
+        // Throw away the response already in flight at a switch.
+        j.drain = !!j.feed;
         if (!j.feed) {
             j.feed = this.io.open(pic => {
-                if (this.job !== j || !this.guard() || j.starting || this.io.now()<j.showAfter) {
+                if (this.job !== j || !this.guard() || j.starting || j.drain) {
+                    j.drain = false;
                     pic.data.fill(0);
                     return;
                 }

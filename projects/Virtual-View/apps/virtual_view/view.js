@@ -33,7 +33,7 @@ function draw(c,m,pic,record) {
         }
         text('Virtual View',1000,63,38,white,true);
         text(m.seconds+' s',1553,61,26,muted,true,'right');
-        text(pic ? 'View 0'+m.selection : m.message,1000,104,24,blue,true);
+        text(pic ? '3D view 0'+m.selection : m.message,1000,104,24,blue,true);
         for (let i=0;i<8;i++) {
             const [l,t,w,h]=tile(i), on=i+1===m.selection;
             c.roundRect(l,t,w,h,12,on ? blue : '#1a334b');
@@ -68,7 +68,7 @@ function draw(c,m,pic,record) {
         c.roundRect(x+dx*29-10,y-89,20,8,3,'#ffffff');
         c.roundRect(x+dx*29-10,y+82,20,8,3,'#ff766d');
     }
-    text('Virtual camera',x,461,28,muted,true,'center');
+    text('3D Surround View',x,461,28,muted,true,'center');
     for (let i=0;i<8;i++) {
         const [l,t,w,h] = box(i), on = i+1===m.selection && !m.blocked;
         c.roundRect(l,t,w,h,15,on ? blue : '#1a334b');
@@ -77,7 +77,7 @@ function draw(c,m,pic,record) {
         c.line(l+193,t+54,l+205,t+66,4,color);
         c.line(l+205,t+66,l+193,t+78,4,color);
     }
-    text(m.blocked || m.message || 'Choose a camera angle.',490,435,29,m.blocked ? amber : white,true);
+    text(m.blocked || m.message || 'Choose a 3D angle.',490,435,29,m.blocked ? amber : white,true);
     text('Check your surroundings directly.',490,477,24,muted);
 }
 module.exports = {draw,hit,snapshot};

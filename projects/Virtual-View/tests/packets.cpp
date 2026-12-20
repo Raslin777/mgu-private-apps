@@ -12,6 +12,41 @@ static int prefix(const Bytes &v,int i) {
     if(v[i+2]==1) return 3;
     return (i+4<=int(v.size()) && !v[i+2] && v[i+3]==1) ? 4:0;
 }
+static Bytes metadata(U app,U mode,U version=1) {
+    Bytes msg={0,0,0,1,6,5,20};
+    msg.insert(msg.end(),view_mode::cameraId,view_mode::cameraId+16);
+    msg.insert(msg.end(),{version,app,mode,10,128});
+    return msg;
+}
+static void modes(const Bytes &input) {
+    using namespace view_mode;
+    auto inspectBytes=[](const Bytes &b){return inspect(b.data(),int(b.size()));};
+    assert(inspectBytes(input)==Mode::Untagged);
+    auto good=metadata(1,2);
+    assert(inspectBytes(good)==Mode::Free3D);
+    assert(inspectBytes(metadata(1,2,2))==Mode::Reject);
+    assert(inspectBytes(metadata(51,50))==Mode::Reject);
+    assert(inspectBytes(metadata(1,0))==Mode::Reject);
+    auto bad=metadata(2,5);
+    assert(inspectBytes(bad)==Mode::Reject);
+    auto both=good;
+    both.insert(both.end(),bad.begin(),bad.end());
+    assert(inspectBytes(both)==Mode::Reject);
+    bad.pop_back();bad.pop_back();
+    assert(inspectBytes(bad)==Mode::Reject);
+    // An unrelated message containing an escaped start code comes first.
+    good.insert(good.begin()+5,{4,3,0,0,3,1});
+    assert(inspectBytes(good)==Mode::Free3D);
+    auto tagged=metadata(1,2);
+    tagged.insert(tagged.end(),input.begin(),input.end());
+    static Decoder d;
+    assert(d.start());
+    d.packet(tagged.data(),int(tagged.size()));
+    assert(d.tagged && !d.refused && d.seq==1);
+    d.packet(input.data(),int(input.size()));
+    assert(d.refused);
+    printf("PASS 3D mode, missing tag, recorder, side, automatic, mixed and malformed SEI checks\n");
+}
 int main() {
     FILE *f=fopen("sample.h264","rb");assert(f);
     int n=int(fread(packet,1,limit,f));fclose(f);
@@ -20,6 +55,7 @@ int main() {
     raw.packet(packet,n);
     assert(raw.seq==1 && raw.w==682 && raw.h==512);
     Bytes input(packet,packet+n);
+    modes(input);
     std::vector<Bytes> units;
     for(int at=0;at<n;) {
         int head=prefix(input,at);assert(head);at+=head;

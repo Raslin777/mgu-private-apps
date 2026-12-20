@@ -4,7 +4,7 @@ const SOCKET = '/run/virtual-view-feed/ctl.sock';
 const MAX = 960*512*4;
 const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unavailable',
     'BMW stream unavailable', 'Decoder error', 'No camera packets',
-    'No decodable picture', 'App identity could not be verified'];
+    'No decodable picture', 'App identity could not be verified', '3D video mode unconfirmed'];
 
 // The socket is a byte stream. Bound lengths before allocation and keep just
 // one outstanding request.
@@ -18,7 +18,7 @@ class Reader {
             buf.copy(this.buf,this.pos,i,i+len);this.pos+=len;i+=len;
             if (this.pos!==this.buf.length) continue;
             if (!this.body) {
-                if (this.buf.readUInt32BE(0)!==0x56563500) throw Error('Receiver version mismatch');
+                if (this.buf.readUInt32BE(0)!==0x56563501) throw Error('Receiver version mismatch');
                 const w=this.buf.readUInt16BE(4), h=this.buf.readUInt16BE(6), seq=this.buf.readUInt32BE(8);
                 if (!w && !h) throw Error(ERRORS[seq] || ERRORS[0]);
                 if(!seq || w<1 || h<1 || w>960 || h>512 || w*h*4>MAX) throw Error('Invalid image size');

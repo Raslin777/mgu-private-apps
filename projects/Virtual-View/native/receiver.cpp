@@ -31,18 +31,21 @@ static bool sendAll(int fd, const U *p, int bytes) {
     return true;
 }
 static bool header(int fd, int w, int h, uint32_t seq) {
-    uint32_t v[3]={htonl(0x56563500),htonl(uint32_t(w)<<16 | uint32_t(h)),htonl(seq)};
+    uint32_t v[3]={htonl(0x56563501),htonl(uint32_t(w)<<16 | uint32_t(h)),htonl(seq)};
     return sendAll(fd,(const U*)v,12);
 }
 static bool fail(int fd,int code) {header(fd,0,0,code);return false;}
 static U sat(int a) {return a<0?0:a>255?255:U(a);}
 static uint16_t be(const U *p) {return uint16_t(p[0])*256+p[1];}
 
+#include "view_mode.h"
+
 struct Decoder {
     ISVCDecoder *codec=nullptr;
     U pixels[maxW*maxH*4], unit[limit];
     int used=0,w=0,h=0,seq=0;
     int64_t stamp=0;
+    bool tagged=false, refused=false;
     bool broken=false, fu=false, haveSeq=false;
     uint16_t nextSeq=0;
     uint32_t timestamp=0;
@@ -57,6 +60,14 @@ struct Decoder {
     }
     void decode(const U *data,int n) {
         if (n<=0 || n>limit) return;
+        const auto mode=view_mode::inspect(data,n);
+        // Earlier cameras can lack this extension. Once seen, every
+        // displayed access unit must carry its own matching mode.
+        if (mode==view_mode::Mode::Free3D) tagged=true;
+        if (mode==view_mode::Mode::Reject || (tagged && mode!=view_mode::Mode::Free3D)) {
+            refused=true;
+            return;
+        }
         U *yuv[3]={}; SBufferInfo out{};
         if (codec->DecodeFrameNoDelay(data,n,yuv,&out)!=dsErrorFree || out.iBufferStatus!=1) return;
         auto &fmt=out.UsrData.sSystemBuffer;
@@ -209,6 +220,7 @@ static void serve(int fd) {
         if(fds[1].revents&POLLIN) {
             int len=int(recv(b.q[0],packet,limit,0));if(len<=0) return;
             received=true;d.packet(packet,len);
+            if (d.refused) {fail(fd,8);return;}
         }
         if(want && !d.broken && d.seq!=last && ms()-d.stamp<220) {
             if(!d.picture(fd)) return;
