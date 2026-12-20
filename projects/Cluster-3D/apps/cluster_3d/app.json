@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.13.9",
+  "version": "0.13.10",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"
@@ -207,6 +207,16 @@
       "options": [
         ["on", "On (default)"],
         ["off", "Off (yield to BMW)"]
+      ]
+    },
+    {
+      "key": "panelTakeOverStock",
+      "label": "Panel takeover test",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        ["off", "Off (default)"],
+        ["on", "On once (Park, 30 seconds)"]
       ]
     },
     {

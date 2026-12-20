@@ -37,7 +37,7 @@ mgu.run({
     }
 
     core.onChange((key) => {
-      if (key === 'restored') {
+      if (key === 'restored' || key === 'panelTakeOverStock') {
         tab = 0;
         note = '';
         expanded = typing = null;

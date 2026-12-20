@@ -296,7 +296,8 @@ function startVehicle(ctx, opts) {
     'de.bmw.infotainment.vehicle.Vehicle2': ['light.vehicle.low', 'light.vehicle.high'],
   };
   require('./cabin_signals').addCabinSignals(store, extra, byProvider);
-  const car = new Car(ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
+  const parkInputs = require('./panel_test').parkInputs(ctx);
+  const car = new Car(parkInputs.ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
   if (car.setRedline) car.setRedline(o.redline || 7000);
 
   car.onSample((d, t) => {
@@ -342,6 +343,7 @@ function startVehicle(ctx, opts) {
   const restamp = setInterval(() => {
     const d = car.data();
     for (const sub of car.subs || []) {
+      parkInputs.available(sub);
       if (
         sub.iface === 'de.bmw.infrastructure.VehicleInformation' ||
         sub.iface === 'de.bmw.infotainment.vehicle.Vehicle2'
@@ -391,6 +393,7 @@ function startVehicle(ctx, opts) {
   return {
     store: store,
     car: car,
+    parkedForTest: () => parkInputs.parked(car),
     bc: bc,
     live: live,
     hold: hold,

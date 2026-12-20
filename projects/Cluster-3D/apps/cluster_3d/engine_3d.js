@@ -303,6 +303,7 @@ class Cluster3DEngine {
       this.log.info('Cluster 3D: connected to cluster-render (' + (this.cr.backend || 'id7') + ')');
     });
     this.cr.on('disconnected', () => {
+      if (this.panelTest) this.panelTest.cancel('Renderer disconnected');
       this.connected = false;
       this.panelState = 'disconnected';
       this.panelHolder = '';
@@ -310,8 +311,10 @@ class Cluster3DEngine {
       this.shownMeshes.clear();
       if (this.monitor) this.monitor.reset();
     });
-    this.cr.on('target', (target, state, holder, reason) => {
+    this.cr.on('target', (target, state, holder, reason, guideDisabled, disabled) => {
       if (target !== this.target) return;
+      this.panelLocked = !!disabled || reason === 'slot locked';
+      if (this.panelLocked && this.panelTest) this.panelTest.cancel('BMW panel locked');
       this.panelState = state;
       this.panelHolder = holder || '';
       const was = this.targetShown;
@@ -1451,6 +1454,7 @@ class Cluster3DEngine {
   }
 
   _dropAll() {
+    if (this.panelTest) this.panelTest.cancel('Scene released');
     this.mountedTheme = null;
     this.shownMeshes.clear();
     const cr = this.cr;
@@ -1580,6 +1584,7 @@ class Cluster3DEngine {
   }
 
   tick() {
+    if (this.panelTest && this.panelTest.active) this.panelTest.tick();
     if (!this.monitor) return this._tick();
     const start = this.monotonicMs();
     this._tick();

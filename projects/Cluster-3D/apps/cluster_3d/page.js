@@ -162,6 +162,8 @@ function drawCockpitTab(cv, st) {
     return;
   }
   const diag = st.engine.panelDiagnostics;
+  const test = display && display.panelTest;
+  if (test) cv.text('TAKEOVER TEST    ' + test, W - 60, 406, 17, C.amber, 'right', 'bold');
   if (diag) {
     const labels = ['', 'Sport', 'Sport Plus', 'Sport Individual', 'Comfort', 'Comfort Plus',
       'Comfort Individual', 'Eco Pro', 'Eco Pro Plus', 'Eco Pro Individual', 'Adaptive'];
@@ -179,7 +181,8 @@ function drawCockpitTab(cv, st) {
     const steering = st.activeThemeId === 'alpine-gt-3d' ? '     |     Alpine GT steering  ' + display.sensitivity + '%' : '';
     cv.text(st.engine.panelContend === false ? 'DISPLAY SETTINGS     |     CONTEND OFF' : 'DISPLAY SETTINGS', 60, 406, 17, C.blue, 'left', 'bold');
     cv.text('Show in drive modes     ' + display.label + steering, 60, 438, 18, C.text, 'left');
-    cv.text(filtered ? 'Factory cluster active. Cluster 3D will return automatically in a selected drive mode.'
+    cv.text(test ? 'Park only. Use M-Track diagnostics to see the panel holder. If flicker starts, turn cluster output off.' :
+      filtered ? 'Factory cluster active. Cluster 3D will return automatically in a selected drive mode.'
       : 'Adjust these options in Settings while parked. Turn My Cluster OFF before turning Cluster 3D ON.', 60, 468, 18, C.sub, 'left');
     return;
   }

@@ -123,6 +123,7 @@ function makeCore(ctx, deps) {
       mode: currentMode(),
       label: modes ? modes.map(key => labels[key]).join(' + ') : 'All modes',
       sensitivity: alpineSensitivity(),
+      panelTest: engine.panelTest.status(),
     };
   };
 
@@ -199,15 +200,21 @@ function makeCore(ctx, deps) {
     }, delay);
   }
 
+  const PanelTest = require('./panel_test').PanelTest;
+  engine.panelTest = new PanelTest(engine, vehicle, settings);
   engine.setPerformanceMonitor(settings.get('performanceMonitor') === 'on');
   settings.onChange((key, value) => {
+    if (key === 'themeId' || key === 'showInModes' || (key === 'show' && value !== 'on'))
+      engine.panelTest.cancel('Display changed');
     if (!restoring && (key === 'themeId' || (key === 'show' && value === 'on'))) engine.retryRender();
     if (key === 'onlineRepos') scheduleCheck(0, 0);
-    if (key === 'showInModes') modes = selectedModes();
+    if (key === 'panelTakeOverStock') engine.panelTest.select(value === 'on');
+    else if (key === 'showInModes') modes = selectedModes();
     else if (key === 'panelContend') engine.setPanelContend(value !== 'off');
     else if (key === 'panelDiagnostics') engine.setPanelDiagnostics(value === 'on');
     else if (key === 'performanceMonitor') engine.setPerformanceMonitor(value === 'on');
     else if (key !== 'alpineSensitivity') return;
+    if (key === 'panelContend' && !engine.panelContend) engine.panelTest.cancel('Contend off');
     notify(key);
   });
   engine.start();

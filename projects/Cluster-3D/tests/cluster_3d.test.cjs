@@ -1799,3 +1799,74 @@ runTest('Release includes one copy of each compressed preview and matches the pu
     assert.strictEqual(data.length,w*h*4);
   }
 });
+
+runTest('Panel test requires confirmed Park and zero from both connected providers, refusing demos and stale samples', () => {
+  const {parkInputs} = require(path.join(appDir,'panel_test'));
+  const speed = 'de.bmw.infotainment.vehicle.Vehicle2', gear = 'de.bmw.infrastructure.VehicleInformation';
+  const handlers = {};
+  const guard = parkInputs({signals:{watch(iface,_,h){handlers[iface]=h;}}});
+  const data = {speed:0,stage:'P',gear:0};
+  const car = {data:()=>data,subs:[{iface:speed,available:true},{iface:gear,available:true}]};
+  guard.ctx.signals.watch(speed,1,{statusCarSpeed2(){}});
+  guard.ctx.signals.watch(gear,1,{DataPowerTrain2(){},statusGearboxDrive(){}});
+  const vel = n=>handlers[speed].statusCarSpeed2({speedVehicleCentreOfGravity:n});
+  const pos = n=>handlers[gear].DataPowerTrain2({statusGearSelectionDrive:n});
+  assert(!guard.parked(car));
+  vel(0); pos(3);
+  assert(guard.parked(car));
+  for (const raw of [1,2,4,5,'NP',null]) {pos(raw); assert(!guard.parked(car));}
+  handlers[gear].statusGearboxDrive({statusActualStageDrive:1});
+  assert(guard.parked(car));
+  for (const raw of [1,65535,null]) {vel(raw); assert(!guard.parked(car));}
+  vel(0); data.demo=true; assert(!guard.parked(car)); data.demo=false;
+  car.subs[1].available=false; assert(!guard.parked(car));
+  car.subs[1].available=true; assert(!guard.parked(car));
+  pos('P'); assert(guard.parked(car));
+  guard.available({iface:speed,available:false}); assert(!guard.parked(car));
+});
+
+runTest('Panel takeover is opt-in, session-only, guarded and never replayed to a stock renderer', () => {
+  const client = new ClusterRender('cluster_3d');
+  client.connect = () => {};
+  const values = {show:'on',panelTakeOverStock:'on',onlineRepos:'off'};
+  const listeners = [], sent=[];
+  const settings = {get:k=>values[k],onChange:f=>listeners.push(f),
+    set(k,v){values[k]=v;listeners.forEach(f=>f(k,v));}};
+  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'panel-test-'));
+  let t=10000, parked=true;
+  const vehicle={store:new SignalStore(), carUnits:()=>null, parkedForTest:()=>parked,live:()=>true,hold:()=>null,stop(){}};
+  const core=require(path.join(appDir,'core')).makeCore({settings,dataDir,log:{info(){},warn(){}}},
+    {client,now:()=>t,startVehicle:()=>vehicle,settleMs:0});
+  const e=core.engine, key='panelTakeOverStock', arm=()=>settings.set(key,'on');
+  const target=(state,holder,reason)=>client.emit('target','panel',state,holder,reason);
+  const hello=n=>client._event({ev:'hello',backend:'id7',panel_test_once:n});
+  client.sock={write(){return true;},destroy(){}};
+  client.connected=true;
+  client._send=m=>{if(m.op==='panel_test_once')sent.push(m);};
+  try {
+    assert.strictEqual(settings.get(key),'off');
+    hello(0); e.tick(); target('parked','stock'); arm();
+    assert.strictEqual(settings.get(key),'off');
+    assert(core.displaySettings().panelTest.includes('add-on'));
+    hello(1); settings.set('panelContend','off'); arm(); assert.strictEqual(settings.get(key),'off');
+    settings.set('panelContend','on');
+    e.ccWindow.open=true; arm(); assert.strictEqual(settings.get(key),'off'); e.ccWindow.open=false;
+    target('waiting','stock'); arm(); assert(e.panelTest.active);
+    parked=false; e.tick(); parked=true; assert(!e.panelTest.active);
+    arm(); target('waiting','stock','slot locked'); assert(!e.panelTest.active);
+    target('parked','foreign'); arm(); t+=30001; e.tick(); assert(!e.panelTest.active);
+    arm(); client.emit('disconnected'); assert.strictEqual(settings.get(key),'off');
+    hello(1); target('parked','stock'); e.tick(); assert.strictEqual(sent.length,0);
+    target('shown','us'); arm(); assert(e.panelTest.active);
+    target('parked','stock'); e.tick();
+    assert.strictEqual(sent.length,1); assert.strictEqual(sent[0].ref,e.refs.backdrop);
+    assert(sent[0].sent_ms>0); assert.strictEqual(settings.get(key),'off');
+    client._event({ev:'panel_test_once',result:'One request sent'});
+    assert.strictEqual(core.displaySettings().panelTest,'One request sent');
+    arm(); assert(!e.panelTest.active);
+    t+=35000; e.tick(); client._replay(false);
+    assert.strictEqual(sent.length,1);
+    hello(0); arm(); assert.strictEqual(sent.length,1);
+    assert.strictEqual(settings.get(key),'off');
+  } finally {core.stop();fs.rmSync(dataDir,{recursive:true,force:true});}
+});

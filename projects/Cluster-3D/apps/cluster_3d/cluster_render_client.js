@@ -324,6 +324,7 @@ class ClusterRender extends EventEmitter {
     _event(ev) {
         if (ev.ev === 'hello') {
             this.backend = ev.backend;
+            this.panelTestOnce = ev.backend === 'id7' && ev.panel_test_once === 1;
             this.targets = ev.targets;
             this.hostEdge = ev.host_edge === 1;   /* takes a host's edge_* */
             this.preload = ev.preload === 1;      /* knows a layer's preload */
@@ -351,6 +352,8 @@ class ClusterRender extends EventEmitter {
             if (this.canvases || this.texts) this._replay(true);
             this._pump();
             this.emit('ready');
+        } else if (ev.ev === 'panel_test_once') {
+            this.emit('panelTestResult', ev.result);
         } else if (ev.ev === 'layer') {
             this.emit('layer', ev.ref, ev.state, ev.reason);
         } else if (ev.ev === 'target') {
@@ -385,6 +388,14 @@ class ClusterRender extends EventEmitter {
         this.fpsCap = 0;
         this.fpsCapApp = '';
         this.emit('fps_cap', 0, '');
+    }
+
+    // No layer property or replay cache. A test belongs to this connection only.
+    testPanelOnce(ref) {
+        if (!this.ready || !this.connected || !this.sock || this.blocked || !this.panelTestOnce ||
+            !this.layers.has(ref) || this._held(ref)) return false;
+        this._send({ op: 'panel_test_once', ref: ref, sent_ms: Date.now() });
+        return true;
     }
 
     _send(obj) {
