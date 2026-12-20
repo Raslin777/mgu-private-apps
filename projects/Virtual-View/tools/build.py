@@ -39,6 +39,41 @@ def bundle(stage, output):
                 tar.addfile(info, io.BytesIO(payload))
 
 
+def package_receiver(out, version):
+    native = ROOT / 'native'
+    spec = json.loads((native / 'component.json').read_text())
+    assert spec['version'] == version and spec['kind'] == 'tool'
+    exe = ROOT / '.cache/receiver'
+    assert exe.read_bytes()[:6] == b'\x7fELF\x02\x01'
+    assert b'/data/apps/virtual_view.json' in exe.read_bytes()
+    assert digest(native / 'sample.h264') == '28523614f743d777bfc667866a7902ba816acda6d95c5e422e8cc9eaa2340289'
+    files = [exe, native / 'sample.h264', native / 'LICENSE-OpenH264', native / 'PHOTO.md', ROOT / 'LICENSE']
+    spec['files'], spec['units'] = [], []
+    dest = out / (spec['id'] + '@' + version + '.tgz')
+    with dest.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode='w') as tar:
+            def add(name, data, mode=0o644):
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(data), mode
+                tar.addfile(info, io.BytesIO(data))
+            for src in files:
+                name = spec['id'] if src == exe else src.name
+                mode = '0755' if src == exe else '0644'
+                spec['files'].append(dict(path=name, mode=mode, sha256=digest(src)))
+                add('files/' + name, src.read_bytes(), int(mode, 8))
+            for ext in ['socket', 'service']:
+                unit = spec['id'] + '.' + ext
+                spec['units'].append(dict(name=unit))
+                add('units/' + unit, (native / 'units' / unit).read_bytes())
+            add('component.json', (json.dumps(spec, indent=2) + '\n').encode())
+    with tarfile.open(dest) as archive:
+        for item in spec['files']:
+            info = archive.getmember('files/' + item['path'])
+            assert info.mode == int(item['mode'], 8)
+            assert hashlib.sha256(archive.extractfile(info).read()).hexdigest() == item['sha256']
+    return dest, spec
+
+
 def build(kit):
     target = kit / 'apps' / APP
     shutil.copytree(ROOT / 'apps' / APP, target)
@@ -58,7 +93,7 @@ def build(kit):
     stage = kit / 'dist' / APP / 'source'
     meta = stage / 'package.json'
     pkg = json.loads(meta.read_text())
-    pkg.update(mguHmi=['ID7'], license='MIT', title='Virtual View')
+    pkg.update(mguHmi=['ID7'], license='MIT', title='Virtual View', requires={'virtual-view-feed': pkg['version']})
     meta.write_text(json.dumps(pkg, indent=2) + '\n')
     for name in ['NOTICE.md', 'LICENSE']:
         shutil.copy2(ROOT / name, stage)
@@ -67,6 +102,7 @@ def build(kit):
     for p in sorted(js.glob('*.js')):
         subprocess.run(['node', '--check', p], check=True)
     subprocess.run(['node', ROOT / 'tests/check.cjs', js], check=True)
+    subprocess.run(['node', ROOT / 'tests/image.cjs', js], check=True)
     out = ROOT / 'dist'
     out.mkdir(exist_ok=True)
     icon = out / (APP + '.png')
@@ -80,23 +116,31 @@ def build(kit):
         assert json.load(archive.extractfile('package/package.json')) == pkg
     info = dict(title=pkg['title'], description=pkg['description'], author=pkg['author'],
                 icon=icon.name, iconSha256=digest(icon))
+    tool, spec = package_receiver(out, pkg['version'])
+    feed = dict(title=spec['title'], description=spec['description'], author=pkg['author'])
     listing = out / 'mgu-store.json'
-    listing.write_text(json.dumps({'apps': {APP: info}}, indent=2) + '\n')
-    entry = dict(info, id=APP, version=pkg['version'], kind='app', mguHmi=['ID7'], uninstallable=True,
-                 artifact=dict(name=asset.name, size=asset.stat().st_size, sha256=digest(asset)))
+    listing.write_text(json.dumps({'apps': {APP: info, spec['id']: feed}}, indent=2) + '\n')
     catalog = out / 'catalog.json'
     tag = 'virtual-view-v' + pkg['version']
-    def manifest(url):
-        entry['artifact']['url'] = url
-        return (json.dumps(dict(schema=2, components=[entry]), indent=2) + '\n').encode()
+    base = 'https://github.com/Raslin777/mgu-private-apps/releases/download/' + tag + '/'
+    def manifest(online):
+        def artifact(p):
+            return dict(name=p.name, size=p.stat().st_size, sha256=digest(p),
+                        url=base + quote(p.name) if online else p.name)
+        app = dict(info, id=APP, version=pkg['version'], kind='app', mguHmi=['ID7'],
+                   uninstallable=True, requires=pkg['requires'], artifact=artifact(asset))
+        helper = dict(feed, id=spec['id'], version=spec['version'], kind='tool', mguHmi=['ID7'],
+                      optional=True, uninstallable=True, requires={}, artifact=artifact(tool))
+        return (json.dumps(dict(schema=2, components=[app, helper]), indent=2) + '\n').encode()
+    catalog.write_bytes(manifest(True))
     usb = out / ('Virtual-View-' + pkg['version'] + '-USB.zip')
     with zipfile.ZipFile(usb, 'w') as z:
-        for path in (asset, icon, catalog):
+        for path in (asset, tool, icon, catalog):
             name = 'mgu-repo/virtual_view/' + path.name
-            z.writestr(zipfile.ZipInfo(name), manifest(asset.name) if path == catalog else path.read_bytes())
-    catalog.write_bytes(manifest('https://github.com/Raslin777/mgu-private-apps/releases/download/' +
-                                 tag + '/' + quote(asset.name)))
-    files = [asset, icon, listing, catalog, usb]
+            z.writestr(zipfile.ZipInfo(name), manifest(False) if path == catalog else path.read_bytes())
+    screenshot = out / ('Virtual-View-' + pkg['version'] + '-photo-test.png')
+    shutil.copyfile(ROOT / '.cache' / screenshot.name, screenshot)
+    files = [asset, tool, icon, listing, catalog, usb, screenshot]
     (out / 'SHA256SUMS.txt').write_text(''.join(digest(p) + '  ' + p.name + '\n' for p in files))
     print(asset.name, digest(asset))
 

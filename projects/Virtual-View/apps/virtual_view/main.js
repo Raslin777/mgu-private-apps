@@ -1,4 +1,8 @@
 'use strict';
+// Pixel uploads use the app kit's upstream renderer protocol.
+process.env.MGU_RENDERD_PROTO = 'upstream';
+const {Preview} = require('./feed');
+const {drawPicture} = require('./picture');
 const mgu = require('./kit/mgu');
 const {Controller, preferences} = require('./model');
 const {draw, snapshot} = require('./view');
@@ -13,14 +17,19 @@ mgu.run({
     async start(ctx) {
         const ui = ctx.ui;
         let suspended = false, closed = false, last = '', labels = null, watching = false;
-        const car = attach(ctx, (channel, field, value) => control.update(channel, field, value));
+        const car = attach(ctx, (channel, field, value) => {
+            if (preview.hasWork() && control.block()) preview.clear('Vehicle data interrupted');
+            control.update(channel, field, value);
+            if (preview.hasWork() && (control.block() || field === 'state')) preview.tick();
+        });
         const control = new Controller({
             prefs: preferences(ctx.dataDir), now:now, log: s => ctx.log.info(s),
             focused: () => !suspended && ui.isVisible('MAIN') && ui.hasFocus('MAIN'),
             online:car.online, call:car.call
         });
+        const preview = new Preview(control);
         function sync() {
-            const need = !closed && !suspended && (ui.isVisible('MAIN') || control.job);
+            const need = !closed && !suspended && (ui.isVisible('MAIN') || control.job || preview.hasWork());
             if (watching === !!need) return;
             watching = !!need;
             if (need) car.start();
@@ -33,13 +42,18 @@ mgu.run({
         });
         ctx.onPanic(on => {
             suspended = on;
-            if (on) control.finish('Stop all. No pending request.');
+            if (on) { preview.back(); control.finish('Stop all. No pending request.'); }
             last = '';
             sync();
         });
         const buttons = ctx.spec.screens[0].buttons;
-        buttons.forEach(b => ui.onClick(b[0], () => { control.press(b[0]); loop.kick(); }));
+        buttons.forEach(b => ui.onClick(b[0], () => {
+            if (preview.page || b[0]==='CAM') preview.press(b[0]);
+            else control.press(b[0]);
+            loop.kick();
+        }));
         if (ctx.onTap) ctx.onTap((x,y) => {
+            if (preview.page) return;
             const i = Math.floor((x-46)/190);
             if (i>=0 && i<8 && x-46-i*190<174 && y>=186 && y<284) {
                 control.press('SLOT' + (i+1));
@@ -50,27 +64,36 @@ mgu.run({
         // operation running until completion, cancellation or timeout.
         const timer = setInterval(() => {
             if (control.job) control.tick();
+            if (preview.hasWork()) preview.tick();
             if (!control.job && !ui.isVisible('MAIN')) sync();
         }, 100);
         ctx.app.on('shutdown', () => {
             closed = true;
             clearInterval(timer);
+            preview.back();
             control.stop();
             sync();
         });
-        const loop = ctx.loop('MAIN', 3, () => {
-            const model = snapshot(control);
+        const cameraBar = {CAM:'Back', OPEN:'Open', PREV:'Manual', NEXT:'Test photo', ARM:'Clear'};
+        const loop = ctx.loop('MAIN', 4, () => {
             const busy = !!control.job;
-            if (labels !== busy) {
-                labels = busy;
-                ui.text('LEARN', busy ? 'Cancel' : 'Learn');
-                buttons.forEach(b => ui.enabled(b[0], !busy || b[0] === 'LEARN'));
+            const layout = preview.page ? 'camera' : busy ? 'busy' : 'main';
+            if (labels !== layout) {
+                labels = layout;
+                buttons.forEach(b => {
+                    const key=b[0], title=preview.page ? cameraBar[key] : busy && key==='LEARN' ? 'Cancel' : b[1];
+                    ui.text(key,title || '-');
+                    ui.enabled(key,preview.page ? !!title : (!busy || key==='LEARN'));
+                    if(ui.visible) ui.visible(key,!!title);
+                });
             }
-            const key = JSON.stringify(model);
+            const model = preview.page ? preview.state() : snapshot(control);
+            const key = layout + JSON.stringify(model,(k,v)=>k==='pic' ? !!v : v);
             if (key === last) return;
             last = key;
             const cv = ctx.canvas(1600,520);
-            draw(cv,model);
+            if (preview.page) drawPicture(cv,model,require('./kit/record'));
+            else draw(cv,model);
             return ui.image('MAIN_GFX',cv);
         });
         if (ctx.onLayout) ctx.onLayout(() => { last = ''; });

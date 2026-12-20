@@ -1,0 +1,124 @@
+name: Publish Virtual View 0.2.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/virtual-view-0.2.0.yml']
+permissions:
+  contents: read
+env:
+  TAG: virtual-view-v0.2.0
+jobs:
+  build:
+    if: github.repository == 'Raslin777/mgu-private-apps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: ecccf90f64ab3db57012f15344784c36e5c25d64
+          path: upstream
+          persist-credentials: false
+      - name: Build receiver and verify packet handling
+        run: |
+          set -euo pipefail
+          python3 -m pip install --target "$RUNNER_TEMP/toolchain" --no-deps ziglang==0.13.0
+          export ZIG="$RUNNER_TEMP/toolchain/ziglang/zig"
+          export CODEC="$RUNNER_TEMP/openh264"
+          git init -q "$CODEC"
+          git -C "$CODEC" fetch --depth=1 https://github.com/cisco/openh264.git 1bca62311e447fd9c39fc93de2c4b96cd5ce971c
+          git -C "$CODEC" checkout -q --detach FETCH_HEAD
+          sh projects/Virtual-View/native/compile.sh
+      - name: Test the display, build packages and validate both Store sources
+        run: |
+          set -euo pipefail
+          cd projects/Virtual-View
+          node tests/check.cjs
+          python3 tools/build.py
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          unzip -q dist/Virtual-View-0.2.0-USB.zip -d "$RUNNER_TEMP/usb"
+          usb="$RUNNER_TEMP/usb/mgu-repo/virtual_view"
+          for file in virtual_view@0.2.0.tgz virtual-view-feed@0.2.0.tgz virtual_view.png; do
+            cmp "dist/$file" "$usb/$file"
+          done
+          node tests/store.cjs ../../upstream dist
+          node tests/store.cjs ../../upstream "$usb"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: virtual-view-id7
+          path: projects/Virtual-View/dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: mgu-store-catalog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: virtual-view-id7
+          path: dist/virtual-view
+      - name: Verify and publish Virtual View for ID7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_store_catalog.py
+          gh release download catalog -p catalog.json -D dist/before
+          cd dist/virtual-view
+          sha256sum -c SHA256SUMS.txt
+          cat > ../notes.md <<'NOTES'
+          **Version 2 adds an in-app image preview and a separate on-demand receiver for iDrive 7.** Experimental, tested on a computer only. Keep the vehicle stationary in Park. No road-speed mode.
+
+          In MGU Store refresh Raslin777/mgu-private-apps and install **Virtual View** and **Virtual View camera receiver**, both 0.2.0. Follow any restart prompt before testing. Alternatively extract the USB ZIP to the drive root and use the USB source.
+
+          1. Select **Camera → Test photo**. The labeled garage photo checks the H.264 decoder and display.
+          2. Select **Manual**, press the BMW parking button, choose **3D View** and hold the rear angle looking forward for several seconds.
+          3. Close BMW Parking View and return to the app. A received picture is marked **Last frame** for up to 30 seconds. Use **Clear** to discard it.
+
+          Access to a stitched view on a G12 is unverified. The stream may be unavailable or show a different view. Never use this experimental image for maneuvering.
+
+          The attached app screenshot uses a resized, H.264-encoded [garage photo by Damian B Oh](https://commons.wikimedia.org/wiki/File:BMW_7_Series_G12_LCI_black_(2).jpg) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+          [Guide and limitations](https://github.com/Raslin777/mgu-private-apps/blob/virtual-view-v0.2.0/projects/Virtual-View/README.md)
+          NOTES
+          gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --title 'Virtual View 0.2.0 for iDrive 7' \
+            --notes-file ../notes.md virtual_view@0.2.0.tgz virtual-view-feed@0.2.0.tgz Virtual-View-0.2.0-photo-test.png Virtual-View-0.2.0-USB.zip virtual_view.png catalog.json mgu-store.json SHA256SUMS.txt
+      # Releases created with GITHUB_TOKEN don't trigger the normal release workflow.
+      - name: Verify the shared catalog before updating it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for wait in 2 6 15; do
+            sleep "$wait"
+            if python3 tools/store_catalog.py && jq -e --slurpfile old dist/before/catalog.json \
+              '(.components | any(.id=="virtual_view" and .version=="0.2.0" and .requires["virtual-view-feed"]=="0.2.0")) and
+              (.components | any(.id=="virtual-view-feed" and .kind=="tool" and .version=="0.2.0")) and
+              (([$old[0].components[].id] - [.components[].id]) | length == 0)' dist/store/catalog.json; then
+              break
+            fi
+            if [ "$wait" = 15 ]; then exit 1; fi
+          done
+          for wait in 1 5 15; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then
+              gh release download catalog -p catalog.json -D dist/after
+              cmp dist/store/catalog.json dist/after/catalog.json
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/before/catalog.json || true
+          exit 1

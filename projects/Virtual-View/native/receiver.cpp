@@ -1,0 +1,254 @@
+// Virtual View camera image receiver, MIT. Fixed local AVB stream only.
+// One request carries one image. No files from clients and no network listeners.
+#include <wels/codec_api.h>
+#include <arpa/inet.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <dlfcn.h>
+#include <unistd.h>
+#include <signal.h>
+#include <time.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+using U = unsigned char;
+static constexpr int limit = 2*1024*1024, maxW=960, maxH=512;
+static int64_t ms() {
+    timespec t{}; clock_gettime(CLOCK_MONOTONIC,&t);
+    return int64_t(t.tv_sec)*1000+t.tv_nsec/1000000;
+}
+static bool sendAll(int fd, const U *p, int bytes) {
+    while (bytes>0) {
+        ssize_t n=send(fd,p,bytes,MSG_NOSIGNAL);
+        if (n<0 && errno==EINTR) continue;
+        if (n<=0) return false;
+        bytes-=n; p+=n;
+    }
+    return true;
+}
+static bool header(int fd, int w, int h, uint32_t seq) {
+    uint32_t v[3]={htonl(0x56563200),htonl(uint32_t(w)<<16 | uint32_t(h)),htonl(seq)};
+    return sendAll(fd,(const U*)v,12);
+}
+static bool fail(int fd,int code) {header(fd,0,0,code);return false;}
+static U sat(int a) {return a<0?0:a>255?255:U(a);}
+static uint16_t be(const U *p) {return uint16_t(p[0])*256+p[1];}
+
+struct Decoder {
+    ISVCDecoder *codec=nullptr;
+    U pixels[maxW*maxH*4], unit[limit];
+    int used=0,w=0,h=0,seq=0;
+    int64_t stamp=0;
+    bool broken=false, fu=false, haveSeq=false;
+    uint16_t nextSeq=0;
+    uint32_t timestamp=0;
+    bool start() {
+        SDecodingParam cfg{};
+        cfg.sVideoProperty.eVideoBsType=VIDEO_BITSTREAM_AVC;
+        cfg.eEcActiveIdc=ERROR_CON_DISABLE;
+        return WelsCreateDecoder(&codec)==0 && codec && codec->Initialize(&cfg)==0;
+    }
+    ~Decoder() {
+        if (codec) {codec->Uninitialize();WelsDestroyDecoder(codec);}
+    }
+    void decode(const U *data,int n) {
+        if (n<=0 || n>limit) return;
+        U *yuv[3]={}; SBufferInfo out{};
+        if (codec->DecodeFrameNoDelay(data,n,yuv,&out)!=dsErrorFree || out.iBufferStatus!=1) return;
+        auto &fmt=out.UsrData.sSystemBuffer;
+        int a=fmt.iWidth,b=fmt.iHeight;
+        if (a<16 || b<16 || a>4096 || b>2160 || !yuv[0] || !yuv[1] || !yuv[2] ||
+            fmt.iStride[0]<a || fmt.iStride[1]<(a+1)/2 || fmt.iFormat!=videoFormatI420) return;
+        int64_t now=ms();
+        if (seq && now-stamp<160) return; // Bound conversion cost on the head unit.
+        w=a;h=b;
+        if(w>maxW){h=h*maxW/w; w=maxW;}
+        if(h>maxH){w=w*maxH/h; h=maxH;}
+        if (!w || !h) return;
+        for (int j=0;j<h;j++) {
+            int sy=j*b/h;
+            for (int i=0;i<w;i++) {
+                int sx=i*a/w, uv=sy/2*fmt.iStride[1]+sx/2;
+                int y=298*(int(yuv[0][sy*fmt.iStride[0]+sx])-16)+128;
+                int u=int(yuv[1][uv])-128, v=int(yuv[2][uv])-128;
+                U *p=pixels+4*(j*w+i);
+                p[0]=sat((y+409*v)>>8); p[1]=sat((y-100*u-208*v)>>8);
+                p[2]=sat((y+516*u)>>8); p[3]=255;
+            }
+        }
+        stamp=now;seq++;
+    }
+    bool picture(int fd) {
+        return w && h && header(fd,w,h,seq) && sendAll(fd,pixels,w*h*4);
+    }
+    void append(const U *p,int n) {
+        if(n<=0 || n>limit-used) {broken=true;return;}
+        memcpy(unit+used,p,n); used+=n;
+    }
+    void nal(const U *p,int n) {
+        static const U start[]={0,0,0,1};
+        append(start,4); append(p,n);
+    }
+    void packet(const U *p,int n) {
+        if (n<1 || n>limit) return;
+        // Some bridge versions deliver a complete start-code-prefixed access unit.
+        if(n>=4 && !p[0] && !p[1] && (p[2]==1 || (!p[2]&&p[3]==1))) {
+            decode(p,n);return;
+        }
+        // RFC 6184 non-interleaved RTP. Incomplete access units are discarded.
+        if (n<13 || (p[0]&0xc0)!=0x80) return;
+        int offset=12+4*(p[0]&15);
+        if(p[0]&16) {
+            if(offset+4>n) return;
+            offset+=4+4*be(p+offset+2);
+        }
+        if(p[0]&32) {if(!p[n-1]) return; n-=p[n-1];}
+        if(offset>=n) return;
+        uint32_t ts; memcpy(&ts,p+4,4);
+        if (ts!=timestamp) {used=0;fu=false;broken=false;timestamp=ts;}
+        auto sn=be(p+2);
+        if(haveSeq && nextSeq!=sn) broken=true;
+        haveSeq=true; nextSeq=uint16_t(sn+1);
+        bool mark=p[1]&128;
+        p+=offset;n-=offset;
+        int kind=p[0]&31;
+        if (fu && kind!=28) broken=true;
+        if(kind>=1 && kind<=23) nal(p,n);
+        else if(kind==24) {
+            int at=1;
+            while(at+2<=n) {
+                int count=be(p+at);at+=2;
+                if(count<1 || count>n-at){broken=true;break;}
+                nal(p+at,count);at+=count;
+            }
+            if(at!=n) broken=true;
+        } else if(kind==28 && n>=3) {
+            if(p[1]&128) {
+                if(fu) broken=true;
+                U first=(p[0]&224)|(p[1]&31); nal(&first,1);fu=true;
+            }
+            if(!fu) broken=true;
+            append(p+2,n-2);
+            if(p[1]&64) fu=false;
+        } else broken=true;
+        if(mark) {
+            if(!fu && !broken && used) decode(unit,used);
+            broken=fu=false;used=0;
+        }
+    }
+};
+
+// The bridge calls back on a media thread. Do not wait, allocate or decode there.
+struct Packet { uint32_t bytes; void *data; };
+struct Queue {int fd;};
+static void receive(void*,const Packet *pkt,void *arg) {
+    if(!pkt || !pkt->data || !pkt->bytes || pkt->bytes>limit) return;
+    send(static_cast<Queue*>(arg)->fd,pkt->data,pkt->bytes,MSG_DONTWAIT|MSG_NOSIGNAL);
+}
+struct Bridge {
+    void *handle=nullptr;
+    void (*release)(void*)=nullptr;
+    int q[2]={-1,-1};
+    Queue sink{-1};
+    int join() {
+        auto lib=dlopen("libias-media_transport-avb_ufipc_bridge.so.1",RTLD_NOW|RTLD_LOCAL);
+        if(!lib) return 2;
+        using Create=void *(*)(const char*,const char*);
+        using Register=int (*)(void*,decltype(&receive),void*);
+        auto create=(Create)dlsym(lib,"ias_avbbridge_create_receiver");
+        auto subscribe=(Register)dlsym(lib,"ias_avbbridge_register_H264_cb");
+        release=(void(*)(void*))dlsym(lib,"ias_avbbridge_destroy_receiver");
+        if(!create || !subscribe || !release) return 2;
+        if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,q)) return 3;
+        int size=limit;
+        setsockopt(q[1],SOL_SOCKET,SO_SNDBUF,&size,sizeof(size));
+        sink.fd=q[1];
+        char id[48];snprintf(id,sizeof(id),"virtual.view.%d",int(getpid()));
+        handle=create(id,"media_transport.avb_streaming.1");
+        if(!handle || subscribe(handle,receive,&sink)!=0) return 3;
+        return 0;
+    }
+    ~Bridge() {
+        if (handle) release(handle);
+        for(int f:q) if(f>=0) close(f);
+    }
+};
+static U packet[limit];
+// The app sends T for the packaged self-test, C for camera, N for another
+// picture. No file names, stream IDs or arbitrary decoder data from the app.
+static void serve(int fd) {
+    timeval timeout{2,0};
+    setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
+    setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
+    char mode;
+    if (recv(fd,&mode,1,0)!=1 || (mode!='T' && mode!='C')) return;
+    static Decoder d;
+    if(!d.start()) {fail(fd,1);return;}
+    if(mode=='T'){
+        FILE *f=fopen("sample.h264","rb");
+        if(!f){fail(fd,4);return;}
+        int n=int(fread(packet,1,limit,f));fclose(f);
+        d.decode(packet,n);
+        if(!d.seq) fail(fd,4); else d.picture(fd);
+        return;
+    }
+    Bridge b;
+    int err=b.join();if(err){fail(fd,err);return;}
+    int last=0;
+    bool want=true,received=false;
+    int64_t began=ms(),deadline=began+6500;
+    for(;;) {
+        if(ms()>deadline || ms()-began>65000) {
+            if (want) fail(fd,received?6:5);
+            return;
+        }
+        pollfd fds[]={{fd,POLLIN,0},{b.q[0],POLLIN,0}};
+        int n=poll(fds,2,100);
+        if(n<0 && errno==EINTR) continue;
+        if(n<0 || (fds[0].revents & (POLLERR|POLLHUP|POLLNVAL))) return;
+        if(fds[0].revents&POLLIN) {
+            char op;
+            if(recv(fd,&op,1,0)!=1 || op!='N' || want) return;
+            want=true;deadline=ms()+2400;
+        }
+        if(fds[1].revents&POLLIN) {
+            int len=int(recv(b.q[0],packet,limit,0));if(len<=0) return;
+            received=true;d.packet(packet,len);
+        }
+        if(want && d.seq!=last && ms()-d.stamp<400) {
+            if(!d.picture(fd)) return;
+            want=false; last=d.seq; deadline=ms()+1800;
+        }
+    }
+}
+
+#ifndef VV_TEST
+// Only the installed Virtual View UID may start a session. A missing or
+// unreadable app registration refuses access, even to another OAP app.
+static bool authorized(int fd) {
+    struct ucred cred{}; socklen_t size=sizeof(cred);
+    if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&size) || size!=sizeof(cred) || cred.uid<12203) return false;
+    FILE *reg=fopen("/var/opt/public/oap/oap_12201/data/apps/virtual_view.json","r");
+    if(!reg) return false;
+    char data[4096]={}; size_t n=fread(data,1,sizeof(data)-1,reg); fclose(reg);
+    if(!n || n==sizeof(data)-1) return false;
+    const char *k=strstr(data,"\"userId\"");
+    unsigned uid=0; char delim=0;
+    return k && sscanf(k+8," : %u %c",&uid,&delim)==2 && (delim==',' || delim=='}') && uid==cred.uid;
+}
+int main() {
+    // systemd owns the listening socket. Each process handles just one client.
+    pollfd listener{3,POLLIN,0};
+    if (poll(&listener,1,2000)<=0) return 1;
+    int fd=accept(3,nullptr,nullptr); if(fd<0) return 1;
+    if(authorized(fd)) serve(fd); else fail(fd,7);
+    close(fd);
+    return 0;
+}
+#else
+int main() {serve(3);return 0;}
+#endif

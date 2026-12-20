@@ -2,14 +2,14 @@
   "id": "virtual_view",
   "title": "Virtual View",
   "vendor": "Raslin777",
-  "version": "0.1.0",
-  "description": "Select a native BMW 3D parking angle or learn a favorite. Requires iDrive 7 and Surround View. Park only. Experimental, awaiting in-car verification.",
+  "version": "0.2.0",
+  "description": "Parked preview of the BMW camera stream, a test photo and eight 3D parking presets. Requires ID7 Surround View and Virtual View camera receiver. Vehicle test pending.",
   "autostart": false,
   "loggingId": "VIVW",
   "iconGlyph": "VV",
   "screens": [
     {"name":"MAIN","kind":"canvas","title":"Virtual View","buttons":[
-      ["OPEN","Open"],["PREV","Previous"],["NEXT","Next"],["ARM","Use button"],
+      ["CAM","Camera"],["OPEN","Open"],["PREV","Previous"],["NEXT","Next"],["ARM","Use button"],
       ["LEARN","Learn"],["SAVE","Save"],["FAV","Favorite"]
     ]}
   ],

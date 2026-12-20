@@ -170,7 +170,7 @@ test('packaged entry point, native overlay, Stop all and shutdown',async()=>{
     const handlers={}, clicks={}, sub=[], calls=[];
     let impl, overlay, stop, panic, touch, render, visible=true;
     const main=fs.readFileSync(path.join(dir,dir===src?'main.js':'app.js'),'utf8');
-    const loader=name=>name==='./kit/mgu' ? {run:i=>{impl=i;}} : require(path.resolve(dir,name));
+    const loader=name=>name==='./kit/mgu' ? {run:i=>{impl=i;}} : name === 'net' ? require('net') : require(path.resolve(dir,name));
     require('vm').runInNewContext(main,{require:loader,process:process,setInterval:setInterval,clearInterval:clearInterval});
     const ctx={spec:spec, app:{on:(name,fn)=>{if(name==='shutdown') stop=fn;}},
         log:{info:()=>{},warn:()=>{}},onPanic:fn=>{panic=fn;},onTap:fn=>{touch=fn;},
@@ -184,7 +184,7 @@ test('packaged entry point, native overlay, Stop all and shutdown',async()=>{
         },call:(p,m,a,t)=>p.callMethod(m,a,t)}};
     await impl.start(ctx);await flush();
     try {
-        assert.equal(sub.length,6);assert.equal(Object.keys(clicks).length,7);
+        assert.equal(sub.length,6);assert.equal(Object.keys(clicks).length,8);
         if (dir!==src) {
             const Canvas=require(path.join(dir,'kit/canvas')).Canvas;
             ctx.canvas=(w,h)=>new Canvas(w,h);render();
