@@ -1,5 +1,5 @@
 [Unit]
-Description=Signal Watch local Wi-Fi status reader
+Description=Signal Watch Wi-Fi status and foreground refresh
 After=mgu-uplink.service
 RequiresMountsFor=/var/opt
 

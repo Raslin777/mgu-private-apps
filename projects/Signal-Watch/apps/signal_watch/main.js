@@ -5,6 +5,7 @@ const { readStatus, Watch } = require('./watch');
 const { draw, drawRules, drawFilters } = require('./view');
 const { Filters } = require('./filters');
 const { Rules } = require('./oui');
+const { HotspotScans } = require('./scan');
 
 mgu.run({
     async start(ctx) {
@@ -12,6 +13,13 @@ mgu.run({
         const watch = new Watch(filters);
         const rules = new Rules(ctx.dataDir);
         const ui = ctx.ui;
+        const scans = new HotspotScans();
+        let joined = false;
+        function syncScans() {
+            scans.setActive(joined && !watch.paused && !watch.suspended && !watch.issue &&
+                !filters.page && !rules.page && ui.isVisible('MAIN') && !ui.isVisible('SETTINGS') &&
+                ctx.settings.get('hotspotScan') !== 'off');
+        }
         const keys = ['NEXT','PREV','WATCH','PAUSE','OUIS','FILTERS'];
         let lastLabels = [];
         let lastReport = '', reportedAt = 0;
@@ -19,7 +27,7 @@ mgu.run({
             if (!ctx.log || !ctx.log.info) return;
             // Log aggregate state only. A successful poll does not imply a scan.
             const summary = 'Wi-Fi ' + model.mode + ' poll=' + model.interval + 's feed=' + model.feed +
-                ' rows=' + (model.rows.length-model.recent) + ' hidden=' + model.hidden +
+                ' scan=' + (model.scanState || 'off') + ' rows=' + (model.rows.length-model.recent) + ' hidden=' + model.hidden +
                 ' old=' + model.rows.filter(r=>r.stale).length + ' recent=' + model.recent;
             if (summary !== lastReport || now < reportedAt || now-reportedAt >= 60000) {
                 ctx.log.info(summary + ' sameListSeconds=' + model.listSeconds);
@@ -70,11 +78,14 @@ mgu.run({
                 const result = await readStatus();
                 if (generation !== token || !ui.isVisible('MAIN')) return;
                 watch.update(result, Date.now());
+                joined = !!result.joined;
+                syncScans();
                 updateLabels();
                 due = Date.now() + config().interval * 1000;
             } else if (lastDraw && now >= lastDraw && (watch.paused || now - lastDraw < 1000)) return;
             const cv = ctx.canvas(1600, 520);
             const model = watch.model(Date.now(), config());
+            model.scanState = scans.state;
             report(model, Date.now());
             draw(cv, model, id => {
                 const row = watch.rows.find(r => watch.history.get(r.key).id === id);
@@ -121,6 +132,7 @@ mgu.run({
             }
             else if (key === 'WATCH') { watch.toggle(); invalidate(); }
             else { watch.move(key === 'NEXT' ? 1 : -1); invalidate(); }
+            syncScans();
             updateLabels();
         }
         function updateLabels() {
@@ -154,7 +166,11 @@ mgu.run({
             invalidate();
         }
         ui.onVisible((name,visible) => {
-            if (name === 'MAIN' && !visible) generation++;
+            if ((name === 'MAIN' && !visible) || (name === 'SETTINGS' && visible)) {
+                generation++;
+                joined = false;
+                scans.setActive(false);
+            }
             if ((name === 'MAIN' && visible) || (name === 'SETTINGS' && !visible)) {
                 due = 0;
                 redrawSettings();
@@ -165,6 +181,7 @@ mgu.run({
         });
         ctx.settings.onChange(key => {
             if (key === 'refresh') due = Math.min(due, Date.now()+config().interval*1000);
+            if (key === 'hotspotScan') syncScans();
             redrawSettings();
         });
         if (ctx.onLayout) ctx.onLayout(invalidate);

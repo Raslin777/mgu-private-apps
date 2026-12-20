@@ -7,6 +7,7 @@ const vm = require('vm');
 
 module.exports = async function test(js, Recorder) {
     const api = require(path.join(js, 'watch'));
+    const scans = require('./scans.cjs').fixture(js);
     const controls = {}, labels = {}, config = {refresh: '3', threshold: '-65', privacy: 'show'};
     let app, tick, change, frame, status, time = 100000, reads = 0, visible = true, onVisible;
     let result = api.parseStatus({wifi: {enabled:true, link:'idle', networks:[
@@ -14,6 +15,7 @@ module.exports = async function test(js, Recorder) {
     ]}});
     const modules = {
         './kit/mgu': {run: obj => { app = obj; }},
+        './scan': scans.api,
         './oui': require(path.join(js,'oui')),
         './filters': require(path.join(js,'filters')),
         './watch': {...api, readStatus: async () => { reads++; return result; }},
@@ -35,12 +37,13 @@ module.exports = async function test(js, Recorder) {
             text: (id,label) => { labels[id]=label; },
             onClick: (id,cb) => { controls[id] = cb; },
             onVisible: cb => { onVisible = cb; },
-            isVisible: () => visible,
+            isVisible: id => id === 'MAIN' && visible,
             image: (name,cv) => { assert.equal(name,'MAIN_GFX'); frame = cv; }
         }
     });
     await tick();
     assert.equal(frame.targets.length,2);
+    assert.equal(scans.clients.length,0,'disconnected dashboard must not scan');
     frame.targets[1].run();
     controls.WATCH();
     await tick();
@@ -152,6 +155,10 @@ module.exports = async function test(js, Recorder) {
     result=full;
     time+=3000;
     await tick();
+    assert.equal(scans.clients.length,1);
+    scans.clients[0].emit('data',Buffer.from('requested\n'));
+    scans.tick();
+    assert.equal(scans.clients.length,2);
     controls.PREV();
     await tick();
     const selected=status.rows.find(r=>r.selected).id;
@@ -166,12 +173,15 @@ module.exports = async function test(js, Recorder) {
         assert.equal(status.rows.find(r=>r.selected).id,selected);
     }
     visible=false;onVisible('MAIN',false);
+    assert.equal(scans.timers.size,0);
+    assert(scans.clients[1].destroyed);
     result={...full,rows:full.rows.slice(0,1)};
     visible=true;onVisible('MAIN',true);
     await tick();
     assert.equal(status.rows.length,8);
     await tick();
     assert.equal(status.recent,7);
+    assert.equal(scans.timers.size,1,'keep scanning with only the connected hotspot');
     assert.equal(status.rows.length,8);
     assert.equal(status.rows.find(r=>r.selected).id,selected);
     result=full;
@@ -184,6 +194,7 @@ module.exports = async function test(js, Recorder) {
     assert(reports.some(line=>line.includes('One result')));
     assert(!reports.some(line=>/Strong|Home|Named|00:11|02:11/.test(line)));
     controls.FILTERS();
+    assert.equal(scans.timers.size,0);
     await tick();
     assert.equal(frame.targets.length,1);
     assert.equal(labels.WATCH,'Hide');
@@ -212,8 +223,37 @@ module.exports = async function test(js, Recorder) {
     controls.FILTERS();
     await tick();
     assert.equal(status.rows.length,7);
+    assert.equal(scans.timers.size,1);
+    controls.PAUSE();
+    assert.equal(scans.timers.size,0);
+    controls.PAUSE();
+    await tick();
+    assert.equal(scans.timers.size,1);
+    config.hotspotScan='off'; change('hotspotScan');
+    assert.equal(scans.timers.size,0);
+    config.hotspotScan='on'; change('hotspotScan');
+    assert.equal(scans.timers.size,1);
+    controls.OUIS();
+    assert.equal(scans.timers.size,0);
+    controls.OUIS();
+    time+=5000;
+    await tick(); await tick();
+    assert.equal(scans.timers.size,1);
+    result={...full,suspended:true};
+    time+=5000;
+    await tick();
+    assert.equal(scans.timers.size,0);
+    result={...full,scanning:true};
+    time+=5000;
+    await tick();
+    assert.equal(scans.timers.size,1);
+    result={...full,joined:false};
+    time+=5000;
+    await tick();
+    assert.equal(scans.timers.size,0);
+    console.log('Hotspot-only, pause, menus, cache-only mode, radio hold and disconnect passed.');
     console.log('Hide, restore and cancel passed using the controller and touch targets.');
-    console.log('All four settings, visibility, single-hotspot fallback and full list recovery passed.');
+    console.log('Settings, visibility, single-hotspot fallback and full list recovery passed.');
     console.log('Default prefix action, hidden names and optional name preference passed.');
     console.log('App startup, touch selection, buttons, pause, interval and visibility passed.');
 };

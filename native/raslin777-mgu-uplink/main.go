@@ -211,7 +211,7 @@ func serve(c net.Conn, res response) {
 	_ = json.NewEncoder(c).Encode(res)
 }
 
-// Every connection receives one snapshot. The client cannot send commands.
+// The status feed remains read-only, even for older versions of Signal Watch.
 func main() {
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -221,6 +221,7 @@ func main() {
 	if os.Chmod(socket, 0660) != nil {
 		os.Exit(1)
 	}
+	go serveScanRequests()
 	var last time.Time
 	var cached response
 	for {

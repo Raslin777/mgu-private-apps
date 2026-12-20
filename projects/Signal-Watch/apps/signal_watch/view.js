@@ -105,7 +105,10 @@ function draw(cv, m, select) {
     const state = mode === 'Recent readings' || mode === 'Scan reported' ? BLUE : AMBER;
     cv.circle(478, 37, 7, state);
     text(cv, mode, 501, 46, 25, state, 230);
-    text(cv, 'Read every ' + m.interval + ' s', 775, 46, 24, MUTED, 256);
+    const scanLabel = { requested: 'Scan requests 5 s', missing: 'Update uplink', denied: 'Scan denied',
+        unavailable: 'Scan unavailable', waiting: 'Scan pending', idle: 'Scan on hold' }[m.scanState];
+    text(cv, scanLabel || 'Read every ' + m.interval + ' s', 775, 46, 24,
+        scanLabel && m.scanState !== 'requested' ? AMBER : MUTED, 256);
     text(cv, m.threshold === null ? 'Alerts muted' : m.rules + (m.rules===1 ? ' OUI rule' : ' OUI rules'), 1032,46,23,m.threshold === null ? AMBER : BLUE,210);
     const change = m.listSeconds === null ? 'List unavailable' : 'Same list for ' + (m.listSeconds > 119 ? Math.floor(m.listSeconds / 60) + ' min' : m.listSeconds + ' s');
     text(cv, m.paused ? 'Showing paused values' : change, 1551, 46, 24, MUTED, 500, 'right');
@@ -132,7 +135,12 @@ function draw(cv, m, select) {
         text(cv, m.watch, 759, 486, 25, WHITE, 380, 'left', true);
         text(cv, info + '   /   ' + condition, 1548, 486, 22, WHITE, 395, 'right');
     } else if (m.rows.length) {
-        const note = m.suspended ? 'Radio paused by the Store' : m.single || m.listSeconds >= 60 ? 'While parked, use Scan in MGU Store Wi-Fi to refresh the list.' :
+        const note = m.suspended ? 'Radio paused by the Store' :
+            m.scanState === 'missing' ? 'Install Raslin777 Wi-Fi Uplink 0.4.0 or later for hotspot scans.' :
+            m.scanState === 'denied' ? 'The companion could not verify this app. Showing cached results.' :
+            m.scanState === 'unavailable' ? 'Scan request failed. Retrying while the dashboard is open.' :
+            m.scanState && (m.single || m.listSeconds >= 60) ? 'Showing the latest results available from the radio.' :
+            m.single || m.listSeconds >= 60 ? 'While parked, use Scan in MGU Store Wi-Fi to refresh the list.' :
             !m.available ? 'Name alerts only. Waiting for BSSID data.' :
             m.rules ? (m.threshold === null ? 'OUI alerts muted' : 'Watching ' + m.rules + (m.rules===1 ? ' prefix' : ' prefixes')) : 'An OUI matches the first three bytes of a Wi-Fi address.';
         text(cv, note, 638, 484, 24, MUTED, 900);

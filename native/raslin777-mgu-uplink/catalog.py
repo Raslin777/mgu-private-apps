@@ -46,6 +46,7 @@ for p, tool in [(OUT/(spec['id']+'@'+spec['version']+'.tgz'),True),(args.app,Fal
             assert c['name'] == 'signal_watch' and c['mguHmi'] == ['ID7']
             assert not c.get('mguInternet')
             assert read('package/javascript/oui.js')
+            assert read('package/javascript/scan.js')
             fromstring(read('package/rhmiData/uiDescriptions/ID7/application.xml'))
             entry = dict(id=c['name'], kind='app', version=c['version'], title='Signal Watch',
                          mguHmi=['ID7'], description=c['description'], uninstallable=True)

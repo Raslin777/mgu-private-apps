@@ -10,7 +10,15 @@ Use MGU Store with **mgu-uplink 0.7.4 or newer** recommended for iDrive 7. In th
 
 In MGU Store, add `Raslin777/mgu-private-apps` as a GitHub source, choose **Releases**, and select **Check now**. Install **Raslin777 Wi-Fi Uplink** and **Signal Watch**. Keep the built-in internet uplink installed. Without companion data, Signal Watch continues to provide network names and signal history.
 
-For radio-reported reading ages, use Signal Watch 0.4.1 and Raslin777 Wi-Fi Uplink 0.3.1 together. Some radios omit the age. The [shared catalog](https://github.com/Raslin777/mgu-private-apps/releases/tag/catalog) lists both packages.
+For five-second scan requests while connected, install **Signal Watch 0.5.0** and **Raslin777 Wi-Fi Uplink 0.4.0** or later together. Check both versions before installing. The [shared catalog](https://github.com/Raslin777/mgu-private-apps/releases/tag/catalog) may list older releases until the new packages are published.
+
+## Scan while connected
+
+Join your phone's hotspot and open Signal Watch. The dashboard requests a scan immediately after detecting the connection and every five seconds while it stays open. MGU Store can stay closed. This works with any joined Wi-Fi network and needs no phone name or password in Signal Watch. The built-in internet uplink service must remain running.
+
+**Settings → Request scans while connected** defaults to **Every 5 seconds**. Choose **Read cache only** to stop requests while keeping the dashboard active. The separate **Read Wi-Fi status every** setting controls how often the app reads results. Leave it at five seconds for normal use. Pausing, opening an editor or Settings, leaving the dashboard, losing the connection or a radio suspension stops new requests. A scan already underway can finish.
+
+**Scan requests 5 s** means the Wi-Fi manager accepted a request. It can combine requests while the radio is busy. **Update uplink** means the scan socket is missing. Check the companion's version and service. **Scan denied** means the companion could not verify the installed app identity. **Scan unavailable** means the request failed or timed out. The app keeps reading cached results and retries on the next tick.
 
 ## Hide or restore networks
 
@@ -44,7 +52,7 @@ An amber alert appears on the open dashboard when a matching access point reache
 
 - **Next** and **Previous** move through the list, strongest first. Tap a row on systems with touch routing.
 - **Default watch action** in Settings lets you prefer an exact name for named networks. A name-only result uses **Watch name**. Hidden networks always use **Watch OUI**. A name watch is temporary and shows a green **MATCH** at the threshold.
-- **Pause / resume** freezes the dashboard and stops status reads. Resume to read immediately.
+- **Pause / resume** freezes the dashboard and stops status reads and scan requests. Resume to read immediately.
 - **Settings** sets the read interval to 3, 5, 10, 15 or 30 seconds, adjusts the threshold, mutes alerts or masks names. The defaults are 5 seconds and -65 dBm. A less negative value means a stronger signal.
 
 ## Reading the display
@@ -53,13 +61,13 @@ The app reads the [Store uplink status](https://github.com/Raslin777/mgu-store/b
 
 **Read every** is how often Signal Watch checks existing results. **Same list for** tracks the set of addresses and name-only entries, regardless of signal changes or ordering. **Scan reported** means the Store reports scan activity. It cannot confirm a completed scan. **Recent readings** means the radio reports at least one observation under 15 seconds old. **List unchanged** appears after a minute with the same set of entries. A stationary car can see an unchanged list even after a scan.
 
-If the list stops updating, park and select **Scan** on the MGU Store Wi-Fi page. Check that Signal Watch is running and **Pause** is available. If the button says **Resume**, select it. When joined to a hotspot, the Store may stop searching automatically. Wireless CarPlay or Android Auto can also share the radio.
+To test while parked, stay connected to your phone, close the Store and open Signal Watch. Check for **Scan requests 5 s**. Turn on a second known hotspot nearby and check for its name over the next few refreshes. Verify that the original connection stays up. If the button says **Resume**, select it. Wireless CarPlay or Android Auto can share the radio and affect availability.
 
 When the radio supplies the age of a reading, the app marks it **Old reading** after 60 seconds and suppresses alerts for it. If only one joined or saved network remains, other rows are kept in memory as **Last seen** for up to five minutes without triggering alerts. A BSSID without signal strength shows **No reading** and only matches **When listed**. The history line holds up to 32 readings. The app logs status transitions, counts and timing for troubleshooting without including network names or addresses in those messages.
 
 Name watches use the exact network name. Prefix watches compare the first three bytes of a Wi-Fi BSSID. Local or randomized addresses can also match a prefix and cannot reliably identify a vendor. A match cannot identify an owner, vehicle, distance or direction. Bluetooth is outside this feed.
 
-The app does not join networks, initiate scans, control vehicle functions, upload data or save a network log. The current selection and readings stay in memory. Prefix rules and the exact identifiers you choose to hide are saved locally in the app data directory. Privacy settings control display only. Manual OUI entry shows the digits being edited. The app kit stores preferences and may cache the latest rendered screen.
+The app asks the companion for a scan through the existing Wi-Fi manager. It does not join networks, control vehicle functions, upload data or save a network log. The current selection and readings stay in memory. Prefix rules and the exact identifiers you choose to hide are saved locally in the app data directory. Privacy settings control display only. Manual OUI entry shows the digits being edited. The app kit stores preferences and may cache the latest rendered screen.
 
 ## Build and test
 

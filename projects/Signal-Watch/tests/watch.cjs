@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const js = path.resolve(process.argv[2] || path.join(__dirname, '../apps/signal_watch'));
+require('./scans.cjs').test(js);
 const { Watch, parseStatus } = require(path.join(js, 'watch'));
 const { draw } = require(path.join(js, 'view'));
 const cfg = { interval: 5, mask: false, threshold: -65 };
