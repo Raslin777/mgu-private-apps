@@ -110,9 +110,10 @@ const Alpine = (function () {
   // Filter in screen space so a jump to full lock or a change of signal
   // source cannot snap the lane across the panel. Keep wheel travel in
   // degrees, independent of the gentler visual response of the road.
-  function steering(previous, angle, dtMs, parked) {
+  function steering(previous, angle, dtMs, parked, sensitivity) {
     // Do not wind up a hidden bend while the parked camera is orbiting.
-    const target = parked ? 0 : Math.tanh(angle / 165);
+    const gain = sensitivity >= 50 && sensitivity <= 150 ? sensitivity / 100 : 1;
+    const target = parked ? 0 : Math.tanh((angle / 165) * gain);
     if (dtMs == null) return { degrees: angle, bend: target };
     const dt = Math.max(0, Math.min(100, dtMs));
     const degrees = previous ? previous.degrees : 0;

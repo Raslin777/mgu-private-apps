@@ -193,6 +193,7 @@ function startVehicle(ctx, opts) {
       statusFESVehicleDynamicSwitchHMI: (v) => {
         const m = driveModeOf(v);
         if (m) store.set('vehicle.drive_mode', m, Date.now());
+        else store.invalidate('vehicle.drive_mode');
       },
       statusSwitchDriveDynamicSport2: (v) => {
         const b = boostOf(v);
@@ -276,6 +277,7 @@ function startVehicle(ctx, opts) {
   // Direction fields may report only changes. Clear cached states on
   // provider loss so an interrupted stream cannot leave hazards flashing.
   const byProvider = {
+    'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [
       'light.indicators',
@@ -317,7 +319,10 @@ function startVehicle(ctx, opts) {
     }
 
     if (d.demo) {
-      if (!store.get('vehicle.drive_mode')) store.set('vehicle.drive_mode', 'SPORT_PLUS', t);
+      if (!store.get('vehicle.drive_mode')) {
+        store.set('vehicle.drive_mode', 'SPORT_PLUS', t);
+        store.get('vehicle.drive_mode').demo = true;
+      }
       store.set('fuel.level', 74, t);
       store.set('vehicle.range', 432, t);
       store.set('vehicle.odometer', 34826, t);

@@ -80,6 +80,7 @@ function drawHeader(cv, st, hits, nativeHeader) {
   const pillCol = st.engine.failed || st.engine.held ? C.accent : active ? C.green : st.showing ? C.amber : '#34415A';
   const pillTxt = st.engine.failed ? 'RENDER ERROR'
     : st.engine.held ? 'FLAP GUARD HOLD'
+    : st.showing && st.displaySettings && !st.displaySettings.allowed ? 'FACTORY CLUSTER'
     : active ? (st.preview ? 'PC PREVIEW' : st.engine.targetShown ? 'LIVE ON CLUSTER' : 'READY / WAITING')
     : st.showing ? 'STARTING...' : 'OFF (SAFE)';
   const y = nativeHeader ? 41 : 14, h = nativeHeader ? 30 : 42;
@@ -93,8 +94,12 @@ function drawCockpitTab(cv, st) {
   cv.rrect(36, 78, 490, 268, 16, C.card);
   cv.text('3D COCKPIT STATE', 60, 114, 18, C.blue, 'left', 'bold');
 
+  const display = st.displaySettings;
+  const filtered = st.showing && display && !display.allowed;
+  const output = filtered ? (display.mode ? 'Factory (mode filter)' : 'Waiting for drive mode')
+    : st.showing ? 'ON (panel 1920x720)' : 'OFF (safe default)';
   const rows1 = [
-    ['Cluster Output', st.showing ? 'ON (panel 1920x720)' : 'OFF (safe default)'],
+    ['Cluster Output', output],
     ['Active 3D Theme', st.engine.themeName || st.engine.palette],
     ['3D Camera',      st.engine.camera],
     ['BC Page', st.engine.bcPage],
@@ -138,7 +143,7 @@ function drawCockpitTab(cv, st) {
     ['BC Presses Seen', String(bc.pressCount || 0) + (bc.lastPressedBit >= 0 ? ' (bit ' + bc.lastPressedBit + ')' : '')],
     ['Stalk Byte (raw)', hex2(bc.lastByte) + '  base ' + hex2(bc.baseline)],
     ['Speed / RPM',      Math.round(valNum('vehicle.speed', 0)) + ' km/h  |  ' + Math.round(valNum('engine.rpm', 0)) + ' rpm'],
-    ['Gear / Mode',      valStr('transmission.gear', 'P') + '  |  ' + valStr('vehicle.drive_mode', 'COMFORT')],
+    ['Gear / Mode',      valStr('transmission.gear', 'P') + '  |  ' + (display ? display.mode || '--' : valStr('vehicle.drive_mode', '--'))],
     ['Oil / Coolant',    Math.round(valNum('engine.oil.temp', 0)) + '°C  |  ' + Math.round(valNum('engine.coolant.temp', 0)) + '°C'],
   ];
   rows3.forEach((r, i) => {
@@ -154,6 +159,14 @@ function drawCockpitTab(cv, st) {
     cv.text(st.engine.renderError.slice(0, 125), 60, 438, 18, C.text, 'left');
     cv.text(st.engine.failed ? 'While parked, choose another theme or switch cluster output off and back on to retry.' :
       'Selected ' + st.engine.themeName + '. You can choose another theme while parked.', 60, 468, 18, C.sub, 'left');
+    return;
+  }
+  if (display) {
+    const steering = st.activeThemeId === 'alpine-gt-3d' ? '     |     Alpine GT steering  ' + display.sensitivity + '%' : '';
+    cv.text('DISPLAY SETTINGS', 60, 406, 17, C.blue, 'left', 'bold');
+    cv.text('Show in drive modes     ' + display.label + steering, 60, 438, 18, C.text, 'left');
+    cv.text(filtered ? 'Factory cluster active. Cluster 3D will return automatically in a selected drive mode.'
+      : 'Adjust these options in Settings while parked. Turn My Cluster OFF before turning Cluster 3D ON.', 60, 468, 18, C.sub, 'left');
     return;
   }
   cv.text('ARCHITECTURE & SAFETY', 60, 406, 17, C.blue, 'left', 'bold');

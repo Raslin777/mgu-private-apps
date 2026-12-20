@@ -1,4 +1,4 @@
-# Cluster 3D (`cluster_3d` v0.13.6)
+# Cluster 3D (`cluster_3d` v0.13.7)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
 
@@ -14,6 +14,11 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 ## Install or turn off Cluster 3D
 
+**Drive modes and steering in 0.13.7.** While parked, open **Cluster 3D → Settings**. Both choices are saved on the head unit.
+
+- **Show in drive modes** defaults to **All modes**. Choose Sport, Comfort, Eco Pro, Adaptive or a combination. For example, **Sport + Comfort** also includes Sport Plus and the Individual variants of these modes. The filter applies to every theme. In excluded modes, or while the BMW drive mode is unavailable with a filter selected, the app releases its layers for the factory display. With **Show on the cluster** enabled, the theme returns automatically when a selected mode is detected.
+- **Alpine GT steering sensitivity** adjusts the visual response from **50% to 150%** in 10% steps. **100%** keeps the gentler response from 0.13.6. Try **80%** for less movement. This changes the bend, scenery, vehicle heading and headlight direction while preserving the front wheels' travel. It does not change vehicle steering.
+
 **Hyperion and Alpine GT in 0.13.6.** Hyperion draws the two meters on each side together, keeping boost, fuel, oil and coolant independent. The cockpit uses 14 of 16 parts and the road uses one part in a separate layer. The original four bar quads, labels and 16 illuminated segments per bar remain. Alpine GT now responds more gently to steering, including when you leave Park with the wheels turned.
 
 **Mesh limit in 0.13.5.** The [native renderer](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/src/mesh_layer.h#L43) accepts up to 16 parts per mesh layer. Hyperion now draws its road separately. Vision, M5 and round layouts draw their main dials in a second layer. Alpine GT keeps its original 15-part mesh. Update the app while parked. You can keep your installed themes.
@@ -26,14 +31,14 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.6](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.6).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.7](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.7).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
 
 **Theme catalog.** [Raslin777/Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) is preconfigured. The app checks for themes at startup, waits if the car is moving, and retries twice if the connection is late. Downloads require tapping **INSTALL**. Turn off **Settings → Automatic theme checks** for manual refresh only. The display, monitor and automatic checks have separate controls.
 
-[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.6/Cluster-3D-theme-guide.zip)
+[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.7/Cluster-3D-theme-guide.zip)
 
 ## Alpine GT 3D
 
@@ -41,7 +46,7 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 [Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
-Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.6 and opens first in the PC tester. The in-car default remains Hyperion. Alpine GT 2.4.0 requires the updated renderer in 0.11.0.
+Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.7 and opens first in the PC tester. The in-car default remains Hyperion. Alpine GT 2.4.0 requires the updated renderer in 0.11.0.
 
 [Watch the windows, roof, mirrors and ambient lighting](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_cabin.mp4) · [Earlier orbit and driving sequence](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_orbit.mp4) · [Hood](previews/orbit_hood.png) · [Doors](previews/orbit_doors.png) · [On the road](previews/orbit_bend.png)
 
@@ -148,7 +153,7 @@ With the theme repository beside this project, update the theme JSON and run its
 Run the commands below from `projects/Cluster-3D` with Python 3.10+, Git and Node.js. To run the packaged startup check under Node 8.16.2, set CLUSTER_TEST_NODE to the absolute path of that executable and launch the test suite with a current Node.js version. See [NOTICE.md](NOTICE.md) for license details.
 
 ```powershell
-python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.6.tgz
+python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.7.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test

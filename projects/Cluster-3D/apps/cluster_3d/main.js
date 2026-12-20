@@ -167,6 +167,7 @@ mgu.run({
         typing: typing,
         note: note || core.repos.note,
         showing: core.showing(),
+        displaySettings: core.displaySettings(),
         activeThemeId: core.activeTheme().id,
         themes, availableThemes: remoteThemes, repos,
         engine: core.engine.status(tab === page.PERFORMANCE),

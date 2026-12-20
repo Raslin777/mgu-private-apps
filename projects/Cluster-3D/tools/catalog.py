@@ -32,7 +32,7 @@ def write(name, obj):
 
 
 details = dict(title='Cluster 3D', author='Raslin777', icon=icon.name, iconSha256=digest(icon),
-               description='iDrive 7 instrument cluster with 11 themes and an optional performance monitor. '
+               description='iDrive 7 cluster with 11 themes, drive mode selection and adjustable Alpine GT steering. '
                            'Display off by default. Tested locally only.')
 metadata = write('mgu-store.json', {'apps': {app: details}})
 catalog = write('catalog.json', {'schema': 2, 'components': [{

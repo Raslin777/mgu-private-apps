@@ -17,6 +17,10 @@ const checkControl = require('./check_control');
 const tz = require('./tz');
 
 const APP_ID = 'cluster_3d';
+const MODE_FAMILY = {
+  SPORT: 'sport', SPORT_PLUS: 'sport', TRACK: 'sport',
+  COMFORT: 'comfort', ECO_PRO: 'eco', ADAPTIVE: 'adaptive',
+};
 const CAMERA_KEYS = ['theme'].concat(Object.keys(CAMERAS));
 
 function makeCore(ctx, deps) {
@@ -96,6 +100,32 @@ function makeCore(ctx, deps) {
     onCheckControl: (v) => ccWindow.feed(v, Date.now()),
   });
 
+  // FES notifies on change. Keep the selection across quiet periods, but
+  // never grant a filtered display from a demo value or lost provider.
+  function selectedModes() {
+    const key = settings.get('showInModes') || 'all';
+    return key === 'all' ? null : key.split('+');
+  }
+  let modes = selectedModes();
+  const currentMode = () => {
+    const entry = vehicle.store.get('vehicle.drive_mode');
+    return entry && entry.valid && !entry.demo ? entry.value : null;
+  };
+  const modeAllowed = () => !modes || modes.indexOf(MODE_FAMILY[currentMode()]) !== -1;
+  const alpineSensitivity = () => {
+    const value = Number(settings.get('alpineSensitivity'));
+    return value >= 50 && value <= 150 ? value : 100;
+  };
+  const displaySettings = () => {
+    const labels = { sport: 'Sport', comfort: 'Comfort', eco: 'Eco Pro', adaptive: 'Adaptive' };
+    return {
+      allowed: modeAllowed(),
+      mode: currentMode(),
+      label: modes ? modes.map(key => labels[key]).join(' + ') : 'All modes',
+      sensitivity: alpineSensitivity(),
+    };
+  };
+
   const moving = () => {
     const v = vehicle.store.number('vehicle.speed');
     return typeof v === 'number' && isFinite(v) && v > 3;
@@ -122,7 +152,8 @@ function makeCore(ctx, deps) {
     log: log,
     target: 'panel',
     signals: vehicle.store,
-    enabled: () => !stopAll && settings.get('show') === 'on',
+    enabled: () => !stopAll && settings.get('show') === 'on' && modeAllowed(),
+    alpineSensitivity: alpineSensitivity,
     live: () => vehicle.live(),
     hold: () => vehicle.hold(),
     themeProvider: activeTheme,
@@ -170,6 +201,8 @@ function makeCore(ctx, deps) {
   settings.onChange((key, value) => {
     if (!restoring && (key === 'themeId' || (key === 'show' && value === 'on'))) engine.retryRender();
     if (key === 'onlineRepos') scheduleCheck(0, 0);
+    if (key === 'showInModes') modes = selectedModes();
+    if (key === 'showInModes' || key === 'alpineSensitivity') notify(key);
     if (key !== 'performanceMonitor') return;
     engine.setPerformanceMonitor(value === 'on');
     notify(key);
@@ -195,6 +228,7 @@ function makeCore(ctx, deps) {
     repos: repos,
     moving: moving,
     showing: () => settings.get('show') === 'on',
+    displaySettings: displaySettings,
     activeTheme: activeTheme,
     toggleShow: () => {
       const next = settings.get('show') === 'on' ? 'off' : 'on';

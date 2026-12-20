@@ -6,6 +6,29 @@ const base = process.argv[2];
 const load = name => require(path.join(base, name));
 const {Display} = load('kit/display');
 const spec = load('kit/app-spec.json');
+// Enter both settings through the packaged controller and reload the saved file.
+const {Settings} = load('kit/mgu');
+const settings = new Settings(spec.settings);
+const sheet = load('kit/sheet').listSheet(settings);
+function choose(label, choice) {
+  const index = sheet.rows().findIndex(row => row.label === label);
+  assert(index >= 0);
+  sheet.move(index - sheet.focus);
+  sheet.press();
+  const sub = sheet.rows().findIndex(row => row.label === choice);
+  assert(sub >= 0);
+  sheet.move(sub - sheet.sub);
+  sheet.press();
+}
+assert.strictEqual(settings.get('showInModes'), 'all');
+assert.strictEqual(settings.get('alpineSensitivity'), '100');
+choose('Show in drive modes', 'Comfort + Eco Pro + Adaptive');
+choose('Alpine GT steering sensitivity', '80%');
+const saved = new Settings(spec.settings);
+assert.strictEqual(saved.get('showInModes'), 'comfort+eco+adaptive');
+assert.strictEqual(saved.get('alpineSensitivity'), '80');
+assert.strictEqual(saved.get('show'), 'off');
+assert.strictEqual(saved.get('onlineRepos'), 'off');
 const themes = load('themes').BUNDLED_THEMES.map(t => Object.assign({_bundled:true},t));
 const ui = {onClick(){}, onVisible(){}, isVisible:k=>k==='MAIN', image(name,cv) {
   return display.present(name,cv,()=>Promise.resolve());
@@ -20,7 +43,7 @@ const ctx={
   display, ui, onScroll:fn=>{display.onScroll=fn;}, onTab:fn=>{display.onTab=fn;},
   onTap:fn=>{display.onTap=fn;}, canvas:(w,h)=>display.canvas(w,h),loop:(s,f,fn)=>{draw=fn;},
   background:{
-    onChange:fn=>{changes=fn;}, showing:()=>false, activeTheme:()=>themes[1], selectTheme:id=>selected.push(id),
+    onChange:fn=>{changes=fn;}, showing:()=>false, displaySettings:()=>({allowed:true}), activeTheme:()=>themes[1], selectTheme:id=>selected.push(id),
     engine:{status:()=>({})},vehicle:{status:()=>({})},themeStore:{list:()=>themes},
     repos:{remoteThemes:()=>[],listRepos:()=>Array.from({length:9},(_,i)=>({repo:'test/repo'+i}))},
   },

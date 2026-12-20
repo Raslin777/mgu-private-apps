@@ -196,6 +196,7 @@ class Cluster3DEngine {
     this.hold = opts.hold || (() => null);
     this.paletteKey = opts.paletteKey || (() => 'motorsport');
     this.themeProvider = opts.themeProvider || null;
+    this.alpineSensitivity = opts.alpineSensitivity || (() => 100);
     this.cameraKey = opts.cameraKey || (() => 'theme');
     this.units = opts.units || (() => 'mph');
     this.bottomStrip = opts.bottomStrip || (() => 'car');

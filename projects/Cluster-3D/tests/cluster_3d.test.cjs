@@ -926,6 +926,117 @@ runTest('Alpine steering callbacks handle both BMW fields, signed angles and inv
   } finally { vehicle.stop(); }
 });
 
+runTest('Alpine sensitivity scales the scene only, retaining the original response and slew limit at 100%', () => {
+  const {steering} = require(path.join(appDir,'alpine'));
+  const spec = require(path.join(appDir,'app.json')).settings.find(s => s.key === 'alpineSensitivity');
+  assert.strictEqual(spec.default, '100');
+  assert.strictEqual(spec.options.length, 11);
+  for (const angle of [10, 60, 180]) {
+    let last = 0;
+    for (const [key] of spec.options) {
+      const gain = Number(key);
+      const result = steering(null, angle, null, false, gain);
+      assert(result.bend > last && result.bend < 1);
+      last = result.bend;
+      assert.strictEqual(result.degrees, angle);
+      assert.strictEqual(steering(null,-angle,null,false,gain).bend,-result.bend);
+      assert.strictEqual(steering(null,angle,50,true,gain).bend,0);
+      assert(Math.abs(steering(result,-angle,16,false,gain).bend - result.bend) <= .0022 * 16 + 1e-10);
+    }
+    for (const value of [100, undefined, NaN, -1, 500])
+      assert.strictEqual(steering(null,angle,null,false,value).bend, Math.tanh(angle/165));
+  }
+});
+
+runTest('Every display combination uses FES, releases excluded modes and respects the master switch', () => {
+  const {startVehicle} = require(path.join(appDir,'vehicle'));
+  class Car {
+    constructor(ctx, groups, extra) {
+      this.fes = extra['de.bmw.infotainment.drivingexcitement.FES'];
+    }
+    onSample(fn) { this.sample = fn; }
+    data() { return {}; }
+  }
+  const vehicle = startVehicle({}, {Car});
+  const mode = value => vehicle.car.fes.statusFESVehicleDynamicSwitchHMI({actualValueModeDrivingExperience:value});
+  const spec = require(path.join(appDir,'app.json')).settings.find(s => s.key === 'showInModes');
+  assert.strictEqual(spec.default, 'all');
+  const client = new ClusterRender('cluster_3d');
+  client.connect = () => client.emit('ready');
+  const values = {show:'on',themeId:'alpine-gt-3d',onlineRepos:'off'};
+  const listeners = [];
+  const settings = {
+    get:k => values[k], onChange:fn => listeners.push(fn),
+    set(k,v) { values[k] = v; listeners.forEach(fn => fn(k,v)); }
+  };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(),'c3d-modes-'));
+  let now = 10000;
+  const core = require(path.join(appDir,'core')).makeCore({settings, dataDir, log:{info(){},warn(){}}}, {
+    client, now:()=>now, settleMs:100, startVehicle:()=>Object.assign(vehicle,{live:()=>true})
+  });
+  const e = core.engine;
+  function settle() { e.tick(); now+=101; e.tick(); }
+  try {
+    settle();
+    assert(e.shown && core.showing());
+    settings.set('showInModes','sport');
+    e.tick();
+    assert(!e.shown && core.showing() && !client.layers.size);
+    vehicle.car.sample({demo:true},now);
+    assert(!e.enabled());
+    const masks = new Set();
+    for (const [key] of spec.options) {
+      settings.set('showInModes',key);
+      const allowed = family => key === 'all' || key.split('+').includes(family);
+      let mask = 0;
+      for (const [i,group] of ['sport','comfort','eco','adaptive'].entries()) {
+        if (allowed(group)) mask |= 1 << i;
+        for (const value of [[1,2,3,'SPORT_EXPERT'],[4,5,6,'COMFORT_PLUS'],[7,8,9,'ECO_PRO_INDIVIDUAL'],[10,'ADAPTIVE']][i]) {
+          mode(value);
+          assert.strictEqual(e.enabled(),allowed(group));
+          assert.strictEqual(core.displaySettings().allowed,allowed(group));
+        }
+      }
+      masks.add(mask);
+      mode(63);
+      assert.strictEqual(e.enabled(),key === 'all');
+    }
+    assert.strictEqual(masks.size,15);
+    assert(!masks.has(0));
+    settings.set('showInModes','sport+comfort');
+    mode('SPORT_DYNAMIC');
+    settle();
+    assert(e.shown);
+    const mesh = e.refs.mesh;
+    mode('COMFORT');
+    vehicle.store.set('chassis.steering.degrees',40,now);
+    now+=100;
+    e.tick();
+    const before = e.smooth.steering;
+    settings.set('alpineSensitivity','70');
+    now+=100;
+    e.tick();
+    assert.deepStrictEqual(e.smooth.steering,require(path.join(appDir,'alpine')).steering(before,40,100,false,70));
+    assert.strictEqual(e.refs.mesh,mesh);
+    mode('ECO_PRO_EFFICIENT');
+    e.tick();
+    assert(!e.shown && !client.layers.size && core.showing());
+    mode(2);
+    settle();
+    assert(e.shown);
+    mode(0);
+    e.tick();
+    assert(!e.shown && !client.layers.size);
+    core.toggleShow();
+    mode('SPORT_INDIVIDUAL');
+    settle();
+    assert(!core.showing() && !e.shown && !client.layers.size);
+  } finally {
+    core.stop();
+    fs.rmSync(dataDir,{recursive:true,force:true});
+  }
+});
+
 runTest('Alpine steering softens small corrections and limits the rate of sudden reversals', () => {
   const {steering} = require(path.join(appDir,'alpine'));
   assert.strictEqual(steering(null,0).bend,0);

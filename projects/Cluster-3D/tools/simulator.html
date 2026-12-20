@@ -136,6 +136,7 @@
     <div id="alpineControls">
       <div class="sliders">
         <div class="ctrl"><label for="sSteer">Steering <b id="vSteer">Center</b></label><input id="sSteer" type="range" min="-120" max="120" value="0"></div>
+        <div class="ctrl"><label for="sSensitivity">Steering sensitivity <b id="vSensitivity">100%</b></label><input id="sSensitivity" type="range" min="50" max="150" step="10" value="100"></div>
         <div class="ctrl"><label for="selIndicator">Turn signals</label><select id="selIndicator"><option value="off">Off</option><option value="left">Left</option><option value="right">Right</option><option value="both">Hazards</option></select></div>
         <div class="ctrl"><label for="selWipers">Wipers</label><select id="selWipers"><option value="0">Off</option><option value="1">Intermittent</option><option value="2">Low</option><option value="3">High</option></select></div>
         <div class="ctrl"><label for="selBrake">Brake lights</label><select id="selBrake"><option value="auto">Follow deceleration</option><option value="on">On</option><option value="off">Off</option></select></div>
@@ -231,6 +232,7 @@ const STATE = {
   bcLastByte: 0x00,
   cameraOverride: 'theme',
   activeThemeId: 'alpine-gt-3d',
+  sensitivity: 100,
   installedThemes: [],
   repos: [],
   remoteThemes: [],
@@ -543,7 +545,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.6',
+    version: '0.13.7',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -937,7 +939,7 @@ function drawFrame(ts) {
     const load = car.gy || (!STATE.autoDrive && ts < car.dragUntil ? car.dragG : 0);
     car.body=Alpine.bodyState(car.body,ts,car.speed,car.gear,car.panels);
     const wheel = car.steer == null ? -75 * car.gx : car.steer;
-    car.steering = Alpine.steering(car.steering, wheel, STATE.singleCapture ? null : elapsed, car.body.parked);
+    car.steering = Alpine.steering(car.steering, wheel, STATE.singleCapture ? null : elapsed, car.body.parked, STATE.sensitivity);
     car.motion = Alpine.motion(car.motion, ts, car.sceneryMetres, mps, car.steering.degrees, load, car.gear);
     car.cabin=Alpine.cabinState(car.cabin,ts,car.cabinInput,car.body.parked,th.materials.ambientSlots);
     if(car.body.parked && car.azimuth==null) document.getElementById('orbitAngle').value=((ts-car.body.start)%24000)*.015;
@@ -1624,6 +1626,10 @@ function wireControls() {
     STATE.car.azimuth=null;
   };
   bindS('sSteer', v => { STATE.car.steer = v; syncSteering(); });
+  document.getElementById('sSensitivity').addEventListener('input', e => {
+    STATE.sensitivity = Number(e.target.value);
+    document.getElementById('vSensitivity').textContent = STATE.sensitivity + '%';
+  });
   document.getElementById('selFog').addEventListener('change', e => {
     STATE.car.fog = e.target.value === 'auto' ? null : Number(e.target.value);
   });

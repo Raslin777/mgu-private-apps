@@ -130,7 +130,7 @@ function tick(engine, theme, cam, t, km, page, dt) {
   const angle = recent('chassis.steering.degrees', 1500);
   const lateral = recent('chassis.g.lateral', 500);
   const target = angle == null ? -75 * (lateral || 0) : angle;
-  sm.steering = Alpine.steering(sm.steering, target, dt, sm.body.parked);
+  sm.steering = Alpine.steering(sm.steering, target, dt, sm.body.parked, engine.alpineSensitivity());
 
   // Sample speed over a short window as a fallback for missing or frozen G.
   const speed = recent('vehicle.speed', 500);
