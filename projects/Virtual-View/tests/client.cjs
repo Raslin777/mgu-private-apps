@@ -3,7 +3,7 @@ const assert=require('assert');
 const feed=require('/package/javascript/feed');
 const mode=process.argv[2];
 const errors={'wrong-user':/rejected the app identity/,'missing-registration':/registration missing/,
-    'missing-socket':/ENOENT/};
+    'missing-socket':/ENOENT/,'intel-side':/3D video mode unconfirmed/};
 const stages=[];
 let success=false,count=0;
 const timer=setTimeout(()=>{throw Error('No receiver result');},8500);

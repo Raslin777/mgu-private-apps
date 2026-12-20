@@ -28,6 +28,16 @@ int ias_avbbridge_register_H264_cb(void *h, void (*receive)(void*,const struct P
     struct Packet p={fread(frame,1,sizeof(frame),f),frame};
     fclose(f);
     if(!p.bytes || p.bytes==sizeof(frame)) return 1;
+    if(mode && (!strcmp(mode,"intel-3d") || !strcmp(mode,"intel-side") || !strcmp(mode,"switch"))) {
+        unsigned char tag[]={0,0,0,1,6,5,20,
+            0xb6,0x2c,0x66,0x63,0x35,0x62,0x42,0x6c,0xfb,0x62,0x5e,0xf1,0x45,0xd3,0x41,0x53,
+            1,1,2,10,128};
+        if(!strcmp(mode,"intel-side")){tag[24]=51;tag[25]=50;}
+        if(p.bytes>sizeof(frame)-sizeof(tag)) return 1;
+        memmove(frame+sizeof(tag),frame,p.bytes);
+        memcpy(frame,tag,sizeof(tag));
+        p.bytes+=sizeof(tag);
+    }
     receive(h,&p,ctx);
     if(mode && !strcmp(mode,"switch")) receive(h,&p,ctx);
     if(mode && !strcmp(mode,"fail-empty")) for(int i=0;i<3;i++) receive(h,&p,ctx);

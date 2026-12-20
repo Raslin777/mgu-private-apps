@@ -29,7 +29,7 @@ mfxStatus MFXVideoCORE_SetHandle(mfxSession s,mfxHandleType type,mfxHDL h){
     assert(s && type==MFX_HANDLE_VA_DISPLAY && h==&handle);return MFX_ERR_NONE;
 }
 mfxStatus MFXVideoDECODE_DecodeHeader(mfxSession s,mfxBitstream *bs,mfxVideoParam *p){
-    assert(s && p->mfx.CodecId==MFX_CODEC_AVC && bs->DataFlag==MFX_BITSTREAM_COMPLETE_FRAME);
+    assert(!mode("intel-side") && s && p->mfx.CodecId==MFX_CODEC_AVC && bs->DataFlag==MFX_BITSTREAM_COMPLETE_FRAME);
     assert(bs->DataLength && !bs->DataOffset);
     bs->DataOffset=10;
     mfxFrameInfo *f=&p->mfx.FrameInfo;
@@ -83,8 +83,10 @@ mfxStatus MFXVideoVPP_RunFrameVPPAsync(mfxSession s,mfxFrameSurface1 *in,mfxFram
                                        mfxExtVppAuxData *aux,mfxSyncPoint *task){
     assert(s && in && vpp && !aux && out->Data.Pitch==960 && out->Info.FourCC==MFX_FOURCC_NV12);
     if(mode("fail-vpp"))return MFX_ERR_DEVICE_FAILED;
-    memset(out->Data.Y,81,960*512);
-    for(int i=0;i<960*256;i+=2){out->Data.UV[i]=90;out->Data.UV[i+1]=240;}
+    int plane=out->Data.Pitch*out->Info.Height;
+    assert(((uintptr_t)out->Data.Y%4096)==0 && out->Data.UV==out->Data.Y+plane);
+    memset(out->Data.Y,81,plane);
+    for(int i=0;i<plane/2;i+=2){out->Data.UV[i]=90;out->Data.UV[i+1]=240;}
     *task=(mfxSyncPoint)&handle;
     return MFX_ERR_NONE;
 }

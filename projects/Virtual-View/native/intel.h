@@ -35,7 +35,7 @@ struct IntelDecoder {
     mfxFrameSurface1 *pool[capacity]{};
     mfxExtOpaqueSurfaceAlloc allocation{}, input{};
     mfxExtBuffer *extensions[2]{};
-    alignas(64) U nv12[maxW*maxH*3/2];
+    alignas(4096) U nv12[maxW*maxH*3/2];
     static_assert(maxW%64==0 && maxH%16==0,"NV12 pitch and height");
 
     template<class F> static bool bind(void *lib,const char *name,F &fn) {
@@ -150,12 +150,12 @@ struct IntelDecoder {
         if(!ok(status)) return false;
         status=beginVpp(session,&v);
         processing=status>=0;
-        if(!ok(status)) return false;
+        if(!ok(status) || dest.Width>maxW || dest.Height>maxH ||
+           dest.CropW>dest.Width || dest.CropH>dest.Height) return false;
         output={};output.Info=dest;
         output.Data.Pitch=maxW;
         output.Data.Y=nv12;
-        output.Data.UV=nv12+maxW*maxH;
-        output.Data.V=output.Data.UV+1;
+        output.Data.UV=nv12+maxW*dest.Height;
         return true;
     }
 
@@ -195,9 +195,10 @@ struct IntelDecoder {
         if(!ok(process(session,image,&output,nullptr,&task)) || !task ||
            sync(session,task,80)!=MFX_ERR_NONE || output.Data.Corrupted ||
            output.Info.CropX || output.Info.CropY || !output.Info.CropW || !output.Info.CropH ||
-           output.Info.CropW>maxW || output.Info.CropH>maxH ||
+           output.Info.Width>maxW || output.Info.Height>maxH ||
+           output.Info.CropW>output.Info.Width || output.Info.CropH>output.Info.Height ||
            output.Data.Pitch!=maxW || output.Data.Y!=nv12 ||
-           output.Data.UV!=nv12+maxW*maxH) return Failed;
+           output.Data.UV!=nv12+maxW*output.Info.Height) return Failed;
         misses=0;
         return Ready;
     }

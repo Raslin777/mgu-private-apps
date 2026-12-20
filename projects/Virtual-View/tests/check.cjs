@@ -350,7 +350,8 @@ test('bounded frame reader and both app kit rendering paths',()=>{
     const {draw}=require(path.join(dir,'view')), r=new record.Recorder(1600,520);
     const m={busy:true,selection:2};
     const cv=new Canvas(1600,520), direct=new Canvas(1600,520);
-    draw(r,m,image(),record);record.play(r.words(),cv);draw(direct,m,image(),record);
+    draw(r,m,{...image(),decoder:'Intel hardware'},record);record.play(r.words(),cv);
+    draw(direct,m,{...image(),decoder:'OpenH264'},record);
     assert(r.images.has(41));
     for(const canvas of [cv,direct]) {
         const start=4*(250*1600+472);
