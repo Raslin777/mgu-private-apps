@@ -56,7 +56,7 @@ function draw(c,m,pic,record) {
         c.circle(x+143*Math.sin(a),y-143*Math.cos(a),7,blue);
     }
     c.arc(x,y,113,115,0,360,'#214561');
-    c.triangle([[x,y-129],[x-11,y-115],[x+11,y-115]],blue);
+    c.fill([[x,y-129],[x-11,y-115],[x+11,y-115]],blue);
     c.roundRect(x-49,y-99,98,198,28,'#a9c7dc');
     c.roundRect(x-45,y-96,90,188,25,'#e0ecf3');
     c.roundRect(x-42,y-56,84,123,19,'#142b40');

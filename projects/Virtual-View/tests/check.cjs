@@ -223,14 +223,15 @@ test('manifest uses the correct instances and only three camera calls',()=>{
         assert.deepStrictEqual(require(path.join(dir,'kit/app-spec.json')).screens[0].buttons,spec.screens[0].buttons);
     }
 });
-test('touch targets, controller buttons, hidden overlay, Stop all and shutdown',async()=>{
+test('selector, touch targets, controller buttons, hidden overlay, Stop all and shutdown',async()=>{
     for(let i=0;i<8;i++) assert.equal(hit(500+i%4*262,120+Math.floor(i/4)*148,false),'VIEW'+(i+1));
     assert.equal(hit(740,120,false),null);assert.equal(hit(1350,430,true),'CANCEL');
     const handlers={},clicks={},calls=[],subs=[];
     let impl,visible=true,overlay,stop,panic,touch,render,timer;
     const main=fs.readFileSync(path.join(dir,dir===src?'main.js':'app.js'),'utf8');
-    const loader=n=>n==='./kit/record'?{setImage(){}}:n==='./kit/mgu'?{run:i=>{impl=i;}}:require(path.resolve(dir,n));
-    require('vm').runInNewContext(main,{require:loader,process,Buffer,setInterval:fn=>{timer=fn;},clearInterval:()=>{}});
+    const loader=n=>n==='./kit/record' && dir===src?{setImage(){}}:n==='./kit/mgu'?{run:i=>{impl=i;}}:require(path.resolve(dir,n));
+    const clock={env:{},hrtime:()=>[0,0]};
+    require('vm').runInNewContext(main,{require:loader,process:clock,Buffer,setInterval:fn=>{timer=fn;},clearInterval:()=>{}});
     const ctx={spec,app:{on:(n,fn)=>{if(n==='shutdown')stop=fn;}},log:{info(){},warn(){}},
         onPanic:fn=>{panic=fn;},onTap:fn=>{touch=fn;},
         ui:{onClick:(n,fn)=>{clicks[n]=fn;},onFocus:()=>{},onVisible:fn=>{overlay=fn;},hasFocus:()=>visible,
@@ -243,19 +244,39 @@ test('touch targets, controller buttons, hidden overlay, Stop all and shutdown',
         },call:(p,m,a,t)=>p.callMethod(m,a,t)}};
     await impl.start(ctx);await flush();
     assert.equal(subs.length,3);assert.equal(Object.keys(clicks).length,8);
+    // ctx.canvas returns a Recorder even when the head unit uses software playback.
+    // Run the packaged app through both Display.canvas and Display.present.
+    let screen;
     if(dir!==src) {
-        const {Canvas}=require(path.join(dir,'kit/canvas'));
-        ctx.canvas=(w,h)=>new Canvas(w,h);render();
+        const {Display}=require(path.join(dir,'kit/display'));
+        const display=new Display({onVisible(){}},ctx.log,spec,{onChange(){},get:()=> 'software'});
+        ctx.canvas=(w,h)=>display.canvas(w,h);
+        ctx.ui.image=(name,r)=>display.present(name,r,(id,cv)=>{
+            assert.equal(id,'MAIN_GFX');
+            screen=cv;
+        });
     }
+    function checkPicker() {
+        if(!ctx.canvas) return;
+        screen=null;
+        render();
+        assert(screen && screen.w===1600 && screen.h===520);
+        for(let i=0;i<8;i++) {
+            const p=4*((150+Math.floor(i/4)*148)*1600+610+i%4*262);
+            assert.deepStrictEqual(Array.from(screen.d.slice(p,p+4)),[26,51,75,255]);
+        }
+    }
+    checkPicker();
     function ready(){
         handlers.statusCarSpeed2({speedVehicleCentreOfGravity:6400});
         handlers.DataPowerTrain2({statusGearSelectionDrive:12});
         handlers.currentState(off);handlers.cameraProxyState(0);
     }
     clicks.VIEW1(); assert(!calls.length);
-    ready();if(ctx.canvas)render();touch(775,280);await flush();
+    ready();checkPicker();touch(775,280);await flush();
     assert.equal(calls[1].args.desiredState.perspective,5);
-    if(ctx.canvas)render();visible=false;overlay('MAIN',false);
+    if(ctx.canvas) {const picker=screen;render();assert.notStrictEqual(screen,picker);}
+    visible=false;overlay('MAIN',false);
     await flush();timer();assert.equal(calls[2].name,'clientDetach');
     assert(subs.every(s=>s.down));
     visible=true;overlay('MAIN',true);await flush();ready();if(ctx.canvas)render();
