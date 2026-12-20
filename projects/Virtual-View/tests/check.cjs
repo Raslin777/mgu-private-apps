@@ -320,6 +320,10 @@ test('socket errors, fragmented startup progress, receiver faults and frames sta
     assert.deepStrictEqual(frames,[image()]);
     assert.throws(()=>reader.push(header(10)),/cannot read app registration/);
     assert.throws(()=>new Reader(()=>{}).push(header(12)),/subscription failed/);
+    assert.throws(()=>new Reader(()=>{}).push(header(13)),/no complete picture/);
+    assert.throws(()=>new Reader(()=>{}).push(header(14)),/Incomplete camera packets/);
+    assert.throws(()=>new Reader(()=>{}).push(header(15)),/independent picture/);
+    assert.throws(()=>new Reader(()=>{}).push(header(16)),/stream headers/);
 });
 test('View 02 preserves the confirmed camera report and the receiver failure separately',async()=>{
     const {c,io,set,advance,calls}=fixture('P');

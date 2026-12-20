@@ -6,7 +6,9 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
     'BMW stream unavailable', 'Decoder error', 'No camera packets',
     'No decodable picture', 'Receiver rejected the app identity', '3D video mode unconfirmed',
     'App registration missing', 'Receiver cannot read app registration',
-    'App registration invalid', 'Camera packet subscription failed'];
+    'App registration invalid', 'Camera packet subscription failed',
+    'Packets received, no complete picture', 'Incomplete camera packets',
+    'Decoder needs an independent picture', 'Missing H.264 stream headers'];
 const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture'];
 function socketFailure(code,stage) {
     const reason={ENOENT:'Receiver socket missing. Check Store restart',

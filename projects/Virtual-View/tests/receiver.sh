@@ -12,7 +12,7 @@ tar -xzf dist/virtual_view@*.tgz -C "$root" package/javascript/feed.js
 grep -Fx 'ListenStream=/run/virtual-view-feed/ctl.sock' "$root/units/virtual-view-feed.socket"
 grep -Fx 'ExecStart=/var/opt/virtual-view-feed/current/virtual-view-feed' "$root/units/virtual-view-feed.service"
 mv "$root/files/virtual-view-feed" "$root/var/opt/virtual-view-feed/current/"
-cp .cache/sample.h264 tests/client.cjs "$root/"
+cp .cache/sample.h264 .cache/rtp.bin tests/client.cjs "$root/"
 cc -O2 -Wall -Werror -fPIC -shared tests/bridge.c -o "$root/lib/libias-media_transport-avb_ufipc_bridge.so.1"
 cc -O2 -Wall -Werror tests/activate.c -o "$root/activate"
 cp "$(command -v node)" "$root/node"
@@ -24,6 +24,6 @@ cp -L /lib64/ld-linux-x86-64.so.2 "$root/lib/"
 for lib in libm.so.6 libdl.so.2 libc.so.6 libpthread.so.0; do cp -L "/lib/x86_64-linux-gnu/$lib" "$root/lib/"; done
 printf 'FROM scratch\nCOPY . /\nENV LD_LIBRARY_PATH=/lib\n' > "$root/Dockerfile"
 docker build --network none -q -t "$image" "$root"
-for mode in ok wrong-user missing-registration missing-socket; do
-    docker run --rm --network none --security-opt no-new-privileges "$image" /activate "$mode"
+for mode in ok rtp wrong-user missing-registration missing-socket; do
+    docker run --rm --network none --security-opt no-new-privileges -e "VV_FIXTURE=$mode" "$image" /activate "$mode"
 done

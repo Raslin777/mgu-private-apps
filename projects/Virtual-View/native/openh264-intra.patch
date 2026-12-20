@@ -1,0 +1,28 @@
+--- a/codec/decoder/core/src/decoder_core.cpp
++++ b/codec/decoder/core/src/decoder_core.cpp
+@@ -1479,5 +1479,17 @@
+ #endif
+   {
++    // Virtual View can join a camera stream with no IDRs. Accept a new
++    // AVC sequence only if every parsed slice is independently decodable.
++    bool intraStart = pCtx->bNewSeqBegin && pCurAu->uiActualUnitsNum > 0;
++    for (uint32_t i = 0; intraStart && i < pCurAu->uiActualUnitsNum; ++i) {
++      PNalUnit part = pCurAu->pNalUnitsList[i];
++      const auto& sh = part->sNalData.sVclNal.sSliceHeaderExt.sSliceHeader;
++      intraStart = part->sNalHeaderExt.sNalUnitHeader.eNalUnitType == 1 &&
++                   sh.eSliceType == I_SLICE && sh.pSps && sh.pPps &&
++                   (i != 0 || sh.iFirstMbInSlice == 0);
++    }
++    if (intraStart)
++      return ERR_NONE;
+     uint32_t uiActualIdx = 0;
+     while (uiActualIdx < pCurAu->uiActualUnitsNum) {
+       PNalUnit nal = pCurAu->pNalUnitsList[uiActualIdx];
+@@ -2732,4 +2744,6 @@
+           }
+-          if (!kbIdrFlag  &&
++          // A first independent picture can start at any frame_num.
++          if (!kbIdrFlag &&
++              !(pCtx->bNewSeqBegin && pSh->eSliceType == I_SLICE) &&
+               pSh->iFrameNum != iPrevFrameNum &&
+               pSh->iFrameNum != ((iPrevFrameNum + 1) & ((1 << dq_cur->sLayerInfo.pSps->uiLog2MaxFrameNum) -

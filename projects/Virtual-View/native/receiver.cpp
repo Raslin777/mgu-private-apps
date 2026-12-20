@@ -46,7 +46,9 @@ struct Decoder {
     int used=0,w=0,h=0,seq=0;
     int64_t stamp=0;
     bool tagged=false, refused=false;
-    bool broken=false, fu=false, haveSeq=false;
+    bool broken=false, haveSeq=false, hasSlice=false, resetCodec=false;
+    U fu=0;
+    int fault=13;
     uint16_t nextSeq=0;
     uint32_t timestamp=0;
     bool start() {
@@ -55,8 +57,18 @@ struct Decoder {
         cfg.eEcActiveIdc=ERROR_CON_DISABLE;
         return WelsCreateDecoder(&codec)==0 && codec && codec->Initialize(&cfg)==0;
     }
-    ~Decoder() {
+    void stop() {
         if (codec) {codec->Uninitialize();WelsDestroyDecoder(codec);}
+        codec=nullptr;
+    }
+    ~Decoder() {stop();}
+    void discard() {
+        broken=true;resetCodec=true;stamp=0;w=h=0;fault=14;
+    }
+    void finish() {
+        if (broken || fu) discard();
+        else if (hasSlice) decode(unit,used);
+        used=0;fu=0;broken=false;hasSlice=false;
     }
     void decode(const U *data,int n) {
         if (n<=0 || n>limit) return;
@@ -68,8 +80,19 @@ struct Decoder {
             refused=true;
             return;
         }
+        if(resetCodec) {
+            stop();
+            if(!start()){fault=1;return;}
+            resetCodec=false;
+        }
         U *yuv[3]={}; SBufferInfo out{};
-        if (codec->DecodeFrameNoDelay(data,n,yuv,&out)!=dsErrorFree || out.iBufferStatus!=1) return;
+        const int rc=codec->DecodeFrameNoDelay(data,n,yuv,&out);
+        fault=6;
+        if(rc!=dsErrorFree) {
+            fault=(rc&dsRefLost)?15:(rc&dsNoParamSets)?16:4;
+            resetCodec=true;w=h=0;stamp=0;return;
+        }
+        if(out.iBufferStatus!=1) return;
         auto &fmt=out.UsrData.sSystemBuffer;
         int a=fmt.iWidth,b=fmt.iHeight;
         if (a<16 || b<16 || a>4096 || b>2160 || !yuv[0] || !yuv[1] || !yuv[2] ||
@@ -102,6 +125,9 @@ struct Decoder {
     }
     void nal(const U *p,int n) {
         static const U start[]={0,0,0,1};
+        int type=p[0]&31;
+        if((p[0]&128) || !type || type>23) {broken=true;return;}
+        if(type==1 || type==5) hasSlice=true;
         append(start,4); append(p,n);
     }
     void packet(const U *p,int n) {
@@ -120,14 +146,21 @@ struct Decoder {
         if(p[0]&32) {if(!p[n-1]) return; n-=p[n-1];}
         if(offset>=n) return;
         uint32_t ts; memcpy(&ts,p+4,4);
-        if (ts!=timestamp) {used=0;fu=false;broken=false;timestamp=ts;}
         auto sn=be(p+2);
-        if(haveSeq && nextSeq!=sn) broken=true;
-        haveSeq=true; nextSeq=uint16_t(sn+1);
+        if(haveSeq && ts==timestamp && uint16_t(sn+1)==nextSeq) return;
+        const bool gap=haveSeq && nextSeq!=sn;
+        if(gap) discard();
+        // A continuous timestamp transition closes an unmarked picture.
+        // On loss neither side of the boundary is known to be complete.
+        if(haveSeq && ts!=timestamp) finish();
+        if(gap) broken=true;
+        haveSeq=true; nextSeq=uint16_t(sn+1);timestamp=ts;
         bool mark=p[1]&128;
         p+=offset;n-=offset;
         int kind=p[0]&31;
-        if (fu && kind!=28) broken=true;
+        if ((p[0]&128) || (fu && kind!=28)) broken=true;
+        bool priorSlice=hasSlice;
+        hasSlice=false;
         if(kind>=1 && kind<=23) nal(p,n);
         else if(kind==24) {
             int at=1;
@@ -136,20 +169,24 @@ struct Decoder {
                 if(count<1 || count>n-at){broken=true;break;}
                 nal(p+at,count);at+=count;
             }
-            if(at!=n) broken=true;
+            if(at!=n || at==1) broken=true;
         } else if(kind==28 && n>=3) {
-            if(p[1]&128) {
-                if(fu) broken=true;
-                U first=(p[0]&224)|(p[1]&31); nal(&first,1);fu=true;
-            }
-            if(!fu) broken=true;
+            U first=(p[0]&224)|(p[1]&31);
+            bool begin=p[1]&128,end=p[1]&64;
+            if(begin) {
+                if(fu || end) broken=true;
+                fu=first;nal(&first,1);
+            } else if(!fu || fu!=first) broken=true;
             append(p+2,n-2);
-            if(p[1]&64) fu=false;
+            if(end) {
+                hasSlice=(first&31)==1 || (first&31)==5;
+                fu=0;
+            } else hasSlice=false;
         } else broken=true;
-        if(mark) {
-            if(!fu && !broken && used) decode(unit,used);
-            broken=fu=false;used=0;
-        }
+        bool completedSlice=hasSlice;
+        hasSlice|=priorSlice;
+        if(broken) discard();
+        if(mark && completedSlice && !fu) finish();
     }
 };
 
@@ -221,7 +258,7 @@ static void serve(int fd,int identity) {
     IdleWatch idle(ms());
     for(;;) {
         if(idle.expired(ms())) {
-            if (want) fail(fd,received?6:5);
+            if (want) fail(fd,received?d.fault:5);
             return;
         }
         pollfd fds[]={{fd,POLLIN,0},{b.q[0],POLLIN,0}};
@@ -239,7 +276,7 @@ static void serve(int fd,int identity) {
             received=true;d.packet(packet,len);
             if (d.refused) {fail(fd,8);return;}
         }
-        if(want && !d.broken && d.seq!=last && ms()-d.stamp<220) {
+        if(want && d.w && !d.broken && d.seq!=last && ms()-d.stamp<220) {
             if(!d.picture(fd)) return;
             want=false; last=d.seq; idle.delivered(ms());
         }

@@ -10,10 +10,10 @@ const timer=setTimeout(()=>{throw Error('No receiver result');},8500);
 const client=feed.open(pic=>{
     client.close();
     clearTimeout(timer);
-    assert.equal(mode,'ok');
+    assert(mode==='ok' || mode==='rtp');
     assert.deepStrictEqual(stages,['Receiver startup','Starting decoder','Joining camera stream',
         'Waiting for camera packets','Decoding first picture','Receiving video']);
-    assert.equal(pic.w,682);assert.equal(pic.h,512);
+    assert.equal(pic.w,mode==='rtp'?960:682);assert.equal(pic.h,mode==='rtp'?360:512);
     assert.equal(pic.data.length,pic.w*pic.h*4);
     assert.equal(pic.data[3],255);
     success=true;
