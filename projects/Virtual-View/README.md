@@ -1,14 +1,14 @@
-# Virtual View 0.5.2 for iDrive 7
+# Virtual View 0.5.3 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.2/Virtual-View-0.5.2.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.3/Virtual-View-0.5.3.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.2**. The older receiver is incompatible.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.3**. Update both components to remove both time limits.
 2. Select **Drive** before starting a session. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
-3. Pick another angle to switch. Select the highlighted view again or choose **Close view** to exit. Sessions end after one minute. The app also closes the feed on a change of selector position, loss of focus, stale vehicle data or interruption. Automatic forward shifts within Drive keep the view open.
+3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
 **Vehicle verification pending.** Requires compatible iDrive 7 Surround View hardware. The camera service can decline a request. Live stitched 3D playback in motion has not been verified on this car. The [speed checks](RENDERER.md#speed-checks-in-the-firmware) differ across camera functions. Images can lag. Check surroundings directly.
 
