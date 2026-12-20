@@ -26,6 +26,21 @@ for name in ('intra', 'dependent'):
         nals = samples['intra'][:2] + nals
     Path(name + '.h264').write_bytes(b''.join(b'\0\0\0\1' + n for n in nals))
 
+# Consecutive I pictures through frame_num rollover. Each has SPS and PPS.
+frames = []
+for unit in re.split(rb'\x00\x00\x00?\x01', Path('seq.h264').read_bytes())[1:]:
+    kind = unit[0] & 31
+    if kind == 9:
+        headers = []
+    elif kind in (7, 8):
+        headers.append(unit)
+    elif kind == 1 and unit[1] == 0x88:
+        assert [h[0] & 31 for h in headers] == [7, 8]
+        frames.append(b''.join(b'\0\0\0\1' + n for n in headers + [unit]))
+assert len(frames) >= 30
+for i, frame in enumerate(frames[:30]):
+    Path(f'picture-{i}.h264').write_bytes(frame)
+
 # Send real fragmented NALs through the mock AVB callback, including a
 # duplicate and a timestamp change in place of the last marker.
 with Path('rtp.bin').open('wb') as out:

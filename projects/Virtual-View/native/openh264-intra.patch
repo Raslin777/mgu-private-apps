@@ -36,3 +36,18 @@
 +              !(pCtx->bNewSeqBegin && pSh->eSliceType == I_SLICE) &&
                pSh->iFrameNum != iPrevFrameNum &&
                pSh->iFrameNum != ((iPrevFrameNum + 1) & ((1 << dq_cur->sLayerInfo.pSps->uiLog2MaxFrameNum) -
+--- a/codec/decoder/plus/src/welsDecoderExt.cpp
++++ b/codec/decoder/plus/src/welsDecoderExt.cpp
+@@ -964,7 +964,10 @@
+   if (bEndOfStreamFlag && iNumOfPicts > 0) {
++    // Single-threaded decoding owns buffers on its context. Pass it through
++    // so releasing a flushed picture also releases its pool reference.
++    PWelsDecoderContext owner = m_iThreadCount == 0 ? m_pDecThrCtx[0].pCtx : NULL;
+     if (!bHasBSlice) {
+-      ReleaseBufferedReadyPictureNoReorder (NULL, ppDst, pDstInfo);
++      ReleaseBufferedReadyPictureNoReorder (owner, ppDst, pDstInfo);
+     }
+     else {
+-      ReleaseBufferedReadyPictureReorder (NULL, ppDst, pDstInfo, true);
++      ReleaseBufferedReadyPictureReorder (owner, ppDst, pDstInfo, true);
+     }

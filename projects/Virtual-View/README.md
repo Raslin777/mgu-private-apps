@@ -1,12 +1,12 @@
-# Virtual View 0.5.7 for iDrive 7
+# Virtual View 0.5.8 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.7/Virtual-View-0.5.7.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.8/Virtual-View-0.5.8.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.7**. The receiver update corrects the Linux loader path. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.8**. This update adds support for independent H.264 pictures without IDR keyframes. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
 2. When the app says **Choose a 3D angle**, the camera is idle or the recorder is on standby. You can check the display while stationary in Park. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
 3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
@@ -14,7 +14,7 @@ Choose one of eight 3D perspectives inside Virtual View. The app requests a view
 
 ## Tracking the receiver
 
-For View 02, **ICAM2 1 / 2 / 1 Ready** confirms the camera reported the requested 3D angle. The app still needs its local receiver to deliver video. Version 0.5.7 shows the receiver stage and preserves the socket error code on failure. A missing socket (ENOENT) can mean a pending restart or missing receiver. Check the Store's installed receiver version and restart indicator. A refusal (ECONNREFUSED) means there was no listener. A registration error comes from the receiver's check of the calling app. A packet or decoding error means the receiver started and got past that check.
+For View 02, **ICAM2 1 / 2 / 1 Ready** confirms the camera reported the requested 3D angle. The app still needs its local receiver to deliver video. Version 0.5.7 introduced these diagnostics. The app shows the receiver stage and preserves the socket error code on failure. A missing socket (ENOENT) can mean a pending restart or missing receiver. Check the Store's installed receiver version and restart indicator. A refusal (ECONNREFUSED) means there was no listener. A registration error comes from the receiver's check of the calling app. A packet or decoding error means the receiver started and got past that check.
 
 The original 0.5.6 receiver specified `/lib64/ld-linux-x86-64.so.2`. The reviewed iDrive 7 firmware and the [Store target check](https://github.com/robertnisipeanu/mgu-store/blob/ecccf90f64ab3db57012f15344784c36e5c25d64/native/mgu-render/tools/check_target.sh) use `/lib/ld-linux-x86-64.so.2`. The build now checks this before packaging. The Linux integration test launches the packaged binary with a listening Unix socket, a synthetic registration and a test media library. The packaged app's socket client reads a decoded H.264 frame. The test runs in a disposable container with networking disabled. It does not run the vehicle's systemd, AVB service or firmware.
 
@@ -25,6 +25,19 @@ The app handles the controls, angle selection, decoding and display. BMW still s
 The receiver runs locally on demand and sends pixels over a Unix socket to the installed app. There is no photo mode, recording or upload. If video fails, Virtual View closes the request and reports the problem. It has no fallback into the parking menu.
 
 See [camera access and the historical parking button trace](BUTTON-TRACE.md) for the firmware evidence and limits.
+
+### Comparing the blind-spot receiver
+
+Both apps subscribe to `media_transport.avb_streaming.1` through the [BMW AVB bridge](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/avb_source.cpp). The [blind-spot project](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#what-a-g05-sends) reports a G05 side camera sending 1280 × 480 at 30 fps, with SPS and PPS headers and an independent I picture each time. There were no IDR pictures. That recording describes a side view. The G12 free-camera stream still needs verification.
+
+| Stage | Blind-spot app | Virtual View 0.5.8 |
+| --- | --- | --- |
+| Selection | Requests side views and checks side metadata | Requests only TOPREARVIEW / FREE_CAMERA. Confirms the requested angle twice and checks recognized 3D metadata. |
+| Receiver | Keeps the stream open and can retry in the background | Starts on demand after confirmation and closes with the view. |
+| RTP | [Handles missing markers, duplicates and split pictures](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/rtp_h264.cpp) | Supports single NAL, STAP-A, FU-A and complete Annex B pictures. Uses timestamp boundaries when markers are absent, ignores consecutive duplicates and clears decoder references after loss. |
+| Decode and display | Intel Media SDK hardware decoding for the cluster | OpenH264 software decoding for the center screen. The app requests a picture every 125 ms after delivery. |
+
+With error concealment disabled, the [pinned OpenH264 decoder](https://github.com/cisco/openh264/blob/1bca62311e447fd9c39fc93de2c4b96cd5ce971c/codec/decoder/core/src/decoder_core.cpp#L1474-L1509) rejects the synthetic non-IDR start. The [build patch](native/openh264-intra.patch) admits a new sequence containing only parsed I slices with valid parameter sets. The receiver drains a buffered picture right away. The build checks the original failure and compares every decoded YUV byte to FFmpeg. The packaged socket test also runs a synthetic fragmented RTP stream through the mock AVB callback. These checks do not measure the vehicle's actual stream or decoding performance.
 
 ## Build and checks
 

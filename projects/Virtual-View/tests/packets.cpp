@@ -83,10 +83,23 @@ static void independent() {
     assert(!d.w && d.resetCodec);
     d.packet(tagged.data(),int(tagged.size()));
     assert(d.seq==2 && d.w==960 && !d.resetCodec);
+    // Each picture repeats the parameter sets. Exercise repeated queue
+    // drains without starting a new decoder or waiting on the wall clock.
+    d.discard();d.finish();
+    for(int i=0;i<30;i++) {
+        char name[32];snprintf(name,sizeof(name),"picture-%d.h264",i);
+        auto picture=sample(name);
+        auto frame=metadata(1,2);
+        frame.insert(frame.end(),picture.begin(),picture.end());
+        d.stamp=0;
+        d.packet(frame.data(),int(frame.size()));
+        assert(d.seq==3+i && !d.resetCodec && !d.refused);
+    }
+    puts("PASS 30 consecutive tagged I pictures, including frame number rollover");
     auto side=metadata(51,50);
     side.insert(side.end(),intra.begin(),intra.end());
     d.packet(side.data(),int(side.size()));
-    assert(d.refused && d.seq==2);
+    assert(d.refused && d.seq==32);
     puts("PASS reject dependent startup, recover on tagged non-IDR I frame, reject side view");
 }
 int main() {

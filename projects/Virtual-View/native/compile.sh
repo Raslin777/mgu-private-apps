@@ -24,6 +24,11 @@ ffmpeg -loglevel error -y -f lavfi -i 'testsrc2=size=960x720:rate=25' -frames:v 
 ffmpeg -loglevel error -y -f lavfi -i 'testsrc2=size=1280x480:rate=30' -frames:v 7 -c:v libx264 -preset fast \
     -x264-params 'keyint=3:min-keyint=3:scenecut=0:open-gop=1:bframes=1:b-adapt=0:threads=1:repeat-headers=1:aud=1' \
     -pix_fmt yuv420p -f h264 ../.cache/open.h264
+# Only the I pictures are references here. Dropping the intervening disposable
+# B pictures leaves consecutive non-IDR reference frame numbers.
+ffmpeg -loglevel error -y -f lavfi -i 'testsrc2=size=1280x480:rate=30' -frames:v 67 -c:v libx264 -preset fast \
+    -x264-params 'keyint=2:min-keyint=2:scenecut=0:open-gop=1:bframes=1:b-pyramid=none:b-adapt=0:threads=1:repeat-headers=1:aud=1' \
+    -pix_fmt yuv420p -f h264 ../.cache/seq.h264
 (cd ../.cache && python3 ../tests/fixtures.py && ffmpeg -loglevel error -y -i intra.h264 -frames:v 1 -pix_fmt yuv420p -f rawvideo reference.yuv)
 codec_check
 patch -d "$CODEC" -p1 --fuzz=0 < openh264-intra.patch
