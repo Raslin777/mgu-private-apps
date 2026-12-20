@@ -188,6 +188,14 @@ struct Bridge {
         for(int f:q) if(f>=0) close(f);
     }
 };
+// Bound inactivity between requests and replies, regardless of session age.
+struct IdleWatch {
+    int64_t deadline;
+    explicit IdleWatch(int64_t now):deadline(now+6500) {}
+    void requested(int64_t now) { deadline=now+2400; }
+    void delivered(int64_t now) { deadline=now+1800; }
+    bool expired(int64_t now) const { return now>deadline; }
+};
 static U packet[limit];
 // V opens a camera-only session, N asks for the next fresh picture.
 static void serve(int fd) {
@@ -202,9 +210,9 @@ static void serve(int fd) {
     int err=b.join();if(err){fail(fd,err);return;}
     int last=0;
     bool want=true,received=false;
-    int64_t began=ms(),deadline=began+6500;
+    IdleWatch idle(ms());
     for(;;) {
-        if(ms()>deadline || ms()-began>65000) {
+        if(idle.expired(ms())) {
             if (want) fail(fd,received?6:5);
             return;
         }
@@ -215,7 +223,7 @@ static void serve(int fd) {
         if(fds[0].revents&POLLIN) {
             char op;
             if(recv(fd,&op,1,0)!=1 || op!='N' || want) return;
-            want=true;deadline=ms()+2400;
+            want=true;idle.requested(ms());
         }
         if(fds[1].revents&POLLIN) {
             int len=int(recv(b.q[0],packet,limit,0));if(len<=0) return;
@@ -224,7 +232,7 @@ static void serve(int fd) {
         }
         if(want && !d.broken && d.seq!=last && ms()-d.stamp<220) {
             if(!d.picture(fd)) return;
-            want=false; last=d.seq; deadline=ms()+1800;
+            want=false; last=d.seq; idle.delivered(ms());
         }
     }
 }

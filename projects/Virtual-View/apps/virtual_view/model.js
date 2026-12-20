@@ -72,8 +72,7 @@ class Controller {
         const j = this.job;
         if (!j) return false;
         const reason = !this.io.focused() ? 'View closed' : this.block() ||
-            (this.io.now() >= j.expires ? 'View closed' :
-                this.io.now() >= j.deadline ? (this.pic ? 'Camera stream interrupted' : 'Camera did not respond') : '');
+            (this.io.now() >= j.deadline ? (this.pic ? 'Camera stream interrupted' : 'Camera did not respond') : '');
         if (reason) this.finish(reason);
         return !reason;
     }
@@ -89,7 +88,7 @@ class Controller {
             j.previous = j.target;
             this.clear();
         } else {
-            j = this.job = {gear:this.position(),expires:this.io.now()+60000};
+            j = this.job = {gear:this.position()};
         }
         j.target = target;
         this.selection = target+1;

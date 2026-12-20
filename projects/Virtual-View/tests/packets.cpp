@@ -47,7 +47,21 @@ static void modes(const Bytes &input) {
     assert(d.refused);
     printf("PASS 3D mode, missing tag, recorder, side, automatic, mixed and malformed SEI checks\n");
 }
+static void longSession() {
+    IdleWatch idle(0);
+    assert(idle.expired(6501));
+    // Exercise a full hour of simulated requests and frames.
+    for (int64_t t=0;t<3600000;t+=200) {
+        assert(!idle.expired(t));
+        idle.requested(t);
+        assert(!idle.expired(t+150) && idle.expired(t+2401));
+        idle.delivered(t+150);
+        assert(!idle.expired(t+200) && idle.expired(t+1951));
+    }
+    printf("PASS one simulated hour of receiver activity, client and frame stalls expire\n");
+}
 int main() {
+    longSession();
     FILE *f=fopen("sample.h264","rb");assert(f);
     int n=int(fread(packet,1,limit,f));fclose(f);
     static Decoder raw,rtp,gap;

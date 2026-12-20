@@ -6,7 +6,7 @@ const src = path.resolve(__dirname,'../apps/virtual_view');
 const dir = process.argv[2] ? path.resolve(process.argv[2]) : src;
 const {Controller} = require(path.join(dir,'model'));
 const {sources,attach} = require(path.join(dir,'vehicle'));
-const {hit} = require(path.join(dir,'view'));
+const {hit,snapshot} = require(path.join(dir,'view'));
 const spec = require(path.join(src,'app.json'));
 const flush = () => new Promise(resolve=>setImmediate(resolve));
 const off = {application:'OFF',mode:0,perspective:0};
@@ -98,6 +98,33 @@ test('Drive has no speed cutoff, changes angles and honors camera withdrawal',as
         assert.deepStrictEqual(f.calls.map(x=>x[0]),['clientAttach','changeState','changeState','clientDetach']);
     }
 });
+test('one continuous hour, switch after 30 minutes, close once and clear the last image',async()=>{
+    const f=fixture(), {c,io,calls,set,advance}=f;
+    await start(f,1);
+    const session=c.job, feed=c.job.feed;
+    assert(!Object.prototype.hasOwnProperty.call(snapshot(c),'seconds'));
+    let target=1;
+    for(let t=0;t<3600000;t+=200) {
+        advance(200);
+        set('speed',t%20000 ? 3200 : 0);
+        set('stage','D');set('status',2);
+        if(t===1800000) {
+            target=7;
+            c.press('VIEW8');await flush();
+            assert(!c.pic);
+        }
+        set('state',free(target));
+        io.frame(image());c.tick();
+        assert.strictEqual(c.job,session);
+        assert.strictEqual(c.job.feed,feed);
+        if(t<1800000 || t>=1800600) assert(c.pic);
+    }
+    const last=c.pic;
+    assert.equal(c.selection,8);
+    c.press('CANCEL');await flush();c.stop();
+    assert(io.closed && !c.job && !c.pic && last.data.every(x=>!x));
+    assert.deepStrictEqual(calls.map(x=>x[0]),['clientAttach','changeState','changeState','clientDetach']);
+});
 test('non-Drive movement, invalid readings, and stale speed cannot show a frame',async()=>{
     for(const gear of ['P','N','R']) {
         const f=fixture(gear);f.set('speed',1);f.c.press('VIEW2');assert(!f.calls.length);
@@ -167,7 +194,7 @@ test('bounded frame reader and both app kit rendering paths',()=>{
     if(dir===src) return;
     const record=require(path.join(dir,'kit/record')), {Canvas}=require(path.join(dir,'kit/canvas'));
     const {draw}=require(path.join(dir,'view')), r=new record.Recorder(1600,520);
-    const m={busy:true,selection:2,seconds:59};
+    const m={busy:true,selection:2};
     const cv=new Canvas(1600,520), direct=new Canvas(1600,520);
     draw(r,m,image(),record);record.play(r.words(),cv);draw(direct,m,image(),record);
     assert(r.images.has(41));

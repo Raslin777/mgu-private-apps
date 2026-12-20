@@ -4,8 +4,7 @@ const box = i => [490 + (i % 4)*262, 96 + Math.floor(i/4)*148, 244, 130];
 
 const tile = i => [1000+(i%4)*142,133+Math.floor(i/4)*100,127,84];
 function snapshot(c) {
-    return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message,
-        seconds:c.job && Math.max(0, Math.ceil((c.job.expires-c.io.now())/1000))};
+    return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message};
 }
 function hit(x,y,busy) {
     if (busy && x>=1000 && x<1553 && y>=352 && y<433) return 'CANCEL';
@@ -32,7 +31,6 @@ function draw(c,m,pic,record) {
             text(m.message,478,306,34,white,true,'center');
         }
         text('Virtual View',1000,63,38,white,true);
-        text(m.seconds+' s',1553,61,26,muted,true,'right');
         text(pic ? '3D view 0'+m.selection : m.message,1000,104,24,blue,true);
         for (let i=0;i<8;i++) {
             const [l,t,w,h]=tile(i), on=i+1===m.selection;
