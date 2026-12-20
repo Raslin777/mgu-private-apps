@@ -85,7 +85,7 @@ const Alpine = (function () {
     ['scope', 'ALPINE_QUAD_VS', 'GFORCE_FS', null, ['accent', 'accent2', 'g', 'alpha']],
   ];
   const bg = ['bg', 'accent', 'sun', 'light', 'state', 'bars', 'radius', 'weather', 'headlampIcon', 'fog'];
-  const dialScale = 0.8;
+
   // All scenery shares one odometer. Its period is an exact multiple of
   // every ridge strip, marker spacing and asphalt texture repeat.
   function advance(metres, mps, dtMs) {
@@ -107,22 +107,36 @@ const Alpine = (function () {
     ];
   }
 
-  // Filter in screen space so a jump to full lock or a change of signal
-  // source cannot snap the lane across the panel. Keep wheel travel in
-  // degrees, independent of the gentler visual response of the road.
+  // One signed control for the entire scene. A bounded screen-space rate
+  // keeps the far end of the lane steady even after a missed render tick.
+  // Invert the same projection to turn the wheels, so they cross center
+  // at the same time as the car, headlights and road.
   function steering(previous, angle, dtMs, parked, sensitivity) {
-    // Do not wind up a hidden bend while the parked camera is orbiting.
     const gain = sensitivity >= 50 && sensitivity <= 150 ? sensitivity / 100 : 1;
-    const target = parked ? 0 : Math.tanh((angle / 165) * gain);
-    if (dtMs == null) return { degrees: angle, bend: target };
+    const wheel = Number.isFinite(angle) && Math.abs(angle) <= 900 ? angle : 0;
+    // Fade out sub-degree noise without a step at the deadband boundary.
+    const effective = wheel * clamp((Math.abs(wheel) - 0.5) / 1.5) * gain;
+    const target = Math.atan(effective / 150) * (2 / Math.PI);
+    if (dtMs == null) return { degrees: effective, bend: parked ? 0 : target, turn: target, rate: 0 };
     const dt = Math.max(0, Math.min(100, dtMs));
-    const degrees = previous ? previous.degrees : 0;
+    const travelMs = Math.min(70, dt);
+    const last = previous ? previous.turn : 0;
+    const delta = target - last;
+    // Ramp up on a reversal. A single contradictory packet should only
+    // nudge the lane. The rate cap also responds to sensitivity.
+    const cap = 0.00165 * (0.6 + 0.4 * gain);
+    const prior = previous && previous.rate * delta > 0 ? Math.abs(previous.rate) : 0;
+    const limit = Math.min(cap, prior + cap * travelMs / 95);
+    const step = Math.min(Math.abs(delta) * (1 - Math.exp(-dt / 112)), limit * travelMs);
+    const turn = dt && Math.abs(delta) < 0.00004 ? target : last + Math.sign(delta) * step;
+    const degrees = turn === target ? effective : 150 * Math.tan(turn * Math.PI / 2);
+    // Park keeps wheel travel visible, but the lane starts straight when
+    // leaving the orbit view, even at full steering lock.
     const bend = previous ? previous.bend : 0;
-    const step = (target - bend) * (1 - Math.exp(-dt / 180));
-    const limit = 0.0022 * dt;
+    const travel = cap * travelMs;
     return {
-      degrees: degrees + (angle - degrees) * (1 - Math.exp(-dt / 145)),
-      bend: parked ? 0 : bend + Math.max(-limit, Math.min(limit, step)),
+      degrees, turn, rate: dt ? (turn - last) / dt : 0,
+      bend: parked ? 0 : bend + Math.max(-travel, Math.min(travel, turn - bend)),
     };
   }
 
@@ -309,7 +323,9 @@ const Alpine = (function () {
     };
   }
 
-  function frame(theme, car, km, page, clock, cam) {
+  function frame(theme, car, km, page, clock, cam, fit) {
+    const dialScale = 0.8 * (fit ? fit.scale : 1);
+    const dialOffset = fit ? -fit.dy / 256 : 0;
     const p = theme.palette,
       m = theme.materials,
       f = theme.features;
@@ -372,7 +388,7 @@ const Alpine = (function () {
     const sun = [0.35 + 0.63 * day, 0.58 + 0.35 * day, 1].map(
       (channel, i) => channel + ([1, 0.46, 0.18][i] - channel) * dusk
     );
-    const turn = car.steering || steering(null, car.steer == null ? -75 * gx : car.steer);
+    const turn = car.steering || steering(null, car.steer);
     const body = car.body || bodyState(null, 0, car.speed, car.gear, car.panels);
     const bend = body.parked ? 0 : turn.bend;
     const cabin = car.cabin || cabinState(null, 0, {}, body.parked, m.ambientSlots);
@@ -449,14 +465,14 @@ const Alpine = (function () {
       needle: m.needleColor,
       g: [gx, gy],
     };
-    const face = { sx: dialScale, sy: dialScale, sz: 1 };
+    const face = { sx: dialScale, sy: dialScale, sz: 1, ty: dialOffset };
     const transforms = {
       sedan: body.parked ? { tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0 } : roadPose(bend, cam),
       dial: face,
       marks: face,
       numbers: face,
       hand: Object.assign({ rz: 230 - 280 * frac }, face),
-      emblem: Object.assign({ ty: (123 * dialScale) / 256 }, face),
+      emblem: Object.assign({}, face, { ty: dialOffset + (123 * dialScale) / 256 }),
       scope: { tx: 630 / 256, ty: 71 / 256 },
     };
     transforms.glazing = transforms.sedan;

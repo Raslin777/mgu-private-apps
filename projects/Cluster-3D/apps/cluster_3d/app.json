@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.13.10",
+  "version": "0.13.12",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"
@@ -158,6 +158,17 @@
       ]
     },
     {
+      "key": "panelFit",
+      "label": "Cluster fit",
+      "type": "choice",
+      "default": "protected",
+      "options": [
+        ["protected", "Protected (default)"],
+        ["extra", "Extra clearance"],
+        ["original", "Original full size"]
+      ]
+    },
+    {
       "key": "showInModes",
       "label": "Show in drive modes",
       "type": "choice",
@@ -197,6 +208,17 @@
         ["130", "130%"],
         ["140", "140%"],
         ["150", "150% (most responsive)"]
+      ]
+    },
+    {
+      "key": "mTrackHandoff",
+      "label": "M-Track handoff",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        ["auto", "On repeated locks (default)"],
+        ["sportPlusComfort", "BMW in Sport and Comfort Plus"],
+        ["comfortPlus", "BMW in Comfort Plus"]
       ]
     },
     {

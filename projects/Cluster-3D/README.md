@@ -1,6 +1,26 @@
-# Cluster 3D (`cluster_3d` v0.13.10)
+# Cluster 3D (`cluster_3d` v0.13.12)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Alpine GT steering in 0.13.12
+
+Select Alpine GT and open **Cockpit → Steering** while parked. This row shows the BMW input source, measured wheel angle, interpreted direction and saved sensitivity. **Primary** is `ActualSteeringAngleDriver` and **NoCRC** is `actualSteeringAngleDriverNoCRC`. **No angle** means neither field has supplied a valid reading since startup or the last detected disconnect. A straight road in Park is intentional. You can check the angle with cluster output off.
+
+**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.12/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
+
+## Cluster fit and M-Track handoff in 0.13.11
+
+**Settings → Cluster fit** defaults to **Protected**. It reserves 164 pixels at the top center for the accessory and moves upper corner labels inward. Try **Extra clearance** (192 pixels) for a lower sightline. **Original full size** restores the old positions. These are estimates from a G12 photo. Check visibility from your normal seat position while parked. The fit applies on the head unit to built-in and downloaded themes without reinstalling them. The PC simulator has the same choices and an optional estimated obstruction overlay. Store thumbnails show the underlying designs.
+
+All instrument layouts use [panel_layout.js](apps/cluster_3d/panel_layout.js). The common viewport keeps the mesh passes, lighting and moving readouts aligned. Alpine GT leaves the car, mountains and road at full size and repositions the dial, text and headers together. The BMW footer and Check Control cutout keep their native coordinates. New layouts should use the same mapping and pass the clearance tests in both footer modes.
+
+**Settings → M-Track handoff** works alongside **Show in drive modes**. A handoff can only remove permission to display a theme. It never enables cluster output or changes BMW coding or module behavior.
+
+- **On repeated locks (default)** releases the scene after two losses to a locked panel within ten seconds in one mode. Initial flicker is possible. Cluster 3D waits for a different stable mode before returning. Without a known starting mode, turn output off and back on while parked in standard Comfort. The existing general flicker guard remains active.
+- **BMW in Sport and Comfort Plus** is the recommended choice when M-Track activates in both. It yields preemptively in the Sport family and Comfort Plus. Standard Comfort remains eligible.
+- **BMW in Comfort Plus** only excludes Comfort Plus in advance. Use this when Sport does not trigger the retrofit. Both preemptive settings wait for valid live drive-mode data. The repeated lock guard still applies.
+
+A Cockpit loss of `waiting / none / slot locked` indicates a display lock. Panel Contend controls retries against a stock holder. The optional takeover test only targets `parked / stock` and cannot resolve a locked slot. Leave the test off for this condition. If flicker persists, disable Cluster 3D while parked and verify the factory instruments before driving.
 
 ## Preview before installing
 
@@ -31,7 +51,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 **Drive modes and steering in 0.13.7.** While parked, open **Cluster 3D → Settings**. Both choices are saved on the head unit.
 
 - **Show in drive modes** defaults to **All modes**. Choose Sport, Comfort, Eco Pro, Adaptive or a combination. For example, **Sport + Comfort** also includes Sport Plus and the Individual variants of these modes. The filter applies to every theme. In excluded modes, or while the BMW drive mode is unavailable with a filter selected, the app releases its layers for the factory display. With **Show on the cluster** enabled, the theme returns automatically when a selected mode is detected.
-- **Alpine GT steering sensitivity** adjusts the visual response from **50% to 150%** in 10% steps. **100%** keeps the gentler response from 0.13.6. Try **80%** for less movement. This changes the bend, scenery, vehicle heading and headlight direction while preserving the front wheels' travel. It does not change vehicle steering.
+- **Alpine GT steering sensitivity** ranges from **50% to 150%** in 10% steps. Version 0.13.12 also applies it to the displayed wheels and turn rate.
 
 **Hyperion and Alpine GT in 0.13.6.** Hyperion draws the two meters on each side together, keeping boost, fuel, oil and coolant independent. The cockpit uses 14 of 16 parts and the road uses one part in a separate layer. The original four bar quads, labels and 16 illuminated segments per bar remain. Alpine GT now responds more gently to steering, including when you leave Park with the wheels turned.
 
@@ -58,7 +78,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 ![Alpine GT at sunset](previews/polish_curve.png)
 
-[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.10/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
+[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.12/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
 Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and opens first in the PC tester. The in-car default remains Hyperion. Use Cluster 3D 0.13.8 or later for Alpine GT 2.4.1.
 
@@ -76,9 +96,9 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and
 
 Alpine GT renders a long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
 
-The steering-wheel angle controls the road, car heading and beam direction. A steady 90-degree input requests about half the visual bend. The scene smooths changes over a 180 ms time constant and limits rapid reversals. The front wheels use the measured angle with separate smoothing, so a gentler road curve keeps the same wheel travel. While parked the wheels can turn and the road stays straight.
+Alpine GT uses the signed BMW wheel angle as its sole steering input. Valid primary notifications take precedence for 1.5 seconds. A new backup sample can take over after that interval. A quiet signal holds the last angle until a provider disconnect is detected, so lateral G can never reverse the road. A silent failure with the provider still connected is indistinguishable from a held wheel. Disconnects and missing data target a straight road.
 
-Steering bends the road, lane lines and guardrails together. The renderer projects both axle centers onto the lane curve to determine the heading. The body rolls slightly on its suspension. When neither optional BMW steering angle feed has updated for 1.5 seconds, lateral G drives the scene.
+The display filters small movements around center and ramps direction changes with a sensitivity-dependent rate limit. Both axles follow the same projected road curve. The front tires, car heading, scenery and beams use a single filtered steering response. In Park the wheels can turn while the road stays straight, and the curve eases in after leaving Park.
 
 **Wheels and suspension.** Each wheel rolls according to its own path through a bend. The front wheels use Ackermann steering. A 351 mm rolling radius and 14:1 steering ratio are visual assumptions. The body squats under acceleration, dives under braking and settles on damped springs. Longitudinal G drives the animation with speed changes as a fallback. The tires stay grounded. A tricolor M plate sits below the centered roundel.
 

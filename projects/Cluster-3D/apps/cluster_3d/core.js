@@ -11,6 +11,7 @@
 const { ClusterRender } = require('./cluster_render_client');
 const { Cluster3DEngine, CAMERAS, BC_PAGES } = require('./engine_3d');
 const { startVehicle } = require('./vehicle');
+const { panelMode } = require('./signals');
 const { ThemeStore } = require('./themes');
 const { RepoManager } = require('./repos');
 const checkControl = require('./check_control');
@@ -111,7 +112,16 @@ function makeCore(ctx, deps) {
     const entry = vehicle.store.get('vehicle.drive_mode');
     return entry && entry.valid && !entry.demo ? entry.value : null;
   };
-  const modeAllowed = () => !modes || modes.indexOf(MODE_FAMILY[currentMode()]) !== -1;
+  function handoffReason() {
+    const policy = settings.get('mTrackHandoff');
+    if (!policy || policy === 'auto') return '';
+    const mode = panelMode(vehicle.store);
+    if (!mode || !currentMode()) return 'Waiting for drive mode';
+    if (mode === 'COMFORT_PLUS') return 'BMW in Comfort Plus';
+    if (policy === 'sportPlusComfort' && mode === 'SPORT') return 'BMW in Sport';
+    return '';
+  }
+  const modeAllowed = () => (!modes || modes.indexOf(MODE_FAMILY[currentMode()]) !== -1) && !handoffReason();
   const alpineSensitivity = () => {
     const value = Number(settings.get('alpineSensitivity'));
     return value >= 50 && value <= 150 ? value : 100;
@@ -120,7 +130,9 @@ function makeCore(ctx, deps) {
     const labels = { sport: 'Sport', comfort: 'Comfort', eco: 'Eco Pro', adaptive: 'Adaptive' };
     return {
       allowed: modeAllowed(),
+      handoff: handoffReason(),
       mode: currentMode(),
+      modeLabel: panelMode(vehicle.store) === 'COMFORT_PLUS' ? 'COMFORT PLUS' : currentMode(),
       label: modes ? modes.map(key => labels[key]).join(' + ') : 'All modes',
       sensitivity: alpineSensitivity(),
       panelTest: engine.panelTest.status(),
@@ -175,6 +187,7 @@ function makeCore(ctx, deps) {
       return cu && cu.speed === 'kmh' ? 'kmh' : 'mph';
     },
     bottomStrip: () => settings.get('bottomStrip') || 'car',
+    panelFit: () => settings.get('panelFit') || 'protected',
     bcPageIndex: () => bcPage,
     utcOffsetMinutes: utcOffsetMinutes,
     ccWindow: ccWindow,
@@ -204,7 +217,7 @@ function makeCore(ctx, deps) {
   engine.panelTest = new PanelTest(engine, vehicle, settings);
   engine.setPerformanceMonitor(settings.get('performanceMonitor') === 'on');
   settings.onChange((key, value) => {
-    if (key === 'themeId' || key === 'showInModes' || (key === 'show' && value !== 'on'))
+    if (key === 'themeId' || key === 'showInModes' || key === 'mTrackHandoff' || key === 'panelFit' || (key === 'show' && value !== 'on'))
       engine.panelTest.cancel('Display changed');
     if (!restoring && (key === 'themeId' || (key === 'show' && value === 'on'))) engine.retryRender();
     if (key === 'onlineRepos') scheduleCheck(0, 0);
@@ -213,7 +226,7 @@ function makeCore(ctx, deps) {
     else if (key === 'panelContend') engine.setPanelContend(value !== 'off');
     else if (key === 'panelDiagnostics') engine.setPanelDiagnostics(value === 'on');
     else if (key === 'performanceMonitor') engine.setPerformanceMonitor(value === 'on');
-    else if (key !== 'alpineSensitivity') return;
+    else if (key !== 'alpineSensitivity' && key !== 'panelFit' && key !== 'mTrackHandoff') return;
     if (key === 'panelContend' && !engine.panelContend) engine.panelTest.cancel('Contend off');
     notify(key);
   });

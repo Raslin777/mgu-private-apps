@@ -7,6 +7,8 @@ const path = require('path');
 const FrameMonitor = require('./performance');
 const SHADERS = require('./shaders_3d');
 const Alpine = require('./alpine');
+const panelLayout = require('./panel_layout');
+const { panelMode } = require('./signals');
 const alpineNative = require('./alpine_native');
 const { buildAlpine } = require('./alpine_mesh');
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require('./mesh_builder');
@@ -21,6 +23,9 @@ const BAND = { h: 16, notchFrom: 1196, notchTo: 1424, notchH: 12 };
 const RATE_MS = 1000 / 60;
 const TAU_MS = 32;
 const SETTLE_MS = 1200;
+// A locked slot can alternate more slowly than the general flap guard.
+// Never challenge the lock. Two observed losses in one mode yield the scene.
+const LOCK_WINDOW_MS = 10000;
 const FLAP_COUNT = 5;
 const FLAP_WINDOW_MS = 5000;
 const FLAP_HOLD_MS = 300000;
@@ -199,6 +204,7 @@ class Cluster3DEngine {
     this.alpineSensitivity = opts.alpineSensitivity || (() => 100);
     this.cameraKey = opts.cameraKey || (() => 'theme');
     this.units = opts.units || (() => 'mph');
+    this.panelFit = opts.panelFit || (() => 'protected');
     this.bottomStrip = opts.bottomStrip || (() => 'car');
     this.bcPageIndex = opts.bcPageIndex || (() => 0);
     this.utcOffsetMinutes = opts.utcOffsetMinutes || (() => 0);
@@ -246,6 +252,8 @@ class Cluster3DEngine {
     this.wantSince = null;
     this.offAt = [];
     this.heldUntil = 0;
+    this.lockHold = null;
+    this.lastLock = null;
     this.budget = { capKb: 5500, maxKb: 5500, reason: '' };
 
     // Built geometry cache (keyed by style + hub + symmetricBars + font + speedMax)
@@ -326,6 +334,18 @@ class Cluster3DEngine {
           const d = this.panelDiagnostics;
           d.losses++;
           d.last = { state, holder: this.panelHolder, reason: reason || '', mode: this._rawDriveMode() };
+        }
+        if (this.panelLocked && state === 'waiting') {
+          const mode = panelMode(this.signals);
+          const prior = this.lastLock;
+          this.lastLock = { mode, at: t };
+          if (prior && prior.mode === mode && t >= prior.at && t - prior.at <= LOCK_WINDOW_MS) {
+            this.lockHold = { mode, next: null };
+            this.wantSince = null;
+            this.log.warn('Cluster 3D: repeated panel locks, yielding to BMW');
+            this._dropAll();
+            return;
+          }
         }
         this.offAt.push(t);
         this.offAt = this.offAt.filter((x) => t - x <= FLAP_WINDOW_MS);
@@ -416,7 +436,31 @@ class Cluster3DEngine {
     return entry && entry.valid ? String(entry.value) : '--';
   }
 
+  _waitingForMode(t) {
+    const hold = this.lockHold;
+    if (!hold) return false;
+    const mode = panelMode(this.signals);
+    // A provider dropout, stale unlock or short intermediate mode cannot
+    // restart a lock cycle. With no known original mode, require a manual reset.
+    if (!mode || !hold.mode || mode === hold.mode) {
+      hold.next = null;
+      return true;
+    }
+    if (hold.next !== mode || t < hold.since) {
+      hold.next = mode;
+      hold.since = t;
+    }
+    if (t - hold.since < this.settleMs) return true;
+    // The new mode already passed the normal display settling interval.
+    const since = hold.since;
+    this.releaseHold();
+    this.wantSince = since;
+    return false;
+  }
+
   releaseHold() {
+    this.lastLock = null;
+    this.lockHold = null;
     this.heldUntil = 0;
     this.offAt = [];
   }
@@ -533,9 +577,11 @@ class Cluster3DEngine {
       },
       failed: this.failed,
       renderError: this.renderError,
-      held: this.heldUntil > this.now(),
+      held: !!this.lockHold || this.heldUntil > this.now(),
+      lockHold: this.lockHold && (this.lockHold.mode || 'unknown mode'),
       themeId: th.id,
       themeName: th.name,
+      alpineSensitivity: th.features.style === 'alpine-gt' ? this.alpineSensitivity() : null,
       palette: th.name,
       camera: cam.name,
       bcPage: th.features.style === 'alpine-gt' ? Alpine.headings[this.bcPageIndex() % 4]
@@ -578,8 +624,8 @@ class Cluster3DEngine {
       projection: 'perspective', fov: cam.fov, near: 0.1, far: 50.0,
       cx: cam.cx, cy: cam.cy, cz: cam.cz, crx: cam.crx, cry: cam.cry, crz: cam.crz,
     };
-    this.refs.mesh = cr.mesh(opts);
-    this.refs.extraMesh = cr.mesh(Object.assign({}, opts, {z: hyperion ? 9 : 11}));
+    this.refs.mesh = cr.mesh(this.layout.place(opts));
+    this.refs.extraMesh = cr.mesh(this.layout.place(Object.assign({}, opts, {z: hyperion ? 9 : 11})));
     return (id, geo, material) => {
       const ref = this._partLayer(id);
       cr.part(ref, id, material);
@@ -598,12 +644,29 @@ class Cluster3DEngine {
     if (this.refs.extraMesh) this.cr.set(this.refs.extraMesh, camera);
   }
 
+  // All instrument effects share the mesh viewport, including layers
+  // positioned again on a later frame. The opaque backdrop covers BMW's
+  // panel to its normal edge, including the margins around the scene.
+  _effect(opts) {
+    if (opts.fs === SHADERS.BAND_FS) return this.cr.effect(opts);
+    if (!opts.exclusive) return this.cr.effect(this.layout.place(opts));
+    const ref = this.cr.effect(opts);
+    this.cr.uniform(ref, 'u_panelFit', this.layout.background);
+    return ref;
+  }
+
+  _moveText(key, coords) {
+    this.cr.set(this.refs.texts[key].ref, this.layout.place(coords));
+  }
+
   _buildAll() {
     const cr = this.cr;
     if (!cr) return;
     this._dropAll();
 
     const H = this._layerHeight();
+    this.mountedFit = this.panelFit();
+    this.layout = panelLayout(this.mountedFit, H);
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const theme = this._activeTheme();
     this.mountedTheme = theme;
@@ -621,7 +684,7 @@ class Cluster3DEngine {
     if (feat.style === 'alpine-gt') {
       alpineNative.build(this, bundle, H);
       if (this.bottomStrip() === 'car') {
-        const band = cr.effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
+        const band = this._effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
         cr.uniform(band, 'u_size', [PANEL_W, BAND.h]);
         cr.uniform(band, 'u_notch', [BAND.notchFrom, BAND.notchTo, BAND.notchH, 0]);
         this.refs.band = band;
@@ -674,7 +737,7 @@ class Cluster3DEngine {
 
     // 2. Fullscreen pure OLED-black backdrop effect layer (Layer 1, z=0)
     const vm0 = VISION_MODES[1]; // default Comfort until first signal tick
-    const bg = cr.effect({
+    const bg = this._effect({
       target: this.target,
       klass: 'content',
       z: 0,
@@ -703,7 +766,7 @@ class Cluster3DEngine {
 
     // 2b. BMW Vision Multi-Layer Optical Wing Halo (z=5) & Curved Sapphire Glass Specular Overlay (z=18)
     if (isVision) {
-      const halo = cr.effect({ target: this.target, klass: 'content', z: 5, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_HALO_FS });
+      const halo = this._effect({ target: this.target, klass: 'content', z: 5, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_HALO_FS });
       cr.uniform(halo, 'u_mode_col', vm0.modeCol);
       cr.uniform(halo, 'u_mode_col2', vm0.modeCol2);
       cr.uniform(halo, 'u_speed_norm', [0]);
@@ -712,7 +775,7 @@ class Cluster3DEngine {
       cr.uniform(halo, 'u_shift_col', [1, 0.78, 0.02, 1]);
       this.refs.halo = halo;
 
-      const glass = cr.effect({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_GLASS_FS });
+      const glass = this._effect({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_GLASS_FS });
       cr.uniform(glass, 'u_mode_col', vm0.modeCol);
       this.refs.glass = glass;
     }
@@ -1012,7 +1075,7 @@ class Cluster3DEngine {
       this.fontMetrics.rows,
     ];
     const makeText = (key, x, y, w, h, color, color2, glow, scale2) => {
-      const ref = cr.effect({
+      const ref = this._effect({
         target: this.target,
         klass: 'content',
         z: 20,
@@ -1064,7 +1127,7 @@ class Cluster3DEngine {
 
     // 5. Optional bottom-strip safety black band (exact same STRIP_Y = 646 notch as My Cluster)
     if (this.bottomStrip() === 'car') {
-      const band = cr.effect({
+      const band = this._effect({
         target: this.target,
         klass: 'content',
         z: 30,
@@ -1115,7 +1178,7 @@ class Cluster3DEngine {
     }
 
     // 2. Multi-Layer Optical Stack: Cockpit Tunnel Backdrop (z=0), Volumetric Bloom (z=5), Glass Reflection (z=18)
-    const bg = cr.effect({ target: this.target, klass: 'content', z: 0, x: 0, y: 0, w: PANEL_W, h: H, exclusive: true, contend: this.panelContend, fs: SHADERS.HYPERION_BG_FS });
+    const bg = this._effect({ target: this.target, klass: 'content', z: 0, x: 0, y: 0, w: PANEL_W, h: H, exclusive: true, contend: this.panelContend, fs: SHADERS.HYPERION_BG_FS });
     cr.uniform(bg, 'u_size', [PANEL_W, H]);
     cr.uniform(bg, 'u_mode_col', vm0.modeCol);
     cr.uniform(bg, 'u_mode_col2', vm0.modeCol2);
@@ -1126,7 +1189,7 @@ class Cluster3DEngine {
     cr.uniform(bg, 'u_shift_col', [1, 0.78, 0.02, 1]);
     this.refs.backdrop = bg;
 
-    const halo = cr.effect({ target: this.target, klass: 'content', z: 5, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.HYPERION_HALO_FS });
+    const halo = this._effect({ target: this.target, klass: 'content', z: 5, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.HYPERION_HALO_FS });
     cr.uniform(halo, 'u_mode_col', vm0.modeCol);
     cr.uniform(halo, 'u_mode_col2', vm0.modeCol2);
     cr.uniform(halo, 'u_rpm_norm', [0]);
@@ -1134,7 +1197,7 @@ class Cluster3DEngine {
     cr.uniform(halo, 'u_shift_col', [1, 0.78, 0.02, 1]);
     this.refs.halo = halo;
 
-    const glass = cr.effect({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_GLASS_FS });
+    const glass = this._effect({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_GLASS_FS });
     cr.uniform(glass, 'u_mode_col', vm0.modeCol);
     this.refs.glass = glass;
 
@@ -1249,7 +1312,7 @@ class Cluster3DEngine {
     // 4. 12 Crisp 2D SDF Typography Layers (Center Hero Monolith + Left/Right Wing HUDs + Bottom Bar)
     const cells = [this.fontMetrics.cols, this.fontMetrics.cellW / this.fontMetrics.cellH, this.fontMetrics.rows];
     const makeText = (key, x, y, w, h, color, color2, glow, scale2) => {
-      const ref = cr.effect({ target: this.target, klass: 'content', z: 20, x: x, y: y, w: w, h: h, fs: SHADERS.TEXT_FS });
+      const ref = this._effect({ target: this.target, klass: 'content', z: 20, x: x, y: y, w: w, h: h, fs: SHADERS.TEXT_FS });
       cr.bind(ref, 'u_font', fontAsset);
       cr.uniform(ref, 'u_size', [w, h]);
       cr.uniform(ref, 'u_keep', [1]);
@@ -1280,7 +1343,7 @@ class Cluster3DEngine {
     makeText('bottomBar', 560, H >= 700 ? 664 : 584, 800, 28, pal.textSub, pal.textHi, [0, 0, 0, 0], 0.96);
 
     if (this.bottomStrip() === 'car') {
-      const band = cr.effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
+      const band = this._effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
       cr.uniform(band, 'u_size', [PANEL_W, BAND.h]);
       cr.uniform(band, 'u_notch', [BAND.notchFrom, BAND.notchTo, BAND.notchH, 0]);
       this.refs.band = band;
@@ -1607,7 +1670,7 @@ class Cluster3DEngine {
       const selected = this._activeTheme();
       if (selected.id + '@' + selected.version !== this.lastThemeSig) this.failed = false;
     }
-    const want = this.enabled() && this.live() && !this.failed && this.heldUntil <= t && holdState !== 'drop';
+    const want = !this._waitingForMode(t) && this.enabled() && this.live() && !this.failed && this.heldUntil <= t && holdState !== 'drop';
 
     if (!want) {
       this.wantSince = null;
@@ -1625,7 +1688,7 @@ class Cluster3DEngine {
     const theme = this._activeTheme();
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const wantGeoSig = this._geoSigFor(theme, speedMax);
-    if (this.lastBottomStrip !== this.bottomStrip() || this.mountedGeoSig !== wantGeoSig) {
+    if (this.mountedFit !== this.panelFit() || this.lastBottomStrip !== this.bottomStrip() || this.mountedGeoSig !== wantGeoSig) {
       if (this.shownMeshes.has(this.refs.mesh) &&
           (!this.refs.extraMesh || this.shownMeshes.has(this.refs.extraMesh))) {
         this.previousTheme = this.mountedTheme;
@@ -1738,10 +1801,10 @@ class Cluster3DEngine {
         const rxPx = Math.round(960 + (podX + dx) * pxScale);
         const cyOff = Math.round(-dy * pxScale);
         const rl = this._readoutLayout(feat);
-        this.cr.set(this.refs.texts.speedVal.ref,  { x: lxPx - Math.round(rl.speedVal.w / 2),  y: rl.speedVal.y + cyOff });
-        this.cr.set(this.refs.texts.speedUnit.ref, { x: lxPx - Math.round(rl.speedUnit.w / 2), y: rl.speedUnit.y + cyOff });
-        this.cr.set(this.refs.texts.rpmVal.ref,    { x: rxPx - Math.round(rl.rpmVal.w / 2),    y: rl.rpmVal.y + cyOff });
-        this.cr.set(this.refs.texts.rpmUnit.ref,   { x: rxPx - Math.round(rl.rpmUnit.w / 2),   y: rl.rpmUnit.y + cyOff });
+        this._moveText('speedVal', { x: lxPx - Math.round(rl.speedVal.w / 2),  y: rl.speedVal.y + cyOff });
+        this._moveText('speedUnit', { x: lxPx - Math.round(rl.speedUnit.w / 2), y: rl.speedUnit.y + cyOff });
+        this._moveText('rpmVal', { x: rxPx - Math.round(rl.rpmVal.w / 2),    y: rl.rpmVal.y + cyOff });
+        this._moveText('rpmUnit', { x: rxPx - Math.round(rl.rpmUnit.w / 2),   y: rl.rpmUnit.y + cyOff });
       }
       if (cam.dynamic && !feat.podDynamicG && !isVision) {
         const targetCry = clamp(-gx * 1.4, -1.6, 1.6);
@@ -1860,7 +1923,7 @@ class Cluster3DEngine {
       });
       this._setUniform(m, 'u_accent', vm.modeCol, PART.GFORCE);
       this._setUniform(m, 'u_accent2', vm.modeCol2, PART.GFORCE);
-      this.cr.set(this.refs.texts.gear.ref, { x: vModeIdx === 2 ? 798 : 820 });
+      this._moveText('gear', { x: vModeIdx === 2 ? 798 : 820 });
     }
 
     const bcIdx = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;

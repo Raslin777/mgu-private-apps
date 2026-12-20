@@ -25,6 +25,7 @@ const PREC =
 const BACKDROP_FS =
   PREC +
   'varying vec2 v_uv;\n' +
+  'uniform vec2 u_panelFit;\n' +
   'uniform vec2 u_size;\n' +
   'uniform vec4 u_accent;\n' +
   'uniform vec4 u_accent2;\n' +
@@ -34,7 +35,8 @@ const BACKDROP_FS =
   'uniform vec4 u_shift_col;\n' +
   'void main() {\n' +
   '  vec3 col = u_bg_base.rgb;\n' +
-  '  vec2 rp = vec2((v_uv.x - 0.715) * 2.97, v_uv.y - 0.50);\n' +
+  '  vec2 uv = v_uv + (v_uv - vec2(0.5,1.0)) * u_panelFit;\n' +
+  '  vec2 rp = vec2((uv.x - 0.715) * 2.97, uv.y - 0.50);\n' +
   '  float dr = length(rp);\n' +
   '  float ringAura = exp(-pow((dr - 0.42) * 7.5, 2.0));\n' +
   '  float shiftPulse = max(0.0, u_shift_flash);\n' +
@@ -567,6 +569,7 @@ const BAND_FS =
 const VISION_BG_FS =
   PREC +
   'varying vec2 v_uv;\n' +
+  'uniform vec2 u_panelFit;\n' +
   'uniform vec2 u_size;\n' +
   'uniform vec4 u_mode_col;\n' +
   'uniform vec4 u_mode_col2;\n' +
@@ -577,8 +580,8 @@ const VISION_BG_FS =
   'void main() {\n' +
   '  // Pure #000000 OLED black cockpit base\n' +
   '  vec3 col = vec3(0.0);\n' +
-  '  float x = v_uv.x;\n' +
-  '  float y = v_uv.y;\n' +
+  '  float x = v_uv.x + (v_uv.x - 0.5) * u_panelFit.x;\n' +
+  '  float y = v_uv.y + (v_uv.y - 1.0) * u_panelFit.y;\n' +
   '  float cx = abs(x - 0.5) * 2.0;\n' +
   '  // Iconic BMW iDrive 8 / Neue Klasse upper sculpted ambient dash light blade\n' +
   '  float archY = 0.042 + pow(cx, 2.2) * 0.055;\n' +
@@ -935,6 +938,7 @@ const VISION_ROAD_FS =
 const HYPERION_BG_FS =
   PREC +
   'varying vec2 v_uv;\n' +
+  'uniform vec2 u_panelFit;\n' +
   'uniform vec2 u_size;\n' +
   'uniform vec4 u_mode_col;\n' +
   'uniform vec4 u_mode_col2;\n' +
@@ -946,8 +950,8 @@ const HYPERION_BG_FS =
   'void main() {\n' +
   '  // Pure #000000 OLED black cockpit base\n' +
   '  vec3 col = vec3(0.0);\n' +
-  '  float x = v_uv.x;\n' +
-  '  float y = v_uv.y;\n' +
+  '  float x = v_uv.x + (v_uv.x - 0.5) * u_panelFit.x;\n' +
+  '  float y = v_uv.y + (v_uv.y - 1.0) * u_panelFit.y;\n' +
   '  float cx = (x - 0.5) * 2.0;\n' +
   '  float acx = abs(cx);\n' +
   '  // Subtle radial cockpit light-tunnel beams radiating from behind center speed core\n' +
