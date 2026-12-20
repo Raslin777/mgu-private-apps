@@ -20,6 +20,10 @@ int main(int argc,char **argv) {
     assert(argc==2);
     alarm(12);
     const char *mode=argv[1];
+    if(!strncmp(mode,"intel",5) || !strncmp(mode,"fail-",5) || !strcmp(mode,"switch")) {
+        assert(mkdir("/dev/dri",0755)==0);
+        assert(symlink("/dev/null","/dev/dri/renderD128")==0);
+    }
     int missing=!strcmp(mode,"missing-socket");
     const char *reg="/var/opt/public/oap/oap_12201/data/apps/virtual_view.json";
     if(strcmp(mode,"missing-registration")) {

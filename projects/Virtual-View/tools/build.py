@@ -63,7 +63,7 @@ def package_receiver(out, version):
     assert spec['version'] == version and spec['kind'] == 'tool'
     exe = ROOT / '.cache/receiver'
     check_receiver(exe.read_bytes())
-    files = [exe, native / 'LICENSE-OpenH264', ROOT / 'LICENSE']
+    files = [exe, native / 'LICENSE-OpenH264', native / 'LICENSE-Intel', ROOT / 'LICENSE']
     spec['files'], spec['units'] = [], []
     dest = out / (spec['id'] + '@' + version + '.tgz')
     with dest.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as gz:

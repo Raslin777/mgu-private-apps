@@ -9,7 +9,8 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
     'App registration invalid', 'Camera packet subscription failed',
     'Packets received, no complete picture', 'Incomplete camera packets',
     'Decoder needs an independent picture', 'Missing H.264 stream headers'];
-const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture'];
+const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture',
+    'Intel hardware','OpenH264'];
 function socketFailure(code,stage) {
     const reason={ENOENT:'Receiver socket missing. Check Store restart',
         ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
@@ -49,8 +50,9 @@ class Reader {
 function open(frame, failed, progress) {
     const socket = net.createConnection(SOCKET);
     let closed = false, timer, waiting = true, last = 0;
-    let stage='connection';
+    let stage='connection', decoder='';
     function mark(name) {
+        if(name===STAGES[4] || name===STAGES[5]) decoder=name;
         stage=name;
         if(progress && !closed) progress(name);
     }
@@ -69,6 +71,7 @@ function open(frame, failed, progress) {
         if (!waiting || pic.seq <= last) return fail('Camera stream interrupted');
         if(!last) mark('Receiving video');
         last = pic.seq;
+        pic.decoder=decoder;
         waiting = false;
         frame(pic);
         if (!closed) timer = setTimeout(() => { waiting = true; socket.write('N'); }, 125);

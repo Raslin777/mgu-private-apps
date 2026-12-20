@@ -5,17 +5,26 @@ const mode=process.argv[2];
 const errors={'wrong-user':/rejected the app identity/,'missing-registration':/registration missing/,
     'missing-socket':/ENOENT/};
 const stages=[];
-let success=false;
+let success=false,count=0;
 const timer=setTimeout(()=>{throw Error('No receiver result');},8500);
 const client=feed.open(pic=>{
-    client.close();
-    clearTimeout(timer);
-    assert(mode==='ok' || mode==='rtp');
-    assert.deepStrictEqual(stages,['Receiver startup','Starting decoder','Joining camera stream',
-        'Waiting for camera packets','Decoding first picture','Receiving video']);
-    assert.equal(pic.w,mode==='rtp'?960:682);assert.equal(pic.h,mode==='rtp'?360:512);
+    assert(!errors[mode]);
+    const intel=mode.startsWith('intel') || (mode==='switch' && !count);
+    const expected=intel?'Intel hardware':'OpenH264';
+    assert.equal(pic.decoder,expected);
+    if(!count) assert.deepStrictEqual(stages,['Receiver startup','Starting decoder','Joining camera stream',
+        'Waiting for camera packets','Decoding first picture',expected,'Receiving video']);
+    else assert.equal(stages[stages.length-1],'OpenH264');
+    const rtp=mode.endsWith('rtp');
+    assert.equal(pic.w,rtp?960:682);assert.equal(pic.h,rtp?360:512);
     assert.equal(pic.data.length,pic.w*pic.h*4);
     assert.equal(pic.data[3],255);
+    const red=Buffer.from([255,0,0,255]);
+    assert.equal(pic.data.subarray(0,4).equals(red) && pic.data.subarray(-4).equals(red),intel);
+    assert.equal(pic.seq,++count);
+    if(mode==='switch' && count===1)return;
+    client.close();
+    clearTimeout(timer);
     success=true;
 },err=>{
     clearTimeout(timer);

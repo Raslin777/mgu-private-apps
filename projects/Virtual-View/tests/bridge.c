@@ -11,7 +11,7 @@ void *ias_avbbridge_create_receiver(const char *id, const char *stream) {
 }
 int ias_avbbridge_register_H264_cb(void *h, void (*receive)(void*,const struct Packet*,void*),void *ctx) {
     const char *mode=getenv("VV_FIXTURE");
-    if(mode && !strcmp(mode,"rtp")) {
+    if(mode && (!strcmp(mode,"rtp") || !strcmp(mode,"intel-rtp"))) {
         FILE *rtp=fopen("/rtp.bin","rb");
         if(!rtp) return 1;
         unsigned char size[2];
@@ -29,6 +29,8 @@ int ias_avbbridge_register_H264_cb(void *h, void (*receive)(void*,const struct P
     fclose(f);
     if(!p.bytes || p.bytes==sizeof(frame)) return 1;
     receive(h,&p,ctx);
+    if(mode && !strcmp(mode,"switch")) receive(h,&p,ctx);
+    if(mode && !strcmp(mode,"fail-empty")) for(int i=0;i<3;i++) receive(h,&p,ctx);
     return 0;
 }
 void ias_avbbridge_destroy_receiver(void *h) { (void)h; }

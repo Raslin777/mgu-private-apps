@@ -32,7 +32,7 @@ function draw(c,m,pic,record) {
             text(m.message,478,306,34,white,true,'center');
         }
         text('Virtual View',1000,63,38,white,true);
-        text(pic ? '3D view 0'+m.selection : m.message,1000,104,24,blue,true);
+        text(pic ? '3D view 0'+m.selection+(pic.decoder?'  /  '+pic.decoder:'') : m.message,1000,104,24,blue,true);
         for (let i=0;i<8;i++) {
             const [l,t,w,h]=tile(i), on=i+1===m.selection;
             c.roundRect(l,t,w,h,12,on ? blue : '#1a334b');

@@ -39,8 +39,11 @@ static U sat(int a) {return a<0?0:a>255?255:U(a);}
 static uint16_t be(const U *p) {return uint16_t(p[0])*256+p[1];}
 
 #include "view_mode.h"
+#include "intel.h"
 
 struct Decoder {
+    IntelDecoder intel;
+    bool hardware=false;
     ISVCDecoder *codec=nullptr;
     U pixels[maxW*maxH*4], unit[limit];
     int used=0,w=0,h=0,seq=0;
@@ -52,6 +55,13 @@ struct Decoder {
     uint16_t nextSeq=0;
     uint32_t timestamp=0;
     bool start() {
+        hardware=intel.openDevice();
+        return hardware || software();
+    }
+    bool software() {
+        intel.shutdown();
+        hardware=false;
+        stop();
         SDecodingParam cfg{};
         cfg.sVideoProperty.eVideoBsType=VIDEO_BITSTREAM_AVC;
         cfg.eEcActiveIdc=ERROR_CON_DISABLE;
@@ -81,9 +91,22 @@ struct Decoder {
             return;
         }
         if(resetCodec) {
-            stop();
-            if(!start()){fault=1;return;}
+            if(!(hardware && intel.newSession()) && !software()){fault=1;return;}
             resetCodec=false;
+        }
+        if(hardware) {
+            auto result=intel.decode(data,n);
+            if(result==IntelDecoder::Waiting) {fault=16;return;}
+            if(result==IntelDecoder::Ready) {
+                const auto &out=intel.output;
+                render(out.Info.CropW,out.Info.CropH,out.Data.Y,out.Data.UV,out.Data.UV+1,
+                       out.Data.Pitch,out.Data.Pitch,2);
+                return;
+            }
+            // Retry the same validated access unit. Don't switch back until
+            // the next client session or publish the previous GPU picture.
+            stamp=0;w=h=0;
+            if(!software()){fault=1;resetCodec=true;return;}
         }
         U *yuv[3]={}; SBufferInfo out{};
         const int rc=decodePicture(codec,data,n,yuv,out);
@@ -97,6 +120,9 @@ struct Decoder {
         int a=fmt.iWidth,b=fmt.iHeight;
         if (a<16 || b<16 || a>4096 || b>2160 || !yuv[0] || !yuv[1] || !yuv[2] ||
             fmt.iStride[0]<a || fmt.iStride[1]<(a+1)/2 || fmt.iFormat!=videoFormatI420) return;
+        render(a,b,yuv[0],yuv[1],yuv[2],fmt.iStride[0],fmt.iStride[1],1);
+    }
+    void render(int a,int b,const U *luma,const U *cb,const U *cr,int pitch,int chromaPitch,int step) {
         int64_t now=ms();
         if (seq && now-stamp<90) return; // Bound conversion cost on the head unit.
         w=a;h=b;
@@ -106,9 +132,9 @@ struct Decoder {
         for (int j=0;j<h;j++) {
             int sy=j*b/h;
             for (int i=0;i<w;i++) {
-                int sx=i*a/w, uv=sy/2*fmt.iStride[1]+sx/2;
-                int y=298*(int(yuv[0][sy*fmt.iStride[0]+sx])-16)+128;
-                int u=int(yuv[1][uv])-128, v=int(yuv[2][uv])-128;
+                int sx=i*a/w, uv=sy/2*chromaPitch+(sx/2)*step;
+                int y=298*(int(luma[sy*pitch+sx])-16)+128;
+                int u=int(cb[uv])-128, v=int(cr[uv])-128;
                 U *p=pixels+4*(j*w+i);
                 p[0]=sat((y+409*v)>>8); p[1]=sat((y-100*u-208*v)>>8);
                 p[2]=sat((y+516*u)>>8); p[3]=255;
@@ -235,7 +261,7 @@ struct IdleWatch {
     bool expired(int64_t now) const { return now>deadline; }
 };
 static U packet[limit];
-// Zero-size records 100..103 mark startup progress. No video is sent
+// Zero-size records 100..105 mark startup and the active decoder. No video is sent
 // before the installed app has been authenticated.
 static void serve(int fd,int identity) {
     timeval timeout{2,0};
@@ -253,7 +279,7 @@ static void serve(int fd,int identity) {
     Bridge b;
     int err=b.join();if(err){fail(fd,err);return;}
     if(!header(fd,0,0,102)) return;
-    int last=0;
+    int last=0,reported=0;
     bool want=true,received=false;
     IdleWatch idle(ms());
     for(;;) {
@@ -277,6 +303,9 @@ static void serve(int fd,int identity) {
             if (d.refused) {fail(fd,8);return;}
         }
         if(want && d.w && !d.broken && d.seq!=last && ms()-d.stamp<220) {
+            int backend=d.hardware?104:105;
+            if(backend!=reported && !header(fd,0,0,backend)) return;
+            reported=backend;
             if(!d.picture(fd)) return;
             want=false; last=d.seq; idle.delivered(ms());
         }
