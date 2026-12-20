@@ -1,0 +1,32 @@
+{
+  "id": "virtual_view",
+  "title": "Virtual View",
+  "vendor": "Raslin777",
+  "version": "0.1.0",
+  "description": "Select a native BMW 3D parking angle or learn a favorite. Requires iDrive 7 and Surround View. Park only. Experimental, awaiting in-car verification.",
+  "autostart": false,
+  "loggingId": "VIVW",
+  "iconGlyph": "VV",
+  "screens": [
+    {"name":"MAIN","kind":"canvas","title":"Virtual View","buttons":[
+      ["OPEN","Open"],["PREV","Previous"],["NEXT","Next"],["ARM","Use button"],
+      ["LEARN","Learn"],["SAVE","Save"],["FAV","Favorite"]
+    ]}
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {"statusCarSpeed2":"rs"},
+    "de.bmw.infrastructure.VehicleInformation": {"statusGearboxDrive":"s","DataPowerTrain2":"s"},
+    "de.bmw.dass.XView3D": {"CurrentState":"rs","PosAngleFreecamera":"rs","_methods":["changePerspective"]},
+    "de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu": {
+      "selectedCameraMode":"rs","selectedCamera":"rs","_methods":["hmiSelectCameraMode","hmiSelectCamera"],
+      "_optional":"Numbered camera positions"
+    },
+    "de.bmw.dass.parking.ParkmenuInstrumentCluster": {
+      "_methods":["parkmenuRequestedByUser"],"_optional":"Request the native parking menu"
+    },
+    "de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus": {
+      "videoDisplayStatus":"rs","_optional":"Camera player status"
+    }
+  },
+  "settings": []
+}

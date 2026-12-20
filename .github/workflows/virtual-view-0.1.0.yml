@@ -1,0 +1,116 @@
+name: Publish Virtual View 0.1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/virtual-view-0.1.0.yml']
+permissions:
+  contents: read
+env:
+  TAG: virtual-view-v0.1.0
+jobs:
+  build:
+    if: github.repository == 'Raslin777/mgu-private-apps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: ecccf90f64ab3db57012f15344784c36e5c25d64
+          path: upstream
+          persist-credentials: false
+      - name: Test the app, build the packages and check both Store catalogs
+        run: |
+          set -euo pipefail
+          node projects/Virtual-View/tests/check.cjs
+          python3 projects/Virtual-View/tools/build.py
+          cd projects/Virtual-View/dist
+          sha256sum -c SHA256SUMS.txt
+          unzip -q Virtual-View-0.1.0-USB.zip -d "$RUNNER_TEMP/usb"
+          cmp virtual_view@0.1.0.tgz "$RUNNER_TEMP/usb/mgu-repo/virtual_view/virtual_view@0.1.0.tgz"
+          node <<'JS'
+          const catalog = require('../../../upstream/native/mgu-updater/js/catalog.js');
+          const fs = require('fs');
+          for (const file of ['catalog.json', process.env.RUNNER_TEMP+'/usb/mgu-repo/virtual_view/catalog.json']) {
+            const {components} = catalog.parse(fs.readFileSync(file,'utf8'));
+            const c = components[0];
+            if (components.length !== 1 || c.id !== 'virtual_view' || c.version !== '0.1.0' ||
+                c.kind !== 'app' || c.mguHmi.join() !== 'ID7') throw Error('Unexpected package');
+            const digest = require('crypto').createHash('sha256').update(fs.readFileSync(c.artifact.name)).digest('hex');
+            if (c.artifact.sha256 !== digest) throw Error('Package hash mismatch');
+          }
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: virtual-view-id7
+          path: projects/Virtual-View/dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: mgu-store-catalog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: virtual-view-id7
+          path: dist/virtual-view
+      - name: Verify and publish Virtual View for ID7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_store_catalog.py
+          gh release download catalog -p catalog.json -D dist/before
+          cd dist/virtual-view
+          sha256sum -c SHA256SUMS.txt
+          cat > ../notes.md <<'NOTES'
+          **Experimental first release for iDrive 7 with factory 3D Surround View.** Software checks passed. In-car verification is pending. Use only when stationary in Park.
+
+          Choose **Learn**, open BMW Parking View using the physical parking button, select **3D View**, rotate to the angle behind the car and hold for two seconds. Close the BMW screen and choose **Save** in Virtual View.
+
+          Choose **Favorite** and **Open** to request that view. If BMW doesn't open the camera, select **Use button** and press the physical parking button. The eight numbered presets have no assumed directions. BMW controls the image, warnings and automatic shutoff.
+
+          In MGU Store check the Raslin777/mgu-private-apps Releases source for **Virtual View**, or extract the USB ZIP to the drive root and select the USB source.
+
+          [Guide and limitations](https://github.com/Raslin777/mgu-private-apps/blob/virtual-view-v0.1.0/projects/Virtual-View/README.md)
+          NOTES
+          gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --title 'Virtual View 0.1.0 for iDrive 7' \
+            --notes-file ../notes.md virtual_view@0.1.0.tgz Virtual-View-0.1.0-USB.zip virtual_view.png catalog.json mgu-store.json SHA256SUMS.txt
+      # Releases created with GITHUB_TOKEN don't trigger the normal release workflow.
+      - name: Verify the shared catalog before updating it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for wait in 2 6 15; do
+            sleep "$wait"
+            if python3 tools/store_catalog.py && jq -e --slurpfile old dist/before/catalog.json \
+              '(.components | any(.id=="virtual_view" and .version=="0.1.0")) and
+              (([$old[0].components[].id] - [.components[].id]) | length == 0)' dist/store/catalog.json; then
+              break
+            fi
+            if [ "$wait" = 15 ]; then exit 1; fi
+          done
+          for wait in 1 5 15; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then
+              gh release download catalog -p catalog.json -D dist/after
+              cmp dist/store/catalog.json dist/after/catalog.json
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/before/catalog.json || true
+          exit 1

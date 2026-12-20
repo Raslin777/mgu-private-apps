@@ -1,0 +1,13 @@
+'use strict';
+const fs = require('fs');
+const {Canvas} = require(require('path').join(process.argv[2], 'canvas'));
+const c = new Canvas(140,140);
+c.clear([0,0,0,0]);
+c.arc(70,70,56,64,35,325,'#55d8ff',{round:true});
+c.roundRect(48,29,44,82,13,'#f4fbff');
+c.roundRect(53,46,34,44,8,'#12334b');
+c.roundRect(55,57,30,24,5,'#87ceeb');
+c.roundRect(53,99,11,5,2,'#ff7e62');
+c.roundRect(76,99,11,5,2,'#ff7e62');
+c.triangle([[70,5],[54,21],[86,21]],'#55d8ff');
+fs.writeFileSync(process.argv[3],c.png());
