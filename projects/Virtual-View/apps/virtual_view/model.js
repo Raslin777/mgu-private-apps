@@ -12,6 +12,20 @@ const regular = s => top(s) && (free(s) || is(s.mode,'AUTOMATIC_CAMERA',0) ||
 const video = v => is(v,'VIDEO_ACTIVE',2);
 const parking = v => v && v.visibleContext === PARKING;
 
+// The two BMW channels use different numbers. Stage 4 is D, but gear 4
+// is ambiguous (N/P). A numbered forward gear is reported as _1 to _9.
+function selector(stage, gear) {
+    const a = is(stage,'P',1) ? 'P' : is(stage,'N',3) ? 'N' : is(stage,'D',4) ? 'D' : null;
+    const forward = (Number.isInteger(gear) && gear >= 5 && gear <= 13) ||
+        (typeof gear === 'string' && /^_[1-9]$/.test(gear));
+    const b = is(gear,'P',3) ? 'P' : is(gear,'N',1) ? 'N' : forward ? 'D' : null;
+    if (is(stage,'R',2) || is(gear,'R',2)) return 'R';
+    if (stage !== undefined && !a) return null;
+    if (is(gear,'NP',4)) return a === 'N' || a === 'P' ? a : null;
+    if (gear !== undefined && !b) return null;
+    return a && b && a !== b ? null : a || b;
+}
+
 class Controller {
     constructor(io) {
         this.io = io;
@@ -31,10 +45,10 @@ class Controller {
         if (this.closed) return 'App stopped';
         const speed = this.get('speed');
         if (speed !== 0) return speed > 0 && speed < 65535 ? 'Stop the vehicle' : 'Waiting for zero speed';
-        const a = this.get('stage'), b = this.get('gear');
-        if (a === undefined && b === undefined) return 'Waiting for Park';
-        if ((a !== undefined && !is(a,'P',1)) || (b !== undefined && !is(b,'P',3)))
-            return 'Shift to Park';
+        const position = selector(this.get('stage'), this.get('gear'));
+        if (position === 'R') return 'BMW rear camera in control';
+        if (!position) return 'Waiting for gear position';
+        if (this.job && this.job.position !== position) return 'Gear position changed';
         const s = this.get('state');
         if (!s) return 'Waiting for Surround View';
         if (!off(s) && !regular(s)) return 'BMW camera busy';
@@ -55,6 +69,8 @@ class Controller {
         if (key === 'state') {
             if (j.active && off(value)) return this.finish('BMW closed the camera.');
             if (regular(value)) j.active = true;
+            if (j.matched && (!free(value) || value.perspective !== j.angle))
+                return this.finish('BMW changed the camera angle.');
         }
         if (key === 'context') {
             if (j.entered && !parking(value)) return this.finish('Parking View closed.');
@@ -79,7 +95,8 @@ class Controller {
         if (!/^VIEW[1-8]$/.test(key) || this.block()) return;
         this.selection = Number(key[4]);
         const now = this.io.now();
-        this.job = {angle:this.selection - 1, start:now, expires:now + 10000,
+        this.job = {angle:this.selection - 1, start:now, expires:now + 7500,
+            position:selector(this.get('stage'),this.get('gear')),
             entered:parking(this.get('context')), active:regular(this.get('state')),
             since:this.sequence, pending:false, assisted:false, launched:false, sent:false};
         this.message = 'Opening BMW Parking View...';
@@ -101,7 +118,7 @@ class Controller {
             if (channel === 'launcher' && code !== undefined &&
                 !is(code,'OK',0) && !is(code,'NO_CHANGE',3)) {
                 this.io.log('iDrive response ' + code);
-                return this.finish('iDrive declined. Use the BMW parking button.');
+                return this.finish('iDrive declined the parking screen request.');
             }
             this.io.log(method + ' dispatched for view ' + (j.angle + 1));
         }).catch(e => {
@@ -109,15 +126,27 @@ class Controller {
             j.pending = false;
             this.io.log(method + ': ' + String(e));
             // A native takeover may have made the queued launch redundant.
-            if (channel !== 'xview' && parking(this.get('context'))) return;
+            if ((channel === 'assist' || channel === 'launcher') && parking(this.get('context'))) return;
+            if (channel === 'das' && video(this.get('das'))) return;
             if (channel === 'assist' && this.io.focused()) return;
-            this.finish('Request unavailable. Use the BMW parking button.');
+            this.finish(channel === 'das' ? 'Parking video unavailable.' : 'BMW camera request unavailable.');
         });
     }
     playing(since) {
         const das = this.get('das',since), display = this.get('video',since);
-        return (das !== undefined || display !== undefined) &&
-            (das === undefined || video(das)) && (display === undefined || video(display));
+        if (is(this.get('watchdog'),'WATCHDOG_BAD',2)) return false;
+        return (video(das) || video(display)) &&
+            (this.get('das') === undefined || video(das)) &&
+            (this.get('video') === undefined || video(display));
+    }
+    canStartVideo(j) {
+        const s = this.get('state',j.since);
+        // Wait for a new read of BOTH players after the angle matched.
+        // NO_DATA is a running player with no input, never an idle player.
+        return parking(this.get('context',j.since)) && free(s) && s.perspective === j.angle &&
+            is(this.get('das',j.matchedSeq),'VIDEO_IDLE',0) &&
+            is(this.get('video',j.matchedSeq),'VIDEO_IDLE',0) &&
+            is(this.get('watchdog',j.matchedSeq),'WATCHDOG_IDLE',0);
     }
     tick() {
         const j = this.job;
@@ -126,15 +155,15 @@ class Controller {
         if (this.block()) return this.finish(this.block());
         const matched = free(s) && s.perspective === j.angle;
         if (now >= j.expires) {
-            return this.finish(j.entered && matched ? 'Video unconfirmed. Use the BMW controls.' :
-                'View unavailable. Use the BMW parking button.');
+            return this.finish(!j.entered ? 'BMW Parking View unavailable.' :
+                matched ? 'Parking video unconfirmed.' : 'BMW did not confirm this 3D angle.');
         }
         if (j.pending) return;
         if (!parking(this.get('context'))) {
             if (j.entered) return this.finish('Parking View closed.');
             if (j.assisted && now - j.start < 1000) return;
-            if (now - j.start >= 2400 || !this.io.online('launcher'))
-                this.message = 'Press the BMW parking button to open this view.';
+            if (now - j.start >= 3000)
+                return this.finish('BMW Parking View unavailable.');
             if (!this.io.focused()) return;
             const canOpen = () => this.io.focused() && !parking(this.get('context'));
             // On cars with a menu provider, give BMW the first opportunity
@@ -145,7 +174,7 @@ class Controller {
                     {cameraMode:'FREE_CAMERA',activationPointReached:false},
                     () => canOpen() && off(this.get('state')));
             }
-            if (!j.launched && this.io.online('launcher') && now - j.start < 2400) {
+            if (!j.launched && this.io.online('launcher')) {
                 j.launched = true;
                 return this.send(j,'launcher','requestGraphicalContext',
                     {initiator:'A4A',context:{visibleContext:PARKING,focusIndex:0,listIndex:0}},canOpen);
@@ -159,14 +188,23 @@ class Controller {
         // Require a current sample from the displayed parking session.
         if (!this.get('state',j.since)) return;
         if (matched) {
-            j.matched = true;
-            if (this.playing(j.since) && this.get('context',j.since))
+            if (!j.matched) {
+                j.matched = true;
+                j.matchedAt = now;
+                j.matchedSeq = this.sequence;
+            }
+            if (this.playing(j.since) && parking(this.get('context',j.since)))
                 return this.finish('BMW reported View ' + (j.angle + 1) + ' with video active.');
             this.message = 'Waiting for BMW video...';
+            // Give the native parking service a chance to start the layer.
+            // Never pulse its watchdog or stop the shared player on exit.
+            if (!j.started && now - j.matchedAt >= 800 && this.canStartVideo(j)) {
+                j.started = true;
+                this.send(j,'das','startVideo',{watchdog:'WD_ACTIVE'},() => this.canStartVideo(j));
+            }
             return;
         }
         if (j.sent) return;
-        if (j.matched) return this.finish('BMW changed the camera angle.');
         j.sent = true;
         this.message = 'Opening View ' + (j.angle + 1) + '...';
         this.send(j,'xview','changePerspective',

@@ -21,7 +21,7 @@ function draw(c,m) {
     c.gradientRect(0,0,1600,380,[[0,'#10253a'],[1,'#08121f']]);
     text('Virtual View',54,68,42,white,true);
     text('3D SURROUND VIEW',490,59,24,blue,true);
-    text(m.blocked || 'Park   /   0 km/h',1520,58,25,m.blocked ? amber : '#7ce0ba',true,'right');
+    text(m.blocked || 'Stationary   /   0 km/h',1520,58,25,m.blocked ? amber : '#7ce0ba',true,'right');
 
     // Static locator illustration, never a representation of live surroundings.
     const x=236,y=250;
@@ -51,8 +51,8 @@ function draw(c,m) {
         c.line(l+193,t+54,l+205,t+66,4,color);
         c.line(l+205,t+66,l+193,t+78,4,color);
     }
-    const label=m.blocked ? (m.blocked === 'Shift to Park' || m.blocked === 'Stop the vehicle' ?
-        'Stop in Park to choose a view.' : 'Views will be available when BMW is ready.') :
+    const label=m.blocked ? (m.blocked === 'Stop the vehicle' ?
+        'Stop the vehicle to choose a view.' : 'Views will be available when BMW is ready.') :
         m.message || 'Choose a view to open the BMW cameras.';
     text(label,490,435,29,m.blocked ? amber : white,true);
     text(m.busy ? 'Waiting for iDrive   /   '+m.seconds+' s' : 'Check your surroundings directly.',490,477,24,muted);

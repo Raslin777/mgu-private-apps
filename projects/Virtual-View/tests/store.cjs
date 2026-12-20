@@ -15,7 +15,7 @@ try {
     const {components}=catalog.parse(fs.readFileSync(path.join(dist,'catalog.json'),'utf8'));
     assert.equal(components.length,1);
     for(const c of components) {
-        assert.equal(c.version,'0.3.0');assert.equal(c.mguHmi.join(),'ID7');
+        assert.equal(c.version,require('../apps/virtual_view/app.json').version);assert.equal(c.mguHmi.join(),'ID7');
         const file=path.join(dist,c.artifact.name);
         const digest=require('crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
         assert.equal(c.artifact.sha256,digest);

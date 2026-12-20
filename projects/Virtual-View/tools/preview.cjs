@@ -1,5 +1,5 @@
 'use strict';
-// Render the packaged selector with example Park status. No camera input.
+// Render the packaged selector with example standstill status. No camera input.
 const path = require('path');
 const dir = path.resolve(process.argv[2]);
 const {Canvas} = require(path.join(dir,'kit/canvas'));

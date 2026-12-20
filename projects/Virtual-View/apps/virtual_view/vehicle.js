@@ -1,6 +1,6 @@
 'use strict';
-// All writes are single requests to BMW's existing parking controls. We never
-// start a video player, take an ICAM client slot or suppress a parking warning.
+// Only the native parking UI, angle and watchdog-enabled video start are requested.
+// No button injection, maneuver control, camera-client takeover or player stop.
 const sources = {
     speed:['de.bmw.infotainment.vehicle.Vehicle2', 450, {statusCarSpeed2:['speed','speedVehicleCentreOfGravity']}],
     gear:['de.bmw.infrastructure.VehicleInformation', 0, {
@@ -10,8 +10,8 @@ const sources = {
     context:['de.bmw.infotainment.hmi.hmicontext.HMIContext', 400, {currentGraphicalContext:['context']}, 'HMI_CID'],
     launcher:['de.bmw.infotainment.hmi.hmicontrol.HMIControl', 0, {}, 'HMI_CID'],
     assist:['de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu', 0, {}],
-    das:['de.bmw.infotainment.video.dasvideo.DasVideo', 600, {dasVideoState:['das']}],
-    video:['de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus', 600, {
+    das:['de.bmw.infotainment.video.dasvideo.DasVideo', 400, {dasVideoState:['das'], watchdogState:['watchdog']}],
+    video:['de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus', 400, {
         videoDisplayStatus:['video','cameraPlayerState']
     }]
 };

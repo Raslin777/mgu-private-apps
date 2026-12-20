@@ -90,13 +90,68 @@ test('a driver changing an already matched angle keeps control',()=>{
     f.set('state',free(4)); f.c.tick(); assert(f.c.job);
     f.set('state',free(3)); f.c.tick(); assert(!f.c.job); assert(!f.calls.length);
 });
-test('manual parking button works if both launch providers are missing',async()=>{
+test('missing launch providers end cleanly without asking for a button',()=>{
     const f=fixture();f.offline.launcher=f.offline.assist=true;
-    f.c.press('VIEW8');assert(/button/.test(f.c.message));
-    f.io.focused=()=>false; f.sample(on,park);f.c.tick();await flush();
-    assert.equal(f.calls[0].args.xView3DState.perspective,7);
-    f.set('context',app);assert(!f.c.job);
-    f.sample(on,park);f.c.tick();assert.equal(f.calls.length,1);
+    f.c.press('VIEW8');
+    for(let n=0;n<3;n++) {
+        assert(!/button/i.test(f.c.message));
+        f.advance(1000); f.sample(off,app); f.c.tick();
+    }
+    assert(!f.c.job);assert(/unavailable/.test(f.c.message));
+    f.sample(on,park);f.c.tick();assert(!f.calls.length);
+});
+test('Drive, Neutral and Park work with BMW numeric and symbolic gear reports',()=>{
+    for(const [stage,gear] of [['D','_1'],[4,5],[4,13],['N',1],[3,'N'],['P',3],[1,3],
+        ['P',4],[3,'NP'],['D',undefined],[undefined,6],[undefined,'N']]) {
+        const f=fixture();
+        delete f.c.data.stage;
+        if(stage!==undefined) f.set('stage',stage);
+        if(gear!==undefined) f.set('gear',gear);
+        f.c.press('VIEW8');assert.equal(f.calls.length,1);
+        f.set('stage','R');assert(!f.c.job);
+    }
+});
+test('changing gear cancels a pending request even at a standstill',()=>{
+    const f=fixture();f.set('stage','D');f.c.press('VIEW1');
+    f.set('stage','N');assert(!f.c.job);assert(/changed/.test(f.c.message));
+});
+function idle(f, das=0, display=0, watchdog=0) {
+    f.set('das',das); f.set('video',display); f.set('watchdog',watchdog);
+}
+test('one selection in Drive opens the screen, selects the angle and starts idle video',async()=>{
+    const f=fixture();
+    f.set('stage','D');f.c.press('VIEW6');await flush();
+    f.advance(1000); f.set('speed',0); f.set('stage','D'); f.c.tick();await flush();
+    f.io.focused=()=>false;
+    f.set('context',park);f.set('state',off);f.c.tick();await flush();
+    f.set('state',free(5));f.set('context',park);idle(f);f.c.tick();
+    f.advance(900); f.set('speed',0); f.set('stage','D'); f.set('state',free(5));
+    f.set('context',park);f.c.tick();assert.equal(f.calls.length,3);
+    idle(f,'VIDEO_IDLE','VIDEO_IDLE','WATCHDOG_IDLE');f.c.tick();await flush();
+    assert.deepStrictEqual(f.calls.map(x=>x.method),['assistSelectCameraMode','requestGraphicalContext',
+        'changePerspective','startVideo']);
+    assert.deepStrictEqual(f.calls[3].args,{watchdog:'WD_ACTIVE'});
+    f.set('state',free(5));f.set('context',park);idle(f);f.c.tick();
+    assert(f.c.job);assert.equal(f.calls.length,4);
+    idle(f,2,2,1);f.c.tick();assert(!f.c.job);assert(/video active/.test(f.c.message));
+});
+test('no second start for active, busy, failed or unconfirmed players',()=>{
+    for (const [das,display,wd] of [[1,0,0],[0,1,0],[2,0,0],[0,2,0],[0,0,1],[0,0,2],
+        [null,0,0],[0,null,0],[0,0,null],[2,2,2]]) {
+        const f=fixture(); f.sample(free(0),park);f.c.press('VIEW1');
+        f.sample(free(0),park);f.c.tick();f.advance(900);idle(f,das,display,wd);f.c.tick();
+        assert(!f.calls.length);assert(f.c.job);
+    }
+});
+test('queued video start rechecks the screen, target, watchdog, gear and motion',async()=>{
+    for(const [k,v] of [['speed',1],['context',app],['state',free(4)],['stage','R'],
+        ['watchdog',2],['das',2],['video',1]]) {
+        const f=fixture();let guard;
+        f.io.call=async(ch,m,a,allowed)=>{guard=allowed;};
+        f.sample(free(0),park);f.c.press('VIEW1');f.sample(free(0),park);f.c.tick();
+        f.advance(900);idle(f);f.c.tick();assert(guard);
+        f.set(k,v);assert(!guard());await flush();
+    }
 });
 test('iDrive refusal, cancellation, closure and other camera owners stop work',async()=>{
     const f=fixture(); f.io.reply={errorCode:'NOT_ALLOWED'}; f.offline.assist=true;
@@ -108,8 +163,8 @@ test('iDrive refusal, cancellation, closure and other camera owners stop work',a
     }
     assert.equal(f.calls.length,2);
 });
-test('park, speed, camera, display and freshness gates apply throughout',()=>{
-    for (const [k,v] of [['gear',4],['stage','D'],['gear',1],['speed',1],['speed',65535],
+test('reverse, conflicting gear, speed, camera, display and freshness gates apply throughout',()=>{
+    for (const [k,v] of [['gear',2],['stage','R'],['stage',2],['stage',7],['gear',15],['gear',1],['speed',1],['speed',65535],
         ['speed',null],['degraded','CAMERA_DEGRADED'],['context',{}]]) {
         const f=fixture(); f.set(k,v);f.c.press('VIEW1');assert(!f.c.job);assert(!f.calls.length);
         const g=fixture();g.c.press('VIEW7');g.set(k,v);assert(!g.c.job);
@@ -136,7 +191,7 @@ test('the native call queue cannot dispatch after movement, closing or shutdown'
         run();await flush();assert.equal(count,0);car.stop();
     }
 });
-test('manifest uses the correct instances and only the three specified calls',()=>{
+test('manifest uses the correct instances and only the four specified calls',()=>{
     const manifest = dir===src ? null : require(path.join(dir,'../manifest.json')).proxies;
     const methods=[];
     for(const [iface,,fields,instance] of Object.values(sources)) {
@@ -150,7 +205,7 @@ test('manifest uses the correct instances and only the three specified calls',()
             for(const k of Object.keys(fields)) assert.equal(m.attributes[k],def[k]);
         }
     }
-    assert.deepStrictEqual(methods.sort(),['assistSelectCameraMode','changePerspective','requestGraphicalContext']);
+    assert.deepStrictEqual(methods.sort(),['assistSelectCameraMode','changePerspective','requestGraphicalContext','startVideo']);
     if(manifest) {
         assert.deepStrictEqual(require(path.join(dir,'../package.json')).requires,{});
         assert.deepStrictEqual(require(path.join(dir,'kit/app-spec.json')).screens[0].buttons,spec.screens[0].buttons);

@@ -2,8 +2,8 @@
   "id": "virtual_view",
   "title": "Virtual View",
   "vendor": "Raslin777",
-  "version": "0.3.0",
-  "description": "Choose one of eight 3D angles in BMW Parking View while stopped in Park. Requires iDrive 7 and Surround View.",
+  "version": "0.4.0",
+  "description": "Choose one of eight 3D angles in BMW Parking View at a standstill in Drive, Neutral or Park. Requires iDrive 7 and Surround View.",
   "autostart": false,
   "loggingId": "VIVW",
   "iconGlyph": "VV",
@@ -22,7 +22,7 @@
     "de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu": {
       "_methods":["assistSelectCameraMode"],"_optional":"Ask the parking menu to activate free camera"
     },
-    "de.bmw.infotainment.video.dasvideo.DasVideo": {"dasVideoState":"rs","_optional":"Confirm parking video"},
+    "de.bmw.infotainment.video.dasvideo.DasVideo": {"dasVideoState":"rs","watchdogState":"rs","_methods":["startVideo"],"_optional":"Start and confirm native parking video"},
     "de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus": {"videoDisplayStatus":"rs","_optional":"Confirm camera playback"}
   },
   "settings": []
