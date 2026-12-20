@@ -155,6 +155,8 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
         if (hyperion) {
           assert(extra.opts.z < main.opts.z && extra.uniforms['31:u_scroll']);
           assert(main.uniforms['28:u_progress']);
+          assert.strictEqual(main.parts.size, 14);
+          assert.strictEqual(extra.parts.size, 1);
         } else {
           assert(extra.opts.z > main.opts.z && main.uniforms['1:u_scroll']);
           for (let id = 5; id <= 14; id++) assert(extra.parts.has(id));
@@ -410,9 +412,9 @@ runTest('All 23 BMW Vision Neue-M 3D geometries and RGBA8 studio textures stay w
   assert.strictEqual(fs.statSync(path.join(appDir, 'vision_emblem.wad')).size, 512 * 256 * 4);
 });
 
-runTest('All 17 BMW Monolith Hyperion 3D panoramic geometries (including 3D BMW coupe) are valid', () => {
+runTest('All 15 BMW Monolith Hyperion 3D panoramic geometries (including 3D BMW coupe) are valid', () => {
   const bundle = buildHyperionGeometries(fontM5Metrics);
-  assert.strictEqual(bundle.stats.partCount, 17);
+  assert.strictEqual(bundle.stats.partCount, 15);
   assert(bundle.stats.totalIndices < 393216, 'Hyperion exceeds mesh index cap');
   Object.keys(bundle.parts).forEach((k) => {
     const g = bundle.parts[k];
@@ -422,6 +424,48 @@ runTest('All 17 BMW Monolith Hyperion 3D panoramic geometries (including 3D BMW 
     for (let i = 0; i < g.positions.length; i++) assert(isFinite(g.positions[i]), k + ' non-finite pos');
     for (let i = 0; i < g.indices.length; i++) assert(g.indices[i] < v, k + ' index out of range');
   });
+});
+
+runTest('Hyperion pairs the bars without changing their corners, UVs or independent readings', () => {
+  const theme = BUNDLED_THEMES.find(t => t.id === 'bmw-hyperion-3d');
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  let now = 10000;
+  const e = new Cluster3DEngine({
+    client: cr, signals, themeProvider: () => theme, now: () => now,
+    enabled: () => true, live: () => true, settleMs: 0, log: { info(){}, warn(){} }
+  });
+  const geos = buildHyperionGeometries(fontM5Metrics).parts;
+  function checkRows(g, centers, h) {
+    assert.deepStrictEqual(Array.from(g.indices), [0,1,2,0,2,3,4,5,6,4,6,7]);
+    centers.forEach((y,row) => {
+      for (let k=0; k<4; k++) {
+        const i=row*4+k, u=+(k===1 || k===2), v=+(k>=2);
+        assert.deepStrictEqual(Array.from(g.texcoords.slice(i*2,i*2+2)),[u,v+2*row]);
+        const xyz = [u ? .56 : -.56, y + (v ? h : -h), .035];
+        xyz.forEach((value,j) => assert(Math.abs(value-g.positions[3*i+j])<1e-6));
+      }
+    });
+  }
+  checkRows(geos.powerBars, [0,-.43], .036);
+  checkRows(geos.thermalBars, [-.22,-.47], .032);
+  try {
+    signals.set('engine.boost',1.5,now);
+    signals.set('fuel.level',27,now);
+    signals.set('engine.oil.temp',105,now);
+    signals.set('engine.coolant.temp',95,now);
+    for (let i=0; i<25; ++i) { now+=80; e.tick(); }
+    const uniforms=cr.layers.get(e.refs.mesh).uniforms;
+    const get=key=>uniforms[key].v.split(' ').map(Number);
+    assert.deepStrictEqual(get('37:u_bar_kind'),[0,1]);
+    assert.deepStrictEqual(get('38:u_bar_kind'),[2,2]);
+    assert.deepStrictEqual(get('37:u_progress'),[.8,.27]);
+    assert.deepStrictEqual(get('38:u_progress'),[.35,.6]);
+    signals.set('engine.boost',0,now);
+    signals.set('engine.coolant.temp',110,now);
+    now+=40; e.tick();
+    assert.deepStrictEqual(get('37:u_progress'),[.2,.27]);
+    assert.deepStrictEqual(get('38:u_progress'),[.35,.8]);
+  } finally { e.stop(); }
 });
 
 runTest('Alpine GT has registered geometry, complete BC pages and matching catalog data', () => {
@@ -882,6 +926,35 @@ runTest('Alpine steering callbacks handle both BMW fields, signed angles and inv
   } finally { vehicle.stop(); }
 });
 
+runTest('Alpine steering softens small corrections and limits the rate of sudden reversals', () => {
+  const {steering} = require(path.join(appDir,'alpine'));
+  assert.strictEqual(steering(null,0).bend,0);
+  for (const degrees of [1,5,20,45,90,180,360,720]) {
+    const bend = steering(null,degrees).bend;
+    assert(bend > 0 && bend < Math.tanh(degrees/78));
+    assert.strictEqual(steering(null,-degrees).bend,-bend);
+  }
+  assert(steering(null,10).bend < .062);
+  const parked = steering(steering(null,260), 260, 50, true);
+  assert.strictEqual(parked.bend, 0);
+  assert.strictEqual(parked.degrees, 260);
+  const pullAway = steering(parked, 260, 16, false);
+  assert(pullAway.bend > 0 && pullAway.bend <= .036);
+  for (const dt of [10,20,40,100]) {
+    let state = steering(null,0);
+    for (const target of [90, -420, 0]) {
+      for(let ms=0; ms<2000; ms+=dt) {
+        const next=steering(state,target,dt);
+        assert(Math.abs(next.bend-state.bend) <= .0022*dt+1e-8);
+        assert(Math.abs(next.bend-steering(null,target).bend) <= Math.abs(state.bend-steering(null,target).bend));
+        state=next;
+      }
+      assert(Math.abs(state.bend-steering(null,target).bend)<.001);
+      assert(Math.abs(state.degrees-target)<.001);
+    }
+  }
+});
+
 runTest('Alpine steering, braking and local light stay consistent across the scene', () => {
   const scene = require(path.join(appDir, 'alpine'));
   const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
@@ -893,7 +966,7 @@ runTest('Alpine steering, braking and local light stay consistent across the sce
   assert.strictEqual(center.uniform('road','drive')[1], 0);
   assert(render(null,'00:00').uniform('road','drive')[1] < 0);
   const bend = right.uniform('road','drive')[1];
-  assert(bend > .8 && bend <= 1);
+  assert(bend > .49 && bend < .51);
   assert.strictEqual(right.uniform('forest','travel')[1], bend);
   assert.strictEqual(right.uniform('mountains','travel')[1], bend);
   assert.strictEqual(right.uniform('sedan','drive')[2], 1);
@@ -1253,12 +1326,15 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   engine.tick();
   assert(engine.smooth.motion.steer[1] > engine.smooth.motion.steer[0]);
   assert(engine.smooth.motion.front[0] < 0 && engine.smooth.motion.rear[0] > 0);
-  assert(engine.smooth.steer > 20 && engine.smooth.steer < 55);
+  assert(engine.smooth.steering.degrees > 20 && engine.smooth.steering.degrees < 55);
+  const initialBend = engine.smooth.steering.bend;
+  assert(initialBend > 0 && initialBend < .15);
   assert(engine.smooth.brake);
   now += 1600;
   store.set('chassis.g.lateral', .6, now);
   engine.tick();
-  assert(engine.smooth.steer < 0 && !engine.smooth.brake);
+  assert(engine.smooth.steering.degrees < 0 && !engine.smooth.brake);
+  assert(engine.smooth.steering.bend < 0 && initialBend-engine.smooth.steering.bend <= .22);
   store.set('vehicle.speed', 80, now);
   now += 100;
   engine.tick();

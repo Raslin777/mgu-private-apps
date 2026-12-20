@@ -1170,24 +1170,37 @@ const HYPERION_PANEL_FS =
   '}\n';
 
 /* ---------- 26. Hyperion 3D Segmented Telemetry Bar Shader (Boost, Fuel, Oil, Coolant) ---------- */
+const HYPERION_BAR_VS =
+  PREC +
+  'attribute vec3 a_position;\n' +
+  'attribute vec2 a_texcoord;\n' +
+  'uniform mat4 u_mvp;\n' +
+  'uniform vec2 u_progress;\n' +
+  'uniform vec2 u_bar_kind;\n' +
+  'varying vec4 v_bar;\n' +
+  'void main() {\n' +
+  '  float row = step(1.5, a_texcoord.y);\n' +
+  '  vec2 meter = mix(vec2(u_progress.x, u_bar_kind.x), vec2(u_progress.y, u_bar_kind.y), row);\n' +
+  '  v_bar = vec4(a_texcoord.x, a_texcoord.y - 2.0 * row, meter);\n' +
+  '  gl_Position = u_mvp * vec4(a_position, 1.0);\n' +
+  '}\n';
+
 const HYPERION_BAR_FS =
   PREC +
-  'varying vec2 v_uv;\n' +
-  'uniform float u_progress;\n' +
-  'uniform float u_bar_kind;\n' +
+  'varying vec4 v_bar;\n' +
   'uniform vec4 u_mode_col;\n' +
   'uniform vec4 u_mode_col2;\n' +
   'void main() {\n' +
-  '  float s = v_uv.x;\n' +
-  '  float h = abs(v_uv.y - 0.5) * 2.0;\n' +
+  '  float s = v_bar.x;\n' +
+  '  float h = abs(v_bar.y - 0.5) * 2.0;\n' +
   '  float segs = 16.0;\n' +
   '  float fs = fract(s * segs);\n' +
   '  float cell = smoothstep(0.08, 0.18, fs) * smoothstep(0.92, 0.82, fs) * smoothstep(0.98, 0.65, h);\n' +
-  '  float lit = 1.0 - smoothstep(u_progress - 0.02, u_progress + 0.02, s);\n' +
+  '  float lit = 1.0 - smoothstep(v_bar.z - 0.02, v_bar.z + 0.02, s);\n' +
   '  vec3 onCol = mix(u_mode_col2.rgb, u_mode_col.rgb, s);\n' +
   '  // bar_kind: 0=Boost/Power, 1=Fuel (low red), 2=Thermal Oil/Coolant (blue->white->red)\n' +
-  '  if (u_bar_kind > 0.5 && u_bar_kind < 1.5 && s < 0.18) onCol = vec3(1.0, 0.16, 0.12);\n' +
-  '  if (u_bar_kind > 1.5) {\n' +
+  '  if (v_bar.w > 0.5 && v_bar.w < 1.5 && s < 0.18) onCol = vec3(1.0, 0.16, 0.12);\n' +
+  '  if (v_bar.w > 1.5) {\n' +
   '    onCol = s < 0.25 ? vec3(0.16, 0.68, 1.0) : s > 0.76 ? vec3(1.0, 0.12, 0.12) : mix(vec3(0.86, 0.92, 1.0), u_mode_col.rgb, 0.40);\n' +
   '  }\n' +
   '  vec3 col = mix(vec3(0.06, 0.075, 0.10), onCol * (1.0 + 0.25 * (1.0 - h)), lit);\n' +
@@ -1229,5 +1242,5 @@ module.exports = {
   HYPERION_CAR_FS,
   HYPERION_FLOOR_FS,
   HYPERION_PANEL_FS,
-  HYPERION_BAR_FS,
+  HYPERION_BAR_VS, HYPERION_BAR_FS,
 };

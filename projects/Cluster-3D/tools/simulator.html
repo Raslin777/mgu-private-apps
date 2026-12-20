@@ -543,7 +543,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.5',
+    version: '0.13.6',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -659,7 +659,7 @@ function initWebGL() {
     hyperionCar:   prog(ASSETS.shaders.LIT_VS, ASSETS.shaders.HYPERION_CAR_FS),
     hyperionFloor: prog(ASSETS.shaders.ROAD_VS, ASSETS.shaders.HYPERION_FLOOR_FS),
     hyperionPanel: prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.HYPERION_PANEL_FS),
-    hyperionBar:   prog(ASSETS.shaders.ARC_VS, ASSETS.shaders.HYPERION_BAR_FS),
+    hyperionBar:   prog(ASSETS.shaders.HYPERION_BAR_VS, ASSETS.shaders.HYPERION_BAR_FS),
     text:          prog(QUAD_VS, ASSETS.shaders.TEXT_FS),
     lit:           prog(ASSETS.shaders.LIT_VS, ASSETS.shaders.LIT_FS),
     visionLit:     prog(ASSETS.shaders.VISION_LIT_VS, ASSETS.shaders.VISION_LIT_FS),
@@ -935,9 +935,10 @@ function drawFrame(ts) {
     // Keep the manual longitudinal G control independent. A speed drag
     // supplies a brief load when the user has not set an acceleration.
     const load = car.gy || (!STATE.autoDrive && ts < car.dragUntil ? car.dragG : 0);
-    car.motion = Alpine.motion(car.motion, ts, car.sceneryMetres, mps,
-      car.steer == null ? -75 * car.gx : car.steer, load, car.gear);
     car.body=Alpine.bodyState(car.body,ts,car.speed,car.gear,car.panels);
+    const wheel = car.steer == null ? -75 * car.gx : car.steer;
+    car.steering = Alpine.steering(car.steering, wheel, STATE.singleCapture ? null : elapsed, car.body.parked);
+    car.motion = Alpine.motion(car.motion, ts, car.sceneryMetres, mps, car.steering.degrees, load, car.gear);
     car.cabin=Alpine.cabinState(car.cabin,ts,car.cabinInput,car.body.parked,th.materials.ambientSlots);
     if(car.body.parked && car.azimuth==null) document.getElementById('orbitAngle').value=((ts-car.body.start)%24000)*.015;
     drawAlpine(th,cam,ASSETS.fontMetrics,isKmh);
@@ -1045,13 +1046,11 @@ function drawFrame(ts) {
     const oilFracH  = Math.max(0, Math.min(1, (STATE.car.oil - 70) / 100));
     const coolFracH = Math.max(0, Math.min(1, (STATE.car.coolant - 50) / 75));
     [
-      ['barBoost', lWingXf,  0.00, boostFrac, 0],
-      ['barFuel',  lWingXf, -0.43, fuelFracH, 1],
-      ['barOil',   rWingXf, -0.22, oilFracH,  2],
-      ['barCool',  rWingXf, -0.47, coolFracH, 2],
-    ].forEach(it => drawH(it[0], PROGS.hyperionBar, { tx: it[1].tx, ty: it[1].ty + it[2], tz: it[1].tz, ry: it[1].ry }, { dw: false, cull: 'none' }, p => {
-      gl.uniform1f(gl.getUniformLocation(p, 'u_progress'), it[3]);
-      gl.uniform1f(gl.getUniformLocation(p, 'u_bar_kind'), it[4]);
+      ['powerBars', lWingXf, boostFrac, fuelFracH, 0, 1],
+      ['thermalBars', rWingXf, oilFracH, coolFracH, 2, 2],
+    ].forEach(it => drawH(it[0], PROGS.hyperionBar, it[1], { dw: false, cull: 'none' }, p => {
+      gl.uniform2f(gl.getUniformLocation(p, 'u_progress'), it[2], it[3]);
+      gl.uniform2f(gl.getUniformLocation(p, 'u_bar_kind'), it[4], it[5]);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
     }));

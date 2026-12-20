@@ -1896,15 +1896,19 @@ function buildHyperionWingFrame(halfW, halfH) {
   return finish(b);
 }
 
-function buildHyperionBarQuad(halfW, halfH) {
+// Both meters on a wing share a pose. Keep separate quads and encode
+// the second row in UV.y = 2..3 so the vertex shader can select its reading.
+function buildHyperionBarPair(upperY, lowerY, h) {
   const b = createBuilder(false, true, false);
-  const w = halfW || 0.62;
-  const h = halfH || 0.048;
-  const i0 = addVert(b, -w, -h, 0.035, 0, 0, 1, 0, 0, 1, 1, 1, 1);
-  const i1 = addVert(b,  w, -h, 0.035, 0, 0, 1, 1, 0, 1, 1, 1, 1);
-  const i2 = addVert(b,  w,  h, 0.035, 0, 0, 1, 1, 1, 1, 1, 1, 1);
-  const i3 = addVert(b, -w,  h, 0.035, 0, 0, 1, 0, 1, 1, 1, 1, 1);
-  addQuad(b, i0, i1, i2, i3);
+  const w = 0.56;
+  [upperY, lowerY].forEach((y, row) => {
+    const v = row * 2;
+    const i = addVert(b, -w, y-h, 0.035, 0, 0, 1, 0, v);
+    addVert(b,  w, y-h, 0.035, 0, 0, 1, 1, v);
+    addVert(b,  w, y+h, 0.035, 0, 0, 1, 1, v+1);
+    addVert(b, -w, y+h, 0.035, 0, 0, 1, 0, v+1);
+    addQuad(b, i, i+1, i+2, i+3);
+  });
   return finish(b);
 }
 
@@ -1923,10 +1927,8 @@ function buildHyperionGeometries(fontMetrics) {
     leftWingFrame:  buildHyperionWingFrame(0.76, 0.54),
     rightWingGlass: buildHyperionWingGlass(0.76, 0.54),
     rightWingFrame: buildHyperionWingFrame(0.76, 0.54),
-    barBoost:       buildHyperionBarQuad(0.56, 0.036),
-    barFuel:        buildHyperionBarQuad(0.56, 0.036),
-    barOil:         buildHyperionBarQuad(0.56, 0.032),
-    barCool:        buildHyperionBarQuad(0.56, 0.032),
+    powerBars:      buildHyperionBarPair(0, -0.43, 0.036),
+    thermalBars:    buildHyperionBarPair(-0.22, -0.47, 0.032),
     gforceDisc:     buildGForceQuad(0.155),
     emblemQuad:     buildGForceQuad(0.16),
     bottomConsole:  buildVisionBottomConsole(),

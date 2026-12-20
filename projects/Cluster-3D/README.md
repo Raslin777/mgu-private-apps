@@ -1,4 +1,4 @@
-# Cluster 3D (`cluster_3d` v0.13.5)
+# Cluster 3D (`cluster_3d` v0.13.6)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
 
@@ -14,6 +14,8 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 ## Install or turn off Cluster 3D
 
+**Hyperion and Alpine GT in 0.13.6.** Hyperion draws the two meters on each side together, keeping boost, fuel, oil and coolant independent. The cockpit uses 14 of 16 parts and the road uses one part in a separate layer. The original four bar quads, labels and 16 illuminated segments per bar remain. Alpine GT now responds more gently to steering, including when you leave Park with the wheels turned.
+
 **Mesh limit in 0.13.5.** The [native renderer](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/src/mesh_layer.h#L43) accepts up to 16 parts per mesh layer. Hyperion now draws its road separately. Vision, M5 and round layouts draw their main dials in a second layer. Alpine GT keeps its original 15-part mesh. Update the app while parked. You can keep your installed themes.
 
 **Rendering and scrolling in 0.13.4.** This update fixes a shader compilation error affecting all ten themes other than Alpine GT. Existing downloads use the corrected shaders automatically. While parked, swipe left or up for the next page of themes or repositories, and right or down to go back. With the iDrive controller, turn to highlight a page button and press to activate it.
@@ -24,14 +26,14 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.5](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.5).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.6](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.6).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
 
 **Theme catalog.** [Raslin777/Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) is preconfigured. The app checks for themes at startup, waits if the car is moving, and retries twice if the connection is late. Downloads require tapping **INSTALL**. Turn off **Settings → Automatic theme checks** for manual refresh only. The display, monitor and automatic checks have separate controls.
 
-[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.5/Cluster-3D-theme-guide.zip)
+[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.6/Cluster-3D-theme-guide.zip)
 
 ## Alpine GT 3D
 
@@ -39,7 +41,7 @@ The app includes compressed previews for the eleven official themes. It uses sep
 
 [Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
-Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.5 and opens first in the PC tester. The in-car default remains Hyperion. Alpine GT 2.4.0 requires the updated renderer in 0.11.0.
+Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.6 and opens first in the PC tester. The in-car default remains Hyperion. Alpine GT 2.4.0 requires the updated renderer in 0.11.0.
 
 [Watch the windows, roof, mirrors and ambient lighting](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_cabin.mp4) · [Earlier orbit and driving sequence](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.12.1/alpine_750i_orbit.mp4) · [Hood](previews/orbit_hood.png) · [Doors](previews/orbit_doors.png) · [On the road](previews/orbit_bend.png)
 
@@ -54,6 +56,8 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.5 and 
 **Ambient lighting.** ComfortFunctionIuK supplies hue or menu selection and AmbientLight supplies the fallback profile, on/off state and two brightness levels. The renderer assumes degrees until a hue above 359 suggests tenths of a degree. Brightness uses a 0–100 scale. Without a usable color it shows blue. Without a brightness reading it uses 82%. To approximate a coded lighting scheme, edit the 12 entries in `materials.ambientSlots` in the Alpine theme. Use `#RRGGBB` for both zones or `#RRGGBB/#RRGGBB` for main and upper trim. The first 11 defaults follow this [iDrive preset reference](https://f90.bimmerpost.com/forums/attachment.php?attachmentid=2528852&d=1613348714#page=10). The twelfth defaults to cyan. A valid direct hue takes priority for the main color. Preset colors and hue scaling require in-car verification. The app reads reported settings only and cannot measure the physical LEDs.
 
 The 2020 BMW 750i is a procedural long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
+
+The steering-wheel angle controls the road, car heading and beam direction. A steady 90-degree input requests about half the visual bend. The scene smooths changes over a 180 ms time constant and limits rapid reversals. The front wheels use the measured angle with separate smoothing, so a gentler road curve keeps the same wheel travel. While parked the wheels can turn and the road stays straight.
 
 Steering bends the road, lane lines and guardrails together. The renderer projects both axle centers onto the lane curve to determine the heading. The body rolls slightly on its suspension. When neither optional BMW steering angle feed has updated for 1.5 seconds, lateral G drives the scene.
 
@@ -144,7 +148,7 @@ With the theme repository beside this project, update the theme JSON and run its
 Run the commands below from `projects/Cluster-3D` with Python 3.10+, Git and Node.js. To run the packaged startup check under Node 8.16.2, set CLUSTER_TEST_NODE to the absolute path of that executable and launch the test suite with a current Node.js version. See [NOTICE.md](NOTICE.md) for license details.
 
 ```powershell
-python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.5.tgz
+python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.6.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test

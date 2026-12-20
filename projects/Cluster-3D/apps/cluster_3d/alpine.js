@@ -107,6 +107,24 @@ const Alpine = (function () {
     ];
   }
 
+  // Filter in screen space so a jump to full lock or a change of signal
+  // source cannot snap the lane across the panel. Keep wheel travel in
+  // degrees, independent of the gentler visual response of the road.
+  function steering(previous, angle, dtMs, parked) {
+    // Do not wind up a hidden bend while the parked camera is orbiting.
+    const target = parked ? 0 : Math.tanh(angle / 165);
+    if (dtMs == null) return { degrees: angle, bend: target };
+    const dt = Math.max(0, Math.min(100, dtMs));
+    const degrees = previous ? previous.degrees : 0;
+    const bend = previous ? previous.bend : 0;
+    const step = (target - bend) * (1 - Math.exp(-dt / 180));
+    const limit = 0.0022 * dt;
+    return {
+      degrees: degrees + (angle - degrees) * (1 - Math.exp(-dt / 145)),
+      bend: parked ? 0 : bend + Math.max(-limit, Math.min(limit, step)),
+    };
+  }
+
   // Wheel order is rear left/right, front left/right. Integrate the actual
   // path of each hub so changing lock at rest never changes wheel phase.
   function motion(prev, t, metres, mps, angle, g, gear) {
@@ -353,9 +371,9 @@ const Alpine = (function () {
     const sun = [0.35 + 0.63 * day, 0.58 + 0.35 * day, 1].map(
       (channel, i) => channel + ([1, 0.46, 0.18][i] - channel) * dusk
     );
-    const angle = car.steer == null ? -75 * gx : car.steer;
+    const turn = car.steering || steering(null, car.steer == null ? -75 * gx : car.steer);
     const body = car.body || bodyState(null, 0, car.speed, car.gear, car.panels);
-    const bend = body.parked ? 0 : Math.tanh(angle / 78);
+    const bend = body.parked ? 0 : turn.bend;
     const cabin = car.cabin || cabinState(null, 0, {}, body.parked, m.ambientSlots);
     const hinges = body.travel.map((x) => x * x * (3 - 2 * x));
     const azimuth =
@@ -369,7 +387,7 @@ const Alpine = (function () {
     const fx = car.effects || effects(null, 'off', 0, 0);
     const chassis =
       car.motion ||
-      motion(null, fx.at, metres, (car.speed || 0) * (km ? 1 / 3.6 : 0.44704), angle, gy, car.gear);
+      motion(null, fx.at, metres, (car.speed || 0) * (km ? 1 / 3.6 : 0.44704), turn.degrees, gy, car.gear);
     const velocity = clamp(chassis.mps / 71.5264);
     const spray = fx.wet * clamp((chassis.mps - 0.6) / 24);
     // Steering drives the optics independently from the road projection.
@@ -501,6 +519,7 @@ const Alpine = (function () {
   }
   return {
     advance: advance,
+    steering: steering,
     motion: motion,
     panels: panels,
     bodyState: bodyState,

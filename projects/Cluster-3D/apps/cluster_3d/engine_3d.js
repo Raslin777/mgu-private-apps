@@ -170,7 +170,7 @@ const PART = {
   DRIVELOGIC:     24,
   BOTTOM_CONSOLE: 25,
   EMBLEM_QUAD:    26,
-  // Hyperion panoramic 3D cockpit parts (27..40)
+  // Hyperion panoramic 3D cockpit parts (27..38)
   H_CANOPY_FRAME: 27,
   H_CANOPY_RPM:   28,
   H_CANOPY_LBL:   29,
@@ -181,10 +181,8 @@ const PART = {
   H_L_FRAME:      34,
   H_R_GLASS:      35,
   H_R_FRAME:      36,
-  H_BAR_BOOST:    37,
-  H_BAR_FUEL:     38,
-  H_BAR_OIL:      39,
-  H_BAR_COOL:     40,
+  H_POWER_BARS:   37,
+  H_THERMAL_BARS: 38,
 };
 
 class Cluster3DEngine {
@@ -1179,18 +1177,16 @@ class Cluster3DEngine {
     addPart(PART.H_R_FRAME, parts.rightWingFrame, { vs: SHADERS.VISION_LIT_VS, fs: SHADERS.VISION_LIT_FS, depth: true, cull: 'back', blend: 'alpha' });
     bindPbr(PART.H_R_FRAME, rWingXf);
 
-    const addBar = (id, geo, wingXf, yOff, kind) => {
-      addPart(id, geo, { vs: SHADERS.ARC_VS, fs: SHADERS.HYPERION_BAR_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-      cr.transform(mesh, id, { tx: wingXf.tx, ty: wingXf.ty + yOff, tz: wingXf.tz, ry: wingXf.ry });
-      cr.uniform(mesh, 'u_progress', [0.5], { part: id });
-      cr.uniform(mesh, 'u_bar_kind', [kind], { part: id });
+    const addBarPair = (id, geo, wingXf, kinds) => {
+      addPart(id, geo, { vs: SHADERS.HYPERION_BAR_VS, fs: SHADERS.HYPERION_BAR_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
+      cr.transform(mesh, id, wingXf);
+      cr.uniform(mesh, 'u_progress', [0.5, 0.5], { part: id });
+      cr.uniform(mesh, 'u_bar_kind', kinds, { part: id });
       cr.uniform(mesh, 'u_mode_col', vm0.modeCol, { part: id });
       cr.uniform(mesh, 'u_mode_col2', vm0.modeCol2, { part: id });
     };
-    addBar(PART.H_BAR_BOOST, parts.barBoost, lWingXf,  0.00, 0);
-    addBar(PART.H_BAR_FUEL,  parts.barFuel,  lWingXf, -0.43, 1);
-    addBar(PART.H_BAR_OIL,   parts.barOil,   rWingXf, -0.22, 2);
-    addBar(PART.H_BAR_COOL,  parts.barCool,  rWingXf, -0.47, 2);
+    addBarPair(PART.H_POWER_BARS, parts.powerBars, lWingXf, [0, 1]);
+    addBarPair(PART.H_THERMAL_BARS, parts.thermalBars, rWingXf, [2, 2]);
 
     addPart(PART.GFORCE, parts.gforceDisc, { vs: SHADERS.GFORCE_VS, fs: SHADERS.GFORCE_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
     cr.transform(mesh, PART.GFORCE, { tx: rWingXf.tx, ty: rWingXf.ty + 0.16, tz: rWingXf.tz + 0.04, ry: rWingXf.ry });
@@ -1351,14 +1347,12 @@ class Cluster3DEngine {
         this._setUniform(m, 'u_shift_col', shiftCol, p);
       }
     });
-    [PART.H_L_GLASS, PART.H_R_GLASS, PART.H_BAR_BOOST, PART.H_BAR_FUEL, PART.H_BAR_OIL, PART.H_BAR_COOL].forEach((p) => {
+    [PART.H_L_GLASS, PART.H_R_GLASS, PART.H_POWER_BARS, PART.H_THERMAL_BARS].forEach((p) => {
       this._setUniform(m, 'u_mode_col', vm.modeCol, p);
       this._setUniform(m, 'u_mode_col2', vm.modeCol2, p);
     });
-    this._setUniform(m, 'u_progress', [boostFrac], PART.H_BAR_BOOST);
-    this._setUniform(m, 'u_progress', [fuelFrac], PART.H_BAR_FUEL);
-    this._setUniform(m, 'u_progress', [oilFrac], PART.H_BAR_OIL);
-    this._setUniform(m, 'u_progress', [coolFrac], PART.H_BAR_COOL);
+    this._setUniform(m, 'u_progress', [boostFrac, fuelFrac], PART.H_POWER_BARS);
+    this._setUniform(m, 'u_progress', [oilFrac, coolFrac], PART.H_THERMAL_BARS);
     this._setUniform(m, 'u_g', [clamp(gx, -1, 1), clamp(gy, -1, 1)], PART.GFORCE);
     this._setUniform(m, 'u_accent', vm.modeCol, PART.GFORCE);
     this._setUniform(m, 'u_accent2', vm.modeCol2, PART.GFORCE);

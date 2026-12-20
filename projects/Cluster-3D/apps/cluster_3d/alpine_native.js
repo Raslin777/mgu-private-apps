@@ -115,10 +115,22 @@ function tick(engine, theme, cam, t, km, page, dt) {
     const entry = s.get(key);
     return entry && t >= entry.at && t - entry.at <= maxAge ? read(key) : null;
   }
+  const contacts = {};
+  Alpine.panels.forEach((name) => {
+    contacts[name] = read('panel.' + name);
+  });
+  const canOrbit = read('provider.speed') !== false && read('provider.gear') !== false;
+  sm.body = Alpine.bodyState(
+    sm.body,
+    t,
+    canOrbit ? read('vehicle.speed') : null,
+    read('transmission.gear'),
+    contacts
+  );
   const angle = recent('chassis.steering.degrees', 1500);
   const lateral = recent('chassis.g.lateral', 500);
   const target = angle == null ? -75 * (lateral || 0) : angle;
-  sm.steer = (sm.steer || 0) + (target - (sm.steer || 0)) * (1 - Math.exp(-dt / 85));
+  sm.steering = Alpine.steering(sm.steering, target, dt, sm.body.parked);
 
   // Sample speed over a short window as a fallback for missing or frozen G.
   const speed = recent('vehicle.speed', 500);
@@ -152,7 +164,7 @@ function tick(engine, theme, cam, t, km, page, dt) {
     t,
     sm.sceneryMetres,
     (read('vehicle.speed') || 0) / 3.6,
-    sm.steer,
+    sm.steering.degrees,
     g,
     read('transmission.gear')
   );
@@ -165,18 +177,6 @@ function tick(engine, theme, cam, t, km, page, dt) {
   const main = read('light.main');
   const vehicleLow = read('light.vehicle.low');
   const low = vehicleLow == null ? read('light.switch.low') : vehicleLow;
-  const contacts = {};
-  Alpine.panels.forEach((name) => {
-    contacts[name] = read('panel.' + name);
-  });
-  const canOrbit = read('provider.speed') !== false && read('provider.gear') !== false;
-  sm.body = Alpine.bodyState(
-    sm.body,
-    t,
-    canOrbit ? read('vehicle.speed') : null,
-    read('transmission.gear'),
-    contacts
-  );
   sm.cabin = Alpine.cabinState(sm.cabin, t, cabinInputs(s), sm.body.parked, theme.materials.ambientSlots);
   const car = {
     cabin: sm.cabin,
@@ -186,7 +186,7 @@ function tick(engine, theme, cam, t, km, page, dt) {
     highBeam: main == null ? read('light.vehicle.high') : main,
     effects: sm.effects,
     motion: sm.motion,
-    steer: sm.steer,
+    steering: sm.steering,
     brake: sm.brake,
     dsc: read('vehicle.dsc'),
     litres: read('fuel.volume'),
