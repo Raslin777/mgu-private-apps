@@ -9,7 +9,8 @@ target=x86_64-linux-gnu.2.27
 mkdir -p ../.cache
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git -C "$CODEC" archive HEAD | tar -x -C "$work"
+git clone -q --no-local --no-checkout "$CODEC" "$work"
+git -C "$work" checkout -q --detach "$(git -C "$CODEC" rev-parse HEAD)"
 CODEC=$work
 codec_check() {
     make -C "$CODEC" -s -j4 USE_ASM=No CXX="$ZIG c++ -target $target -fno-sanitize=all" \

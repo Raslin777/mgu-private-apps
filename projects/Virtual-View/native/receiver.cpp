@@ -1,6 +1,6 @@
 // Virtual View camera image receiver, MIT. Fixed local AVB stream only.
 // One request carries one image. No files from clients and no network listeners.
-#include <wels/codec_api.h>
+#include "picture.h"
 #include <arpa/inet.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -86,7 +86,7 @@ struct Decoder {
             resetCodec=false;
         }
         U *yuv[3]={}; SBufferInfo out{};
-        const int rc=codec->DecodeFrameNoDelay(data,n,yuv,&out);
+        const int rc=decodePicture(codec,data,n,yuv,out);
         fault=6;
         if(rc!=dsErrorFree) {
             fault=(rc&dsRefLost)?15:(rc&dsNoParamSets)?16:4;

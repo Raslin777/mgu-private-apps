@@ -24,6 +24,9 @@ static void modes(const Bytes &input) {
     assert(inspectBytes(input)==Mode::Untagged);
     auto good=metadata(1,2);
     assert(inspectBytes(good)==Mode::Free3D);
+    auto truncated=good;
+    truncated[6]=19;truncated.erase(truncated.end()-2);
+    assert(inspectBytes(truncated)==Mode::Reject);
     assert(inspectBytes(metadata(1,2,2))==Mode::Reject);
     assert(inspectBytes(metadata(51,50))==Mode::Reject);
     assert(inspectBytes(metadata(1,0))==Mode::Reject);
@@ -60,8 +63,35 @@ static void longSession() {
     }
     printf("PASS one simulated hour of receiver activity, client and frame stalls expire\n");
 }
+static Bytes sample(const char *name) {
+    FILE *file=fopen(name,"rb");assert(file);
+    int n=int(fread(packet,1,limit,file));fclose(file);
+    assert(n>0 && n<limit);
+    return Bytes(packet,packet+n);
+}
+static void independent() {
+    const auto intra=sample("intra.h264"),pred=sample("dependent.h264");
+    static Decoder d;
+    assert(d.start());
+    d.packet(pred.data(),int(pred.size()));
+    assert(!d.seq && !d.w);
+    auto tagged=metadata(1,2);
+    tagged.insert(tagged.end(),intra.begin(),intra.end());
+    d.packet(tagged.data(),int(tagged.size()));
+    assert(d.tagged && !d.refused && d.seq==1 && d.w==960 && d.h==360);
+    d.discard();d.finish();
+    assert(!d.w && d.resetCodec);
+    d.packet(tagged.data(),int(tagged.size()));
+    assert(d.seq==2 && d.w==960 && !d.resetCodec);
+    auto side=metadata(51,50);
+    side.insert(side.end(),intra.begin(),intra.end());
+    d.packet(side.data(),int(side.size()));
+    assert(d.refused && d.seq==2);
+    puts("PASS reject dependent startup, recover on tagged non-IDR I frame, reject side view");
+}
 int main() {
     longSession();
+    independent();
     FILE *f=fopen("sample.h264","rb");assert(f);
     int n=int(fread(packet,1,limit,f));fclose(f);
     static Decoder raw,rtp,gap;
@@ -96,13 +126,33 @@ int main() {
         }
     }
     assert(packets.size()>10);
+    static Decoder unmarked,mismatch;
+    assert(unmarked.start() && mismatch.start());
     for(size_t i=0;i<packets.size();i++) {
         uint16_t seq=uint16_t(65534+i);
         Bytes wire={128,U(96|(i+1==packets.size()?128:0)),U(seq>>8),U(seq),0,0,0,1,0,0,0,1};
         wire.insert(wire.end(),packets[i].begin(),packets[i].end());
         rtp.packet(wire.data(),int(wire.size()));
         if(i!=4) gap.packet(wire.data(),int(wire.size()));
+        auto malformed=wire;
+        if(i==4) {assert((malformed[12]&31)==28);malformed[13]^=1;}
+        mismatch.packet(malformed.data(),int(malformed.size()));
+        // A marker on SPS/PPS is not a picture boundary. Repeat a fragment.
+        wire[1]=i==0?224:96;
+        unmarked.packet(wire.data(),int(wire.size()));
+        if(i==4) unmarked.packet(wire.data(),int(wire.size()));
     }
+    assert(!unmarked.seq && !mismatch.seq && mismatch.resetCodec);
+    for(size_t i=0;i<packets.size();i++) {
+        uint16_t seq=uint16_t(65534+packets.size()+i);
+        Bytes wire={128,U(96|(i+1==packets.size()?128:0)),U(seq>>8),U(seq),0,0,0,2,0,0,0,1};
+        wire.insert(wire.end(),packets[i].begin(),packets[i].end());
+        mismatch.packet(wire.data(),int(wire.size()));
+        if(i==0) unmarked.packet(wire.data(),int(wire.size()));
+    }
+    assert(mismatch.seq==1 && unmarked.seq==1);
+    assert(!memcmp(unmarked.pixels,raw.pixels,raw.w*raw.h*4));
+    puts("PASS timestamp boundary, duplicate, header marker and recovery after FU mismatch");
     assert(!gap.seq && rtp.seq==1 && rtp.w==raw.w && rtp.h==raw.h);
     assert(!memcmp(rtp.pixels,raw.pixels,raw.w*raw.h*4));
     printf("PASS %zu RTP packets match Annex B, missing fragment rejected\n",packets.size());

@@ -1,6 +1,16 @@
 --- a/codec/decoder/core/src/decoder_core.cpp
 +++ b/codec/decoder/core/src/decoder_core.cpp
-@@ -1479,5 +1479,17 @@
+@@ -198,6 +198,7 @@
+       return ERR_INFO_MB_NUM_INADEQUATE;
+     }
+-  } else if (pCurDq->sLayerInfo.sNalHeaderExt.bIdrFlag
+-             && (pCtx->iErrorCode == dsErrorFree)) { //complete non-ECed IDR frame done
++  } else if ((pCurDq->sLayerInfo.sNalHeaderExt.bIdrFlag ||
++              (pPic->bNewSeqBegin && pPic->eSliceType == I_SLICE))
++             && (pCtx->iErrorCode == dsErrorFree)) { // complete independent start
+     pCtx->pDec->bIsComplete = true;
+     pCtx->bFreezeOutput = false;
+@@ -1479,5 +1480,17 @@
  #endif
    {
 +    // Virtual View can join a camera stream with no IDRs. Accept a new
@@ -18,7 +28,7 @@
      uint32_t uiActualIdx = 0;
      while (uiActualIdx < pCurAu->uiActualUnitsNum) {
        PNalUnit nal = pCurAu->pNalUnitsList[uiActualIdx];
-@@ -2732,4 +2744,6 @@
+@@ -2732,4 +2745,6 @@
            }
 -          if (!kbIdrFlag  &&
 +          // A first independent picture can start at any frame_num.

@@ -48,7 +48,7 @@ static Mode sei(const U *p,const U *end) {
         if (type==5 && n>=16 && !memcmp(head,cameraId,16)) {
             // v1, TOPREARVIEW, FREE_CAMERA. The next byte is a recorder
             // mosaic selector. Only currentState supplies the free-view angle.
-            if (n<19 || head[16]!=1 || head[17]!=1 || head[18]!=2) return Mode::Reject;
+            if (n<20 || head[16]!=1 || head[17]!=1 || head[18]!=2) return Mode::Reject;
             result=Mode::Free3D;
         }
     }
