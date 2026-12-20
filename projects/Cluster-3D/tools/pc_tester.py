@@ -333,7 +333,7 @@ def make_handler(assets_json: bytes, state_box: dict):
             p = urlparse(self.path).path
             if p == '/' or p == '/index.html':
                 self._send(200, 'text/html; charset=utf-8', SIM_HTML.read_bytes())
-            elif p in ('/alpine.js', '/performance.js'):
+            elif p in ('/alpine.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)

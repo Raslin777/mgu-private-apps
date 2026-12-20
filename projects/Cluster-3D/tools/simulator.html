@@ -85,6 +85,13 @@
 
 <div class="cluster-wrap">
   <canvas id="clusterCanvas" width="1920" height="646"></canvas>
+  <svg id="fitGuide" style="display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
+       viewBox="0 0 1920 646" aria-label="Approximate G12 bezel and center accessory">
+    <path fill="#111923" stroke="#39495c" stroke-width="2"
+          d="M-2 215 Q206 9 673 -1 H1247 Q1714 9 1922 215 V-3 H-2Z"/>
+    <path fill="#161d27" stroke="#475569" stroke-width="3"
+          d="M741 -4 H1179 L1187 38 L1150 137 Q1144 146 1125 146 H795 Q776 146 770 137 L733 38Z"/>
+  </svg>
   <div class="cluster-hud-tag" id="clusterTag">1920x646 WebGL ES 1.00 (Exact MGU Shaders &amp; Geometry)</div>
 </div>
 
@@ -100,6 +107,8 @@
       <button onclick="appAction('nextTab')">Switch Tab</button>
       <button onclick="appAction('nextTheme')">Next Theme</button>
       <button onclick="pressBcStalk()">Next BC View (BC)</button>
+      <select id="clusterFit" aria-label="Cluster fit"><option value="protected">Protected fit</option><option value="extra">Extra clearance</option><option value="original">Original full size</option></select>
+      <label><input type="checkbox" onchange="document.getElementById('fitGuide').style.display=this.checked?'block':'none'"> Estimate G12 obstructions</label>
       <button id="btnMonitor" onclick="appAction('monitor')">Performance monitor: OFF</button>
       <button onclick="reloadLocalRepo()">Reload Local Themes Repo</button>
     </div>
@@ -135,7 +144,7 @@
 
     <div id="alpineControls">
       <div class="sliders">
-        <div class="ctrl"><label for="sSteer">Steering <b id="vSteer">Center</b></label><input id="sSteer" type="range" min="-120" max="120" value="0"></div>
+        <div class="ctrl"><label for="sSteer">Steering <b id="vSteer">Center</b></label><input id="sSteer" type="range" min="-540" max="540" value="0"></div>
         <div class="ctrl"><label for="sSensitivity">Steering sensitivity <b id="vSensitivity">100%</b></label><input id="sSensitivity" type="range" min="50" max="150" step="10" value="100"></div>
         <div class="ctrl"><label for="selIndicator">Turn signals</label><select id="selIndicator"><option value="off">Off</option><option value="left">Left</option><option value="right">Right</option><option value="both">Hazards</option></select></div>
         <div class="ctrl"><label for="selWipers">Wipers</label><select id="selWipers"><option value="0">Off</option><option value="1">Intermittent</option><option value="2">Low</option><option value="3">High</option></select></div>
@@ -207,6 +216,7 @@
   </div>
 </div>
 
+<script src="/panel_layout.js"></script>
 <script src="/alpine.js"></script>
 <script src="/performance.js"></script>
 <script>
@@ -545,7 +555,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.10',
+    version: '0.13.12',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -562,6 +572,7 @@ async function refreshIdrive() {
     engine: {
       connected: true, shown: STATE.showing, targetShown: STATE.showing, failed: false, held: false,
       monitoring: !!monitor,
+      alpineSensitivity: alpine ? STATE.sensitivity : null,
       performance: monitor && STATE.tab === 3 ? Object.assign({browser:true}, monitor.snapshot(performance.now())) : null,
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
@@ -579,6 +590,8 @@ async function refreshIdrive() {
       values: {
         'vehicle.speed': { value: Math.round(STATE.units === 'kmh' ? STATE.car.speed : STATE.car.speed * 1.60934) },
         'engine.rpm': { value: STATE.car.rpm },
+        'chassis.steering.degrees': { value: STATE.car.steer || 0 },
+        'chassis.steering.source': { value: 'Simulator' },
         'transmission.gear': { value: STATE.car.prog + STATE.car.gear },
         'vehicle.drive_mode': { value: STATE.car.mode },
         'engine.oil.temp': { value: STATE.car.oil },
@@ -784,15 +797,19 @@ function meshDrawer(cam, GEOS) {
     return drawH;
 }
 
-function drawAlpine(theme, cam, fm, km) {
+function drawAlpine(theme, cam, fm, km, fit) {
   const clock = STATE.sceneTime || new Date().toTimeString().slice(0,5);
-  const frame = Alpine.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam);
+  const frame = Alpine.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam, fit);
   const textures = {font:fontTexSans,mat_tex:visionMatTex};
   const bind = (p,key,names) => names.forEach(name => {
     const v=frame.uniform(key,name);
     gl['uniform'+v.length+'fv'](gl.getUniformLocation(p,'u_'+name),v);
   });
-  drawQuad(PROGS.alpineBg,0,0,W,H,p=>bind(p,'bg',Alpine.bg));
+  drawQuad(PROGS.alpineBg,0,0,W,H,p=>{
+    gl.uniform4fv(gl.getUniformLocation(p,'u_headers'),fit.headers);
+    gl.uniform1f(gl.getUniformLocation(p,'u_dialOffset'),fit.dy);
+    bind(p,'bg',Alpine.bg);
+  });
   const draw = meshDrawer({fov:28,cx:0,cy:0,cz:5.06,crx:0,cry:0,crz:0}, GEO_SETS.alpine);
   Alpine.parts.forEach(([key,vs,fs,texture,names])=>{
     draw(key,PROGS['alpine_'+key],frame.transforms[key]||{},{cull:'none',dw:key!=='glazing' && key!=='rain' && key!=='fog' && key!=='spray'},p=>{
@@ -807,7 +824,7 @@ function drawAlpine(theme, cam, fm, km) {
   gl.disable(gl.DEPTH_TEST);
   gl.depthMask(true);
   Object.keys(Alpine.layout).forEach(key=>{
-    const [x,y,w,h,align,scale=.72]=Alpine.layout[key];
+    const [x,y,w,h,align,scale=.72]=fit.box(key,Alpine.layout[key]);
     const line=frame.text[key];
     if (!line.some(part=>part.text)) return;
     const lay=layoutLine(line,fm,w/h,align,Alpine.tracking(key),scale,true);
@@ -856,7 +873,7 @@ function drawFrame(ts) {
     const ratios = [0, 140, 88, 62, 46, 36, 29];
     STATE.car.rpm = Math.max(850, Math.min(7250, STATE.car.speed * ratios[gIdx] + 950));
     STATE.car.gx = 0.65 * Math.sin(s * 0.72);
-    STATE.car.steer = -STATE.car.gx * 96;
+    STATE.car.steer = -62.4 * Math.sin(s * 0.72);
     const dv = 48 * .42 * Math.cos(s * .42) + 22 * .95 * Math.cos(s * .95);
     STATE.car.gy = sp <= 0 ? 0 : Math.max(-1.2, Math.min(1.2, dv * (STATE.units === 'kmh' ? 1/3.6 : .44704) / 9.80665));
     STATE.car.boost = Math.max(-0.3, (STATE.car.rpm - 2200) / 3600);
@@ -871,6 +888,7 @@ function drawFrame(ts) {
   STATE.car.peakG = Math.max(STATE.car.peakG, Math.hypot(STATE.car.gx,STATE.car.gy));
   STATE.car.roadScroll = (STATE.car.roadScroll + (mps * dt) / 3800) % 1000;
 
+  const layout = panelLayout(document.getElementById('clusterFit').value,H);
   gl.viewport(0, 0, W, H);
   gl.clearColor(0.02, 0.02, 0.03, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -938,18 +956,19 @@ function drawFrame(ts) {
     // supplies a brief load when the user has not set an acceleration.
     const load = car.gy || (!STATE.autoDrive && ts < car.dragUntil ? car.dragG : 0);
     car.body=Alpine.bodyState(car.body,ts,car.speed,car.gear,car.panels);
-    const wheel = car.steer == null ? -75 * car.gx : car.steer;
+    const wheel = car.steer == null ? 0 : car.steer;
     car.steering = Alpine.steering(car.steering, wheel, STATE.singleCapture ? null : elapsed, car.body.parked, STATE.sensitivity);
     car.motion = Alpine.motion(car.motion, ts, car.sceneryMetres, mps, car.steering.degrees, load, car.gear);
     car.cabin=Alpine.cabinState(car.cabin,ts,car.cabinInput,car.body.parked,th.materials.ambientSlots);
     if(car.body.parked && car.azimuth==null) document.getElementById('orbitAngle').value=((ts-car.body.start)%24000)*.015;
-    drawAlpine(th,cam,ASSETS.fontMetrics,isKmh);
+    drawAlpine(th,cam,ASSETS.fontMetrics,isKmh,layout.alpine);
     STATE.captureFrames = (STATE.captureFrames || 0) + 1;
     if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
     return;
   }
   if (isHyperion) {
     drawQuad(PROGS.hyperionBg, 0, 0, W, H, p => {
+      gl.uniform2fv(gl.getUniformLocation(p,'u_panelFit'),layout.background);
       gl.uniform2f(gl.getUniformLocation(p, 'u_size'), W, H);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
@@ -959,6 +978,7 @@ function drawFrame(ts) {
       gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
     });
+    gl.viewport(layout.left,0,layout.width,layout.height);
     drawQuad(PROGS.hyperionHalo, 0, 0, W, H, p => {
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
@@ -1121,6 +1141,7 @@ function drawFrame(ts) {
 
   if (isVision) {
     drawQuad(PROGS.visionBg, 0, 0, W, H, p => {
+      gl.uniform2fv(gl.getUniformLocation(p,'u_panelFit'),layout.background);
       gl.uniform2f(gl.getUniformLocation(p, 'u_size'), W, H);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
@@ -1129,6 +1150,7 @@ function drawFrame(ts) {
       gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
     });
+    gl.viewport(layout.left,0,layout.width,layout.height);
     drawQuad(PROGS.visionHalo, 0, 0, W, H, p => {
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
@@ -1139,6 +1161,7 @@ function drawFrame(ts) {
     });
   } else {
     drawQuad(PROGS.backdrop, 0, 0, W, H, p => {
+      gl.uniform2fv(gl.getUniformLocation(p,'u_panelFit'),layout.background);
       gl.uniform2f(gl.getUniformLocation(p, 'u_size'), W, H);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_accent'), pal.accent);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_accent2'), pal.accent2);
@@ -1147,6 +1170,7 @@ function drawFrame(ts) {
       gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
     });
+    gl.viewport(layout.left,0,layout.width,layout.height);
   }
 
   // 3D Mesh Pass
@@ -1528,7 +1552,7 @@ function drawFrame(ts) {
 }
 
 function syncSteering() {
-  const angle = Math.round(STATE.car.steer == null ? -75 * STATE.car.gx : STATE.car.steer);
+  const angle = Math.round(STATE.car.steer == null ? 0 : STATE.car.steer);
   document.getElementById('sSteer').value = angle;
   document.getElementById('vSteer').textContent = angle ? Math.abs(angle) + '° ' + (angle > 0 ? 'R' : 'L') : 'Center';
 }
@@ -1754,7 +1778,7 @@ function wireControls() {
   document.getElementById('selHeadlights').value = STATE.headlights;
   document.getElementById('selIndicator').value = STATE.turn;
   document.getElementById('selWipers').value = STATE.wipers;
-  if (qs.has('steer')) STATE.car.steer = Math.max(-120, Math.min(120, Number(qs.get('steer')) || 0));
+  if (qs.has('steer')) STATE.car.steer = Math.max(-540, Math.min(540, Number(qs.get('steer')) || 0));
   if (/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(qs.get('time'))) STATE.sceneTime = qs.get('time');
   document.getElementById('sceneTime').value = STATE.sceneTime;
   if (['0','1'].includes(qs.get('brake'))) {

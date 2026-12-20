@@ -117,6 +117,17 @@ function driveModeOf(raw) {
   return null;
 }
 
+// The normal palette and mode filter group Comfort variants together.
+// Only the display handoff needs the distinct, live Comfort Plus signal.
+function panelMode(store) {
+  const entry = store.get('vehicle.drive_mode_raw');
+  if (!entry || !entry.valid || entry.demo) return null;
+  const key = String(entry.value).trim().toUpperCase().replace(/[ -]/g, '_');
+  if (/^(5|COMFORT_?PLUS|COMFORT[+])$/.test(key)) return 'COMFORT_PLUS';
+  const mode = driveModeOf(key);
+  return mode === 'SPORT_PLUS' || mode === 'TRACK' ? 'SPORT' : mode;
+}
+
 /*
  * The fields below were checked against an F98 X4 M Competition's own catalog
  * (/etc/oap/someip/someip-interfaces.json): their names, members and enums as written there. The SOME/IP
@@ -426,6 +437,7 @@ const GEAR_TEXT = (gear, stage) => {
 module.exports = {
   SignalStore,
   driveModeOf,
+  panelMode,
   boostOf,
   GEAR_TEXT,
   mEngineModeOf,

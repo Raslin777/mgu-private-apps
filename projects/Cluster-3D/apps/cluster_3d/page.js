@@ -79,7 +79,8 @@ function drawHeader(cv, st, hits, nativeHeader) {
   const active = st.showing && st.engine.shown && st.engine.connected;
   const pillCol = st.engine.failed || st.engine.held ? C.accent : active ? C.green : st.showing ? C.amber : '#34415A';
   const pillTxt = st.engine.failed ? 'RENDER ERROR'
-    : st.engine.held ? 'FLAP GUARD HOLD'
+    : st.showing && st.engine.lockHold ? 'BMW PANEL LOCK'
+    : st.showing && st.engine.held ? 'FLAP GUARD HOLD'
     : st.showing && st.displaySettings && !st.displaySettings.allowed ? 'FACTORY CLUSTER'
     : active ? (st.preview ? 'PC PREVIEW' : st.engine.targetShown ? 'LIVE ON CLUSTER' : 'READY / WAITING')
     : st.showing ? 'STARTING...' : 'OFF (SAFE)';
@@ -96,7 +97,8 @@ function drawCockpitTab(cv, st) {
 
   const display = st.displaySettings;
   const filtered = st.showing && display && !display.allowed;
-  const output = filtered ? (display.mode ? 'Factory (mode filter)' : 'Waiting for drive mode')
+  const output = st.showing && st.engine.lockHold ? 'BMW (repeated locks)'
+    : filtered ? (display.handoff || (display.mode ? 'Factory (mode filter)' : 'Waiting for drive mode'))
     : st.showing ? 'ON (panel 1920x720)' : 'OFF (safe default)';
   const rows1 = [
     ['Cluster Output', output],
@@ -143,11 +145,21 @@ function drawCockpitTab(cv, st) {
     ['BC Presses Seen', String(bc.pressCount || 0) + (bc.lastPressedBit >= 0 ? ' (bit ' + bc.lastPressedBit + ')' : '')],
     ['Stalk Byte (raw)', hex2(bc.lastByte) + '  base ' + hex2(bc.baseline)],
     ['Speed / RPM',      Math.round(valNum('vehicle.speed', 0)) + ' km/h  |  ' + Math.round(valNum('engine.rpm', 0)) + ' rpm'],
-    ['Gear / Mode',      valStr('transmission.gear', 'P') + '  |  ' + (display ? display.mode || '--' : valStr('vehicle.drive_mode', '--'))],
+    ['Gear / Mode',      valStr('transmission.gear', 'P') + '  |  ' + (display ? display.modeLabel || display.mode || '--' : valStr('vehicle.drive_mode', '--'))],
     ['Oil / Coolant',    Math.round(valNum('engine.oil.temp', 0)) + '°C  |  ' + Math.round(valNum('engine.coolant.temp', 0)) + '°C'],
   ];
+  // Show the measured input even in Park or while BMW owns the panel.
+  // The road is straight during the orbit, so its bend cannot verify a feed.
+  if (st.engine.alpineSensitivity != null) {
+    const entry = vals['chassis.steering.degrees'];
+    const angle = entry && entry.valid !== false ? valNum('chassis.steering.degrees',null) : null;
+    const source = valStr('chassis.steering.source','Wheel');
+    const reading = angle == null ? 'No angle' : source + '  ' + Math.abs(angle).toFixed(1) +
+      '\u00b0' + (Math.abs(angle) < 0.5 ? '' : angle < 0 ? ' L' : ' R');
+    rows3.push(['Steering', reading + '   |   ' + st.engine.alpineSensitivity + '%']);
+  }
   rows3.forEach((r, i) => {
-    const y = 156 + i * 36;
+    const y = rows3.length > 5 ? 151 + i * 34 : 156 + i * 36;
     cv.text(r[0], 1106, y, 18, C.sub, 'left');
     cv.text(r[1], 1540, y, 19, C.text, 'right', 'bold');
   });
@@ -163,6 +175,13 @@ function drawCockpitTab(cv, st) {
   }
   const diag = st.engine.panelDiagnostics;
   const test = display && display.panelTest;
+  if (st.showing && st.engine.lockHold) {
+    cv.text('CLUSTER 3D PAUSED     |     BMW PANEL LOCK', 60, 406, 17, C.amber, 'left', 'bold');
+    cv.text('Repeated locks in ' + st.engine.lockHold + '. Cluster 3D released the panel.' +
+      (diag && diag.last ? '   Panel losses   ' + diag.losses + '   |   Last loss   ' + (diag.last.reason || diag.last.state).slice(0,32) : ''), 60, 438, 18, C.text, 'left');
+    cv.text('Return to standard Comfort. If still paused, switch output off and on while parked.', 60, 468, 18, C.sub, 'left');
+    return;
+  }
   if (test) cv.text('TAKEOVER TEST    ' + test, W - 60, 406, 17, C.amber, 'right', 'bold');
   if (diag) {
     const labels = ['', 'Sport', 'Sport Plus', 'Sport Individual', 'Comfort', 'Comfort Plus',

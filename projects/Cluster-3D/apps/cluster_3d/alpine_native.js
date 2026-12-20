@@ -10,6 +10,7 @@ function build(engine, bundle, height) {
     fm = engine.fontMetrics;
   const target = engine.target;
   const inset = (height - 646) / 2;
+  const fit = engine.layout.alpine;
   function upload(key, pixels, w, h, wrap) {
     if (!pixels) return 0;
     const ref = cr.asset({
@@ -41,6 +42,8 @@ function build(engine, bundle, height) {
     fs: S.ALPINE_BG,
   });
   cr.uniform(refs.backdrop, 'u_inset', [inset]);
+  cr.uniform(refs.backdrop, 'u_headers', fit.headers);
+  cr.uniform(refs.backdrop, 'u_dialOffset', [fit.dy]);
   // The projection is registered to the 2D speed and gear readouts.
   // Camera presets affect the car only, keeping the instruments fixed.
   refs.mesh = cr.mesh({
@@ -76,7 +79,7 @@ function build(engine, bundle, height) {
     if (assets[part[3]]) cr.bind(refs.mesh, 'u_' + part[3], assets[part[3]], id);
   });
   Object.keys(Alpine.layout).forEach((key) => {
-    const box = Alpine.layout[key];
+    const box = fit.box(key, Alpine.layout[key]);
     const ref = cr.effect({
       target: target,
       klass: 'content',
@@ -127,10 +130,10 @@ function tick(engine, theme, cam, t, km, page, dt) {
     read('transmission.gear'),
     contacts
   );
-  const angle = recent('chassis.steering.degrees', 1500);
-  const lateral = recent('chassis.g.lateral', 500);
-  const target = angle == null ? -75 * (lateral || 0) : angle;
-  sm.steering = Alpine.steering(sm.steering, target, dt, sm.body.parked, engine.alpineSensitivity());
+  // A held wheel need not generate another notification. Provider loss
+  // invalidates the reading in vehicle.js and we ease back to center.
+  const angle = read('chassis.steering.degrees');
+  sm.steering = Alpine.steering(sm.steering, angle, dt, sm.body.parked, engine.alpineSensitivity());
 
   // Sample speed over a short window as a fallback for missing or frozen G.
   const speed = recent('vehicle.speed', 500);
@@ -213,7 +216,7 @@ function tick(engine, theme, cam, t, km, page, dt) {
     sceneryMetres: sm.sceneryMetres,
   };
   const clock = new Date(t + engine.utcOffsetMinutes() * 60000).toISOString().slice(11, 16);
-  const frame = Alpine.frame(theme, car, km, page, clock, cam);
+  const frame = Alpine.frame(theme, car, km, page, clock, cam, engine.layout.alpine);
   Alpine.bg.forEach((name) => engine._setUniform(refs.backdrop, 'u_' + name, frame.uniform('bg', name)));
   // Several passes use the same pose. Avoid formatting identical
   // rotations and translations once for every attached mesh part.

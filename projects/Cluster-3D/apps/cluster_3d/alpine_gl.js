@@ -64,6 +64,8 @@ float beamAt(float x,float z,float h) {
 
 const ALPINE_BG = base + `
 uniform float u_inset;
+uniform float u_dialOffset;
+uniform vec4 u_headers;
 uniform vec2 u_fog;
 // Interpolate four stable samples for the high clouds. The upper layer
 // drifts on the same continuous wind phase as the mist in the pass.
@@ -84,7 +86,7 @@ uniform vec4 u_state; // fuel, reserve, BC page, shift intensity
 void main() {
   vec2 p=v_uv*vec2(1920.,646.+2.*u_inset)-vec2(0.,u_inset);
   float x=p.x, y=p.y;
-  vec2 q=p-vec2(960.,323.);
+  vec2 q=p-vec2(960.,323.+u_dialOffset);
   float r=length(q);
   vec3 col=u_bg.rgb + vec3(.018,.035,.058)*exp(-abs(y-256.)*.004);
   col+=u_accent.rgb*(.085+u_state.w*.1)*exp(-abs(r-u_radius)*.012);
@@ -134,7 +136,11 @@ void main() {
       cloud+=(.09+.19*day)*horizon+mist*.014;
       sky=mix(sky,cloud,.89*u_weather.x);
     }
-    float vignette=1.-.75*exp(-length((p-vec2(185.,76.))*vec2(.47,1.))*.011);
+    vec2 mode=p-u_headers.xy;
+    float vignette=1.-.75*exp(-length((mode-vec2(185.,76.))*vec2(.47,1.))*.011);
+    // A feathered dark backing keeps the lettering readable over snow and sun.
+    vec2 edge=max(abs(mode-vec2(210.,93.))-vec2(110.,14.),vec2(0.));
+    vignette*=mix(1.,smoothstep(0.,32.,length(edge)),.72*step(1.,u_headers.x));
     col=mix(col,sky*vignette,f*(1.-smoothstep(260.,305.,y)));
     // The dipped-beam rays tilt downward. Main beam rays are horizontal.
     vec2 lamp=p-vec2(616.,92.);
@@ -150,8 +156,8 @@ void main() {
       col=mix(col,led,max(rays,lens));
     }
     // Three inclined enamel strips beside the drive mode.
-    float u=(x-102.+(y-93.)*.42)/12.;
-    if(u>0. && u<3.) col+=band(y-93.,12.)*smoothstep(0.,.14,fract(u))*
+    float u=(mode.x-102.+(mode.y-93.)*.42)/12.;
+    if(u>0. && u<3.) col+=band(mode.y-93.,12.)*smoothstep(0.,.14,fract(u))*
       (u<1.?vec3(.09,.65,1.):u<2.?vec3(.12,.26,.81):vec3(1.,.12,.12));
   }
   if(x>=1360. && x<=1820.) {
@@ -173,8 +179,8 @@ void main() {
         }
       }
       // Page index, separation line and permanent reserve gauge.
-      float k=(x-1728.)/24.;
-      if(k>0.) col+=band(y-93.,2.)*step(.16,fract(k))*
+      float k=(x-u_headers.z-1728.)/24.;
+      if(k>0. && k<4.) col+=band(y-u_headers.w-93.,2.)*step(.16,fract(k))*
         (abs(floor(k)-u_state.z)<.5?u_accent.rgb:vec3(.14,.21,.26));
       float fuelU=(x-1361.)/455.;
       vec3 fuelCol=u_state.y>.5 ? vec3(1.,.42,.055) : u_accent.rgb;

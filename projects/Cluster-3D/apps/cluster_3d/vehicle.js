@@ -135,12 +135,22 @@ function startVehicle(ctx, opts) {
   let carUnits = null;
   let peakG = 0;
 
-  // Both variants carry the same signed wheel angle. Screen right is positive.
-  function steering(v) {
+  // Both signals are notifications, and may go quiet at a steady lock.
+  // Prefer the primary while it is updating. A delayed duplicate from
+  // NoCRC must not undo a newer primary reading on the next render tick.
+  const steeringKey = 'chassis.steering.degrees';
+  const steeringSource = 'chassis.steering.source';
+  function steering(v, source) {
     const raw = v && v.actualValueSteeringAngleDriver;
     if (!Number.isInteger(raw) || raw < -32768 || raw >= 65535) return;
     const degrees = -(raw >= 32768 ? raw - 65536 : raw) * 0.04395;
-    if (Math.abs(degrees) <= 900) store.set('chassis.steering.degrees', degrees, Date.now());
+    if (Math.abs(degrees) > 900) return;
+    const now = Date.now();
+    const active = store.get(steeringSource);
+    if (source === 'NoCRC' && active && active.valid && active.value === 'Primary' &&
+        now >= active.at && now - active.at < 1500) return;
+    store.set(steeringKey, degrees, now);
+    store.set(steeringSource, source, now);
   }
 
   // Direction status comes from the lighting controller. Stalk bits remain
@@ -186,12 +196,12 @@ function startVehicle(ctx, opts) {
       },
     },
     'de.bmw.chassis.SteeringAngle': {
-      ActualSteeringAngleDriver: steering,
-      actualSteeringAngleDriverNoCRC: steering,
+      ActualSteeringAngleDriver: v => steering(v, 'Primary'),
+      actualSteeringAngleDriverNoCRC: v => steering(v, 'NoCRC'),
     },
     'de.bmw.infotainment.drivingexcitement.FES': {
       statusFESVehicleDynamicSwitchHMI: (v) => {
-        // Keep the original FES reading for tests. The normal mode filter
+        // Keep the raw FES mode for M-Track handoff and diagnostics. The normal mode filter
         // deliberately groups Comfort, Comfort Plus and Individual.
         const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v;
         if (typeof raw === 'string' || Number.isFinite(raw)) store.set('vehicle.drive_mode_raw', raw, Date.now());
@@ -282,6 +292,7 @@ function startVehicle(ctx, opts) {
   // Direction fields may report only changes. Clear cached states on
   // provider loss so an interrupted stream cannot leave hazards flashing.
   const byProvider = {
+    'de.bmw.chassis.SteeringAngle': [steeringKey, steeringSource],
     'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [

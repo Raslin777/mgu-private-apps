@@ -170,6 +170,61 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
   }
 });
 
+runTest('Protected and extra fit keep all instrument passes, moving readouts and Alpine dial clear', () => {
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  let theme, profile, strip, t=10000;
+  const e = new Cluster3DEngine({
+    client:cr, signals, themeProvider:()=>theme, panelFit:()=>profile, bottomStrip:()=>strip,
+    enabled:()=>true, live:()=>true, settleMs:0, now:()=>t, log:{info(){},warn(){}}
+  });
+  const alpine = require(path.join(appDir,'alpine'));
+  const spec = require(path.join(appDir,'app.json')).settings.find(s=>s.key==='panelFit');
+  assert.strictEqual(spec.default,'protected');
+  cr.emit('ready');
+  try {
+    for (theme of BUNDLED_THEMES) for (strip of ['car','full']) for ([profile] of spec.options) {
+      const h = strip === 'car' ? 646 : 720;
+      const top = profile === 'original' ? 0 : profile === 'extra' ? 192 : 164;
+      for (const mode of ['ADAPTIVE','SPORT_PLUS']) {
+        t+=100;
+        signals.set('vehicle.drive_mode', mode, t);
+        signals.set('chassis.g.lateral',mode==='ADAPTIVE'?0:1.1,t);
+        signals.set('chassis.g.longitudinal',-0.95,t);
+        e.tick();
+        const layer = ref => cr.layers.get(ref).opts;
+        const rect = ref => { const b=layer(ref); return [b.x,b.y,b.w,b.h]; };
+        assert.deepStrictEqual(rect(e.refs.backdrop),[0,0,1920,h]);
+        if (strip==='car') assert.deepStrictEqual(rect(e.refs.band),[0,646,1920,16]);
+        const mesh = cr.layers.get(e.refs.mesh);
+        const isAlpine = theme.features.style==='alpine-gt';
+        for (const [id,l] of cr.layers) {
+          if (l.kind==='asset' || id===e.refs.band || id===e.refs.backdrop) continue;
+          const b=l.opts;
+          assert(b.x>=0 && b.y>=0 && b.x+b.w<=1920 && b.y+b.h<=h,theme.id+' '+rect(id));
+          if (!isAlpine) assert(b.y>=top && b.x>=mesh.opts.x && b.x+b.w<=1920-mesh.opts.x,theme.id);
+        }
+        if (isAlpine) {
+          const pose = name => mesh.parts.get(1+alpine.parts.findIndex(p=>p[0]===name)).transform;
+          const dial=pose('dial'), cy=h/2-256*dial.ty, radius=247*dial.sy/.8;
+          assert(cy-radius>=top-.01 && cy+radius<h);
+          for (const p of ['marks','hand','numbers']) assert.strictEqual(pose(p).ty,dial.ty);
+          const textBox = key=>layer(e.refs.texts[key].ref);
+          assert(Math.abs(textBox('speed').x+textBox('speed').w/2-960)<=1);
+          assert(Math.abs(textBox('speed').y-(cy-80*dial.sy/.8))<=1);
+          assert(textBox('mode').x>=(top?260:151) && textBox('mode').y>=(top?124:76));
+          assert(textBox('page').y+textBox('page').h<textBox('label0').y);
+          assert.deepStrictEqual(rect(e.refs.mesh),[0,(h-646)/2,1920,646]);
+        } else {
+          assert.strictEqual(mesh.opts.y,top);
+          assert.strictEqual(mesh.opts.y+mesh.opts.h,h);
+          assert(Math.abs(mesh.opts.w-1920*mesh.opts.h/h)<=1);
+          assert.deepStrictEqual(rect(e.refs.mesh),rect(e.refs.extraMesh));
+        }
+      }
+    }
+  } finally { e.stop(); }
+});
+
 runTest('Engine hot-swaps palettes, camera presets, and BC pages without dropping/rebuilding layers', () => {
   const cr = new ClusterRender('cluster_3d');
   const store = new SignalStore();
@@ -949,10 +1004,19 @@ runTest('Alpine steering callbacks handle both BMW fields, signed angles and inv
   const angle = () => vehicle.store.number('chassis.steering.degrees', null);
   try {
     const sig = vehicle.car.signals;
+    const source = () => vehicle.store.get('chassis.steering.source');
+    sig.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver: 64536});
+    assert(Math.abs(angle() - 43.95) < 1e-6);
+    assert.strictEqual(source().value,'NoCRC');
     sig.ActualSteeringAngleDriver({actualValueSteeringAngleDriver: 1000});
     assert(Math.abs(angle() + 43.95) < 1e-6);
     sig.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver: 64536});
+    assert(Math.abs(angle() + 43.95) < 1e-6, 'late backup reversed the primary');
+    assert.strictEqual(source().value,'Primary');
+    source().at-=1600;
+    sig.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver: -1000});
     assert(Math.abs(angle() - 43.95) < 1e-6);
+    assert.strictEqual(source().value,'NoCRC');
     [65535, 32768, null, undefined, '0', NaN].forEach(value => {
       sig.ActualSteeringAngleDriver({actualValueSteeringAngleDriver: value});
       assert(Math.abs(angle() - 43.95) < 1e-6);
@@ -960,26 +1024,110 @@ runTest('Alpine steering callbacks handle both BMW fields, signed angles and inv
   } finally { vehicle.stop(); }
 });
 
-runTest('Alpine sensitivity scales the scene only, retaining the original response and slew limit at 100%', () => {
+runTest('Alpine sensitivity changes the wheel and road response across all eleven settings', () => {
   const {steering} = require(path.join(appDir,'alpine'));
   const spec = require(path.join(appDir,'app.json')).settings.find(s => s.key === 'alpineSensitivity');
   assert.strictEqual(spec.default, '100');
   assert.strictEqual(spec.options.length, 11);
-  for (const angle of [10, 60, 180]) {
+  for (const angle of [10, 60, 180, 450, 900]) {
     let last = 0;
     for (const [key] of spec.options) {
       const gain = Number(key);
       const result = steering(null, angle, null, false, gain);
       assert(result.bend > last && result.bend < 1);
       last = result.bend;
-      assert.strictEqual(result.degrees, angle);
+      assert(Math.abs(result.degrees - angle*gain/100) < 1e-9);
       assert.strictEqual(steering(null,-angle,null,false,gain).bend,-result.bend);
       assert.strictEqual(steering(null,angle,50,true,gain).bend,0);
       assert(Math.abs(steering(result,-angle,16,false,gain).bend - result.bend) <= .0022 * 16 + 1e-10);
     }
     for (const value of [100, undefined, NaN, -1, 500])
-      assert.strictEqual(steering(null,angle,null,false,value).bend, Math.tanh(angle/165));
+      assert.strictEqual(steering(null,angle,null,false,value).bend, Math.atan(angle/150)*(2/Math.PI));
   }
+});
+
+runTest('Alpine ramps reversals, ignores near-center noise and keeps the tires and lane synchronized', () => {
+  const {steering} = require(path.join(appDir,'alpine'));
+  for(const a of [null,undefined,NaN,Infinity,999,-.4,0,.4])
+    assert(steering(null,a).bend === 0);
+  for (const gain of [50,100,150]) {
+    const held=steering(null,300,null,false,gain);
+    let p=steering(held,-300,16,false,gain);
+    assert(Math.abs(p.bend-held.bend)*164 < 1,'one bad sample moves the horizon a pixel or more');
+    let crosses=0;
+    for (let i=0; i<180; i++) {
+      const dt=[12,15,20,33,100,16][i%6];
+      const q=steering(p,-300,dt,false,gain);
+      if (p.bend>0 && q.bend<=0) crosses++;
+      assert(q.bend<=p.bend && p.bend-q.bend<=.002*Math.min(70,dt)+1e-8);
+      assert.strictEqual(Math.sign(q.bend),Math.sign(q.degrees));
+      p=q;
+    }
+    assert.strictEqual(crosses,1);
+    assert.strictEqual(p.degrees,-300*gain/100);
+  }
+  const steps=[50,100,150].map(g=>steering(steering(null,0),540,16,false,g).bend);
+  assert(steps[0]<steps[1] && steps[1]<steps[2]);
+});
+
+runTest('Alpine holds on quiet BMW feeds, recenters on disconnect, and uses live sensitivity without rebuilding', () => {
+  const iface='de.bmw.chassis.SteeringAngle';
+  const sub={iface,available:true,shutdown(){}};
+  class FakeCar {
+    constructor(ctx,groups,extra) {this.subs=[sub];this.feed=extra[iface];}
+    onSample(fn){this.sample=fn;}
+    data(){return {};}
+  }
+  let sweep, now=10000, gain=100;
+  const oldInterval=global.setInterval;
+  let v;
+  try {
+    global.setInterval=fn=>{sweep=fn;};
+    v=require(path.join(appDir,'vehicle')).startVehicle({},{Car:FakeCar});
+  } finally {global.setInterval=oldInterval;}
+  const theme=BUNDLED_THEMES.find(t=>t.features.style==='alpine-gt');
+  const cr=new ClusterRender('cluster_3d');
+  const e=new Cluster3DEngine({client:cr,signals:v.store,enabled:()=>true,live:()=>true,
+    themeProvider:()=>theme,now:()=>now,settleMs:0,alpineSensitivity:()=>gain,log:{info(){},warn(){}}});
+  const tick=()=>{now+=40;v.car.sample({speed:72,gear:4,gLat:now%80?.8:-.8},now);e.tick();};
+  const settle=()=>{for(let i=0;i<100;i++) tick();};
+  const labels=()=>{
+    const text=[];
+    page.drawPage({clear(){},rrect(){},text:s=>text.push(s)},{
+      version:'test',tab:0,showing:true,engine:e.status(),vehicle:v.status()
+    });
+    return text.join(' ');
+  };
+  try {
+    sweep();settle();
+    assert.strictEqual(e.smooth.steering.bend,0);
+    assert(labels().includes('No angle'));
+    v.car.feed.ActualSteeringAngleDriver({actualValueSteeringAngleDriver:65536-2048});
+    const mesh=e.refs.mesh;
+    settle();
+    const held=e.smooth.steering.bend;
+    assert(held>.34 && held<.35);
+    assert(labels().includes('Primary  90.0° R') && labels().includes('100%'));
+    for(let i=0;i<250;i++) {tick();assert.strictEqual(e.smooth.steering.bend,held);}
+    const turn=()=>e.smooth.motion.steer[1];
+    const normal=turn();
+    gain=50;settle();
+    assert(e.smooth.steering.bend<.19 && turn()<normal);
+    gain=150;settle();
+    assert(e.smooth.steering.bend>.46 && turn()>normal);
+    assert(labels().includes('150%'));
+    assert.strictEqual(e.refs.mesh,mesh);
+    sub.available=false;sweep();
+    assert(labels().includes('No angle'));
+    for(let i=0;i<100;i++) {tick();assert(e.smooth.steering.bend>=0);}
+    assert.strictEqual(e.smooth.steering.bend,0);
+    sub.available=true;sweep();settle();
+    assert.strictEqual(e.smooth.steering.bend,0);
+    v.car.feed.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver:2048});
+    settle();
+    assert(labels().includes('NoCRC  90.0° L'));
+    assert(e.smooth.steering.bend<0 && turn()<0);
+  } finally {e.stop();v.stop();}
 });
 
 runTest('Contend updates only the backdrop, survives reconnect and defaults on for all eleven themes', () => {
@@ -1068,6 +1216,45 @@ runTest('M-Track diagnostics keep the loss reason after recovery and never clear
   } finally { e.stop(); }
 });
 
+runTest('Repeated waiting / none / slot locked releases the panel until a stable mode change', () => {
+  for (const contend of [false,true]) {
+    const client=new ClusterRender('cluster_3d'), signals=new SignalStore();
+    let t=10000;
+    const e=new Cluster3DEngine({client,signals,enabled:()=>true,live:()=>true,themeProvider:()=>BUNDLED_THEMES[0],
+      panelContend:contend, panelDiagnostics:true, settleMs:100, now:()=>t, log:{info(){},warn(){}}});
+    const mode=v=>signals.set('vehicle.drive_mode_raw',v,t);
+    const show=()=>client.emit('target','panel','shown','us');
+    const lock=()=>client.emit('target','panel','waiting','none','slot locked');
+    const tick=ms=>{ t+=ms; e.tick(); };
+    try {
+      client.emit('ready');
+      mode('COMFORT_PLUS'); tick(0); tick(101); show(); lock(); lock();
+      assert(e.shown && !e.status().held);
+      tick(900); show(); tick(900); mode(5); lock();
+      assert.strictEqual(e.status().lockHold,'COMFORT_PLUS');
+      assert.strictEqual(e.status().panelDiagnostics.losses,2);
+      const labels=[];
+      page.drawPage({clear(){},rrect(){},text:s=>labels.push(s)},{
+        version:'test',tab:0,showing:true,vehicle:{values:{}},engine:e.status()
+      });
+      assert(labels.includes('BMW PANEL LOCK') && labels.some(l=>l.includes('slot locked')));
+      assert(!e.shown && !client.layers.size);
+      e.setPanelContend(!contend); e.setPanelDiagnostics(false);
+      client.emit('disconnected'); client.emit('ready'); show(); tick(310000);
+      assert(e.status().held && !client.layers.size);
+      signals.invalidate('vehicle.drive_mode_raw'); tick(2000);
+      mode(4); tick(20); mode(5); tick(150);
+      assert(e.status().held && !client.layers.size);
+      mode('COMFORT'); tick(0); tick(101); tick(101);
+      assert(!e.status().held && e.shown);
+      mode('SPORT_DYNAMIC'); show(); lock(); tick(1200); mode(2); show(); lock();
+      assert.strictEqual(e.status().lockHold,'SPORT');
+      e.releaseHold(); tick(0); tick(101);
+      assert(e.shown);
+    } finally {e.stop();}
+  }
+});
+
 runTest('Every display combination uses FES, releases excluded modes and respects the master switch', () => {
   const {startVehicle} = require(path.join(appDir,'vehicle'));
   class Car {
@@ -1133,6 +1320,22 @@ runTest('Every display combination uses FES, releases excluded modes and respect
       assert.strictEqual(e.enabled(),key === 'all');
     }
     assert.strictEqual(masks.size,15);
+    settings.set('showInModes','all');
+    settings.set('mTrackHandoff','sportPlusComfort');
+    for (const value of [5,'5','COMFORT_PLUS','Comfort Plus',1,2,3,'SPORT_EXPERT',null,63]) {
+      mode(value); settle();
+      assert(!e.shown && !client.layers.size && !core.displaySettings().allowed);
+    }
+    for (const value of [4,'COMFORT',6,7,10]) {
+      mode(value); settle(); assert(e.shown && core.displaySettings().allowed);
+    }
+    mode('COMFORT_PLUS'); e.tick();
+    assert.strictEqual(core.displaySettings().modeLabel,'COMFORT PLUS');
+    assert(!client.layers.size && core.showing());
+    settings.set('mTrackHandoff','comfortPlus');
+    mode(5); settle(); assert(!e.shown);
+    mode('SPORT_DYNAMIC'); settle(); assert(e.shown);
+    settings.set('mTrackHandoff','auto');
     assert(!masks.has(0));
     settings.set('showInModes','sport+comfort');
     mode('SPORT_DYNAMIC');
@@ -1207,9 +1410,9 @@ runTest('Alpine steering, braking and local light stay consistent across the sce
   assert(left.transforms.sedan.ry > center.transforms.sedan.ry && right.transforms.sedan.ry < center.transforms.sedan.ry);
   assert(left.transforms.sedan.tx < center.transforms.sedan.tx && right.transforms.sedan.tx > center.transforms.sedan.tx);
   assert.strictEqual(center.uniform('road','drive')[1], 0);
-  assert(render(null,'00:00').uniform('road','drive')[1] < 0);
+  assert.strictEqual(render(null,'00:00').uniform('road','drive')[1], 0);
   const bend = right.uniform('road','drive')[1];
-  assert(bend > .49 && bend < .51);
+  assert(bend > .34 && bend < .35);
   assert.strictEqual(right.uniform('forest','travel')[1], bend);
   assert.strictEqual(right.uniform('mountains','travel')[1], bend);
   assert.strictEqual(right.uniform('sedan','drive')[2], 1);
@@ -1576,8 +1779,8 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   now += 1600;
   store.set('chassis.g.lateral', .6, now);
   engine.tick();
-  assert(engine.smooth.steering.degrees < 0 && !engine.smooth.brake);
-  assert(engine.smooth.steering.bend < 0 && initialBend-engine.smooth.steering.bend <= .22);
+  assert(engine.smooth.steering.degrees > 0 && !engine.smooth.brake);
+  assert(engine.smooth.steering.bend >= initialBend, 'lateral G must not reverse a held wheel');
   store.set('vehicle.speed', 80, now);
   now += 100;
   engine.tick();
