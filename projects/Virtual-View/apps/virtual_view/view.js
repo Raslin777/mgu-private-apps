@@ -4,7 +4,8 @@ const box = i => [490 + (i % 4)*262, 96 + Math.floor(i/4)*148, 244, 130];
 
 const tile = i => [1000+(i%4)*142,133+Math.floor(i/4)*100,127,84];
 function snapshot(c) {
-    return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message};
+    return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message,
+        camera:c.cameraLabel()};
 }
 function hit(x,y,busy) {
     if (busy && x>=1000 && x<1553 && y>=352 && y<433) return 'CANCEL';
@@ -45,7 +46,7 @@ function draw(c,m,pic,record) {
     c.gradientRect(0,0,1600,380,[[0,'#10253a'],[1,'#08121f']]);
     text('Virtual View',54,68,42,white,true);
     text('3D SURROUND VIEW',490,59,24,blue,true);
-    text(m.blocked || 'Ready to request 3D',1520,58,25,m.blocked ? amber : '#7ce0ba',true,'right');
+    text(m.camera || 'Camera idle',1520,64,25,m.blocked ? amber : '#7ce0ba',true,'right');
 
     // Static locator illustration, never a representation of live surroundings.
     const x=236,y=250;
@@ -75,7 +76,7 @@ function draw(c,m,pic,record) {
         c.line(l+193,t+54,l+205,t+66,4,color);
         c.line(l+205,t+66,l+193,t+78,4,color);
     }
-    text(m.blocked || m.message || 'Choose a 3D angle.',490,435,29,m.blocked ? amber : white,true);
+    text(m.blocked || m.message || 'Choose a 3D angle.',490,435,29,m.blocked || m.message ? amber : white,true);
     text('Check your surroundings directly.',490,477,24,muted);
 }
 module.exports = {draw,hit,snapshot};

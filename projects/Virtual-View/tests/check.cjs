@@ -143,9 +143,73 @@ test('invalid speed while attaching releases late cookie without a view request'
     assert.deepStrictEqual(f.calls.slice(1),[['clientDetach',{cookie:15}]]);
     assert(!f.c.releasing && !f.c.job && !f.io.frame);
 });
+test('ready service and recorder standby can request 3D without displaying the standby feed',async()=>{
+    for (const [state,status] of [
+        [off,2],
+        [{application:'DR_STANDBY',mode:'MODE_MOSAIK',perspective:7},'CAMERA_READY'],
+        [{application:50,mode:50,perspective:7},0],
+        [{application:{name:'DR_STANDBY',value:50},mode:{value:'50'},perspective:'7'},{name:'CAMERA_READY',value:2}]
+    ]) {
+        const f=fixture('P'),{c,set,io,advance,calls}=f;
+        set('state',state);set('status',status);
+        assert.equal(c.block(),'');
+        assert.equal(snapshot(c).camera,state===off?'Camera idle':'Drive Recorder on standby');
+        c.press('VIEW8');await flush();
+        assert.deepStrictEqual(calls,[['clientAttach',{type:'CLIENT_INDIRECT'}],
+            ['changeState',{cookie:37,desiredState:{application:'TOPREARVIEW',mode:'FREE_CAMERA',perspective:7}}]]);
+        set('status',1);advance(350);set('state',state);set('status',{value:2});
+        assert(c.job && !io.frame && !c.pic);
+        const target={application:{name:'TOPREARVIEW'},mode:{name:'FREE_CAMERA',value:2},perspective:'7'};
+        set('state',target);advance(310);assert(!io.frame);
+        set('state',target);assert(io.frame);io.frame(image());assert(c.pic);
+        set('state',{application:50,mode:50,perspective:7});await flush();
+        assert(!c.job && !c.pic && io.closed);
+        assert.deepStrictEqual(calls.slice(2),[['clientDetach',{cookie:37}]]);
+    }
+});
+test('active, invalid and inhibited states stay blocked and have specific messages',()=>{
+    const reasons=new Set();
+    for (const app of [1,2,3,20,51,52,60,255,99]) {
+        const {set,c,calls}=fixture();
+        set('status',2);set('state',{application:app,mode:50,perspective:7});
+        assert(snapshot(c).camera.includes('ICAM2 '+app+' / 50 / 7'));
+        assert(c.block());reasons.add(c.block());c.press('VIEW3');assert(!calls.length);
+    }
+    assert.equal(reasons.size,9);
+    for(const [state,status] of [
+        [off,1],[off,4],[off,{name:'CAMERA_READY',value:3}],
+        [{application:50,mode:50,perspective:7},'CAMERA_INHIBITED'],
+        [{application:50,mode:2,perspective:7},2],[{application:50,mode:50,perspective:255},2],
+        [{application:{name:'OFF',value:52}},0],[{application:''},0],[{},0]
+    ]) {
+        const {set,c,calls}=fixture();
+        set('state',state);set('status',status);
+        assert(c.block());c.press('VIEW3');assert(!calls.length);
+    }
+});
+test('standby never counts as 3D and a competing recorder cancels pending requests',async()=>{
+    for(const phase of ['attach','opening','timeout']) {
+        const {c,set,advance,calls,io}=fixture();
+        let done;
+        if(phase==='attach') io.pending=new Promise(r=>{done=r;});
+        const standby={application:50,mode:50,perspective:7};
+        set('state',standby);set('status',2);c.press('VIEW8');await flush();
+        if(phase==='timeout') {
+            for(let i=0;i<21;i++) {
+                advance(500);set('speed',0);set('stage','D');set('state',standby);set('status',2);
+            }
+            assert.equal(c.message,'Camera did not respond');
+        } else set('state',{application:'DR_ACTIVE',mode:50,perspective:7});
+        if(done) done(37);
+        await flush();
+        assert(!c.job && !c.pic && !io.frame);
+        assert.deepStrictEqual(calls.map(x=>x[0]),phase==='attach'?['clientAttach','clientDetach']:
+            ['clientAttach','changeState','clientDetach']);
+    }
+});
 test('busy, inhibited, bad selector, stale and missing data block entry',()=>{
     for(const [k,v] of [['state',free(1)],['state',{application:'DR_STANDBY'}],['status',3],
-        ['status',2],['speed',undefined],['gear',2],['stage','R'],['stage',null],['stage',99],['speed',null]]) {
+        ['status',1],['speed',undefined],['gear',2],['stage','R'],['stage',null],['stage',99],['speed',null]]) {
         const f=fixture();f.set(k,v);f.c.press('VIEW1');assert(!f.calls.length);
     }
     const f=fixture();f.advance(1601);f.c.press('VIEW1');assert(!f.calls.length);
@@ -270,7 +334,8 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
     function ready(){
         handlers.statusCarSpeed2({speedVehicleCentreOfGravity:6400});
         handlers.DataPowerTrain2({statusGearSelectionDrive:12});
-        handlers.currentState(off);handlers.cameraProxyState(0);
+        handlers.currentState({application:'DR_STANDBY',mode:'MODE_MOSAIK',perspective:7});
+        handlers.cameraProxyState('CAMERA_READY');
     }
     clicks.VIEW1(); assert(!calls.length);
     ready();checkPicker();touch(775,280);await flush();

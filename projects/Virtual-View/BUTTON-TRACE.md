@@ -1,5 +1,11 @@
 # Virtual View camera access
 
+## Version 0.5.5
+
+The camera service can be ready while no view is active. This version accepts OFF or Drive Recorder standby in mosaic mode with a valid perspective, with an inactive or ready service. [SZS Blindspot](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/apps/szs_blindspot/camera.js) also treats standby as available. [AMN Sideview](https://github.com/M850i-amn/idrive7-apps/blob/0dfa583151e0c59ba8d2a8d9272a1d8685b66d2a/apps/amn_sideview/cam/camera.js) describes a standby mosaic at perspective 7. The previous generic warning alone cannot identify which values the vehicle reported.
+
+The app still requests only the selected 3D view. It waits through standby during initial activation, never displays a standby image and releases its client if standby returns during playback. Drive Recorder active and crash modes block entry. No recorder command is sent.
+
 ## Version 0.5.2
 
 The [speed check trace](RENDERER.md#speed-checks-in-the-firmware) distinguishes the parking menu from the independent ICAM2 request. Valid speed changes in Drive no longer cancel a 3D view.

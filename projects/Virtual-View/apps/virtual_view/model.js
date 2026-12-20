@@ -1,8 +1,45 @@
 'use strict';
 const is = (v, name, n) => v === name || v === n;
-const top = s => s && is(s.application, 'TOPREARVIEW', 1);
-const off = s => s && is(s.application, 'OFF', 0);
-const free = s => top(s) && is(s.mode, 'FREE_CAMERA', 2);
+// Different SOME/IP bindings return names, wire values or {name,value}.
+// Reject contradictory wrappers rather than treating an unknown state as idle.
+const applications = {OFF:0,TOPREARVIEW:1,SIDEVIEW:2,RFK:3,OFFROAD:20,
+    DR_STANDBY:50,DR_ACTIVE:51,DR_CRASH:52,REMOTE360:60,SIGNAL_UNFILLED:255};
+const modes = {FREE_CAMERA:2,MODE_MOSAIK:50};
+const statuses = {CAMERA_INACTIVE:0,CAMERA_INITIALIZING:1,CAMERA_READY:2,CAMERA_INHIBITED:3};
+function code(v,names) {
+    function scalar(x) {
+        if (typeof x==='string' && Object.prototype.hasOwnProperty.call(names,x)) return names[x];
+        if (typeof x==='string' && /^(0|[1-9][0-9]{0,2})$/.test(x)) x=Number(x);
+        return Number.isInteger(x) && x>=0 && x<=255 ? x : null;
+    }
+    if (!v || typeof v!=='object') return scalar(v);
+    if (v.name==null) return scalar(v.value);
+    const n=scalar(v.name);
+    return v.value==null || n===scalar(v.value) ? n : null;
+}
+function cameraState(s) {
+    return {application:code(s.application,applications),mode:code(s.mode,modes),
+        perspective:code(s.perspective,{})};
+}
+function idle(s) {
+    return s.application===applications.OFF ||
+        (s.application===applications.DR_STANDBY && s.mode===modes.MODE_MOSAIK &&
+         s.perspective!=null && s.perspective<254);
+}
+function unavailable(s) {
+    switch (s.application) {
+    case 1: return 'Surround View reported active';
+    case 2: return 'Side View reported active';
+    case 3: return 'Rear camera reported active';
+    case 20: return 'Off-road view reported active';
+    case 50: return 'Waiting for recorder standby';
+    case 51: return 'Drive Recorder reported active';
+    case 52: return 'Crash recording reported active';
+    case 60: return 'Remote 360 reported active';
+    case 255: return 'Waiting for camera mode';
+    default: return 'Unknown camera mode';
+    }
+}
 // The two BMW channels use different numbers. Stage 4 is D, but gear 4
 // is ambiguous (N/P). A numbered forward gear is reported as _1 to _9.
 function selector(stage, gear) {
@@ -17,9 +54,9 @@ function selector(stage, gear) {
     return a && b && a !== b ? null : a || b;
 }
 
-const inactive = s => is(s, 'CAMERA_INACTIVE', 0);
-const ready = s => is(s, 'CAMERA_READY', 2);
-const matches = (s, i) => free(s) && s.perspective === i;
+const ready = s => s===statuses.CAMERA_READY;
+const matches = (s, i) => s && s.application===applications.TOPREARVIEW &&
+    s.mode===modes.FREE_CAMERA && s.perspective===i;
 
 class Controller {
     constructor(io) {
@@ -37,6 +74,15 @@ class Controller {
         if (s && this.io.online(s.channel) && this.io.now()-s.time <= (key === 'speed' ? 700 : 1600)) return s.value;
     }
     position() { return selector(this.get('stage'),this.get('gear')); }
+    cameraLabel() {
+        const s=this.get('state'), status=this.get('status');
+        if (!s || status==null) return 'Checking camera';
+        const link=['Inactive','Starting','Ready','Inhibited'][status] || 'Status '+status;
+        if (idle(s) && (ready(status) || status===statuses.CAMERA_INACTIVE))
+            return s.application===applications.OFF ? 'Camera idle' : 'Drive Recorder on standby';
+        const val=n=>n==null?'?':n;
+        return 'ICAM2 '+val(s.application)+' / '+val(s.mode)+' / '+val(s.perspective)+'   '+link;
+    }
     block() {
         if (this.closed) return 'App stopped';
         if (this.releasing) return 'Closing camera';
@@ -51,20 +97,27 @@ class Controller {
         const j = this.job;
         if (j && gear !== j.gear) return 'Gear position changed';
         const state = this.get('state'), status = this.get('status');
+        if (status===statuses.CAMERA_INHIBITED) return 'Vehicle has inhibited the camera';
         if (!state || status == null) return 'Waiting for camera status';
-        if (!j || !j.sent) return off(state) && inactive(status) ? '' : 'Camera in use or unavailable';
-        if (!ready(status) && !(j.starting && (inactive(status) || is(status,'CAMERA_INITIALIZING',1))))
-            return 'Camera unavailable';
+        if (!ready(status) && status!==statuses.CAMERA_INACTIVE && status!==statuses.CAMERA_INITIALIZING)
+            return 'Unknown camera status';
+        if (!j || !j.sent) {
+            if (status===statuses.CAMERA_INITIALIZING) return 'Camera starting';
+            return idle(state) ? '' : unavailable(state);
+        }
+        if (!ready(status) && !j.starting) return 'Camera no longer ready';
         if (matches(state,j.target)) return '';
         // ICAM2 uses 254 during a camera flight. Only tolerate it while
         // waiting for the requested free view, with the screen blank.
         if (j.starting && matches(state,254)) return '';
-        if (j.starting && (j.previous == null ? off(state) : matches(state,j.previous))) return '';
+        if (j.starting && (j.previous == null ? idle(state) : matches(state,j.previous))) return '';
         return '3D view unavailable';
     }
     update(channel,key,value) {
         if (this.closed) return;
         if (this.job) this.guard();
+        if (key==='state' && value!=null) value=cameraState(value);
+        if (key==='status') value=code(value,statuses);
         this.data[key] = {channel,value:value === undefined ? null : value,time:this.io.now()};
         if (this.job) this.tick();
     }
@@ -121,7 +174,7 @@ class Controller {
             this.tick();
         } catch (e) {
             this.io.log('Camera request failed: '+String(e));
-            if (this.job === j) this.finish('Camera request declined');
+            if (this.job === j) this.finish(j.cookie==null ? 'Camera connection failed' : '3D request declined');
             if (j.cookie == null) this.releasing = false;
         }
     }
