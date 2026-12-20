@@ -1,0 +1,43 @@
+name: Build optional Cluster 3D panel test
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/cluster-panel-test]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/idrive-apps
+          ref: ecc91f4326adc0d878f681dbcd49ec6de4e7fcbc
+          path: upstream
+          sparse-checkout: native/cluster-render
+          persist-credentials: false
+      - name: Apply the reviewed extension
+        run: git -C upstream apply "$PWD/projects/Cluster-3D/native/panel-test/renderer.patch"
+      - name: Build ID7 and check the head unit ABI
+        working-directory: upstream/native/cluster-render
+        run: |
+          image=$(make -s image)
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/w/cluster-render" -w /w/cluster-render "$image" \
+            make -j3 build/target/cluster-render build/target/cluster-render-idrive7
+      - name: Run renderer slot and service tests
+        working-directory: upstream/native/cluster-render
+        run: |
+          make -j3 build/host/slots_test build/host/service_test
+          build/host/slots_test
+          build/host/service_test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: panel-test-id7
+          path: |
+            upstream/native/cluster-render/build/target/cluster-render
+            upstream/native/cluster-render/build/target/cluster-render-idrive7
+          if-no-files-found: error

@@ -1,0 +1,134 @@
+diff --git a/native/cluster-render/src/server.cpp b/native/cluster-render/src/server.cpp
+index c00d4e5..1a26af2 100644
+--- a/native/cluster-render/src/server.cpp
++++ b/native/cluster-render/src/server.cpp
+@@ -1325,6 +1325,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
+                                  {"samplers", "1"},
+                                  {"host_layers", "1"},
+                                  {"host_hide", "1"},
++                                 {"panel_test_once", backend_ == "id7" && c.app == "cluster_3d" ? "1" : "0"},
+                                  {"host_layout", "1"},
+                                  {"fresh_ms", "1"},
+                                  {"canvas", "1"},
+@@ -1408,6 +1409,33 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
+         return;
+     }
+     Layer *l = it == c.refs.end() ? nullptr : comp_->layer(c.id, it->second);
++    if (op == "panel_test_once") {
++        const int i = slots_->index("panel");
++        const char *result = "Not eligible";
++        // A one-use request must never wait in a congested socket for a later drive.
++        struct timespec stamp = {};
++        double sent = 0;
++        if (backend_ == "id7" && c.app == "cluster_3d" && i >= 0 && l && l->target() == i &&
++            l->params.visible && l->params.exclusive && l->params.contend && l->params.z == 0 &&
++            num(j, "sent_ms", 1, 9007199254740991.0, &sent, &err) && sent > 0 &&
++            clock_gettime(CLOCK_REALTIME, &stamp) == 0) {
++            const int64_t age = int64_t(stamp.tv_sec) * 1000 + stamp.tv_nsec / 1000000 - int64_t(sent);
++            bool other = false;
++            for (const Client &peer : clients_)
++                if (peer.id != c.id && comp_->uses(peer.id, i))
++                    other = true;
++            if (age < 0 || age > 750)
++                result = "Request expired";
++            else if (other)
++                result = "Another panel app is active";
++            else if (slots_->panel_test_once(i, now_ms))
++                result = "One request sent";
++            else
++                result = "Blocked or cooling down";
++        }
++        send(c, cr::json_object({{"ev", cr::json_quote("panel_test_once")}, {"result", cr::json_quote(result)}}));
++        return;
++    }
+     if (op == "shm") {
+         op_shm(c, ref, l, j);
+         return;
+diff --git a/native/cluster-render/src/slots.cpp b/native/cluster-render/src/slots.cpp
+index 1e5a6b1..6ed4dfe 100644
+--- a/native/cluster-render/src/slots.cpp
++++ b/native/cluster-render/src/slots.cpp
+@@ -1327,15 +1327,36 @@ void SlotManager::park(int i, int64_t now_ms)
+     port_->refresh_slots();
+ }
+ 
++/* Cluster 3D parked test. No pending work, no change to the target policy.
++ * Use the existing stock-only path once, with the normal lock and timing
++ * checks and an additional cooldown across client reconnects. */
++bool SlotManager::panel_test_once(int i, int64_t now_ms)
++{
++    if (i < 0 || i != index("panel") || now_ms < next_panel_test_ms_ || !port_->available())
++        return false;
++    const TargetSpec &p = specs_[i];
++    const Target &t = t_[i];
++    if (p.slot != 0x203 || p.take_over_stock || !p.follows.empty() || locked(i) ||
++        !t.requested || !t.wanted || !t.contend || t.status.state != TargetState::Parked ||
++        t.status.holder != Holder::Stock || now_ms < t.takeover_ms)
++        return false;
++    const uint64_t before = t.takeovers_total;
++    take_over(i, now_ms, true);
++    if (before == t.takeovers_total)
++        return false;
++    next_panel_test_ms_ = now_ms + 30000;
++    return true;
++}
++
+ /* Parked behind the stock HMI's content while a layer contends: that
+  * content is unmapped as the HMI, so the display shows ours (and the HMI's,
+  * mapped again, parks behind it). Only content of the stock HMI, only in the
+  * target's own slot, and spaced by kTakeOverMs[]. */
+-void SlotManager::take_over(int i, int64_t now_ms)
++void SlotManager::take_over(int i, int64_t now_ms, bool panel_test)
+ {
+     Target &t = t_[i];
+     const TargetSpec &spec = specs_[i];
+-    if (!spec.take_over_stock || !t.contend || (now_ms < t.takeover_ms && !t.lock_takeover))
++    if ((!spec.take_over_stock && !panel_test) || !t.contend || (now_ms < t.takeover_ms && !t.lock_takeover))
+         return;
+     const SlotInfo *row = holder_row(i);
+     if (!row || holder_of(row->content, row->slot) != Holder::Stock)
+diff --git a/native/cluster-render/src/slots.h b/native/cluster-render/src/slots.h
+index ff09c59..09f9eb6 100644
+--- a/native/cluster-render/src/slots.h
++++ b/native/cluster-render/src/slots.h
+@@ -579,6 +579,7 @@ public:
+      * the holds that follow it hold (guide_hold) and lets it give way to the
+      * stock pop-ups (yield), and whether any of its layers, visible or
+      * not, has preload 1 (Preload, above). */
++    bool panel_test_once(int i, int64_t now_ms);
+     void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false,
+               bool remember = false);
+     /* After the compositor's wants: each hold is wanted, contending, exactly
+@@ -964,7 +965,8 @@ private:
+     void removal_evidence(int i, const std::string &why, int64_t ms);
+     void park(int i, int64_t now_ms);
+     void charge_resend(int i, int64_t now_ms);
+-    void take_over(int i, int64_t now_ms);
++    void take_over(int i, int64_t now_ms, bool panel_test = false);
++    int64_t next_panel_test_ms_ = 0;
+     /* Accepted, not mapped for kNotMappedMs: released and asked for again. */
+     void not_mapped(int i, int64_t now_ms);
+     void settle_loss(int i, Holder h, bool removal, const std::string &reason, int64_t now_ms, int64_t lost_ms);
+diff --git a/native/cluster-render/test/slots_test.cpp b/native/cluster-render/test/slots_test.cpp
+index edb303d..fb906ee 100644
+--- a/native/cluster-render/test/slots_test.cpp
++++ b/native/cluster-render/test/slots_test.cpp
+@@ -1070,6 +1070,18 @@ static void take_over()
+     p.run(10000);
+     ok("a target without take_over_stock never unmaps", joined().find("take over") == std::string::npos &&
+                                                            p.state(1) == TargetState::Parked);
++    ok("test cannot take the map", !p.m.panel_test_once(0, p.now));
++    p.m.want(1, true, false);
++    ok("test respects Contend off", !p.m.panel_test_once(1, p.now));
++    p.m.want(1, true, true);
++    ok("test sends one request", p.m.panel_test_once(1, p.now) && calls_are("take over panel 0x1000401"));
++    p.run(12000);
++    ok("test has no automatic retries or rapid repeats",
++       !p.m.panel_test_once(1, p.now) && joined().find("take over") == std::string::npos);
++    p.run(20000);
++    p.rows(kPanelSlot, 0, {{0x01000401, 1}, {kPanelScene, 3}});
++    ok("test respects a disabled panel", !p.m.panel_test_once(1, p.now));
++    joined();
+ }
+ 
+ /* The map shown, then a lock (a door-open or check-control warning):
