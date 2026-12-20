@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -38,13 +39,30 @@ def bundle(stage, output):
                 tar.addfile(info, io.BytesIO(payload))
 
 
+def check_receiver(data):
+    # Inspect the actual PT_INTERP entry. A matching string elsewhere in
+    # the binary says nothing about which loader the kernel will start.
+    if data[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<H', data, 18)[0] != 62:
+        raise ValueError('Expected a Linux x86-64 receiver')
+    offset, = struct.unpack_from('<Q', data, 32)
+    stride, count = struct.unpack_from('<HH', data, 54)
+    loaders = []
+    for i in range(count):
+        kind, _, pos, _, _, size = struct.unpack_from('<IIQQQQ', data, offset + stride*i)
+        if kind == 3:
+            loaders.append(data[pos:pos+size])
+    if loaders != [b'/lib/ld-linux-x86-64.so.2\0']:
+        raise ValueError('Wrong iDrive 7 receiver loader: ' + repr(loaders)[:120])
+    if b'/data/apps/virtual_view.json' not in data:
+        raise ValueError('Missing receiver identity check')
+
+
 def package_receiver(out, version):
     native = ROOT / 'native'
     spec = json.loads((native / 'component.json').read_text())
     assert spec['version'] == version and spec['kind'] == 'tool'
     exe = ROOT / '.cache/receiver'
-    assert exe.read_bytes()[:6] == b'\x7fELF\x02\x01'
-    assert b'/data/apps/virtual_view.json' in exe.read_bytes()
+    check_receiver(exe.read_bytes())
     files = [exe, native / 'LICENSE-OpenH264', ROOT / 'LICENSE']
     spec['files'], spec['units'] = [], []
     dest = out / (spec['id'] + '@' + version + '.tgz')

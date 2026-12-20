@@ -1,11 +1,11 @@
 {
-  "id":"virtual-view-feed", "version":"0.5.6", "kind":"tool",
+  "id":"virtual-view-feed", "version":"0.5.7", "kind":"tool",
   "title":"Virtual View camera receiver",
   "description":"On-demand local H.264 decoder for Virtual View. Checks tagged 3D video and decodes it locally.",
   "mguHmi":["ID7"], "optional":true, "uninstallable":true,
   "license":"MIT AND BSD-2-Clause",
   "requires": {},
   "enable":[{"unit":"virtual-view-feed.socket","target":"sockets.target"}],
-  "restart":["virtual-view-feed.socket"],
+  "restart":["virtual-view-feed.service"],
   "recmgr":["virtual-view-feed"]
 }

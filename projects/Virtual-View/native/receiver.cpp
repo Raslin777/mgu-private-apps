@@ -180,7 +180,8 @@ struct Bridge {
         sink.fd=q[1];
         char id[48];snprintf(id,sizeof(id),"virtual.view.%d",int(getpid()));
         handle=create(id,"media_transport.avb_streaming.1");
-        if(!handle || subscribe(handle,receive,&sink)!=0) return 3;
+        if(!handle) return 3;
+        if(subscribe(handle,receive,&sink)!=0) return 12;
         return 0;
     }
     ~Bridge() {
@@ -197,17 +198,24 @@ struct IdleWatch {
     bool expired(int64_t now) const { return now>deadline; }
 };
 static U packet[limit];
-// V opens a camera-only session, N asks for the next fresh picture.
-static void serve(int fd) {
+// Zero-size records 100..103 mark startup progress. No video is sent
+// before the installed app has been authenticated.
+static void serve(int fd,int identity) {
     timeval timeout{2,0};
     setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
     char mode;
     if (recv(fd,&mode,1,0)!=1 || mode!='V') return;
+    // Consume the request byte even on denial. Closing with unread bytes
+    // can reset the client socket before it sees the reason.
+    if(identity) {fail(fd,identity);return;}
+    if(!header(fd,0,0,100)) return;
     static Decoder d;
     if(!d.start()) {fail(fd,1);return;}
+    if(!header(fd,0,0,101)) return;
     Bridge b;
     int err=b.join();if(err){fail(fd,err);return;}
+    if(!header(fd,0,0,102)) return;
     int last=0;
     bool want=true,received=false;
     IdleWatch idle(ms());
@@ -227,6 +235,7 @@ static void serve(int fd) {
         }
         if(fds[1].revents&POLLIN) {
             int len=int(recv(b.q[0],packet,limit,0));if(len<=0) return;
+            if(!received && !header(fd,0,0,103)) return;
             received=true;d.packet(packet,len);
             if (d.refused) {fail(fd,8);return;}
         }
@@ -240,26 +249,29 @@ static void serve(int fd) {
 #ifndef VV_TEST
 // Only the installed Virtual View UID may start a session. A missing or
 // unreadable app registration refuses access, even to another OAP app.
-static bool authorized(int fd) {
+static int identityError(int fd) {
     struct ucred cred{}; socklen_t size=sizeof(cred);
-    if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&size) || size!=sizeof(cred) || cred.uid<12203) return false;
+    if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&size) || size!=sizeof(cred) || cred.uid<12203) return 7;
     FILE *reg=fopen("/var/opt/public/oap/oap_12201/data/apps/virtual_view.json","r");
-    if(!reg) return false;
-    char data[4096]={}; size_t n=fread(data,1,sizeof(data)-1,reg); fclose(reg);
-    if(!n || n==sizeof(data)-1) return false;
+    if(!reg) return errno==ENOENT ? 9 : 10;
+    char data[65537]={}; size_t n=fread(data,1,sizeof(data),reg);
+    bool valid=n && n<sizeof(data) && !ferror(reg);
+    fclose(reg);
+    if(!valid) return 11;
     const char *k=strstr(data,"\"userId\"");
     unsigned uid=0; char delim=0;
-    return k && sscanf(k+8," : %u %c",&uid,&delim)==2 && (delim==',' || delim=='}') && uid==cred.uid;
+    if(!k || sscanf(k+8," : %u %c",&uid,&delim)!=2 || (delim!=',' && delim!='}')) return 11;
+    return uid==cred.uid ? 0 : 7;
 }
 int main() {
     // systemd owns the listening socket. Each process handles just one client.
     pollfd listener{3,POLLIN,0};
     if (poll(&listener,1,2000)<=0) return 1;
     int fd=accept(3,nullptr,nullptr); if(fd<0) return 1;
-    if(authorized(fd)) serve(fd); else fail(fd,7);
+    serve(fd,identityError(fd));
     close(fd);
     return 0;
 }
 #else
-int main() {serve(3);return 0;}
+int main() {serve(3,0);return 0;}
 #endif

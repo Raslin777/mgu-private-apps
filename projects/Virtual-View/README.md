@@ -1,16 +1,22 @@
-# Virtual View 0.5.6 for iDrive 7
+# Virtual View 0.5.7 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.6/Virtual-View-0.5.6.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.7/Virtual-View-0.5.7.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.6**. The app now waits through intermediate camera reports while opening a 3D view.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.7**. The receiver update corrects the Linux loader path. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
 2. When the app says **Choose a 3D angle**, the camera is idle or the recorder is on standby. You can check the display while stationary in Park. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
 3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
-**Vehicle verification pending.** Requires compatible iDrive 7 Surround View hardware. The camera service can decline a request. Live stitched 3D playback in motion has not been verified on this car. The [speed checks](RENDERER.md#speed-checks-in-the-firmware) differ across camera functions. Images can lag. Check surroundings directly.
+**Video playback verification pending.** Requires compatible iDrive 7 Surround View hardware. The camera service can decline a request. Live stitched 3D playback in motion has not been verified on this car. The [speed checks](RENDERER.md#speed-checks-in-the-firmware) differ across camera functions. Images can lag. Check surroundings directly.
+
+## Tracking the receiver
+
+For View 02, **ICAM2 1 / 2 / 1 Ready** confirms the camera reported the requested 3D angle. The app still needs its local receiver to deliver video. Version 0.5.7 shows the receiver stage and preserves the socket error code on failure. A missing socket (ENOENT) can mean a pending restart or missing receiver. Check the Store's installed receiver version and restart indicator. A refusal (ECONNREFUSED) means there was no listener. A registration error comes from the receiver's check of the calling app. A packet or decoding error means the receiver started and got past that check.
+
+The original 0.5.6 receiver specified `/lib64/ld-linux-x86-64.so.2`. The reviewed iDrive 7 firmware and the [Store target check](https://github.com/robertnisipeanu/mgu-store/blob/ecccf90f64ab3db57012f15344784c36e5c25d64/native/mgu-render/tools/check_target.sh) use `/lib/ld-linux-x86-64.so.2`. The build now checks this before packaging. The Linux integration test launches the packaged binary with a listening Unix socket, a synthetic registration and a test media library. The packaged app's socket client reads a decoded H.264 frame. The test runs in a disposable container with networking disabled. It does not run the vehicle's systemd, AVB service or firmware.
 
 ## How it works
 

@@ -146,7 +146,7 @@ class Controller {
         if (!j) return false;
         const reason = !this.io.focused() ? 'View closed' : this.block() ||
             (this.io.now() >= j.deadline ? (this.pic ? 'Camera stream interrupted' :
-                !j.starting ? 'No 3D video received' : j.response ? 'Selected 3D angle not confirmed' :
+                !j.starting ? 'Timeout / '+j.receiver : j.response ? 'Selected 3D angle not confirmed' :
                 'Camera did not respond') : '');
         if (reason) this.finish(reason);
         return !reason;
@@ -166,6 +166,7 @@ class Controller {
             j = this.job = {gear:this.position()};
         }
         j.target = target;
+        j.began=this.io.now();
         this.lastResponse = j.response = '';
         this.selection = target+1;
         j.starting = true;
@@ -218,8 +219,8 @@ class Controller {
         if (j.confirmedAt == null) j.confirmedAt = this.io.now();
         if (this.data.state.time < j.confirmedAt+300) return;
         j.starting = false;
-        this.message = 'Waiting for 3D video';
-        j.deadline = this.io.now()+7000;
+        this.message = j.receiver = j.feed ? 'Waiting for 3D video' : 'Connecting to receiver';
+        j.deadline = this.io.now()+9000;
         // Throw away the response already in flight at a switch.
         j.drain = !!j.feed;
         if (!j.feed) {
@@ -232,7 +233,12 @@ class Controller {
                 this.pic = pic;
                 this.revision++;
                 j.deadline = this.io.now()+900;
-            }, reason => { if (this.job === j) this.finish(reason); });
+            }, reason => { if (this.job === j) this.finish(reason); }, stage => {
+                if(this.job!==j) return;
+                this.io.log('View '+this.selection+' +'+(this.io.now()-j.began)+'ms '+stage);
+                j.receiver=stage;
+                if(!j.starting && !this.pic) this.message=stage;
+            });
         }
     }
     clear() {
@@ -247,6 +253,7 @@ class Controller {
         this.job = null;
         this.message = reason;
         this.lastResponse = reason ? j.response : '';
+        if(reason) this.io.log('View '+this.selection+' +'+(this.io.now()-j.began)+'ms '+reason+' '+j.response);
         this.releasing = true;
         if (j.feed) j.feed.close();
         this.clear();

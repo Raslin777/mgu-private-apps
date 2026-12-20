@@ -17,3 +17,4 @@ LimitCORE=1
 Nice=10
 TimeoutStopSec=2
 Restart=no
+StandardError=journal

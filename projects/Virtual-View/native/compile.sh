@@ -19,4 +19,7 @@ for build in receiver test-packets; do
         -I"$CODEC/codec/api" $flags "$source" "$CODEC/libdecoder.a" "$CODEC/libcommon.a" \
         -lpthread -lm -ldl -Wl,-z,relro,-z,now -s -o "../.cache/$build"
 done
+# The MGU has /lib, not the x86-64 desktop loader directory. Leave the
+# host-only packet test on the host interpreter.
+patchelf --set-interpreter /lib/ld-linux-x86-64.so.2 ../.cache/receiver
 (cd ../.cache && ./test-packets)

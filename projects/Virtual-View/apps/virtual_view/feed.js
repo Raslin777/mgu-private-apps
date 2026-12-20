@@ -4,12 +4,21 @@ const SOCKET = '/run/virtual-view-feed/ctl.sock';
 const MAX = 960*512*4;
 const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unavailable',
     'BMW stream unavailable', 'Decoder error', 'No camera packets',
-    'No decodable picture', 'App identity could not be verified', '3D video mode unconfirmed'];
+    'No decodable picture', 'Receiver rejected the app identity', '3D video mode unconfirmed',
+    'App registration missing', 'Receiver cannot read app registration',
+    'App registration invalid', 'Camera packet subscription failed'];
+const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture'];
+function socketFailure(code,stage) {
+    const reason={ENOENT:'Receiver socket missing. Check Store restart',
+        ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
+        EPERM:'Receiver socket access denied'}[code] || (stage+' failed');
+    return reason+' ('+(code || 'closed')+')';
+}
 
 // The socket is a byte stream. Bound lengths before allocation and keep just
 // one outstanding request.
 class Reader {
-    constructor(done) {this.done=done; this.reset();}
+    constructor(done,progress) {this.done=done; this.progress=progress; this.reset();}
     reset() {this.buf=Buffer.alloc(12);this.pos=0;this.body=null;}
     push(buf) {
         let i=0;
@@ -20,7 +29,12 @@ class Reader {
             if (!this.body) {
                 if (this.buf.readUInt32BE(0)!==0x56563501) throw Error('Receiver version mismatch');
                 const w=this.buf.readUInt16BE(4), h=this.buf.readUInt16BE(6), seq=this.buf.readUInt32BE(8);
-                if (!w && !h) throw Error(ERRORS[seq] || ERRORS[0]);
+                if (!w && !h) {
+                    if (!STAGES[seq-100]) throw Error(ERRORS[seq] || ERRORS[0]);
+                    this.reset();
+                    if(this.progress) this.progress(STAGES[seq-100]);
+                    continue;
+                }
                 if(!seq || w<1 || h<1 || w>960 || h>512 || w*h*4>MAX) throw Error('Invalid image size');
                 this.body={w,h,seq}; this.buf=Buffer.alloc(w*h*4); this.pos=0;
             } else {
@@ -30,9 +44,14 @@ class Reader {
     }
 }
 
-function open(frame, failed) {
+function open(frame, failed, progress) {
     const socket = net.createConnection(SOCKET);
     let closed = false, timer, waiting = true, last = 0;
+    let stage='connection';
+    function mark(name) {
+        stage=name;
+        if(progress && !closed) progress(name);
+    }
     function close() {
         closed = true;
         clearTimeout(timer);
@@ -46,18 +65,21 @@ function open(frame, failed) {
     const reader = new Reader(pic => {
         if (closed) return;
         if (!waiting || pic.seq <= last) return fail('Camera stream interrupted');
+        if(!last) mark('Receiving video');
         last = pic.seq;
         waiting = false;
         frame(pic);
         if (!closed) timer = setTimeout(() => { waiting = true; socket.write('N'); }, 125);
+    },mark);
+    socket.once('connect', () => {
+        if (!closed) { mark('Receiver startup'); socket.write('V'); }
     });
-    socket.once('connect', () => { if (!closed) socket.write('V'); });
-    socket.on('error', () => fail('Camera receiver unavailable'));
-    socket.on('close', () => fail('Camera stream ended'));
+    socket.on('error', e => fail(socketFailure(e.code,stage)));
+    socket.on('close', () => fail(socketFailure('EOF',stage)));
     socket.on('data', buf => {
         if (closed) return;
         try { reader.push(buf); } catch (e) { fail(e.message); }
     });
     return {close};
 }
-module.exports = {Reader,open};
+module.exports = {Reader,open,socketFailure};

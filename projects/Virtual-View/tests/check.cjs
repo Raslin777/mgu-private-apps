@@ -308,6 +308,31 @@ test('recheck eligibility inside the native queue',async()=>{
     const change=run;f.set('speed',65535);change();await flush();run();await flush();
     assert.deepStrictEqual(calls,['clientAttach','clientDetach']);car.stop();
 });
+test('socket errors, fragmented startup progress, receiver faults and frames stay distinct',()=>{
+    const {Reader,socketFailure}=require(path.join(dir,'feed'));
+    for(const code of ['ENOENT','EACCES','ECONNREFUSED','ECONNRESET','EPIPE','EOF'])
+        assert(socketFailure(code,'Receiver startup').includes(code));
+    const progress=[],frames=[],reader=new Reader(pic=>frames.push(pic),stage=>progress.push(stage));
+    const header=seq=>{const b=Buffer.alloc(12);b.writeUInt32BE(0x56563501,0);b.writeUInt32BE(seq,8);return b;};
+    const data=Buffer.concat([100,101,102,103].map(header).concat(Buffer.from('5656350100010001000000011f63eaff','hex')));
+    for(let i=0;i<data.length;i+=7)reader.push(data.slice(i,i+7));
+    assert.deepStrictEqual(progress,['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture']);
+    assert.deepStrictEqual(frames,[image()]);
+    assert.throws(()=>reader.push(header(10)),/cannot read app registration/);
+    assert.throws(()=>new Reader(()=>{}).push(header(12)),/subscription failed/);
+});
+test('View 02 preserves the confirmed camera report and the receiver failure separately',async()=>{
+    const {c,io,set,advance,calls}=fixture('P');
+    let step,end;
+    io.open=(frame,fail,progress)=>{step=progress;end=fail;return {close(){io.closed=true;}};};
+    c.press('VIEW2');await flush();set('status',2);set('state',free(1));advance(350);set('state',free(1));
+    step('Receiver startup');assert.equal(c.message,'Receiver startup');
+    end('Receiver startup failed (ECONNRESET)');await flush();
+    set('state',off);set('status',0);
+    assert.equal(c.lastResponse,'ICAM2 1 / 2 / 1   Ready');
+    assert(c.message.includes('ECONNRESET') && io.closed && !c.pic);
+    assert.deepStrictEqual(calls.map(a=>a[0]),['clientAttach','changeState','clientDetach']);
+});
 test('bounded frame reader and both app kit rendering paths',()=>{
     const {Reader}=require(path.join(dir,'feed'));
     const bytes=Buffer.from('5656350100010001000000011f63eaff','hex');
