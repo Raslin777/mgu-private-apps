@@ -31,4 +31,14 @@ The earlier 012_002_001 executable lacks this SEI implementation. On an untagged
 - [AMN Sideview](https://github.com/M850i-amn/idrive7-apps/blob/0dfa583151e0c59ba8d2a8d9272a1d8685b66d2a/apps/amn_sideview/cam/camera.js) checks for its requested recorder view and distinguishes the standby mosaic.
 - [Bimmer Link](https://github.com/8g6487/bimmer-link/blob/6a6bf6d7b58ca45ed8b86c43c527af20bad419e9/tools/bimmer-link/cam360.js) assembles a four-panel snapshot from two pairs. The panels have no shared virtual viewpoint.
 
-These projects establish ways to receive camera video. None of the reviewed examples verified a moving, stitched free-camera perspective on this car. Virtual View keeps its zero-speed limit in Drive, Neutral and Park. No vehicle firmware, camera assets or proprietary executables are included in this repository change.
+These projects establish ways to receive camera video. None of the reviewed examples verified a moving, stitched free-camera perspective on this car. No vehicle firmware, camera assets or proprietary executables are included in this repository change.
+
+## Speed checks in the firmware
+
+The previous zero-speed rule in Drive came from Virtual View. Version 0.5.2 removes that rule. The app continues to read vehicle speed and gear. It sends no speed, lock or coding commands.
+
+- **Camera ECU.** In both Surround View builds listed above, the perspective request and the main TV3D free-camera handler have no direct call to the vehicle speed getter. The 008_003_003 build reads speed in shared streaming logic, projection surface processing, the Side View state machine and Remote 360 preconditions. There are comparisons against zero in shared processing. I could not trace a comparison to an instruction that ends an indirect free-camera view simply because the car moves.
+- **Head unit.** In HmiMain3D from SWFK 00005CCA 018_027_001, the parking interface has a speed lock for camera selection. A CSevParking message describes forcing the parking menu closed at 35 km/h. That message concerns the menu. It does not establish a cutoff for an independent camera proxy client. The [7 Series Surround View guide](https://www.bmw7g11.com/with_parking_assistant_plus_surround_view-4257.html) describes speed or distance shutoff for the factory presentation.
+- **Virtual View.** In Drive, speed alone cannot close the session. An invalid speed reading, a reading older than 700 ms, a selector change, a lost view or the existing 60-second timeout still ends it. The camera must report the requested 3D mode and perspective. The app never takes over another view or forces a retry.
+
+These results come from software inspection and simulated vehicle states. They do not establish an operating speed range for the installed car or exclude other vehicle conditions.

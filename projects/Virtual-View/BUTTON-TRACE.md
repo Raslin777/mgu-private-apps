@@ -1,5 +1,9 @@
 # Virtual View camera access
 
+## Version 0.5.2
+
+The [speed check trace](RENDERER.md#speed-checks-in-the-firmware) distinguishes the parking menu from the independent ICAM2 request. Valid speed changes in Drive no longer cancel a 3D view.
+
 ## Version 0.5.1
 
 The [camera ECU trace](RENDERER.md) identifies the virtual camera, projection, stitching, vehicle model and video output stages. The app now keeps the picture blank during a camera flight, requires two matching 3D angle reports and validates recognized frame-mode tags.
@@ -8,7 +12,7 @@ The [camera ECU trace](RENDERER.md) identifies the virtual camera, projection, s
 
 The app talks to the local ICAM2 camera proxy on the head unit. The following path is based on the unit's interface catalog, the ICAM2 proxy program and the media transport library in the firmware. It has been checked offline.
 
-1. Read speed and selector position. Require fresh zero speed, a consistent P/N/D position, an inactive camera and an OFF camera application.
+1. Read speed and selector position. Require a fresh speed reading, Drive or stationary P/N, an inactive camera and an OFF camera application.
 2. Attach as an indirect client using `ICAM2Proxy` instance 1. This interface inherits client attachment, detachment and camera status from `CameraProxy`. Use the returned cookie to request `TOPREARVIEW` with `FREE_CAMERA` and perspective 0 through 7. The screen labels these 1 through 8. Directions are unverified.
 3. Wait for the request to complete, the camera to report ready and the active state to match. The local receiver then subscribes to the camera H.264 stream through the head unit's AVB media bridge. Virtual View displays decoded frames on its own canvas. An angle change clears the image and waits for new confirmation and a short settling interval.
 4. Close the receiver and detach the app's cookie on exit or interruption. The app never requests a direct client or sends a global OFF command.
