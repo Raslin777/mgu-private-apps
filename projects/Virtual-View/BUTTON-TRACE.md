@@ -1,6 +1,10 @@
 # Virtual View camera access
 
-## Version 0.5.0
+## Version 0.5.1
+
+The [camera ECU trace](RENDERER.md) identifies the virtual camera, projection, stitching, vehicle model and video output stages. The app now keeps the picture blank during a camera flight, requires two matching 3D angle reports and validates recognized frame-mode tags.
+
+## Base request sequence introduced in 0.5.0
 
 The app talks to the local ICAM2 camera proxy on the head unit. The following path is based on the unit's interface catalog, the ICAM2 proxy program and the media transport library in the firmware. It has been checked offline.
 

@@ -1,0 +1,34 @@
+# Where the live 3D view is made
+
+**The Bosch ICAM2 Surround View camera ECU runs the renderer.** Its Linux application `/opt/icam2/xView3D` combines camera images, loads the vehicle model, moves a virtual camera and feeds the video encoder. The center display's parking menu coordinates a request and displays video. Virtual View can request this same renderer independently of that menu. It still depends on ICAM2.
+
+## Evidence from the camera ECU
+
+The local S15A KIS hardware and software catalog maps the Surround View variant `ICAM2SVS-BO01-ICAM` to diagnostic address 6. The rear-only variant also uses address 6, so address alone cannot identify the system. I inspected the Surround View software packages `00002C16 012_002_001` and `00008C19 008_003_003` from ISTA. Both unpacked root filesystem images matched their respective package checksums. Both contain the renderer, the G12 mask assets, top-view stitching shader and camera blending shaders. These are candidate firmware builds. This analysis did not read the installed vehicle's software inventory.
+
+ISTA's Surround View description (English document 2000034872679804) describes the front, rear and two mirror cameras and the combined perspective. The executable provides more precise evidence about where this happens. The addresses below identify functions in the **008_003_003 ARM build only** and are included for independent static review.
+
+| Stage | Evidence in the camera ECU |
+| --- | --- |
+| Accept a viewpoint | `XView3DImplementation::changePerspective` at `0x2e1a8c` dispatches application, mode and camera position to the state machine. Application 1 and mode 2 select the free camera. The mosaic has a separate mode and position mapping. |
+| Pick a virtual camera | `TV3D_FreeCamera_ButterflyCameraPosition` at `0x251e24` compares the requested camera position with the current virtual-camera index. `CameraButterflyManipulator::gotoNewCamPos` at `0x1c1814` handles the move. The configuration has eight look and projection parameter sets indexed 0–7. Position 99 is a separate gesture path. |
+| Project and blend | `VirtualView::setViewMatrixAsLookAt` and `setProjectionMatrixAsPerspective` at `0x1f5a90` and `0x1f5b2c` set the virtual view. `BowlShaperManager` processes the projection surface. `StitchingLinesManager::setStitchingParameters` at `0x1d73f8` and the floor, wall and top-view GPU shaders provide the blending path. |
+| Draw the car | `VehicleModelLoader::loadBMWModelSync` at `0x32dad4` loads the model into the scene graph. The camera image is distinct from the surrounding iDrive menu and controls. The exact overlay mix for a particular car remains unverified. |
+| Report the angle | The camera flight code sets perspective 254 while moving. `StateMachine::notifyCurrentStateChanged` at `0x268988` reads the renderer state. `generateXView3DPerspective` resolves the numbered view from the camera manipulator in free mode. |
+| Encode and send | `FpgaStream` contains a renderer output callback, VPU encoding callbacks and AV transport output. The renderer queues metadata indexed by timestamp. The encoder's input callback retrieves it and sets the H.264 SEI header. The MGU's camera proxy and video display code reference the same AVB camera stream. |
+
+## How Virtual View decides to show video
+
+The only requested picture is `TOPREARVIEW / FREE_CAMERA` for the selected angle. Virtual View waits for the camera to be ready and for two matching state reports at least 300 ms apart. It blanks the canvas during a camera flight and discards the outstanding frame on a change. A different active camera mode ends the session.
+
+In the 008_003_003 camera build, `SEIData::setCurrentData` at `0x1f4178` reads the rendered application, mode and **mosaic** perspective. `SEIData::toHexString` serializes a version byte ahead of them. Virtual View checks the version, application and mode in recognized H.264 user data. The mosaic byte cannot confirm a free-camera angle. The angle comes from the camera state. Conflicting tags, unsupported versions and missing tags after detection stop playback. The receiver does not read out or log location information.
+
+The earlier 012_002_001 executable lacks this SEI implementation. On an untagged stream the check relies on repeated ICAM2 state reports. There is no independent way in this interface to prove which pixels arrived in an untagged frame. No single camera, Drive Recorder mosaic, photo or parking-screen fallback is offered.
+
+## Live cameras while driving
+
+- [SZS Blindspot's vehicle report](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#status) describes side images on a moving G05. Its [camera code](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/apps/szs_blindspot/camera.js) selects Drive Recorder camera perspectives.
+- [AMN Sideview](https://github.com/M850i-amn/idrive7-apps/blob/0dfa583151e0c59ba8d2a8d9272a1d8685b66d2a/apps/amn_sideview/cam/camera.js) checks for its requested recorder view and distinguishes the standby mosaic.
+- [Bimmer Link](https://github.com/8g6487/bimmer-link/blob/6a6bf6d7b58ca45ed8b86c43c527af20bad419e9/tools/bimmer-link/cam360.js) assembles a four-panel snapshot from two pairs. The panels have no shared virtual viewpoint.
+
+These projects establish ways to receive camera video. None of the reviewed examples verified a moving, stitched free-camera perspective on this car. Virtual View keeps its zero-speed limit in Drive, Neutral and Park. No vehicle firmware, camera assets or proprietary executables are included in this repository change.

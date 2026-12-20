@@ -1,12 +1,12 @@
-# Virtual View 0.5.0 for iDrive 7
+# Virtual View 0.5.1 for iDrive 7
 
-Choose one of eight camera angles and see the video inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
+Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.0/Virtual-View-0.5.0.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.1/Virtual-View-0.5.1.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.0**. The older receiver is incompatible.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.1**. The older receiver is incompatible.
 2. With the car stationary in Drive, Neutral or Park, open **Virtual View**. Select **View 1** through **View 8** with touch or iDrive.
 3. Pick another angle to switch. Select the highlighted view again or choose **Close view** to exit. Sessions end after one minute. The app also closes the feed on movement, gear change, loss of focus, stale data or interruption.
 
@@ -14,7 +14,7 @@ Choose one of eight camera angles and see the video inside Virtual View. The app
 
 ## How it works
 
-The app handles the controls, angle selection, decoding and display. BMW still supplies the shared cameras and image processing. The firmware exposes one indirect client slot. Avoid running other camera or recorder apps at the same time. A dormant client may be displaced even when the camera reports idle. Reverse and active camera use block new requests. The app sends no command to turn off other camera users.
+The app handles the controls, angle selection, decoding and display. BMW still supplies the shared cameras and image processing. The [firmware trace](RENDERER.md) locates the renderer in the Bosch camera ECU. Virtual View waits for two matching reports of the requested 3D angle and checks the video mode when the camera supplies recognized frame metadata. Older streams rely on camera state alone. The firmware exposes one indirect client slot. Avoid running other camera or recorder apps at the same time. A dormant client may be displaced even when the camera reports idle. Reverse and active camera use block new requests. The app sends no command to turn off other camera users.
 
 The receiver runs locally on demand and sends pixels over a Unix socket to the installed app. There is no photo mode, recording or upload. If video fails, Virtual View closes the request and reports the problem. It has no fallback into the parking menu.
 
