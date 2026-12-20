@@ -1,6 +1,12 @@
-# Cluster 3D (`cluster_3d` v0.13.13)
+# Cluster 3D (`cluster_3d` v0.13.14)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Alpine GT steering signal in 0.13.14
+
+**Settings → Alpine GT steering signal** defaults to **G12**. This reads the angle with the two bytes exchanged and the center at 32767. It addresses sudden direction changes when the old decoder treated a changing low byte as the sign. The interpretation is inferred from rounded Cockpit readings and tested with reconstructed samples. It still needs confirmation on a car. **Signed (0.13.13)** restores the previous interpretation for vehicles that already reported valid angles. The sensitivity setting stays unchanged.
+
+While parked with cluster output off, select Alpine GT and check **Cockpit → Steering**. Check straight ahead, a small turn to the right, straight ahead again and a small turn to the left. Look for an angle close to zero at center, **R** on the right and **L** on the left. Within 1.25° of center the direction letter disappears and the scene targets straight ahead. The four digits after `0x` are the original steering value in hexadecimal. If direction or scale still looks wrong, record the source, angle and hex value at each position.
 
 ## Clock, outside temperature and boost in 0.13.13
 
@@ -12,7 +18,7 @@ The thermometer beside Alpine GT's clock shows outside temperature in °F with M
 
 Select Alpine GT and open **Cockpit → Steering** while parked. This row shows the BMW input source, measured wheel angle, interpreted direction and saved sensitivity. **Primary** is `ActualSteeringAngleDriver` and **NoCRC** is `actualSteeringAngleDriverNoCRC`. **No angle** means neither field has supplied a valid reading since startup or the last detected disconnect. A straight road in Park is intentional. You can check the angle with cluster output off.
 
-**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.13/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
+**Settings → Alpine GT steering sensitivity** applies immediately. At a steady 90° wheel angle, 50%, 100% and 150% request about 19%, 34% and 47% of the maximum visual road bend. The default remains 100%. Only the visualization changes. [Watch the simulated steering comparison](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/alpine-steering-0.13.12.mp4). A parked comparison can verify the reported wheel direction and setting, but the response in motion has only been simulated.
 
 ## Cluster fit and M-Track handoff in 0.13.11
 
@@ -78,13 +84,13 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **Theme catalog.** [Raslin777/Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) is preconfigured. The app checks for themes at startup, waits if the car is moving, and retries twice if the connection is late. Downloads require tapping **INSTALL**. Turn off **Settings → Automatic theme checks** for manual refresh only. The display, monitor and automatic checks have separate controls.
 
-[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.13/Cluster-3D-theme-guide.zip)
+[Illustrated guide](previews/theme-guide/poster.png) · [Install a theme](previews/theme-guide/03-online.png) · [Remove a theme](previews/theme-guide/05-remove.png) · [Complete walkthrough](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/Cluster-3D-theme-guide.zip)
 
 ## Alpine GT 3D
 
 ![Alpine GT at sunset](previews/polish_curve.png)
 
-[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.13/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
+[Watch the orbit and drive](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/alpine_gt_polish.mp4) · [Front](previews/polish_front.png) · [Cabin](previews/polish_cabin.png) · [Rain](previews/polish_rain.png)
 
 Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and opens first in the PC tester. The in-car default remains Hyperion. Use Cluster 3D 0.13.8 or later for Alpine GT 2.4.1.
 
@@ -102,7 +108,7 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and
 
 Alpine GT renders a long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
 
-Alpine GT uses the signed BMW wheel angle as its sole steering input. Valid primary notifications take precedence for 1.5 seconds. A new backup sample can take over after that interval. A quiet signal holds the last angle until a provider disconnect is detected, so lateral G can never reverse the road. A silent failure with the provider still connected is indistinguishable from a held wheel. Disconnects and missing data target a straight road.
+Alpine GT uses the decoded BMW wheel angle as its sole steering input. Valid primary notifications take precedence for 1.5 seconds. A new backup sample can take over after that interval. A quiet signal holds the last angle until a provider disconnect is detected, so lateral G can never reverse the road. A silent failure with the provider still connected is indistinguishable from a held wheel. Disconnects and missing data target a straight road.
 
 The display filters small movements around center and ramps direction changes with a sensitivity-dependent rate limit. Both axles follow the same projected road curve. The front tires, car heading, scenery and beams use a single filtered steering response. In Park the wheels can turn while the road stays straight, and the curve eases in after leaving Park.
 

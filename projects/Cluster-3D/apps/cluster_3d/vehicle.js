@@ -21,6 +21,7 @@ const {
   wiperLevelOf,
   driveModeOf,
   boostOf,
+  steeringDegrees,
   GEAR_TEXT,
   carUnitsOf,
   averageConsumptionOf,
@@ -141,15 +142,27 @@ function startVehicle(ctx, opts) {
   // NoCRC must not undo a newer primary reading on the next render tick.
   const steeringKey = 'chassis.steering.degrees';
   const steeringSource = 'chassis.steering.source';
+  const steeringRaw = 'chassis.steering.raw';
+  let steeringFormat = ctx.settings && ctx.settings.get('steeringFormat');
+  function setSteeringFormat(format) {
+    steeringFormat = format;
+    // A held wheel can stay silent. Reinterpret the retained sample once,
+    // without making it look newer or reviving a disconnected provider.
+    const sample = store.get(steeringRaw);
+    if (!sample || !sample.valid) return;
+    const angle = steeringDegrees(sample.value, format);
+    if (angle === null) store.invalidate(steeringKey);
+    else store.set(steeringKey, angle, sample.at);
+  }
   function steering(v, source) {
-    const raw = v && v.actualValueSteeringAngleDriver;
-    if (!Number.isInteger(raw) || raw < -32768 || raw >= 65535) return;
-    const degrees = -(raw >= 32768 ? raw - 65536 : raw) * 0.04395;
-    if (Math.abs(degrees) > 900) return;
+    const raw = v && typeof v === 'object' ? v.actualValueSteeringAngleDriver : null;
+    const degrees = steeringDegrees(raw, steeringFormat);
+    if (degrees === null) return;
     const now = Date.now();
     const active = store.get(steeringSource);
     if (source === 'NoCRC' && active && active.valid && active.value === 'Primary' &&
         now >= active.at && now - active.at < 1500) return;
+    store.set(steeringRaw, raw & 0xffff, now);
     store.set(steeringKey, degrees, now);
     store.set(steeringSource, source, now);
   }
@@ -299,7 +312,7 @@ function startVehicle(ctx, opts) {
   // Direction fields may report only changes. Clear cached states on
   // provider loss so an interrupted stream cannot leave hazards flashing.
   const byProvider = {
-    'de.bmw.chassis.SteeringAngle': [steeringKey, steeringSource],
+    'de.bmw.chassis.SteeringAngle': [steeringKey, steeringSource, steeringRaw],
     'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw', 'engine.boost'],
     'de.bmw.infrastructure.EnvironmentalInformation': ['environment.outside.temp'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
@@ -428,6 +441,7 @@ function startVehicle(ctx, opts) {
     hold: hold,
     status: status,
     carUnits: () => carUnits,
+    setSteeringFormat,
     resetPeakG: () => {
       peakG = 0;
     },

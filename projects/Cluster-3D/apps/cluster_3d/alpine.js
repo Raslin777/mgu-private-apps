@@ -111,11 +111,12 @@ const Alpine = (function () {
   // keeps the far end of the lane steady even after a missed render tick.
   // Invert the same projection to turn the wheels, so they cross center
   // at the same time as the car, headlights and road.
+  const centerBand = 1.25;
   function steering(previous, angle, dtMs, parked, sensitivity) {
     const gain = sensitivity >= 50 && sensitivity <= 150 ? sensitivity / 100 : 1;
     const wheel = Number.isFinite(angle) && Math.abs(angle) <= 900 ? angle : 0;
-    // Fade out sub-degree noise without a step at the deadband boundary.
-    const effective = wheel * clamp((Math.abs(wheel) - 0.5) / 1.5) * gain;
+    // Fade out near-center noise without a step at the deadband boundary.
+    const effective = wheel * clamp((Math.abs(wheel) - centerBand) / 1.5) * gain;
     const target = Math.atan(effective / 150) * (2 / Math.PI);
     if (dtMs == null) return { degrees: effective, bend: parked ? 0 : target, turn: target, rate: 0 };
     const dt = Math.max(0, Math.min(100, dtMs));
@@ -537,6 +538,7 @@ const Alpine = (function () {
   }
   return {
     advance: advance,
+    centerBand: centerBand,
     steering: steering,
     motion: motion,
     panels: panels,

@@ -1000,7 +1000,9 @@ runTest('Alpine steering callbacks handle both BMW fields, signed angles and inv
     constructor(ctx, groups, extra) { this.signals = extra['de.bmw.chassis.SteeringAngle']; }
     onSample() {}
   }
-  const vehicle = require(path.join(appDir, 'vehicle')).startVehicle({}, {Car: FakeCar});
+  const vehicle = require(path.join(appDir, 'vehicle')).startVehicle({
+    settings:{get:key=>key==='steeringFormat'?'signed':undefined}
+  }, {Car: FakeCar});
   const angle = () => vehicle.store.number('chassis.steering.degrees', null);
   try {
     const sig = vehicle.car.signals;
@@ -1022,6 +1024,83 @@ runTest('Alpine steering callbacks handle both BMW fields, signed angles and inv
       assert(Math.abs(angle() - 43.95) < 1e-6);
     });
   } finally { vehicle.stop(); }
+});
+
+runTest('G12 steering stays continuous through every byte rollover in both directions', () => {
+  const {steeringDegrees}=require(path.join(appDir,'signals'));
+  const spec=require(path.join(appDir,'app.json')).settings.find(s=>s.key==='steeringFormat');
+  assert.strictEqual(spec.default,'g12');
+  assert.strictEqual(steeringDegrees(0xff7f),0);
+  assert(steeringDegrees(0x007f)>0 && steeringDegrees(0x0080)<0);
+  for(const bad of [0xffff,-1,0x10000,-32769,0,0x0001,0.5,'128',null,undefined,NaN,Infinity])
+    assert.strictEqual(steeringDegrees(bad),null);
+  for (const sign of [1,-1]) {
+    let last=0;
+    for (let steps=1;steps<=20477;steps++) {
+      const word=32767-sign*steps;
+      const raw=(word>>>8)|((word&255)<<8);
+      const angle=steeringDegrees(raw);
+      assert(Math.abs(angle-last-sign*.04395)<1e-10,raw.toString(16));
+      assert.strictEqual(steeringDegrees((raw<<16)>>16),angle);
+      last=angle;
+    }
+  }
+});
+
+runTest('G12 Primary right-turn example reproduces the old false reversals and keeps the new scene on the right', () => {
+  const {steeringDegrees}=require(path.join(appDir,'signals'));
+  const a=require(path.join(appDir,'alpine'));
+  const theme=BUNDLED_THEMES.find(t=>t.features.style==='alpine-gt');
+  // Representative words consistent with the rounded readings, not a raw vehicle log.
+  const words=[0x0b80,0x1680,0x1a7f,0x367e,0xee7d,0x227d,0x187d,0x107e,0x057e,0xd17d,0x177d,0xf47d];
+  assert.deepStrictEqual(words.map(w=>+steeringDegrees(w,'signed').toFixed(1)),
+    [-129.4,-253.2,-298.1,-613.1,197,-388,-275.5,-185.6,-61.8,523.3,-264.3,129.5]);
+  // Each one-decimal display reading corresponds to several possible
+  // input words. Check every candidate at the L/R/L reversal in the clip.
+  const counts = new Map([[-613.1,0],[197,0],[-388,0]]);
+  for(let word=0;word<65535;word++) {
+    const old=steeringDegrees(word,'signed');
+    if (old===null) continue;
+    const displayed=+old.toFixed(1);
+    if (!counts.has(displayed)) continue;
+    counts.set(displayed,counts.get(displayed)+1);
+    assert(steeringDegrees(word,'g12')>a.centerBand);
+  }
+  assert.deepStrictEqual(Array.from(counts.values()),[3,2,2]);
+  class Car {
+    constructor(ctx,groups,extra){this.feed=extra['de.bmw.chassis.SteeringAngle'];}
+    onSample(){}
+  }
+  const v=require(path.join(appDir,'vehicle')).startVehicle({},{Car});
+  const key='chassis.steering.degrees';
+  try {
+    for (const sensitivity of [50,100,150]) {
+      let state;
+      for(const word of words) {
+        v.car.feed.ActualSteeringAngleDriver({actualValueSteeringAngleDriver:word});
+        const angle=v.store.number(key);
+        assert(angle>=-a.centerBand && angle<34);
+        for(let n=0;n<25;n++) {
+          state=a.steering(state,angle,16,false,sensitivity);
+          assert(state.bend>=0 && state.degrees>=0);
+        }
+        const frame=a.frame(theme,{speed:20,gear:'1',steering:state},false,0,'13:52',theme.camera);
+        assert(frame.uniform('road','drive')[1]>=0);
+        assert(frame.uniform('road','beams')[3]>=0);
+      }
+      assert(state.bend>0);
+    }
+    const at=v.store.get(key).at;
+    v.setSteeringFormat('signed');
+    assert.strictEqual(v.store.number(key).toFixed(1),'129.5');
+    v.setSteeringFormat('g12');
+    assert.strictEqual(v.store.number(key).toFixed(1),'23.0');
+    assert.strictEqual(v.store.get(key).at,at);
+    v.car.feed.ActualSteeringAngleDriver({actualValueSteeringAngleDriver:65535});
+    assert.strictEqual(v.store.get('chassis.steering.raw').value,0xf47d);
+    v.car.feed.ActualSteeringAngleDriver({actualValueSteeringAngleDriver:0xff7f});
+    assert.strictEqual(v.store.number(key),0);
+  } finally {v.stop();}
 });
 
 runTest('Alpine sensitivity changes the wheel and road response across all eleven settings', () => {
@@ -1102,12 +1181,12 @@ runTest('Alpine holds on quiet BMW feeds, recenters on disconnect, and uses live
     sweep();settle();
     assert.strictEqual(e.smooth.steering.bend,0);
     assert(labels().includes('No angle'));
-    v.car.feed.ActualSteeringAngleDriver({actualValueSteeringAngleDriver:65536-2048});
+    v.car.feed.ActualSteeringAngleDriver({actualValueSteeringAngleDriver:0xff77});
     const mesh=e.refs.mesh;
     settle();
     const held=e.smooth.steering.bend;
     assert(held>.34 && held<.35);
-    assert(labels().includes('Primary  90.0° R') && labels().includes('100%'));
+    assert(labels().includes('Primary  90.0° R  0xFF77') && labels().includes('100%'));
     for(let i=0;i<250;i++) {tick();assert.strictEqual(e.smooth.steering.bend,held);}
     const turn=()=>e.smooth.motion.steer[1];
     const normal=turn();
@@ -1118,12 +1197,13 @@ runTest('Alpine holds on quiet BMW feeds, recenters on disconnect, and uses live
     assert(labels().includes('150%'));
     assert.strictEqual(e.refs.mesh,mesh);
     sub.available=false;sweep();
-    assert(labels().includes('No angle'));
+    v.setSteeringFormat('signed');v.setSteeringFormat('g12');
+    assert(labels().includes('No angle') && !labels().includes('0xFF77'));
     for(let i=0;i<100;i++) {tick();assert(e.smooth.steering.bend>=0);}
     assert.strictEqual(e.smooth.steering.bend,0);
     sub.available=true;sweep();settle();
     assert.strictEqual(e.smooth.steering.bend,0);
-    v.car.feed.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver:2048});
+    v.car.feed.actualSteeringAngleDriverNoCRC({actualValueSteeringAngleDriver:0xff87});
     settle();
     assert(labels().includes('NoCRC  90.0° L'));
     assert(e.smooth.steering.bend<0 && turn()<0);
@@ -1469,7 +1549,8 @@ runTest('Every display combination uses FES, releases excluded modes and respect
 runTest('Alpine steering softens small corrections and limits the rate of sudden reversals', () => {
   const {steering} = require(path.join(appDir,'alpine'));
   assert.strictEqual(steering(null,0).bend,0);
-  for (const degrees of [1,5,20,45,90,180,360,720]) {
+  assert.strictEqual(steering(null,1).bend,0);
+  for (const degrees of [1.5,5,20,45,90,180,360,720]) {
     const bend = steering(null,degrees).bend;
     assert(bend > 0 && bend < Math.tanh(degrees/78));
     assert.strictEqual(steering(null,-degrees).bend,-bend);

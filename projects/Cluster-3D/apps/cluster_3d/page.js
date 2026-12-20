@@ -13,6 +13,7 @@
  */
 
 const gallery = require('./theme_gallery');
+const { centerBand } = require('./alpine');
 const W = 1600;
 const H = 520;
 const TABS = ['Cockpit', 'Themes', 'Repos'];
@@ -155,8 +156,10 @@ function drawCockpitTab(cv, st) {
     const angle = entry && entry.valid !== false ? valNum('chassis.steering.degrees',null) : null;
     const source = valStr('chassis.steering.source','Wheel');
     const reading = angle == null ? 'No angle' : source + '  ' + Math.abs(angle).toFixed(1) +
-      '\u00b0' + (Math.abs(angle) < 0.5 ? '' : angle < 0 ? ' L' : ' R');
-    rows3.push(['Steering', reading + '   |   ' + st.engine.alpineSensitivity + '%']);
+      '\u00b0' + (Math.abs(angle) <= centerBand ? '' : angle < 0 ? ' L' : ' R');
+    const raw = vals['chassis.steering.raw'];
+    const hex = raw && raw.valid ? '  0x' + ('0000' + raw.value.toString(16).toUpperCase()).slice(-4) : '';
+    rows3.push(['Steering', reading + hex + '  |  ' + st.engine.alpineSensitivity + '%']);
   }
   rows3.forEach((r, i) => {
     const y = rows3.length > 5 ? 151 + i * 34 : 156 + i * 36;

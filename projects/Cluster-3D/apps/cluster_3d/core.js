@@ -216,6 +216,7 @@ function makeCore(ctx, deps) {
     if (!restoring && (key === 'themeId' || (key === 'show' && value === 'on'))) engine.retryRender();
     if (key === 'onlineRepos') scheduleCheck(0, 0);
     if (key === 'panelTakeOverStock') engine.panelTest.select(value === 'on');
+    else if (key === 'steeringFormat') vehicle.setSteeringFormat(value);
     else if (key === 'showInModes') modes = selectedModes();
     else if (key === 'panelContend') engine.setPanelContend(value !== 'off');
     else if (key === 'panelDiagnostics') engine.setPanelDiagnostics(value === 'on');

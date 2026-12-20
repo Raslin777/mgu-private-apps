@@ -419,6 +419,25 @@ function carUnitsOf(raw) {
   };
 }
 
+// Positive angles turn the scene right. The G12 Primary trace has a
+// near-0x80 low byte at center. Restore the UInt16 byte order BEFORE
+// applying BMW's offset (32767 steps) and converting to degrees.
+// Never infer the format from a particular sample: the ranges overlap.
+function steeringDegrees(raw, format) {
+  if (!Number.isInteger(raw) || raw < -32768 || raw > 65535) return null;
+  const word = raw & 0xffff;
+  if (word === 0xffff) return null;
+  let steps;
+  if (format === 'signed') {
+    steps = word >= 0x8000 ? 65536 - word : -word;
+  } else {
+    const angle = ((word & 0xff) << 8) | (word >>> 8);
+    steps = 0x7fff - angle;
+  }
+  const degrees = steps * 0.04395;
+  return Math.abs(degrees) <= 900 ? degrees : null;
+}
+
 /** FES.statusSwitchDriveDynamicSport2.displayBoostPressure: hundredths of a bar, 255 = no value. */
 function boostOf(raw) {
   return Number.isInteger(raw) && raw >= 0 && raw < 255 ? raw / 100 : null;
@@ -439,6 +458,7 @@ module.exports = {
   driveModeOf,
   panelMode,
   boostOf,
+  steeringDegrees,
   GEAR_TEXT,
   mEngineModeOf,
   indicatorsOf,
