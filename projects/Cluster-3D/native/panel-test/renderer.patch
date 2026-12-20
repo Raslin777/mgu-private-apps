@@ -109,6 +109,56 @@ index ff09c59..09f9eb6 100644
      /* Accepted, not mapped for kNotMappedMs: released and asked for again. */
      void not_mapped(int i, int64_t now_ms);
      void settle_loss(int i, Holder h, bool removal, const std::string &reason, int64_t now_ms, int64_t lost_ms);
+diff --git a/native/cluster-render/test/service_test.cpp b/native/cluster-render/test/service_test.cpp
+index 1e6c454..336336f 100644
+--- a/native/cluster-render/test/service_test.cpp
++++ b/native/cluster-render/test/service_test.cpp
+@@ -5131,6 +5131,45 @@ int main()
+ {
+     signal(SIGPIPE, SIG_IGN);
+     setvbuf(stdout, nullptr, _IONBF, 0);
++    {
++        Rig test;
++        test.sc.backend = "id7";
++        test.start();
++        test.port.stock_map(0x203, 0x01000401);
++        Raw raw(test.path);
++        raw.send(R"({"op":"hello","app":"cluster_3d","proto":1})");
++        raw.send(R"({"op":"layer","ref":1,"kind":"effect","target":"panel","exclusive":1,"contend":1,"z":0,"fs":"x"})");
++        test.pump(3000);
++        ok("ID7 offers test only after hello, with no automatic takeover",
++           has(raw.events(), "panel_test_once") && test.port.taken_over.empty() &&
++               test.svc->slots().status(1).state == TargetState::Parked);
++        const auto request = [&]() {
++            struct timespec stamp = {};
++            clock_gettime(CLOCK_REALTIME, &stamp);
++            raw.send(R"({"op":"panel_test_once","ref":1,"sent_ms":)" +
++                     std::to_string(int64_t(stamp.tv_sec) * 1000 + stamp.tv_nsec / 1000000) + "}");
++            test.pump(100);
++        };
++        raw.send(R"({"op":"panel_test_once","ref":1,"sent_ms":1})");
++        test.pump(100);
++        ok("stale test refused", test.port.taken_over.empty() && has(raw.events(), "Request expired"));
++        {
++            Raw other(test.path);
++            other.send(R"({"op":"hello","app":"other"})");
++            other.send(R"({"op":"layer","ref":1,"kind":"effect","target":"panel","fs":"x"})");
++            test.pump(100);
++            request();
++            ok("second app prevents takeover", test.port.taken_over.empty() && has(raw.events(), "Another panel app"));
++        }
++        test.pump(100);
++        request();
++        ok("one live request promotes the parked theme", test.port.taken_over.size() == 1 &&
++           test.svc->slots().status(1).state == TargetState::Shown && has(raw.events(), "One request sent"));
++        test.port.steal(test.sc.targets[1]);
++        test.pump(12000);
++        request();
++        ok("stock reclaim and second click do not start a loop", test.port.taken_over.size() == 1);
++    }
+     Rig r;
+     cr::Client a("waze", r.path), b("overlay", r.path);
+     Events ea, eb;
 diff --git a/native/cluster-render/test/slots_test.cpp b/native/cluster-render/test/slots_test.cpp
 index edb303d..fb906ee 100644
 --- a/native/cluster-render/test/slots_test.cpp
