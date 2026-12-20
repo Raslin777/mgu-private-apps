@@ -1,85 +1,67 @@
 'use strict';
-// The parking menu and XView3D use different enums. No direction is implied by
-// a menu number, and the XView perspective byte is opaque.
-const fs = require('fs');
-const path = require('path');
-const FREE = 'FREE_CAMERA';
-const TOP = 'TOPREARVIEW';
-const is = (value, name, number) => value === name || value === number;
-const octet = n => Number.isInteger(n) && n >= 0 && n < 255;
-const slot = n => Number.isInteger(n) && n >= 1 && n <= 8;
-const top = v => !!v && is(v.application, TOP, 1);
-const free = v => top(v) && is(v.mode, FREE, 2) && octet(v.perspective);
 
-function menuSlot(raw) {
-    if (typeof raw === 'number' && slot(raw - 6)) return raw - 6;
-    const m = typeof raw === 'string' && /^FREE_CAMERA_([1-8])$/.exec(raw);
-    return m ? Number(m[1]) : null;
-}
-function valid(v) {
-    return !!v && (slot(v.slot) || v.slot === null) &&
-        (octet(v.byte) || v.byte === null) && (v.slot !== null || v.byte !== null);
-}
-function title(target) {
-    return target.slot ? 'View ' + target.slot : 'Learned angle';
-}
-function preferences(dir) {
-    const file = dir && path.join(dir, 'virtual-view.json');
-    return {
-        read() {
-            if (!file) return null;
-            let v;
-            try { v = JSON.parse(fs.readFileSync(file, 'utf8')); }
-            catch (e) { if (e.code === 'ENOENT') return null; throw e; }
-            if (!valid(v)) throw Error('Invalid saved angle');
-            return {slot: v.slot, byte: v.byte};
-        },
-        write(v) {
-            if (!file || !valid(v)) throw Error('Cannot save angle');
-            fs.writeFileSync(file + '.tmp', JSON.stringify({slot:v.slot, byte:v.byte}), {mode:384});
-            fs.renameSync(file + '.tmp', file);
-        }
-    };
-}
+// HmiMain3D uses 20251 for the parking player. Its free-camera tile
+// accepts 0..7 as individual perspectives. 99 is not a numbered preset.
+const PARKING = 20251;
+const is = (v, name, n) => v === name || v === n;
+const top = s => s && is(s.application, 'TOPREARVIEW', 1);
+const off = s => s && is(s.application, 'OFF', 0);
+const free = s => top(s) && is(s.mode, 'FREE_CAMERA', 2);
+const regular = s => top(s) && (free(s) || is(s.mode,'AUTOMATIC_CAMERA',0) ||
+    is(s.mode,'FIXED_CAMERA',1) || is(s.mode,'BIRDSEYE_VIEW',3));
+const video = v => is(v,'VIDEO_ACTIVE',2);
+const parking = v => v && v.visibleContext === PARKING;
 
 class Controller {
     constructor(io) {
         this.io = io;
         this.data = {};
+        this.sequence = 0;
         this.job = null;
         this.closed = false;
-        this.message = 'Choose Learn to save the angle behind your car.';
-        this.favorite = null;
-        try { this.favorite = io.prefs.read(); }
-        catch (e) { this.message = 'Could not read favorite. Select and save a new view.'; }
-        this.target = this.favorite || {slot:1, byte:null};
+        this.selection = null;
+        this.message = '';
     }
-    get(field, age) {
-        const sample = this.data[field];
-        if (sample && this.io.online(sample.channel) && this.io.now() - sample.time <= (age || 1600))
-            return sample.value;
-        return undefined;
+    get(key, since) {
+        const s = this.data[key];
+        if (s && s.seq > (since || 0) && this.io.online(s.channel) &&
+            this.io.now() - s.time <= 1600) return s.value;
     }
     block() {
         if (this.closed) return 'App stopped';
         const speed = this.get('speed');
         if (speed !== 0) return speed > 0 && speed < 65535 ? 'Stop the vehicle' : 'Waiting for zero speed';
         const a = this.get('stage'), b = this.get('gear');
-        if (a === undefined && b === undefined) return 'Waiting for Park data';
+        if (a === undefined && b === undefined) return 'Waiting for Park';
         if ((a !== undefined && !is(a,'P',1)) || (b !== undefined && !is(b,'P',3)))
-            return 'Check selector. Park required';
+            return 'Shift to Park';
+        const s = this.get('state');
+        if (!s) return 'Waiting for Surround View';
+        if (!off(s) && !regular(s)) return 'BMW camera busy';
+        const degraded = this.get('degraded');
+        if (degraded !== undefined && !is(degraded,'NO_DEGRADATION',0)) return 'Check Surround View';
+        if (!Number.isInteger((this.get('context') || {}).visibleContext)) return 'Waiting for iDrive';
         return '';
     }
-    update(channel, field, value) {
+    update(channel, key, value) {
         if (this.closed) return;
-        // A gap between samples must cancel a pending action even if a delayed
-        // timer and the next good sample arrive on the same event-loop turn.
+        // Catch gaps even when the first new sample beats the timer.
         if (this.job && this.block()) this.finish(this.block());
-        this.data[field] = {channel, value: value === undefined ? null : value, time:this.io.now()};
-        if (this.job && this.block()) this.finish(this.block());
-        if (this.job && field === 'state' && this.job.entered && !top(value)) {
-            if (this.job.kind === 'learn') this.completeLearning();
-            else this.finish('BMW closed the parking view.');
+        this.data[key] = {channel, value:value === undefined ? null : value,
+            time:this.io.now(), seq:++this.sequence};
+        const j = this.job;
+        if (!j) return;
+        if (this.block()) return this.finish(this.block());
+        if (key === 'state') {
+            if (j.active && off(value)) return this.finish('BMW closed the camera.');
+            if (regular(value)) j.active = true;
+        }
+        if (key === 'context') {
+            if (j.entered && !parking(value)) return this.finish('Parking View closed.');
+            if (!j.entered && parking(value)) {
+                j.entered = true;
+                j.since = this.sequence - 1;
+            }
         }
     }
     finish(message) {
@@ -91,122 +73,105 @@ class Controller {
     press(key) {
         if (this.closed || !this.io.focused()) return;
         if (this.job) {
-            if (key === 'LEARN') this.finish('Cancelled.');
+            if (key === 'CANCEL') this.finish('Request cancelled.');
             return;
         }
-        const blocked = this.block();
-        if (blocked) { this.message = blocked; return; }
-        if (key === 'NEXT' || key === 'PREV' || /^SLOT[1-8]$/.test(key)) {
-            const number = this.target.slot || (key === 'NEXT' ? 8 : 1);
-            this.target = {slot:key.indexOf('SLOT') === 0 ? Number(key[4]) : (number + (key === 'NEXT' ? 0 : 6)) % 8 + 1, byte:null};
-            this.message = 'Choose Open, or select Use button and press the BMW parking button.';
-        } else if (key === 'SAVE') {
-            try {
-                this.io.prefs.write(this.target);
-                this.favorite = this.target;
-                this.message = title(this.target) + ' saved as your favorite.';
-            } catch (e) { this.message = 'Could not save. Check app storage.'; }
-        } else if (key === 'FAV') {
-            if (!this.favorite) { this.message = 'Select a view and choose Save first.'; return; }
-            this.target = this.favorite;
-            this.message = 'Favorite selected. Choose Open or Use button.';
-        } else if (key === 'LEARN' || key === 'ARM' || key === 'OPEN') {
-            if (top(this.get('state'))) { this.message = 'Close BMW Parking View first.'; return; }
-            const now = this.io.now();
-            const kind = key === 'LEARN' ? 'learn' : key === 'ARM' ? 'arm' : 'open';
-            const j = this.job = {kind, start:now, expires:now + (kind === 'learn' ? 90000 : kind === 'arm' ? 20000 : 5500),
-                target:this.target, phase:'waiting', entered:false};
-            if (kind === 'learn') this.message = 'Open BMW 3D View, hold an angle for 2 s, then close it.';
-            if (kind === 'arm') this.message = 'Press the BMW parking button now.';
-            if (kind === 'open') {
-                this.message = 'Requesting BMW Parking View...';
-                this.send(j, 'launcher', 'parkmenuRequestedByUser', {}, () => this.io.focused() && !top(this.get('state')));
-            }
-        }
+        if (!/^VIEW[1-8]$/.test(key) || this.block()) return;
+        this.selection = Number(key[4]);
+        const now = this.io.now();
+        this.job = {angle:this.selection - 1, start:now, expires:now + 10000,
+            entered:parking(this.get('context')), active:regular(this.get('state')),
+            since:this.sequence, pending:false, assisted:false, launched:false, sent:false};
+        this.message = 'Opening BMW Parking View...';
+        this.tick();
     }
-    send(j, channel, method, args, ready) {
+    // Every call is guarded again in the kit queue. A successful method
+    // return is never treated as evidence of a picture on the screen.
+    send(j, channel, method, params, ready) {
         j.pending = true;
         const allowed = () => this.job === j && !this.block() && this.io.now() < j.expires && ready();
-        this.io.call(channel, method, args, allowed).then(() => {
+        this.io.call(channel, method, params, () => {
+            if (!allowed()) return false;
+            j.since = this.sequence;
+            return true;
+        }).then(reply => {
             if (this.job !== j) return;
             j.pending = false;
-            this.io.log(method + ' dispatched. Waiting for BMW state.');
+            const code = reply && reply.errorCode;
+            if (channel === 'launcher' && code !== undefined &&
+                !is(code,'OK',0) && !is(code,'NO_CHANGE',3)) {
+                this.io.log('iDrive response ' + code);
+                return this.finish('iDrive declined. Use the BMW parking button.');
+            }
+            this.io.log(method + ' dispatched for view ' + (j.angle + 1));
         }).catch(e => {
             if (this.job !== j) return;
-            this.io.log(method + ' failed: ' + String(e));
-            this.finish(channel === 'launcher' ? 'Open unavailable. Choose Use button instead.' :
-                'Request stopped. Use the BMW controls.');
+            j.pending = false;
+            this.io.log(method + ': ' + String(e));
+            // A native takeover may have made the queued launch redundant.
+            if (channel !== 'xview' && parking(this.get('context'))) return;
+            if (channel === 'assist' && this.io.focused()) return;
+            this.finish('Request unavailable. Use the BMW parking button.');
         });
     }
-    completeLearning() {
-        const j = this.job;
-        if (!j.learned) { this.finish('No stable 3D angle. Choose Learn and hold the view for 2 s.'); return; }
-        this.target = j.learned;
-        this.finish(title(this.target) + ' captured. Choose Save to keep it.');
+    playing(since) {
+        const das = this.get('das',since), display = this.get('video',since);
+        return (das !== undefined || display !== undefined) &&
+            (das === undefined || video(das)) && (display === undefined || video(display));
     }
     tick() {
         const j = this.job;
         if (!j) return;
-        const now = this.io.now();
-        if (this.block()) { this.finish(this.block()); return; }
+        const now = this.io.now(), s = this.get('state');
+        if (this.block()) return this.finish(this.block());
+        const matched = free(s) && s.perspective === j.angle;
         if (now >= j.expires) {
-            if (j.kind === 'learn') this.completeLearning();
-            else this.finish(j.entered ? 'No matching view confirmed. Use BMW controls.' :
-                'No parking view detected. Try Use button.');
-            return;
-        }
-        const state = this.get('state');
-        if (!top(state)) {
-            if (j.entered) this.finish('Lost camera status. Use BMW controls.');
-            return;
-        }
-        if (!j.entered) {
-            j.entered = true;
-            this.io.log('Parking active: mode=' + state.mode + ' perspective=' + state.perspective);
-            if (j.kind !== 'learn') j.expires = Math.min(j.expires, now + 4500);
-        }
-        const slotNow = is(this.get('mode'),FREE,3) && this.data.mode.time >= j.start &&
-            this.data.camera && this.data.camera.time >= j.start ? menuSlot(this.get('camera')) : null;
-        if (j.kind === 'learn') {
-            if (!free(state)) { j.candidate = null; return; }
-            const pair = {slot:slotNow, byte:state.perspective};
-            if (!j.candidate || j.candidate.slot !== pair.slot || j.candidate.byte !== pair.byte) {
-                j.learned = null; j.candidate = pair; j.since = now;
-            }
-            if (now - j.since >= 800 && j.learned !== j.candidate) {
-                j.learned = j.candidate;
-                this.io.log('Stable BMW view ' + JSON.stringify(pair) + ' raw angle ' + this.get('angle'));
-            }
-            return;
+            return this.finish(j.entered && matched ? 'Video unconfirmed. Use the BMW controls.' :
+                'View unavailable. Use the BMW parking button.');
         }
         if (j.pending) return;
-        // The camera selection must belong to this session, and mode and
-        // camera state must both reflect the native 3D screen.
-        const t = j.target;
-        const useByte = t.byte !== null && (!t.slot || !this.io.online('menu') || this.get('mode') === undefined);
-        const match = () => free(this.get('state')) && (useByte ?
-            this.get('state').perspective === t.byte :
-            slotNow === t.slot &&
-            (t.byte === null || this.get('state').perspective === t.byte));
-        if (match()) {
-            const video = is(this.get('video'),'VIDEO_ACTIVE',2);
-            this.finish(title(t) + ' state matched.' + (video ? ' BMW reports active video.' : ' Check BMW video.'));
+        if (!parking(this.get('context'))) {
+            if (j.entered) return this.finish('Parking View closed.');
+            if (j.assisted && now - j.start < 1000) return;
+            if (now - j.start >= 2400 || !this.io.online('launcher'))
+                this.message = 'Press the BMW parking button to open this view.';
+            if (!this.io.focused()) return;
+            const canOpen = () => this.io.focused() && !parking(this.get('context'));
+            // On cars with a menu provider, give BMW the first opportunity
+            // to activate its own parking session and bring it to the front.
+            if (now - j.start < 1000 && !j.assisted && !j.launched && off(s) && this.io.online('assist')) {
+                j.assisted = true;
+                return this.send(j,'assist','assistSelectCameraMode',
+                    {cameraMode:'FREE_CAMERA',activationPointReached:false},
+                    () => canOpen() && off(this.get('state')));
+            }
+            if (!j.launched && this.io.online('launcher') && now - j.start < 2400) {
+                j.launched = true;
+                return this.send(j,'launcher','requestGraphicalContext',
+                    {initiator:'A4A',context:{visibleContext:PARKING,focusIndex:0,listIndex:0}},canOpen);
+            }
             return;
         }
-        if (j.phase === 'sent') return;
-        if (useByte) {
-            j.phase = 'sent';
-            this.send(j,'xview','changePerspective',{xView3DState:{application:TOP,mode:FREE,perspective:t.byte}},
-                () => top(this.get('state')) && !match());
-        } else if (is(this.get('mode'), FREE, 3) && free(state)) {
-            j.phase = 'sent';
-            this.send(j,'menu','hmiSelectCamera',{cameraSelection:'FREE_CAMERA_' + t.slot},
-                () => free(this.get('state')) && is(this.get('mode'), FREE, 3) && !match());
-        } else if (j.phase === 'waiting') {
-            j.phase = 'mode';
-            this.send(j,'menu','hmiSelectCameraMode',{cameraMode:FREE},
-                () => top(this.get('state')) && !match());
+        if (!j.deadlineSet) {
+            j.deadlineSet = true;
+            j.expires = Math.min(j.expires, now + 4500);
         }
+        // Require a current sample from the displayed parking session.
+        if (!this.get('state',j.since)) return;
+        if (matched) {
+            j.matched = true;
+            if (this.playing(j.since) && this.get('context',j.since))
+                return this.finish('BMW reported View ' + (j.angle + 1) + ' with video active.');
+            this.message = 'Waiting for BMW video...';
+            return;
+        }
+        if (j.sent) return;
+        if (j.matched) return this.finish('BMW changed the camera angle.');
+        j.sent = true;
+        this.message = 'Opening View ' + (j.angle + 1) + '...';
+        this.send(j,'xview','changePerspective',
+            {xView3DState:{application:'TOPREARVIEW',mode:'FREE_CAMERA',perspective:j.angle}},
+            () => parking(this.get('context')) && (off(this.get('state')) || regular(this.get('state'))));
     }
 }
-module.exports = {Controller, preferences, menuSlot, title, top, free};
+module.exports = {Controller, PARKING};

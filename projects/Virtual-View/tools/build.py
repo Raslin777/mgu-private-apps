@@ -1,4 +1,4 @@
-"""Build a reproducible SDK-free ID7 package and offline MGU Store catalog."""
+"""Build a reproducible SDK-free ID7 package and MGU Store release catalog."""
 import argparse
 import gzip
 import hashlib
@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import zipfile
 from urllib.parse import quote
 from xml.etree.ElementTree import fromstring
 
@@ -39,48 +38,19 @@ def bundle(stage, output):
                 tar.addfile(info, io.BytesIO(payload))
 
 
-def package_receiver(out, version):
-    native = ROOT / 'native'
-    spec = json.loads((native / 'component.json').read_text())
-    assert spec['version'] == version and spec['kind'] == 'tool'
-    exe = ROOT / '.cache/receiver'
-    assert exe.read_bytes()[:6] == b'\x7fELF\x02\x01'
-    assert b'/data/apps/virtual_view.json' in exe.read_bytes()
-    assert digest(native / 'sample.h264') == '28523614f743d777bfc667866a7902ba816acda6d95c5e422e8cc9eaa2340289'
-    files = [exe, native / 'sample.h264', native / 'LICENSE-OpenH264', native / 'PHOTO.md', ROOT / 'LICENSE']
-    spec['files'], spec['units'] = [], []
-    dest = out / (spec['id'] + '@' + version + '.tgz')
-    with dest.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as gz:
-        with tarfile.open(fileobj=gz, mode='w') as tar:
-            def add(name, data, mode=0o644):
-                info = tarfile.TarInfo(name)
-                info.size, info.mode = len(data), mode
-                tar.addfile(info, io.BytesIO(data))
-            for src in files:
-                name = spec['id'] if src == exe else src.name
-                mode = '0755' if src == exe else '0644'
-                spec['files'].append(dict(path=name, mode=mode, sha256=digest(src)))
-                add('files/' + name, src.read_bytes(), int(mode, 8))
-            for ext in ['socket', 'service']:
-                unit = spec['id'] + '.' + ext
-                spec['units'].append(dict(name=unit))
-                add('units/' + unit, (native / 'units' / unit).read_bytes())
-            add('component.json', (json.dumps(spec, indent=2) + '\n').encode())
-    with tarfile.open(dest) as archive:
-        for item in spec['files']:
-            info = archive.getmember('files/' + item['path'])
-            assert info.mode == int(item['mode'], 8)
-            assert hashlib.sha256(archive.extractfile(info).read()).hexdigest() == item['sha256']
-    return dest, spec
-
-
 def build(kit):
     target = kit / 'apps' / APP
     shutil.copytree(ROOT / 'apps' / APP, target)
     subprocess.run(['node', ROOT / 'tools/icon.cjs', kit / 'kit/runtime', target / 'icon.png'], check=True)
     builder = kit / 'kit/tools/build.py'
-    # Disable the SDK prerequisite and copy steps only in this disposable pinned checkout.
+    # Modify only the disposable pinned checkout.
     code = builder.read_text(encoding='utf-8')
+    # The pinned kit replaces the entire HMIContext proxy when adding language
+    # support. Merge the language field so currentGraphicalContext survives.
+    hmi = 'de.bmw.infotainment.hmi.hmicontext.HMIContext'
+    first = code.index(f"        spec.setdefault('signals', {{}})['{hmi}'] = {{")
+    end = code.index('    manifest = manifest_for', first)
+    code = code[:first] + f"        spec['signals']['{hmi}']['currentDisplayLanguage'] = 'rs'\n" + code[end:]
     start = code.index('    if not preview_only and not all(')
     code = code[:start] + code[code.index('    adir =', start):]
     lines = code.splitlines(keepends=True)
@@ -93,7 +63,7 @@ def build(kit):
     stage = kit / 'dist' / APP / 'source'
     meta = stage / 'package.json'
     pkg = json.loads(meta.read_text())
-    pkg.update(mguHmi=['ID7'], license='MIT', title='Virtual View', requires={'virtual-view-feed': pkg['version']})
+    pkg.update(mguHmi=['ID7'], license='MIT', title='Virtual View', requires={})
     meta.write_text(json.dumps(pkg, indent=2) + '\n')
     for name in ['NOTICE.md', 'LICENSE']:
         shutil.copy2(ROOT / name, stage)
@@ -102,7 +72,6 @@ def build(kit):
     for p in sorted(js.glob('*.js')):
         subprocess.run(['node', '--check', p], check=True)
     subprocess.run(['node', ROOT / 'tests/check.cjs', js], check=True)
-    subprocess.run(['node', ROOT / 'tests/image.cjs', js], check=True)
     out = ROOT / 'dist'
     out.mkdir(exist_ok=True)
     icon = out / (APP + '.png')
@@ -116,31 +85,19 @@ def build(kit):
         assert json.load(archive.extractfile('package/package.json')) == pkg
     info = dict(title=pkg['title'], description=pkg['description'], author=pkg['author'],
                 icon=icon.name, iconSha256=digest(icon))
-    tool, spec = package_receiver(out, pkg['version'])
-    feed = dict(title=spec['title'], description=spec['description'], author=pkg['author'])
     listing = out / 'mgu-store.json'
-    listing.write_text(json.dumps({'apps': {APP: info, spec['id']: feed}}, indent=2) + '\n')
+    listing.write_text(json.dumps({'apps': {APP: info}}, indent=2) + '\n')
     catalog = out / 'catalog.json'
     tag = 'virtual-view-v' + pkg['version']
     base = 'https://github.com/Raslin777/mgu-private-apps/releases/download/' + tag + '/'
-    def manifest(online):
-        def artifact(p):
-            return dict(name=p.name, size=p.stat().st_size, sha256=digest(p),
-                        url=base + quote(p.name) if online else p.name)
-        app = dict(info, id=APP, version=pkg['version'], kind='app', mguHmi=['ID7'],
-                   uninstallable=True, requires=pkg['requires'], artifact=artifact(asset))
-        helper = dict(feed, id=spec['id'], version=spec['version'], kind='tool', mguHmi=['ID7'],
-                      optional=True, uninstallable=True, requires={}, artifact=artifact(tool))
-        return (json.dumps(dict(schema=2, components=[app, helper]), indent=2) + '\n').encode()
-    catalog.write_bytes(manifest(True))
-    usb = out / ('Virtual-View-' + pkg['version'] + '-USB.zip')
-    with zipfile.ZipFile(usb, 'w') as z:
-        for path in (asset, tool, icon, catalog):
-            name = 'mgu-repo/virtual_view/' + path.name
-            z.writestr(zipfile.ZipInfo(name), manifest(False) if path == catalog else path.read_bytes())
-    screenshot = out / ('Virtual-View-' + pkg['version'] + '-photo-test.png')
-    shutil.copyfile(ROOT / '.cache' / screenshot.name, screenshot)
-    files = [asset, tool, icon, listing, catalog, usb, screenshot]
+    artifact = dict(name=asset.name, size=asset.stat().st_size, sha256=digest(asset),
+                    url=base + quote(asset.name))
+    app = dict(info, id=APP, version=pkg['version'], kind='app', mguHmi=['ID7'],
+               uninstallable=True, requires={}, artifact=artifact)
+    catalog.write_text(json.dumps(dict(schema=2, components=[app]), indent=2) + '\n')
+    screenshot = out / ('Virtual-View-' + pkg['version'] + '.png')
+    subprocess.run(['node', ROOT / 'tools/preview.cjs', js, screenshot], check=True)
+    files = [asset, icon, listing, catalog, screenshot]
     (out / 'SHA256SUMS.txt').write_text(''.join(digest(p) + '  ' + p.name + '\n' for p in files))
     print(asset.name, digest(asset))
 
@@ -154,5 +111,5 @@ if __name__ == '__main__':
         subprocess.run(['git', 'init', '-q', folder], check=True)
         subprocess.run(['git', '-C', folder, 'fetch', '-q', '--depth=1',
                         str(args.kit.resolve()) if args.kit else URL, REV], check=True)
-        subprocess.run(['git', '-C', folder, 'checkout', '-q', '--detach', REV], check=True)
+        subprocess.run(['git', '-C', folder, '-c', 'core.autocrlf=false', 'checkout', '-q', '--detach', REV], check=True)
         build(folder)

@@ -6,14 +6,14 @@ const sources = {
     gear:['de.bmw.infrastructure.VehicleInformation', 0, {
         statusGearboxDrive:['stage','statusActualStageDrive'], DataPowerTrain2:['gear','statusGearSelectionDrive']
     }],
-    xview:['de.bmw.dass.XView3D', 500, {CurrentState:['state'], PosAngleFreecamera:['angle']}],
-    menu:['de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu', 500, {
-        selectedCameraMode:['mode'], selectedCamera:['camera']
-    }],
-    video:['de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus', 750, {
+    xview:['de.bmw.dass.XView3D', 400, {CurrentState:['state'], DegradationTopView:['degraded']}],
+    context:['de.bmw.infotainment.hmi.hmicontext.HMIContext', 400, {currentGraphicalContext:['context']}, 'HMI_CID'],
+    launcher:['de.bmw.infotainment.hmi.hmicontrol.HMIControl', 0, {}, 'HMI_CID'],
+    assist:['de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu', 0, {}],
+    das:['de.bmw.infotainment.video.dasvideo.DasVideo', 600, {dasVideoState:['das']}],
+    video:['de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus', 600, {
         videoDisplayStatus:['video','cameraPlayerState']
-    }],
-    launcher:['de.bmw.dass.parking.ParkmenuInstrumentCluster', 0, {}]
+    }]
 };
 
 function attach(ctx, receive) {
@@ -34,7 +34,7 @@ function attach(ctx, receive) {
                     receive(channel, pair[0], pair[1] ? (value && typeof value === 'object' ? value[pair[1]] : null) : value);
                 };
             });
-            ctx.signals.watch(def[0], '1', handlers, ctx.log, {pollMs:def[1]}).then(sub => {
+            ctx.signals.watch(def[0], def[3] || '1', handlers, ctx.log, {pollMs:def[1]}).then(sub => {
                 if (session !== current) return sub.shutdown();
                 current[channel] = sub;
                 if (sub.error) ctx.log.warn(channel + ': ' + sub.error);

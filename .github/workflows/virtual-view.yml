@@ -1,0 +1,38 @@
+name: Verify Virtual View
+on:
+  push:
+    branches: [main, 'virtual-view-*']
+    paths: ['projects/Virtual-View/**', '.github/workflows/virtual-view.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: ecccf90f64ab3db57012f15344784c36e5c25d64
+          path: upstream
+          persist-credentials: false
+      - name: Check app, build and validate the Store package
+        working-directory: projects/Virtual-View
+        run: |
+          set -euo pipefail
+          node tests/check.cjs
+          python3 tools/build.py
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          node tests/store.cjs ../../upstream dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: virtual-view-id7
+          path: projects/Virtual-View/dist/
+          if-no-files-found: error
+          retention-days: 3

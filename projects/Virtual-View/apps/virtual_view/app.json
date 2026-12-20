@@ -2,31 +2,28 @@
   "id": "virtual_view",
   "title": "Virtual View",
   "vendor": "Raslin777",
-  "version": "0.2.0",
-  "description": "Parked preview of the BMW camera stream, a test photo and eight 3D parking presets. Requires ID7 Surround View and Virtual View camera receiver. Vehicle test pending.",
+  "version": "0.3.0",
+  "description": "Choose one of eight 3D angles in BMW Parking View while stopped in Park. Requires iDrive 7 and Surround View.",
   "autostart": false,
   "loggingId": "VIVW",
   "iconGlyph": "VV",
   "screens": [
     {"name":"MAIN","kind":"canvas","title":"Virtual View","buttons":[
-      ["CAM","Camera"],["OPEN","Open"],["PREV","Previous"],["NEXT","Next"],["ARM","Use button"],
-      ["LEARN","Learn"],["SAVE","Save"],["FAV","Favorite"]
+      ["VIEW1","View 1"],["VIEW2","View 2"],["VIEW3","View 3"],["VIEW4","View 4"],
+      ["VIEW5","View 5"],["VIEW6","View 6"],["VIEW7","View 7"],["VIEW8","View 8"]
     ]}
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {"statusCarSpeed2":"rs"},
     "de.bmw.infrastructure.VehicleInformation": {"statusGearboxDrive":"s","DataPowerTrain2":"s"},
-    "de.bmw.dass.XView3D": {"CurrentState":"rs","PosAngleFreecamera":"rs","_methods":["changePerspective"]},
+    "de.bmw.dass.XView3D": {"CurrentState":"rs","DegradationTopView":"rs","_methods":["changePerspective"]},
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {"_instances":"HMI_CID","currentGraphicalContext":"rs"},
+    "de.bmw.infotainment.hmi.hmicontrol.HMIControl": {"_instances":"HMI_CID","_methods":["requestGraphicalContext"],"_optional":"Open the center display from the app"},
     "de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu": {
-      "selectedCameraMode":"rs","selectedCamera":"rs","_methods":["hmiSelectCameraMode","hmiSelectCamera"],
-      "_optional":"Numbered camera positions"
+      "_methods":["assistSelectCameraMode"],"_optional":"Ask the parking menu to activate free camera"
     },
-    "de.bmw.dass.parking.ParkmenuInstrumentCluster": {
-      "_methods":["parkmenuRequestedByUser"],"_optional":"Request the native parking menu"
-    },
-    "de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus": {
-      "videoDisplayStatus":"rs","_optional":"Camera player status"
-    }
+    "de.bmw.infotainment.video.dasvideo.DasVideo": {"dasVideoState":"rs","_optional":"Confirm parking video"},
+    "de.bmw.infotainment.video.videodisplaystatus.VideoDisplayStatus": {"videoDisplayStatus":"rs","_optional":"Confirm camera playback"}
   },
   "settings": []
 }
