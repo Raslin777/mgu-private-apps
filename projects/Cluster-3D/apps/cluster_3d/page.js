@@ -161,9 +161,23 @@ function drawCockpitTab(cv, st) {
       'Selected ' + st.engine.themeName + '. You can choose another theme while parked.', 60, 468, 18, C.sub, 'left');
     return;
   }
+  const diag = st.engine.panelDiagnostics;
+  if (diag) {
+    const labels = ['', 'Sport', 'Sport Plus', 'Sport Individual', 'Comfort', 'Comfort Plus',
+      'Comfort Individual', 'Eco Pro', 'Eco Pro Plus', 'Eco Pro Individual', 'Adaptive'];
+    const mode = raw => /^[1-9]$|^10$/.test(raw) ? raw + ' (' + labels[raw] + ')' : raw.slice(0, 26);
+    const detail = event => [event.state, event.holder, event.reason].filter(Boolean).join(' / ');
+    const last = diag.last;
+    cv.text('M-TRACK DIAGNOSTICS     |     CONTEND ' + (st.engine.panelContend ? 'ON' : 'OFF'), 60, 406, 17, C.blue, 'left', 'bold');
+    cv.text('BMW mode   ' + mode(diag.mode) + '      |      Panel   ' + detail(diag).slice(0, 36) +
+      '      |      Panel losses   ' + diag.losses, 60, 438, 18, C.text, 'left');
+    cv.text(last ? 'Last loss   ' + mode(last.mode) + '      |      ' + detail(last).slice(0, 85)
+      : 'No panel losses reported. Changing Contend starts a new count.', 60, 468, 18, C.sub, 'left');
+    return;
+  }
   if (display) {
     const steering = st.activeThemeId === 'alpine-gt-3d' ? '     |     Alpine GT steering  ' + display.sensitivity + '%' : '';
-    cv.text('DISPLAY SETTINGS', 60, 406, 17, C.blue, 'left', 'bold');
+    cv.text(st.engine.panelContend === false ? 'DISPLAY SETTINGS     |     CONTEND OFF' : 'DISPLAY SETTINGS', 60, 406, 17, C.blue, 'left', 'bold');
     cv.text('Show in drive modes     ' + display.label + steering, 60, 438, 18, C.text, 'left');
     cv.text(filtered ? 'Factory cluster active. Cluster 3D will return automatically in a selected drive mode.'
       : 'Adjust these options in Settings while parked. Turn My Cluster OFF before turning Cluster 3D ON.', 60, 468, 18, C.sub, 'left');

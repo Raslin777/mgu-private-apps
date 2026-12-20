@@ -37,7 +37,7 @@ function build(engine, bundle, height) {
     w: 1920,
     h: height,
     exclusive: true,
-    contend: true,
+    contend: engine.panelContend,
     fs: S.ALPINE_BG,
   });
   cr.uniform(refs.backdrop, 'u_inset', [inset]);

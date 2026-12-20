@@ -191,6 +191,11 @@ function startVehicle(ctx, opts) {
     },
     'de.bmw.infotainment.drivingexcitement.FES': {
       statusFESVehicleDynamicSwitchHMI: (v) => {
+        // Keep the original FES reading for tests. The normal mode filter
+        // deliberately groups Comfort, Comfort Plus and Individual.
+        const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v;
+        if (typeof raw === 'string' || Number.isFinite(raw)) store.set('vehicle.drive_mode_raw', raw, Date.now());
+        else store.invalidate('vehicle.drive_mode_raw');
         const m = driveModeOf(v);
         if (m) store.set('vehicle.drive_mode', m, Date.now());
         else store.invalidate('vehicle.drive_mode');
@@ -277,7 +282,7 @@ function startVehicle(ctx, opts) {
   // Direction fields may report only changes. Clear cached states on
   // provider loss so an interrupted stream cannot leave hazards flashing.
   const byProvider = {
-    'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode'],
+    'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [
       'light.indicators',

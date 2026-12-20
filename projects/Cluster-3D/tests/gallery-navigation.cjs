@@ -6,7 +6,7 @@ const base = process.argv[2];
 const load = name => require(path.join(base, name));
 const {Display} = load('kit/display');
 const spec = load('kit/app-spec.json');
-// Enter both settings through the packaged controller and reload the saved file.
+// Enter display settings through the packaged controller and reload the saved file.
 const {Settings} = load('kit/mgu');
 const settings = new Settings(spec.settings);
 const sheet = load('kit/sheet').listSheet(settings);
@@ -24,7 +24,13 @@ assert.strictEqual(settings.get('showInModes'), 'all');
 assert.strictEqual(settings.get('alpineSensitivity'), '100');
 choose('Show in drive modes', 'Comfort + Eco Pro + Adaptive');
 choose('Alpine GT steering sensitivity', '80%');
+assert.strictEqual(settings.get('panelContend'), 'on');
+assert.strictEqual(settings.get('panelDiagnostics'), 'off');
+choose('Panel Contend', 'Off (yield to BMW)');
+choose('M-Track diagnostics', 'On (Cockpit tab)');
 const saved = new Settings(spec.settings);
+assert.strictEqual(saved.get('panelContend'), 'off');
+assert.strictEqual(saved.get('panelDiagnostics'), 'on');
 assert.strictEqual(saved.get('showInModes'), 'comfort+eco+adaptive');
 assert.strictEqual(saved.get('alpineSensitivity'), '80');
 assert.strictEqual(saved.get('show'), 'off');

@@ -151,6 +151,8 @@ function makeCore(ctx, deps) {
     client: client,
     log: log,
     target: 'panel',
+    panelContend: settings.get('panelContend') !== 'off',
+    panelDiagnostics: settings.get('panelDiagnostics') === 'on',
     signals: vehicle.store,
     enabled: () => !stopAll && settings.get('show') === 'on' && modeAllowed(),
     alpineSensitivity: alpineSensitivity,
@@ -202,9 +204,10 @@ function makeCore(ctx, deps) {
     if (!restoring && (key === 'themeId' || (key === 'show' && value === 'on'))) engine.retryRender();
     if (key === 'onlineRepos') scheduleCheck(0, 0);
     if (key === 'showInModes') modes = selectedModes();
-    if (key === 'showInModes' || key === 'alpineSensitivity') notify(key);
-    if (key !== 'performanceMonitor') return;
-    engine.setPerformanceMonitor(value === 'on');
+    else if (key === 'panelContend') engine.setPanelContend(value !== 'off');
+    else if (key === 'panelDiagnostics') engine.setPanelDiagnostics(value === 'on');
+    else if (key === 'performanceMonitor') engine.setPerformanceMonitor(value === 'on');
+    else if (key !== 'alpineSensitivity') return;
     notify(key);
   });
   engine.start();

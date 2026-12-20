@@ -982,6 +982,92 @@ runTest('Alpine sensitivity scales the scene only, retaining the original respon
   }
 });
 
+runTest('Contend updates only the backdrop, survives reconnect and defaults on for all eleven themes', () => {
+  const client = new ClusterRender('cluster_3d');
+  const signals = new SignalStore();
+  let now = 1000, theme;
+  const engine = new Cluster3DEngine({
+    client, signals, enabled:()=>true, live:()=>true, themeProvider:()=>theme,
+    settleMs:0, now:()=>now, log:{info(){},warn(){}}
+  });
+  const messages = [];
+  client._send = m => { messages.push(m); return true; };
+  client.emit('ready');
+  try {
+    for (theme of BUNDLED_THEMES) {
+      now+=50;
+      engine.tick();
+      assert(engine.shown);
+      const ref = engine.refs.backdrop;
+      const refs = Array.from(client.layers.keys());
+      assert.strictEqual(client.layers.get(ref).opts.contend,true);
+      for (const enabled of [false,true]) {
+        messages.length = 0;
+        engine.setPanelContend(enabled);
+        engine.setPanelContend(enabled);
+        assert.deepStrictEqual(messages,[{op:'set',ref,contend:Number(enabled)}]);
+        messages.length = 0;
+        client._replay(false);
+        const layers = messages.filter(m=>m.op==='layer');
+        assert.strictEqual(layers.filter(m=>m.contend).length,Number(enabled));
+        const bg = layers.find(m=>m.ref===ref);
+        assert.strictEqual(bg.contend,Number(enabled));
+        assert.strictEqual(bg.exclusive,1);
+        assert.strictEqual(bg.target,'panel');
+        assert.deepStrictEqual(Array.from(client.layers.keys()),refs);
+      }
+    }
+  } finally { engine.stop(); }
+});
+
+runTest('M-Track diagnostics keep the loss reason after recovery and never clear the flicker guard', () => {
+  const client = new ClusterRender('cluster_3d');
+  const signals = new SignalStore();
+  let now = 10000;
+  const e = new Cluster3DEngine({
+    client, signals, enabled:()=>true, live:()=>true, themeProvider:()=>BUNDLED_THEMES[0],
+    settleMs:0, now:()=>now, panelContend:false, panelDiagnostics:true, log:{info(){},warn(){}}
+  });
+  const target = (state,holder,reason) => {
+    now+=50;
+    client._event({ev:'target',target:'panel',state,holder,reason});
+  };
+  try {
+    client.emit('ready');
+    e.tick();
+    assert.strictEqual(client.layers.get(e.refs.backdrop).opts.contend,false);
+    target('shown','us');
+    client.emit('target','map','waiting','stock');
+    assert.strictEqual(e.status().panelDiagnostics.losses,0);
+    signals.set('vehicle.drive_mode_raw',5,now);
+    target('parked','stock','parked behind stock');
+    target('waiting','stock');
+    signals.set('vehicle.drive_mode_raw',4,now);
+    target('shown','us');
+    const diag = e.status().panelDiagnostics;
+    assert.strictEqual(diag.losses,1);
+    assert.strictEqual(diag.mode,'4');
+    assert.strictEqual(diag.state,'shown');
+    assert.deepStrictEqual(diag.last,{mode:'5',state:'parked',holder:'stock',reason:'parked behind stock'});
+    const labels = [];
+    page.drawPage({clear(){},rrect(){},text:s=>labels.push(s)},{
+      version:'test', tab:0, showing:true, vehicle:{values:{}}, engine:e.status()
+    });
+    assert(labels.some(s=>s.includes('CONTEND OFF')));
+    assert(labels.some(s=>s.includes('4 (Comfort)')));
+    assert(labels.some(s=>s.includes('5 (Comfort Plus)') && s.includes('parked behind stock')));
+    e.setPanelContend(true);
+    assert.strictEqual(e.status().panelDiagnostics.losses,0);
+    for(let i=0;i<4;i++) { target('shown','us'); target('waiting','stock'); }
+    assert(e.status().held && !e.shown && !client.layers.size);
+    e.setPanelContend(false);
+    e.setPanelDiagnostics(false);
+    e.tick();
+    assert(e.status().held && !e.shown && !client.layers.size);
+    assert.strictEqual(e.status().panelDiagnostics,null);
+  } finally { e.stop(); }
+});
+
 runTest('Every display combination uses FES, releases excluded modes and respects the master switch', () => {
   const {startVehicle} = require(path.join(appDir,'vehicle'));
   class Car {
@@ -1013,6 +1099,17 @@ runTest('Every display combination uses FES, releases excluded modes and respect
   try {
     settle();
     assert(e.shown && core.showing());
+    assert.strictEqual(e.panelContend,true);
+    settings.set('panelContend','off');
+    settings.set('panelDiagnostics','on');
+    assert.strictEqual(client.layers.get(e.refs.backdrop).opts.contend,false);
+    for (const value of [4,5,'COMFORT_PLUS']) {
+      mode(value);
+      assert.strictEqual(core.displaySettings().mode,'COMFORT');
+      assert.strictEqual(e.status().panelDiagnostics.mode,String(value));
+    }
+    mode(null);
+    assert.strictEqual(e.status().panelDiagnostics.mode,'--');
     settings.set('showInModes','sport');
     e.tick();
     assert(!e.shown && core.showing() && !client.layers.size);
@@ -1052,6 +1149,7 @@ runTest('Every display combination uses FES, releases excluded modes and respect
     e.tick();
     assert.deepStrictEqual(e.smooth.steering,require(path.join(appDir,'alpine')).steering(before,40,100,false,70));
     assert.strictEqual(e.refs.mesh,mesh);
+    assert.strictEqual(client.layers.get(e.refs.backdrop).opts.contend,false);
     mode('ECO_PRO_EFFICIENT');
     e.tick();
     assert(!e.shown && !client.layers.size && core.showing());

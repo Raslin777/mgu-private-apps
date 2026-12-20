@@ -239,6 +239,10 @@ class Cluster3DEngine {
     this.shownMeshes = new Set();
     this.onReject = opts.onReject;
     this.targetShown = false;
+    this.panelContend = opts.panelContend !== false;
+    this.panelState = 'waiting';
+    this.panelHolder = '';
+    this.setPanelDiagnostics(opts.panelDiagnostics);
     this.wantSince = null;
     this.offAt = [];
     this.heldUntil = 0;
@@ -300,17 +304,26 @@ class Cluster3DEngine {
     });
     this.cr.on('disconnected', () => {
       this.connected = false;
+      this.panelState = 'disconnected';
+      this.panelHolder = '';
       this.targetShown = false;
       this.shownMeshes.clear();
       if (this.monitor) this.monitor.reset();
     });
-    this.cr.on('target', (target, state) => {
+    this.cr.on('target', (target, state, holder, reason) => {
       if (target !== this.target) return;
+      this.panelState = state;
+      this.panelHolder = holder || '';
       const was = this.targetShown;
       this.targetShown = state === 'shown';
       if (!this.targetShown && this.monitor) this.monitor.reset();
       if (was && !this.targetShown && this.shown) {
         const t = this.now();
+        if (this.panelDiagnostics && state !== 'idle' && state !== 'lingering') {
+          const d = this.panelDiagnostics;
+          d.losses++;
+          d.last = { state, holder: this.panelHolder, reason: reason || '', mode: this._rawDriveMode() };
+        }
         this.offAt.push(t);
         this.offAt = this.offAt.filter((x) => t - x <= FLAP_WINDOW_MS);
         if (this.offAt.length >= FLAP_COUNT) {
@@ -380,6 +393,24 @@ class Cluster3DEngine {
     }
     this._dropAll();
     if (this.cr && this.cr.close) this.cr.close();
+  }
+
+  setPanelContend(enabled) {
+    if (enabled === this.panelContend) return;
+    this.panelContend = enabled;
+    // Only the backdrop contends. set() also updates the reconnect cache.
+    // Leave the scene, master switch and flap guard untouched.
+    if (this.refs.backdrop) this.cr.set(this.refs.backdrop, { contend: enabled });
+    this.setPanelDiagnostics(!!this.panelDiagnostics);
+  }
+
+  setPanelDiagnostics(enabled) {
+    this.panelDiagnostics = enabled ? { losses: 0, last: null } : null;
+  }
+
+  _rawDriveMode() {
+    const entry = this.signals.get('vehicle.drive_mode_raw');
+    return entry && entry.valid ? String(entry.value) : '--';
   }
 
   releaseHold() {
@@ -492,6 +523,11 @@ class Cluster3DEngine {
       connected: this.connected,
       shown: this.shown,
       targetShown: this.targetShown,
+      panelContend: this.panelContend,
+      panelDiagnostics: this.panelDiagnostics && {
+        state: this.panelState, holder: this.panelHolder, mode: this._rawDriveMode(),
+        losses: this.panelDiagnostics.losses, last: this.panelDiagnostics.last,
+      },
       failed: this.failed,
       renderError: this.renderError,
       held: this.heldUntil > this.now(),
@@ -644,7 +680,7 @@ class Cluster3DEngine {
       w: PANEL_W,
       h: H,
       exclusive: true,
-      contend: true,
+      contend: this.panelContend,
       fs: isVision ? SHADERS.VISION_BG_FS : SHADERS.BACKDROP_FS,
     });
     cr.uniform(bg, 'u_size', [PANEL_W, H]);
@@ -1076,7 +1112,7 @@ class Cluster3DEngine {
     }
 
     // 2. Multi-Layer Optical Stack: Cockpit Tunnel Backdrop (z=0), Volumetric Bloom (z=5), Glass Reflection (z=18)
-    const bg = cr.effect({ target: this.target, klass: 'content', z: 0, x: 0, y: 0, w: PANEL_W, h: H, exclusive: true, contend: true, fs: SHADERS.HYPERION_BG_FS });
+    const bg = cr.effect({ target: this.target, klass: 'content', z: 0, x: 0, y: 0, w: PANEL_W, h: H, exclusive: true, contend: this.panelContend, fs: SHADERS.HYPERION_BG_FS });
     cr.uniform(bg, 'u_size', [PANEL_W, H]);
     cr.uniform(bg, 'u_mode_col', vm0.modeCol);
     cr.uniform(bg, 'u_mode_col2', vm0.modeCol2);
