@@ -101,6 +101,73 @@ runTest('VehicleCondition holdFor protects KOMBI during off/shutdown/startup tra
   assert.strictEqual(holdFor({ condition: 5, demo: true }), null);
 });
 
+runTest('All dashboards obey the native 16-part cap and keep camera, bindings and live updates on the right mesh', () => {
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  let t = 8000, camera = 'theme', theme = BUNDLED_THEMES[0];
+  const e = new Cluster3DEngine({
+    client: cr, signals, themeProvider: () => theme, cameraKey: () => camera,
+    log: {info(){},warn(){}}, enabled: () => true, live: () => true, settleMs: 0, now: () => t
+  });
+  const transform = cr.transform.bind(cr);
+  cr.transform = (ref, part, xf) => {
+    assert(transform(ref, part, xf), theme.id + ' failed transform for part ' + part);
+    return true;
+  };
+  const part = cr.part.bind(cr);
+  cr.part = (ref, id, opts) => {
+    assert(cr.layers.get(ref).parts.size < 16, theme.id + ' exceeds cluster-render MeshLayer::kMaxParts');
+    assert(part(ref, id, opts));
+    return true;
+  };
+  cr.emit('ready');
+  try {
+    for (theme of BUNDLED_THEMES) {
+      const alpine = theme.features.style === 'alpine-gt';
+      const hyperion = theme.features.style === 'bmw-hyperion';
+      for (camera of ['theme', 'cockpit', 'theme']) {
+        t += 80;
+        signals.set('vehicle.speed', camera === 'theme' ? 20 : 116, t);
+        signals.set('engine.rpm', camera === 'theme' ? 1900 : 5800, t);
+        signals.set('vehicle.drive_mode', camera === 'theme' ? 'COMFORT' : 'SPORT_PLUS', t);
+        e.tick();
+        const layers = Array.from(cr.layers.values());
+        const meshes = layers.filter(l => l.kind === 'mesh');
+        const mem = e.memoryStats();
+        assert.strictEqual(layers.filter(l => l.kind !== 'asset').length, mem.layers);
+        assert.strictEqual(meshes.length, alpine ? 1 : 2);
+        assert.strictEqual(meshes.length, mem.meshLayers);
+        const ids = new Set();
+        meshes.forEach(l => {
+          assert(l.parts.size && l.parts.size <= 16);
+          l.parts.forEach((p, id) => {
+            assert(!ids.has(id) && p.geometry && p.geometry.readUInt32LE(5) === p.msg.ref);
+            ids.add(id);
+          });
+          Object.values(l.uniforms).forEach(u => assert(l.parts.has(u.part), theme.id + ' misplaced ' + u.name));
+          Object.values(l.binds).forEach(b => assert(l.parts.has(b.msg.part) && cr.layers.has(b.asset)));
+          for (const key of ['x','y','w','h','fov','cx','cy','cz','crx','cry','crz']) {
+            assert.strictEqual(l.opts[key], meshes[0].opts[key], theme.id + ' camera ' + key);
+          }
+        });
+        assert.strictEqual(ids.size, mem.meshParts);
+        if (alpine) continue;
+        const main = cr.layers.get(e.refs.mesh), extra = cr.layers.get(e.refs.extraMesh);
+        if (hyperion) {
+          assert(extra.opts.z < main.opts.z && extra.uniforms['31:u_scroll']);
+          assert(main.uniforms['28:u_progress']);
+        } else {
+          assert(extra.opts.z > main.opts.z && main.uniforms['1:u_scroll']);
+          for (let id = 5; id <= 14; id++) assert(extra.parts.has(id));
+          assert(extra.uniforms['9:u_angle'] && extra.uniforms['14:u_angle']);
+        }
+      }
+    }
+  } finally {
+    e.stop();
+    assert.strictEqual(cr.layers.size, 0);
+  }
+});
+
 runTest('Engine hot-swaps palettes, camera presets, and BC pages without dropping/rebuilding layers', () => {
   const cr = new ClusterRender('cluster_3d');
   const store = new SignalStore();
@@ -1096,6 +1163,7 @@ runTest('A refused Alpine switch restores the shown Hyperion once and never lock
     const first = e.refs.mesh;
     assert(first && e.refs.texts.lHdr);
     client._event({ev:'layer',ref:first,state:'shown'});
+    client._event({ev:'layer',ref:e.refs.extraMesh,state:'shown'});
     core.selectTheme('alpine-gt-3d');
     e.status();
     e.tick();
@@ -1121,7 +1189,8 @@ runTest('A refused Alpine switch restores the shown Hyperion once and never lock
     core.selectTheme('bmw-vision-3d');
     settle();
     assert(e.shown && !e.failed && !e.status().renderError);
-    client._event({ev:'error',op:'layer',ref:e.refs.mesh,reason:'too many layers'});
+    client._event({ev:'error',op:'part',ref:e.refs.extraMesh,reason:'rejected secondary layer'});
+    assert(e.failed && e.renderError.includes('rejected secondary layer') && !client.layers.size);
     core.toggleShow();
     settle();
     assert(!e.shown && !client.layers.size);

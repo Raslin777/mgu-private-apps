@@ -543,7 +543,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.4',
+    version: '0.13.5',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -564,7 +564,7 @@ async function refreshIdrive() {
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: alpine ? 3 + Object.keys(Alpine.layout).length : hyperion ? 17 : vision ? 16 : m5 ? 13 : 12, maxLayers: 64, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: alpine ? 3 + Object.keys(Alpine.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: alpine ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes,
         rendererBytes: gStats.totalBytes + fontBytes * 2, maxRendererBytes: 16 * 1024 * 1024,
@@ -969,6 +969,18 @@ function drawFrame(ts) {
     const lWingXf = { tx: -2.24, ty: -0.22, tz: 0.22, ry: 26 };
     const rWingXf = { tx:  2.24, ty: -0.22, tz: 0.22, ry: -26 };
 
+    drawH('stageFloor', PROGS.hyperionFloor, { tx: 0, ty: -0.52, tz: -0.35 }, { dw: false, cull: 'none' }, p => {
+      gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), gxH * 1.35);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
+      gl.uniform2f(gl.getUniformLocation(p, 'u_g'), gxH, gyH);
+    });
+
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, visionMatTex);
     [
       ['canopyFrame', { tx: 0, ty: 0.02, tz: 0.0 }, rpmShiftVal, 'none'],
@@ -987,16 +999,6 @@ function drawFrame(ts) {
       gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), it[2]);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
     }));
-
-    drawH('stageFloor', PROGS.hyperionFloor, { tx: 0, ty: -0.52, tz: -0.35 }, { dw: false, cull: 'none' }, p => {
-      gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
-      gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), gxH * 1.35);
-      gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
-      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
-      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col2'), vm.modeCol2);
-      gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
-      gl.uniform2f(gl.getUniformLocation(p, 'u_g'), gxH, gyH);
-    });
 
     // TRUE-3D Sculpted BMW M-Coupe physically banking & pitching with live Lat/Long G!
     drawH('bmwCar', PROGS.hyperionCar, {
@@ -1152,7 +1154,17 @@ function drawFrame(ts) {
   let view = m4RX(-cam.crx); view = m4Mul(view, m4RY(-cam.cry)); view = m4Mul(view, m4RZ(-cam.crz)); view = m4Mul(view, m4T(-cam.cx, -cam.cy, -cam.cz));
 
   function m4S(sx,sy,sz){const m=m4Ident();m[0]=sx;m[5]=sy;m[10]=sz;return m;}
+  // Mirror the two native passes. Keep the dial geometry together so that
+  // labels and needles still depth-test against their own housings.
+  const gauges = [];
   function drawPart(k, prog, xf, opts, fn) {
+    if (k.startsWith('left') || k.startsWith('right')) {
+      gauges.push([k, prog, xf, opts, fn]);
+      return;
+    }
+    drawGeometry(k, prog, xf, opts, fn);
+  }
+  function drawGeometry(k, prog, xf, opts, fn) {
     const g = GEOS[k];
     if (!g) return;
     let m = m4T(xf.tx||0, xf.ty||0, xf.tz||0);
@@ -1405,6 +1417,14 @@ function drawFrame(ts) {
       gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), 0.0);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
     });
+  }
+
+  gl.depthMask(true);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  for (const args of gauges) {
+    if (args[1] === PROGS.visionLit) gl.bindTexture(gl.TEXTURE_2D, visionMatTex);
+    if (args[1] === PROGS.dialText) gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
+    drawGeometry(...args);
   }
 
   // Curved Sapphire Instrument-Glass Specular Overlay (z=18, Vision only!)

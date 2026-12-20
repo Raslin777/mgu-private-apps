@@ -1,5 +1,5 @@
 'use strict';
-// All cockpit styles use one perspective mesh and shared SDF text layers.
+// Perspective meshes use a common camera and shared SDF text layers.
 // Alpine's scene bindings are shared with the WebGL tester in alpine.js.
 // The native adapter owns resource setup and signal conversion.
 const fs = require('fs');
@@ -142,7 +142,7 @@ function driveModeIndex(rawMode) {
   return 1;
 }
 
-// Part numeric IDs inside the single cr.mesh() layer (1..26)
+// Stable part IDs shared by the two passes of a dashboard.
 const PART = {
   ROAD:           1,
   BRIDGE:         2,
@@ -237,7 +237,7 @@ class Cluster3DEngine {
     this.renderError = '';
     this.mountedTheme = null;
     this.previousTheme = null;
-    this.meshShown = false;
+    this.shownMeshes = new Set();
     this.onReject = opts.onReject;
     this.targetShown = false;
     this.wantSince = null;
@@ -260,6 +260,7 @@ class Cluster3DEngine {
       halo: 0,
       glass: 0,
       mesh: 0,
+      extraMesh: 0,
       band: 0,
       texts: {},
     };
@@ -301,7 +302,7 @@ class Cluster3DEngine {
     this.cr.on('disconnected', () => {
       this.connected = false;
       this.targetShown = false;
-      this.meshShown = false;
+      this.shownMeshes.clear();
       if (this.monitor) this.monitor.reset();
     });
     this.cr.on('target', (target, state) => {
@@ -326,7 +327,9 @@ class Cluster3DEngine {
     });
     this.cr.on('layer', (ref, state, reason) => {
       if (state === 'error') this._reject('layer', ref, reason);
-      if (ref === this.refs.mesh && state === 'shown') this.meshShown = true;
+      if (state === 'shown' && ref && (ref === this.refs.mesh || ref === this.refs.extraMesh)) {
+        this.shownMeshes.add(ref);
+      }
     });
     this.cr.on('refused', (op, ref, reason) => {
       if (['layer', 'part', 'mesh', 'asset'].includes(op)) this._reject(op, ref, reason);
@@ -439,11 +442,13 @@ class Cluster3DEngine {
       : 0;
     const rendererBytes = g.stats.totalBytes + (fontBytes + extraAssetBytes) * 2;
     const textCount = isAlpine ? Object.keys(Alpine.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
-    const baseEffectLayers = (isVision || isHyperion) ? 4 : 2;
-    const layerCount = baseEffectLayers + textCount + (this.bottomStrip() === 'car' ? 1 : 0);
+    const meshLayers = isAlpine ? 1 : 2;
+    const baseEffectLayers = (isVision || isHyperion) ? 3 : 1;
+    const layerCount = meshLayers + baseEffectLayers + textCount + (this.bottomStrip() === 'car' ? 1 : 0);
     return {
       layers: layerCount,
       maxLayers: 64,
+      meshLayers,
       meshParts: g.stats.partCount,
       vertices: g.stats.totalVertices,
       triangles: g.stats.totalTriangles,
@@ -523,6 +528,36 @@ class Cluster3DEngine {
       rpmVal:    { y: 272, w: 250, h: 64 },
       rpmUnit:   { y: 348, w: 160, h: 26 },
     };
+  }
+
+  // cluster-render MeshLayer::kMaxParts is 16. Depth resets between passes.
+  // Keep both complete main dials together in front of the center and side
+  // instruments. Hyperion only needs its road behind the rest of the cockpit.
+  _buildMeshes(cam, H, hyperion) {
+    const cr = this.cr;
+    const opts = {
+      target: this.target, klass: 'content', z: 10, x: 0, y: 0, w: PANEL_W, h: H,
+      projection: 'perspective', fov: cam.fov, near: 0.1, far: 50.0,
+      cx: cam.cx, cy: cam.cy, cz: cam.cz, crx: cam.crx, cry: cam.cry, crz: cam.crz,
+    };
+    this.refs.mesh = cr.mesh(opts);
+    this.refs.extraMesh = cr.mesh(Object.assign({}, opts, {z: hyperion ? 9 : 11}));
+    return (id, geo, material) => {
+      const ref = this._partLayer(id);
+      cr.part(ref, id, material);
+      cr.geometry(ref, id, geo);
+    };
+  }
+
+  _partLayer(id) {
+    // Alpine has its own part IDs and a single pass.
+    const extra = id === PART.H_FLOOR || (id >= PART.LEFT_HOUSING && id <= PART.RIGHT_NEEDLE);
+    return extra && this.refs.extraMesh ? this.refs.extraMesh : this.refs.mesh;
+  }
+
+  _setMeshCamera(camera) {
+    this.cr.set(this.refs.mesh, camera);
+    if (this.refs.extraMesh) this.cr.set(this.refs.extraMesh, camera);
   }
 
   _buildAll() {
@@ -644,32 +679,8 @@ class Cluster3DEngine {
       this.refs.glass = glass;
     }
 
-    // 3. SINGLE True-3D cr.mesh() layer holding ALL 20-25 3D parts! (Layer 2)
-    const mesh = cr.mesh({
-      target: this.target,
-      klass: 'content',
-      z: 10,
-      x: 0,
-      y: 0,
-      w: PANEL_W,
-      h: H,
-      projection: 'perspective',
-      fov: cam.fov,
-      near: 0.1,
-      far: 50.0,
-      cx: cam.cx,
-      cy: cam.cy,
-      cz: cam.cz,
-      crx: cam.crx,
-      cry: cam.cry,
-      crz: cam.crz,
-    });
-    this.refs.mesh = mesh;
-
-    const addPart = (id, geo, opts) => {
-      cr.part(mesh, id, opts);
-      cr.geometry(mesh, id, geo);
-    };
+    const addPart = this._buildMeshes(cam, H, false);
+    const mesh = this.refs.mesh;
 
     // Center 3D road deck
     addPart(PART.ROAD, parts.roadDeck, { vs: SHADERS.ROAD_VS, fs: isVision ? SHADERS.VISION_ROAD_FS : SHADERS.ROAD_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
@@ -770,6 +781,7 @@ class Cluster3DEngine {
     // Helper for Left & Right Main 3D Pods
     const podX = (isM5 || isVision) ? 1.56 : 1.62;
     const setupMainPod = (isRight, tx, ry, hId, aId, tId, lId, nId, redFrom) => {
+      const mesh = this._partLayer(hId);
       const xform = { tx: tx, ty: -0.02, tz: 0.0, ry: ry };
       const gH = isRight ? parts.rightHousing : parts.leftHousing;
       const gA = isRight ? parts.rightArc : parts.leftArc;
@@ -1088,14 +1100,8 @@ class Cluster3DEngine {
     cr.uniform(glass, 'u_mode_col', vm0.modeCol);
     this.refs.glass = glass;
 
-    // 3. SINGLE True-3D cr.mesh() Layer holding all 17 Hyperion Panoramic 3D Parts! (z=10)
-    const mesh = cr.mesh({
-      target: this.target, klass: 'content', z: 10, x: 0, y: 0, w: PANEL_W, h: H,
-      projection: 'perspective', fov: cam.fov, near: 0.1, far: 50.0,
-      cx: cam.cx, cy: cam.cy, cz: cam.cz, crx: cam.crx, cry: cam.cry, crz: cam.crz,
-    });
-    this.refs.mesh = mesh;
-    const addPart = (id, geo, opts) => { cr.part(mesh, id, opts); cr.geometry(mesh, id, geo); };
+    const addPart = this._buildMeshes(cam, H, true);
+    const mesh = this.refs.mesh;
     const bindPbr = (id, xf, cull) => {
       cr.transform(mesh, id, xf);
       if (matAsset) cr.bind(mesh, 'u_mat_tex', matAsset, id);
@@ -1135,15 +1141,16 @@ class Cluster3DEngine {
     cr.uniform(mesh, 'u_needle_ang', [0], { part: PART.H_CANOPY_LBL });
     cr.uniform(mesh, 'u_halo_on', [0], { part: PART.H_CANOPY_LBL });
 
+    const floor = this._partLayer(PART.H_FLOOR);
     addPart(PART.H_FLOOR, parts.stageFloor, { vs: SHADERS.ROAD_VS, fs: SHADERS.HYPERION_FLOOR_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-    cr.transform(mesh, PART.H_FLOOR, { tx: 0, ty: -0.52, tz: -0.35 });
-    cr.uniform(mesh, 'u_scroll', [0], { part: PART.H_FLOOR });
-    cr.uniform(mesh, 'u_curve', [0], { part: PART.H_FLOOR });
-    cr.uniform(mesh, 'u_mode_id', [2], { part: PART.H_FLOOR });
-    cr.uniform(mesh, 'u_mode_col', vm0.modeCol, { part: PART.H_FLOOR });
-    cr.uniform(mesh, 'u_mode_col2', vm0.modeCol2, { part: PART.H_FLOOR });
-    cr.uniform(mesh, 'u_speed_norm', [0], { part: PART.H_FLOOR });
-    cr.uniform(mesh, 'u_g', [0, 0], { part: PART.H_FLOOR });
+    cr.transform(floor, PART.H_FLOOR, { tx: 0, ty: -0.52, tz: -0.35 });
+    cr.uniform(floor, 'u_scroll', [0], { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_curve', [0], { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_mode_id', [2], { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_mode_col', vm0.modeCol, { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_mode_col2', vm0.modeCol2, { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_speed_norm', [0], { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_g', [0, 0], { part: PART.H_FLOOR });
 
     addPart(PART.H_BMW_CAR, parts.bmwCar, { vs: SHADERS.LIT_VS, fs: SHADERS.HYPERION_CAR_FS, depth: true, cull: 'none', blend: 'alpha' });
     cr.transform(mesh, PART.H_BMW_CAR, { tx: 0, ty: -0.58, tz: 0.62, rx: 12, ry: 26, rz: 0, sx: 0.86, sy: 0.86, sz: 0.86 });
@@ -1414,7 +1421,7 @@ class Cluster3DEngine {
 
   _dropAll() {
     this.mountedTheme = null;
-    this.meshShown = false;
+    this.shownMeshes.clear();
     const cr = this.cr;
     if (cr) {
       if (this.lastCcOpen) {
@@ -1426,6 +1433,7 @@ class Cluster3DEngine {
       });
       if (this.refs.band) cr.drop(this.refs.band);
       if (this.refs.glass) cr.drop(this.refs.glass);
+      if (this.refs.extraMesh) cr.drop(this.refs.extraMesh);
       if (this.refs.mesh) cr.drop(this.refs.mesh);
       if (this.refs.halo) cr.drop(this.refs.halo);
       if (this.refs.backdrop) cr.drop(this.refs.backdrop);
@@ -1433,13 +1441,14 @@ class Cluster3DEngine {
       if (this.refs.visionMatAsset) cr.drop(this.refs.visionMatAsset);
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
     }
-    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, band: 0, texts: {} };
+    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, texts: {} };
     this.shown = false;
     this.lastSent = {};
     this.lastText = {};
   }
 
   _setUniform(ref, name, vals, part) {
+    if (part && ref === this.refs.mesh) ref = this._partLayer(part);
     const key = ref + ':' + (part || 0) + ':' + name;
     // Compare at wire precision before allocating. Most material and
     // text uniforms stay constant for thousands of consecutive frames.
@@ -1467,7 +1476,7 @@ class Cluster3DEngine {
   }
 
   _applyTheme(theme) {
-    if (theme.features.style === 'alpine-gt') return;
+    if (theme.features.style === 'alpine-gt' || theme.features.style === 'bmw-hyperion') return;
     const cr = this.cr;
     if (!this.shown || !this.refs.mesh) return;
     const m = this.refs.mesh;
@@ -1487,23 +1496,23 @@ class Cluster3DEngine {
     cr.uniform(m, 'u_road_style', [roadStyleCode(feat.roadStyle)], { part: PART.ROAD });
     cr.uniform(m, 'u_alpha', [feat.shiftBar ? 1 : 0], { part: PART.SHIFT_BAR });
     cr.transform(m, PART.BRIDGE, { sx: feat.shiftBar ? 1 : 0, sy: feat.shiftBar ? 1 : 0, sz: feat.shiftBar ? 1 : 0 });
-    cr.uniform(m, 'u_shift_mode', [feat.rpmGaugeShiftFlash ? 1 : 0], { part: PART.RIGHT_ARC });
+    cr.uniform(this._partLayer(PART.RIGHT_ARC), 'u_shift_mode', [feat.rpmGaugeShiftFlash ? 1 : 0], { part: PART.RIGHT_ARC });
     [PART.ROAD, PART.BRIDGE, PART.SHIFT_BAR, PART.GFORCE, PART.LEFT_HOUSING, PART.LEFT_TICKS, PART.LEFT_NEEDLE,
       PART.RIGHT_HOUSING, PART.RIGHT_TICKS, PART.RIGHT_NEEDLE, PART.FUEL_HOUSING, PART.OIL_HOUSING].forEach((p) => {
-      cr.uniform(m, 'u_accent', pal.accent, { part: p });
+      cr.uniform(this._partLayer(p), 'u_accent', pal.accent, { part: p });
     });
     [PART.BRIDGE, PART.LEFT_HOUSING, PART.RIGHT_HOUSING, PART.FUEL_HOUSING, PART.OIL_HOUSING].forEach((p) => {
-      cr.uniform(m, 'u_tint', bezelTint, { part: p });
-      cr.uniform(m, 'u_metallic', [mat.bezelMetallic], { part: p });
+      cr.uniform(this._partLayer(p), 'u_tint', bezelTint, { part: p });
+      cr.uniform(this._partLayer(p), 'u_metallic', [mat.bezelMetallic], { part: p });
     });
     [PART.LEFT_NEEDLE, PART.RIGHT_NEEDLE].forEach((p) => {
-      cr.uniform(m, 'u_needle_col', mat.needleColor, { part: p });
+      cr.uniform(this._partLayer(p), 'u_needle_col', mat.needleColor, { part: p });
     });
-    [PART.ROAD, PART.GFORCE].forEach((p) => cr.uniform(m, 'u_accent2', pal.accent2, { part: p }));
+    [PART.ROAD, PART.GFORCE].forEach((p) => cr.uniform(this._partLayer(p), 'u_accent2', pal.accent2, { part: p }));
     [PART.LEFT_ARC, PART.RIGHT_ARC].forEach((p) => {
-      cr.uniform(m, 'u_color_lo', pal.arcLo, { part: p });
-      cr.uniform(m, 'u_color_hi', pal.arcHi, { part: p });
-      cr.uniform(m, 'u_color_red', pal.arcRed, { part: p });
+      cr.uniform(this._partLayer(p), 'u_color_lo', pal.arcLo, { part: p });
+      cr.uniform(this._partLayer(p), 'u_color_hi', pal.arcHi, { part: p });
+      cr.uniform(this._partLayer(p), 'u_color_red', pal.arcRed, { part: p });
     });
     cr.uniform(m, 'u_color_hi', pal.arcHi, { part: PART.FUEL_ARC });
     cr.uniform(this.refs.texts.modeHdr.ref, 'u_color', pal.accent2);
@@ -1516,9 +1525,8 @@ class Cluster3DEngine {
   _applyCamera(cam) {
     if (this.geoBundle && this.geoBundle.parts.dial) return;
     if (!this.shown || !this.refs.mesh) return;
-    const m = this.refs.mesh;
     const hasMiniNeedles = !!(this.geoBundle && this.geoBundle.parts && this.geoBundle.parts.fuelNeedle);
-    this.cr.set(m, {
+    this._setMeshCamera({
       fov: cam.fov,
       cx: cam.cx,
       cy: cam.cy,
@@ -1527,16 +1535,17 @@ class Cluster3DEngine {
       cry: cam.cry,
       crz: cam.crz,
     });
+    if (this.mountedTheme.features.style === 'bmw-hyperion') return;
     [PART.LEFT_HOUSING, PART.LEFT_ARC, PART.LEFT_TICKS, PART.LEFT_LABELS, PART.LEFT_NEEDLE].forEach((p) => {
-      this.cr.transform(m, p, { ry: cam.podTilt });
+      this.cr.transform(this._partLayer(p), p, { ry: cam.podTilt });
     });
     [PART.RIGHT_HOUSING, PART.RIGHT_ARC, PART.RIGHT_TICKS, PART.RIGHT_LABELS, PART.RIGHT_NEEDLE].forEach((p) => {
-      this.cr.transform(m, p, { ry: -cam.podTilt });
+      this.cr.transform(this._partLayer(p), p, { ry: -cam.podTilt });
     });
     const fuelParts = hasMiniNeedles ? [PART.FUEL_HOUSING, PART.FUEL_ARC, PART.FUEL_LABELS, PART.FUEL_NEEDLE] : [PART.FUEL_HOUSING, PART.FUEL_ARC, PART.FUEL_LABELS];
     const oilParts  = hasMiniNeedles ? [PART.OIL_HOUSING, PART.OIL_ARC, PART.OIL_LABELS, PART.OIL_NEEDLE] : [PART.OIL_HOUSING, PART.OIL_ARC, PART.OIL_LABELS];
-    fuelParts.forEach((p) => { this.cr.transform(m, p, { ry: cam.miniTilt }); });
-    oilParts.forEach((p) => { this.cr.transform(m, p, { ry: -cam.miniTilt }); });
+    fuelParts.forEach((p) => { this.cr.transform(this._partLayer(p), p, { ry: cam.miniTilt }); });
+    oilParts.forEach((p) => { this.cr.transform(this._partLayer(p), p, { ry: -cam.miniTilt }); });
   }
 
   tick() {
@@ -1581,7 +1590,10 @@ class Cluster3DEngine {
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const wantGeoSig = this._geoSigFor(theme, speedMax);
     if (this.lastBottomStrip !== this.bottomStrip() || this.mountedGeoSig !== wantGeoSig) {
-      if (this.meshShown && this.mountedTheme) this.previousTheme = this.mountedTheme;
+      if (this.shownMeshes.has(this.refs.mesh) &&
+          (!this.refs.extraMesh || this.shownMeshes.has(this.refs.extraMesh))) {
+        this.previousTheme = this.mountedTheme;
+      }
       if (this.connected && this.settleMs > 0) {
         // Release the old mesh and textures before uploading another full scene.
         this._dropAll();
@@ -1680,10 +1692,10 @@ class Cluster3DEngine {
         const lXf = { tx: r3(-podX + dx), ty: r3(-0.02 + dy), tz: r3(dz), rx: r3(pitchDeg), ry: r3(activePodTilt + tiltExtra) };
         const rXf = { tx: r3(podX + dx),  ty: r3(-0.02 + dy), tz: r3(dz), rx: r3(pitchDeg), ry: r3(-activePodTilt + tiltExtra) };
         [PART.LEFT_HOUSING, PART.LEFT_ARC, PART.LEFT_TICKS, PART.LEFT_LABELS, PART.LEFT_NEEDLE].forEach((p) => {
-          this.cr.transform(m, p, lXf);
+          this.cr.transform(this._partLayer(p), p, lXf);
         });
         [PART.RIGHT_HOUSING, PART.RIGHT_ARC, PART.RIGHT_TICKS, PART.RIGHT_LABELS, PART.RIGHT_NEEDLE].forEach((p) => {
-          this.cr.transform(m, p, rXf);
+          this.cr.transform(this._partLayer(p), p, rXf);
         });
         const pxScale = H / (2 * (cam.cz - dz) * Math.tan(cam.fov * 0.5 * DEG));
         const lxPx = Math.round(960 + (-podX + dx) * pxScale);
@@ -1703,7 +1715,7 @@ class Cluster3DEngine {
         const sigCam = r3(this.smooth.camCry) + ',' + r3(this.smooth.camCrz);
         if (this.lastSent.dynCam !== sigCam) {
           this.lastSent.dynCam = sigCam;
-          this.cr.set(m, { cry: r3(this.smooth.camCry), crz: r3(this.smooth.camCrz), cz: r3(cam.cz - speedNorm * 0.12) });
+          this._setMeshCamera({ cry: r3(this.smooth.camCry), crz: r3(this.smooth.camCrz), cz: r3(cam.cz - speedNorm * 0.12) });
         }
       }
     }

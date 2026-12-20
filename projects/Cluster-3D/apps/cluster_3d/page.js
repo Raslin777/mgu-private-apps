@@ -111,7 +111,7 @@ function drawCockpitTab(cv, st) {
   cv.rrect(552, 78, 504, 268, 16, C.card);
   cv.text('MEMORY & LAYER BUDGET', 576, 114, 18, C.green, 'left', 'bold');
 
-  cv.text('Layers Used (1 single 3D mesh + HUD)', 576, 152, 17, C.sub, 'left');
+  cv.text('Layers Used (' + (mem.meshLayers || 1) + ' mesh + HUD)', 576, 152, 17, C.sub, 'left');
   cv.text(mem.layers + ' / ' + mem.maxLayers, 1032, 152, 18, C.text, 'right', 'bold');
   bar(cv, 576, 164, 456, 10, mem.layers / mem.maxLayers, C.green);
 
@@ -157,7 +157,7 @@ function drawCockpitTab(cv, st) {
     return;
   }
   cv.text('ARCHITECTURE & SAFETY', 60, 406, 17, C.blue, 'left', 'bold');
-  cv.text('The active theme uses ' + mem.meshParts + ' parts in one 3D mesh, ' + mem.layers + ' layers and ' + fmtMb(mem.rendererBytes) + ' of renderer memory.', 60, 438, 18, C.text, 'left');
+  cv.text('The active theme uses ' + mem.meshParts + ' parts in ' + (mem.meshLayers || 1) + ' mesh pass' + (mem.meshLayers > 1 ? 'es' : '') + ', ' + mem.layers + ' layers and ' + fmtMb(mem.rendererBytes) + ' of renderer memory.', 60, 438, 18, C.text, 'left');
   cv.text('Use the Themes & Repos tabs to install community 3D themes from GitHub. Turn My Cluster OFF before turning Cluster 3D ON.', 60, 468, 18, C.sub, 'left');
 }
 

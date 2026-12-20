@@ -84,20 +84,27 @@ assert(mem.rendererBytes < 8 * 1024 * 1024, 'Renderer memory should stay well be
 assert(mem.indices < mem.maxIndicesPerMesh, 'Total indices under mesh limit');
 
 // Verify ClusterRender stored all parts with valid binary MESH_T geometry messages
-const meshLayer = cr.layers.get(engine.refs.mesh);
-assert(meshLayer && meshLayer.kind === 'mesh');
-assert.strictEqual(meshLayer.parts.size, mem.meshParts, 'Expected all ' + mem.meshParts + ' 3D parts inside 1 single mesh layer');
+const meshLayers = Array.from(cr.layers.values()).filter(l => l.kind === 'mesh');
+assert.strictEqual(meshLayers.length, mem.meshLayers);
+const ids = new Set();
+meshLayers.forEach(layer => {
+  assert(layer.parts.size > 0 && layer.parts.size <= 16, 'cluster-render accepts at most 16 parts per mesh');
+  layer.parts.forEach((p, id) => {
+    assert(!ids.has(id), 'Duplicate part ' + id);
+    ids.add(id);
+    assert(Buffer.isBuffer(p.geometry) && p.geometry.length > 22, 'Part ' + id + ' missing MESH_T geometry');
+  });
+});
+assert.strictEqual(ids.size, mem.meshParts);
 if (testedTheme.id === 'alpine-gt-3d') {
-  assert.strictEqual(meshLayer.parts.size, 15);
+  assert.strictEqual(meshLayers.length, 1);
+  assert.strictEqual(ids.size, 15);
   for (bcIdx = 0; bcIdx < BC_PAGES.length; bcIdx++) {
     fakeNow += 50;
     engine.tick();
     assert(engine.lastText.page.includes(engine.status().bcPage));
   }
-} else assert(meshLayer.parts.size >= 17, 'Expected at least 17 3D parts');
-meshLayer.parts.forEach((p, id) => {
-  assert(Buffer.isBuffer(p.geometry) && p.geometry.length > 22, 'Part ' + id + ' missing MESH_T geometry');
-});
+} else assert.strictEqual(meshLayers.length, 2);
 
 // Smoke-test iDrive canvas page draw
 const ops = [];
