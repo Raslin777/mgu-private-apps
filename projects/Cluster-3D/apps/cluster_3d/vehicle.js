@@ -284,10 +284,10 @@ function startVehicle(ctx, opts) {
         if (parsed.reserve !== null) store.set('fuel.low', parsed.reserve, t);
       },
       statusBordcomputerAverage: (v) => {
-        const avg = averageConsumptionOf(v);
-        if (avg !== null) store.set('fuel.avg_consumption', avg, Date.now());
-        const cu = carUnitsOf(v);
-        if (cu) carUnits = cu;
+        carUnits = carUnitsOf(v);
+        const avg = averageConsumptionOf(v, carUnits);
+        if (avg === null) store.invalidate('fuel.avg_consumption');
+        else store.set('fuel.avg_consumption', avg, Date.now());
       },
       statusMenuCCMessage: (v) => {
         if (o.onCheckControl) o.onCheckControl(v);
@@ -324,6 +324,7 @@ function startVehicle(ctx, opts) {
     'de.bmw.chassis.SteeringAngle': [steeringKey, steeringSource, steeringRaw],
     'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw', 'engine.boost'],
     'de.bmw.infrastructure.EnvironmentalInformation': ['environment.outside.temp'],
+    'de.bmw.infotainment.KombiIF': ['fuel.avg_consumption'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [
       'light.indicators',
@@ -342,11 +343,19 @@ function startVehicle(ctx, opts) {
   const car = new Car(parkInputs.ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
   if (car.setRedline) car.setRedline(o.redline || 7000);
 
+  // A provider can send its only reading before the kit leaves demo mode.
+  // Keep those live readings and discard only simulated ones at handoff.
+  function demoReading(key, value, t) {
+    const current = store.get(key);
+    if (current && current.valid && !current.demo) return;
+    store.set(key, value, t);
+    store.get(key).demo = true;
+  }
   let wasDemo = false;
   car.onSample((d, t) => {
     if (!d) return;
     if (wasDemo && !d.demo) {
-      for (const key of ['environment.outside.temp', 'engine.boost']) {
+      for (const key of ['environment.outside.temp', 'engine.boost', 'fuel.avg_consumption']) {
         const value = store.get(key);
         if (value && value.demo) store.invalidate(key);
       }
@@ -382,11 +391,9 @@ function startVehicle(ctx, opts) {
       store.set('fuel.level', 74, t);
       store.set('vehicle.range', 432, t);
       store.set('vehicle.odometer', 34826, t);
-      store.set('fuel.avg_consumption', 10.4, t);
-      store.set('environment.outside.temp', 19.5, t);
-      store.set('engine.boost', Math.max(-0.4, ((d.rpm || 0) - 1800) / 4200), t);
-      store.get('environment.outside.temp').demo = true;
-      store.get('engine.boost').demo = true;
+      demoReading('fuel.avg_consumption', 10.4, t);
+      demoReading('environment.outside.temp', 19.5, t);
+      demoReading('engine.boost', Math.max(-0.4, ((d.rpm || 0) - 1800) / 4200), t);
       store.set('transmission.program', 'S', t);
     }
   });

@@ -372,17 +372,19 @@ function tripOf(raw) {
   const v = member(raw, 'wayPassed');
   return typeof v === 'number' && v >= 0 && v < 65535 ? v : null;
 }
-/**
- * KombiIF.statusBordcomputerAverage: trip 1's average consumption, tenths, in the unit
- * statusUnitOfMeasurementConsumptionBC names (1 = l/100 km; others are not converted). 65535 no value.
- */
-function averageConsumptionOf(raw) {
+// BMW reports trip 1 in tenths of the selected consumption unit. Keep
+// full precision in L/100 km until the renderer formats the selected units.
+function averageConsumptionOf(raw, units) {
   const v = member(raw, 'consumptionAverage1BC1');
-  const unit = enumOf(member(raw, 'statusUnitOfMeasurementConsumptionBC'), {
-    VERBRAUCH_IN_L_S_100KM: 1,
-  });
-  if (typeof v !== 'number' || v >= 65535 || (unit !== undefined && unit !== 1)) return null;
-  return v / 10;
+  if (!Number.isInteger(v) || v <= 0 || v >= 65535) return null;
+  const value = v / 10;
+  switch ((units || carUnitsOf(raw)).consumption) {
+    case 'l_100km': return value;
+    case 'mpg_us': return 235.215 / value;
+    case 'mpg_uk': return 282.481 / value;
+    case 'km_l': return 100 / value;
+    default: return null;
+  }
 }
 
 /**

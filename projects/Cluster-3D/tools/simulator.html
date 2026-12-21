@@ -137,7 +137,7 @@
       <div class="ctrl"><label>Fuel <b id="vFuel">74%</b></label><input id="sFuel" type="range" min="0" max="100" value="74"></div>
       <div class="ctrl"><label>Oil Temp <b id="vOil">96°C</b></label><input id="sOil" type="range" min="50" max="170" value="96"></div>
       <div class="ctrl"><label>Coolant <b id="vCool">90°C</b></label><input id="sCool" type="range" min="50" max="125" value="90"></div>
-      <div class="ctrl"><label>Boost <b id="vBoost">+0.6 bar</b></label><input id="sBoost" type="range" min="-5" max="20" value="6"></div>
+      <div class="ctrl"><label>Boost <b id="vBoost">+8.7 PSI</b></label><input id="sBoost" type="range" min="-5" max="20" value="6"></div>
       <div class="ctrl"><label>Lat G <b id="vGx">0.00 G</b></label><input id="sGx" type="range" min="-120" max="120" value="0"></div>
       <div class="ctrl"><label>Lon G <b id="vGy">0.00 G</b></label><input id="sGy" type="range" min="-120" max="120" value="0"></div>
     </div>
@@ -555,7 +555,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.15',
+    version: '0.13.16',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -1114,7 +1114,7 @@ function drawFrame(ts) {
       [720, 344, 480, 26, [{ text: (STATE.car.prog + STATE.car.gear) + '   ', secondary: true }, { text: (isKmh ? 'KM/H' : 'MPH') + '   ', secondary: false }, { text: shiftTagH, secondary: true }], pal.textHi, rpmShiftVal > 0.5 ? shiftCol : vm.modeCol, [0,0,0,0], 0.92],
       [750, 224, 420, 20, [{ text: modeStrH, secondary: false }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.4], 0.85],
       [205, 256, 340, 20, [{ text: 'PROPULSION', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
-      [205, 304, 340, 22, [{ text: 'BOOST ', secondary: true }, { text: (STATE.car.boost >= 0 ? '+' : '') + STATE.car.boost.toFixed(1) + ' bar', secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      [205, 304, 340, 22, [{ text: 'BOOST ', secondary: true }, { text: Alpine.boostReading(STATE.car.boost, STATE.units === 'kmh').join(' '), secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
       [205, 378, 340, 22, [{ text: 'TORQUE ', secondary: true }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
       [205, 416, 340, 22, [{ text: 'FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%  ' + rngH + distUH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
       [1375, 244, 340, 20, [{ text: 'DYNAMICS', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
@@ -1479,7 +1479,7 @@ function drawFrame(ts) {
   let bc1, bc2;
   if (STATE.bcIdx === 0) {
     if (isVision && vModeIdx === 0) {
-      const effStr = isKmh ? STATE.car.avgL.toFixed(1) + ' L/100' : (235.215 / STATE.car.avgL).toFixed(1) + ' MPG';
+      const effStr = Alpine.averageReading(STATE.car.avgL, isKmh) + (isKmh ? ' L/100' : ' MPG');
       bc1 = [{ text: 'BONUS ', secondary: true }, { text: '+18' + distU, secondary: false }];
       bc2 = [{ text: 'EFFICIENCY ', secondary: false }, { text: effStr, secondary: true }];
     } else if (isM5 || isVision) {
@@ -1492,10 +1492,10 @@ function drawFrame(ts) {
   } else if (STATE.bcIdx === 1) {
     const coolTxt = isKmh ? Math.round(STATE.car.coolant) + '°C' : Math.round(STATE.car.coolant * 1.8 + 32) + '°F';
     bc1 = [{ text: 'OIL ', secondary: true }, { text: oilDisp, secondary: false }, { text: '   COOL ', secondary: true }, { text: coolTxt, secondary: false }];
-    bc2 = [{ text: 'BOOST ', secondary: false }, { text: (STATE.car.boost >= 0 ? '+' : '') + STATE.car.boost.toFixed(1) + ' bar', secondary: true }, { text: '   TRQ ', secondary: false }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: true }];
+    bc2 = [{ text: 'BOOST ', secondary: false }, { text: Alpine.boostReading(STATE.car.boost, STATE.units === 'kmh').join(' '), secondary: true }, { text: '   TRQ ', secondary: false }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: true }];
   } else if (STATE.bcIdx === 2) {
     bc1 = [{ text: 'RANGE ', secondary: true }, { text: rng, secondary: false }, { text: '   FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%', secondary: false }];
-    bc2 = [{ text: 'AVG ', secondary: false }, { text: (isKmh ? STATE.car.avgL.toFixed(1) + ' L/100' : (235.215 / STATE.car.avgL).toFixed(1) + ' MPG'), secondary: true }, { text: '   ODO ', secondary: false }, { text: odo, secondary: true }];
+    bc2 = [{ text: 'AVG ', secondary: false }, { text: (Alpine.averageReading(STATE.car.avgL, isKmh) + (isKmh ? ' L/100' : ' MPG')), secondary: true }, { text: '   ODO ', secondary: false }, { text: odo, secondary: true }];
   } else {
     bc1 = [{ text: 'LAT ', secondary: true }, { text: (STATE.car.gx >= 0 ? '+' : '') + STATE.car.gx.toFixed(2) + 'G', secondary: false }, { text: '   LON ', secondary: true }, { text: (STATE.car.gy >= 0 ? '+' : '') + STATE.car.gy.toFixed(2) + 'G', secondary: false }];
     bc2 = [{ text: 'PEAK ', secondary: false }, { text: STATE.car.peakG.toFixed(2) + 'G', secondary: true }, { text: '   TRQ ', secondary: false }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: true }];
@@ -1572,7 +1572,7 @@ function syncSlidersFromCar() {
   document.getElementById('sRpm').value = Math.round(STATE.car.rpm);
   document.getElementById('vRpm').textContent = Math.round(STATE.car.rpm);
   document.getElementById('sBoost').value = Math.round(STATE.car.boost * 10);
-  document.getElementById('vBoost').textContent = (STATE.car.boost >= 0 ? '+' : '') + STATE.car.boost.toFixed(1) + ' bar';
+  document.getElementById('vBoost').textContent = Alpine.boostReading(STATE.car.boost, STATE.units === 'kmh').join(' ');
   document.getElementById('sGx').value = Math.round(STATE.car.gx * 100);
   document.getElementById('vGx').textContent = STATE.car.gx.toFixed(2) + ' G';
   document.getElementById('sGy').value = Math.round(STATE.car.gy * 100);
@@ -1600,7 +1600,7 @@ function wireControls() {
   bindS('sFuel', v => { STATE.car.fuel = v; document.getElementById('vFuel').textContent = v + '%'; });
   bindS('sOil', v => { STATE.car.oil = v; document.getElementById('vOil').textContent = v + '°C'; });
   bindS('sCool', v => { STATE.car.coolant = v; document.getElementById('vCool').textContent = v + '°C'; });
-  bindS('sBoost', v => { STATE.car.boost = v / 10; document.getElementById('vBoost').textContent = (v >= 0 ? '+' : '') + (v/10).toFixed(1) + ' bar'; });
+  bindS('sBoost', v => { STATE.car.boost = v / 10; document.getElementById('vBoost').textContent = Alpine.boostReading(STATE.car.boost, STATE.units === 'kmh').join(' '); });
   const park = () => {
     manual();
     Object.assign(STATE.car,{speed:0,gear:'P',prog:'',rpm:760,steer:0,gx:0,gy:0,torque:0,boost:0});
@@ -1694,6 +1694,7 @@ function wireControls() {
   document.getElementById('btnBcStalk').addEventListener('click', pressBcStalk);
   document.getElementById('btnUnits').addEventListener('click', () => {
     STATE.units = STATE.units === 'mph' ? 'kmh' : 'mph';
+    syncSlidersFromCar();
     document.getElementById('btnUnits').textContent = 'Units: ' + STATE.units.toUpperCase();
     document.getElementById('sSpeed').max = STATE.units === 'kmh' ? 300 : 200;
     refreshIdrive();

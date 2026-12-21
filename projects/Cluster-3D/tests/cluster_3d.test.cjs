@@ -514,6 +514,7 @@ runTest('Hyperion pairs the bars without changing their corners, UVs or independ
     assert.deepStrictEqual(get('37:u_bar_kind'),[0,1]);
     assert.deepStrictEqual(get('38:u_bar_kind'),[2,2]);
     assert.deepStrictEqual(get('37:u_progress'),[.8,.27]);
+    assert(e.lastText.lLine1.includes('+21.8 PSI'));
     assert.deepStrictEqual(get('38:u_progress'),[.35,.6]);
     signals.set('engine.boost',0,now);
     signals.set('engine.coolant.temp',110,now);
@@ -1335,6 +1336,56 @@ runTest('Repeated waiting / none / slot locked releases the panel until a stable
   }
 });
 
+runTest('BMW trip 1 normalizes all four consumption units and rejects unfilled data', () => {
+  const {averageConsumptionOf} = require(path.join(appDir,'signals'));
+  const a = require(path.join(appDir,'alpine'));
+  const decode = (code, value) => averageConsumptionOf({
+    statusUnitOfMeasurementConsumptionBC:code, consumptionAverage1BC1:value, consumptionAverage2BC2:328
+  });
+  for (const [code,name,value,litres,mpg] of [
+    [1,'VERBRAUCH_IN_L_S_100KM',100,'10.0','23.5'],
+    [2,'VERBRAUCH_IN_MPG_UK',300,'9.4','25.0'],
+    [3,'VERBRAUCH_IN_MPG_US',241,'9.8','24.1'],
+    [4,'VERBRAUCH_IN_KM_S_L',125,'8.0','29.4']
+  ]) {
+    for (const unit of [code,name]) {
+      const normalized = decode(unit,value);
+      assert.strictEqual(a.averageReading(normalized,true),litres);
+      assert.strictEqual(a.averageReading(normalized,false),mpg);
+    }
+  }
+  for (const value of [null,undefined,'200',0,-1,NaN,Infinity,65535,65536,1.5])
+    assert.strictEqual(decode(3,value),null);
+  for (const code of [0,7,undefined,'INVALID']) assert.strictEqual(decode(code,200),null);
+  assert.strictEqual(a.averageReading(null,false),'--');
+  assert.deepStrictEqual(a.boostReading(null,false),['--','PSI']);
+  assert.deepStrictEqual(a.boostReading(1,false),['+14.5','PSI']);
+  assert.deepStrictEqual(a.boostReading(1,true),['+1.0','bar']);
+});
+
+runTest('Standard BC panels use the selected units for boost and average consumption', () => {
+  const signals = new SignalStore();
+  const theme = BUNDLED_THEMES.find(t => t.id === 'cyber-crimson-3d');
+  let now = 10000, page = 1, units = 'mph';
+  const e = new Cluster3DEngine({
+    client:new ClusterRender('cluster_3d'), signals, themeProvider:()=>theme, now:()=>now,
+    units:()=>units, bcPageIndex:()=>page, enabled:()=>true, live:()=>true, settleMs:0,
+    log:{ info(){}, warn(){} }
+  });
+  const check = (index, expected) => {
+    page = index;
+    for (let i=0;i<4;i++) { now+=200; e.tick(); }
+    assert(e.lastText.bcLine2.includes(expected),e.lastText.bcLine2);
+  };
+  try {
+    signals.set('engine.boost',1.2,now);
+    signals.set('fuel.avg_consumption',10,now);
+    check(1,'+17.4 PSI'); check(2,'23.5 MPG');
+    units = 'kmh';
+    check(1,'+1.2 bar'); check(2,'10.0 L/100');
+  } finally { e.stop(); }
+});
+
 runTest('BMW sport display and exterior notifications reach Alpine GT with the local cluster time', () => {
   class Car {
     constructor(ctx, groups, extra) { this.extra = extra; }
@@ -1368,26 +1419,47 @@ runTest('BMW sport display and exterior notifications reach Alpine GT with the l
     vehicle.car.sample({demo:true},now);
     vehicle.car.sample({demo:false},now);
     assert.strictEqual(vehicle.store.number('engine.boost',null),null);
+    assert.strictEqual(vehicle.store.number('fuel.avg_consumption',null),null);
     assert.strictEqual(vehicle.store.number('environment.outside.temp',null),null);
     boost({displayBoostPressure:0, displayMaximumValueBoostPressure:116});
     temp({temperatureExterior:92});
     tick(); tick();
     assert.strictEqual(e.lastText.clock,'0:1:31|1:PM@0');
     assert(e.lastText.ambient.includes('43°F'));
-    assert(e.lastText.value0.includes('0.0|1:bar'));
+    assert(e.lastText.value0.includes('0.0|1:PSI'));
     boost({displayBoostPressure:120});
     values.clockFormat='24h';
     tick();
-    assert(e.lastText.value0.includes('+1.2|1:bar'));
+    assert(e.lastText.value0.includes('+17.4|1:PSI'));
     assert(e.lastText.clock.includes('13:31'));
     assert.strictEqual(e.localClock(now,false).time,'13:31');
     values.timeZone='America/Los_Angeles';
     values.clockFormat='auto';
     tick();
     assert(e.lastText.clock.includes('10:31|1:AM'));
+    const average = extra['de.bmw.infotainment.KombiIF'].statusBordcomputerAverage;
+    const trip = {statusUnitOfMeasurementSpeedBC:'MPH__MLS',
+      statusUnitOfMeasurementConsumptionBC:'VERBRAUCH_IN_MPG_US', consumptionAverage1BC1:187};
+    values.units='auto';
+    core.cycleBcPage(); core.cycleBcPage();
+    average(trip);
+    vehicle.car.sample({demo:true},now);
+    vehicle.car.sample({demo:false},now);
+    tick();
+    assert(e.lastText.value1.includes('18.7|1:MPG'));
+    average(Object.assign({},trip,{consumptionAverage1BC1:212}));
+    tick();
+    assert(e.lastText.value1.includes('21.2|1:MPG'));
     values.units='kmh';
     tick(); tick(); // Unit changes remount the gauge.
+    assert(e.lastText.value1.includes('11.1|1:L/100 km'));
+    average(Object.assign({},trip,{consumptionAverage1BC1:65535}));
+    tick();
+    assert(e.lastText.value1.includes('--|1:L/100 km'));
+    core.cycleBcPage(); core.cycleBcPage();
+    tick();
     assert(e.lastText.ambient.includes('6°C'));
+    assert(e.lastText.value0.includes('+1.2|1:bar'));
     assert(e.lastText.clock.includes('10:31|1:@'));
     values.clockFormat='12h';
     tick();

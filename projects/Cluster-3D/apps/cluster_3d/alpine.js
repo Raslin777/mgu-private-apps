@@ -275,6 +275,13 @@ const Alpine = (function () {
   const clamp = (x) => Math.min(1, Math.max(0, x));
   const num = (x, d) => (x == null ? '--' : x.toFixed(d || 0));
   const signed = (x, d) => (x == null ? '--' : (x > 0 ? '+' : '') + num(x, d));
+  // Pressure bars use the original gauge reading. Convert only the text.
+  function boostReading(bar, km) {
+    return [signed(bar == null || km ? bar : bar * 14.5037738, 1), km ? 'bar' : 'PSI'];
+  }
+  function averageReading(litresPer100, km) {
+    return litresPer100 > 0 ? num(km ? litresPer100 : 235.215 / litresPer100, 1) : '--';
+  }
   const ratio = (x, lo, hi) => (x == null ? 0 : hi <= lo ? (x >= hi ? 1 : 0) : clamp((x - lo) / (hi - lo)));
   const distance = (x, km) => (x == null ? null : x * (km ? 1 : 0.621371));
   const temp = (x, km) => (x == null ? null : km ? x : x * 1.8 + 32);
@@ -374,8 +381,9 @@ const Alpine = (function () {
       odo = num(distance(car.odoKm, km));
     const oil = ['Oil temperature', num(temp(car.oil, km)), deg, ratio(car.oil, 50, 170)];
     const coolant = ['Coolant', num(temp(car.coolant, km)), deg, ratio(car.coolant, 40, 130)];
+    const pressure = boostReading(car.boost, km);
     let rows = [
-      ['Boost', signed(car.boost, 1), 'bar', ratio(car.boost, -0.5, 2)],
+      ['Boost', pressure[0], pressure[1], ratio(car.boost, -0.5, 2)],
       ['Torque', num(car.torque), 'Nm', ratio(car.torque, 0, 800)],
       oil,
       coolant,
@@ -388,10 +396,9 @@ const Alpine = (function () {
         ['Stability control', car.dsc || '--', '', -1],
       ];
     if (page === 2) {
-      const avg = car.avgL > 0 ? (km ? car.avgL : 235.215 / car.avgL) : null;
       rows = [
         ['Session', num(distance(car.tripKm, km), 1), dist, -1],
-        ['Average', num(avg, 1), km ? 'L/100 km' : 'mpg', -1],
+        ['Average', averageReading(car.avgL, km), km ? 'L/100 km' : 'MPG', -1],
         [
           'Fuel left',
           num(car.litres == null ? null : car.litres / (km ? 1 : 3.78541), 1),
@@ -559,6 +566,8 @@ const Alpine = (function () {
     return key === 'speed' ? 0 : key === 'gear' ? -0.04 : 0.04;
   }
   return {
+    boostReading: boostReading,
+    averageReading: averageReading,
     advance: advance,
     centerBand: centerBand,
     steering: steering,

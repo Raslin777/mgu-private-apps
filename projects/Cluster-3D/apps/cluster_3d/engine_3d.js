@@ -1507,7 +1507,7 @@ class Cluster3DEngine {
       this._setText('gear', [{ text: '', secondary: false }], 0.5);
 
       this._setText('lHdr', [{ text: 'PROPULSION', secondary: false }], 0.5);
-      this._setText('lLine1', [{ text: 'BOOST ', secondary: true }, { text: (boostVal !== null ? formatNumber(boostVal, '+0.0') : '--') + ' bar', secondary: false }], 0.5);
+      this._setText('lLine1', [{ text: 'BOOST ', secondary: true }, { text: Alpine.boostReading(boostVal, isKmh).join(' '), secondary: false }], 0.5);
       this._setText('lLine2', [{ text: 'TORQUE ', secondary: true }, { text: (torq !== null ? Math.round(torq) : 420) + ' Nm', secondary: false }], 0.5);
       this._setText('lLine3', [{ text: 'FUEL ', secondary: true }, { text: Math.round(fuelFrac * 100) + '% · ' + rngVal + distU, secondary: false }], 0.5);
 
@@ -2027,9 +2027,7 @@ class Cluster3DEngine {
     if (bcIdx === 0) {
       if (isVision) {
         if (vModeIdx === 0) {
-          const effStr = avgL !== null && avgL > 0.5
-            ? (isKmh ? formatNumber(avgL, '0.0') + ' L/100' : formatNumber(235.215 / avgL, '0.0') + ' MPG')
-            : '34.2 MPG';
+          const effStr = Alpine.averageReading(avgL, isKmh) + (isKmh ? ' L/100' : ' MPG');
           this._setText('bcLine1', [{ text: 'BONUS ', secondary: true }, { text: '+18' + (isKmh ? ' km' : ' mi'), secondary: false }], 0.5);
           this._setText('bcLine2', [{ text: 'EFFICIENCY ', secondary: false }, { text: effStr, secondary: true }], 0.5);
         } else {
@@ -2062,7 +2060,7 @@ class Cluster3DEngine {
       ], 0.5);
       this._setText('bcLine2', [
         { text: 'BOOST ', secondary: false },
-        { text: boost !== null ? formatNumber(boost, '+0.0') + ' bar' : '--', secondary: true },
+        { text: Alpine.boostReading(boost, isKmh).join(' '), secondary: true },
         { text: '   TRQ ', secondary: false },
         { text: torq !== null ? Math.round(torq) + ' Nm' : '--', secondary: true },
       ], 0.5);
@@ -2070,9 +2068,7 @@ class Cluster3DEngine {
       const rngVal = rangeKm !== null ? Math.round(isKmh ? rangeKm : rangeKm * 0.621371) : null;
       const odoVal = odoKm !== null ? Math.round(isKmh ? odoKm : odoKm * 0.621371) : null;
       const distU = isKmh ? ' km' : ' mi';
-      const effStr = avgL !== null && avgL > 0.5
-        ? (isKmh ? formatNumber(avgL, '0.0') + ' L/100' : formatNumber(235.215 / avgL, '0.0') + ' MPG')
-        : '--';
+      const effStr = Alpine.averageReading(avgL, isKmh) + (isKmh ? ' L/100' : ' MPG');
       this._setText('bcLine1', [
         { text: 'RANGE ', secondary: true },
         { text: rngVal !== null ? rngVal + distU : '--', secondary: false },
