@@ -1,0 +1,7 @@
+[Unit]
+Description=Virtual View startup test
+[Service]
+ExecStart=/bin/sh /check.sh
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0

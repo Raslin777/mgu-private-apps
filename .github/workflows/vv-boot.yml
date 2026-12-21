@@ -1,0 +1,16 @@
+name: Receiver boot
+on:
+  push:
+    branches: [vv-unit-startup]
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sh tests/boot/run.sh
+        working-directory: projects/Virtual-View

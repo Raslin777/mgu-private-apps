@@ -1,0 +1,4 @@
+#!/bin/sh
+mkdir -p /dev /proc /sys /var/log /var/tmp /var/lib /boot /home /mnt /opt
+mount -t devtmpfs devtmpfs /dev
+exec /lib/systemd/systemd --system
