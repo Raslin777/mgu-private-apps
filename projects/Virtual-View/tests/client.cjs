@@ -8,8 +8,8 @@ const errors={'wrong-user':/rejected the app identity/,'missing-registration':/r
     'intel-side':/3D video mode unconfirmed/};
 const stages=[];
 let success=false,count=0;
-const timer=setTimeout(()=>{throw Error('No receiver result');},8500);
-let poll,tries=0;
+const timer=setTimeout(()=>{throw Error('No receiver result');},mode==='standby'?19000:9500);
+let tries=0,client,standbyStart=0;
 if(mode==='stall') {
     // Simulate the 0.5.10 failure: refused, then a silent connection.
     // Suppress startup timers so only the normal 75 ms poll can recover.
@@ -27,18 +27,30 @@ if(mode==='stall') {
         if(tries===1) process.nextTick(()=>s.emit('error',{code:'ECONNREFUSED'}));
         return s;
     };
-    poll=setInterval(()=>client.tick(),75);
+
 }
-const client=feed.open(pic=>{
+const status=[];
+const link=feed.createLink(Date.now,s=>status.push(s));
+function done() {
+    clearInterval(poll);
+    clearTimeout(timer);
+    link.close();
+    success=true;
+}
+function fail(err) {
+    assert(errors[mode] && errors[mode].test(err),err);
+    if(mode!=='intel-side') assert.deepStrictEqual(stages,[]);
+    done();
+}
+function frame(pic) {
     assert(!errors[mode]);
     const intel=mode.startsWith('intel') || (mode==='switch' && !count);
     const expected=intel?'Intel hardware':'OpenH264';
     assert.equal(pic.decoder,expected);
-    if(!count && mode==='late') assert.equal(stages.shift(),'Waiting for receiver');
+    if(!count && mode==='late') assert(status.some(s=>s.includes('ENOENT')));
     if(!count && mode==='stall') {
-        clearInterval(poll);
         assert.equal(tries,3);
-        assert.deepStrictEqual(stages.splice(0,2),['Waiting for receiver','Waiting for receiver']);
+        assert(status[0].includes('ECONNREFUSED') && status[1].includes('ETIMEDOUT'));
     }
     if(!count) assert.deepStrictEqual(stages,['Receiver startup','Starting decoder','Joining camera stream',
         'Waiting for camera packets','Decoding first picture',expected,'Receiving video']);
@@ -51,16 +63,33 @@ const client=feed.open(pic=>{
     assert.equal(pic.data.subarray(0,4).equals(red) && pic.data.subarray(-4).equals(red),intel);
     assert.equal(pic.seq,++count);
     if(mode==='switch' && count===1)return;
+    if(mode==='standby') assert(require('fs').existsSync('/dev/shm/video-started'));
     client.close();
-    clearTimeout(timer);
-    success=true;
-},err=>{
-    clearInterval(poll);
-    clearTimeout(timer);
-    assert(errors[mode] && errors[mode].test(err),err);
-    if(mode.startsWith('missing-') && mode!=='missing-registration')
-        assert.deepStrictEqual(stages,['Waiting for receiver','Waiting for receiver']);
-    if(mode==='denied' || mode==='wrong-owner') assert.deepStrictEqual(stages,[]);
-    success=true;
-},stage=>stages.push(stage));
+    if(mode!=='standby') done();
+}
+function tick() {
+    link.tick();
+    const problem=link.issue();
+    if(problem) {
+        if(errors[mode] && mode!=='intel-side' && problem!=='Connecting to receiver') fail(problem);
+        return;
+    }
+    if(client) {
+        if(mode==='standby' && count===1) {
+            assert.equal(status.filter(v=>v==='Receiver ready').length,2);
+            done();
+        }
+        return;
+    }
+    if(mode==='standby') {
+        if(!standbyStart) standbyStart=Date.now();
+        // Hold across one heartbeat. No repeated connects or media subscriptions.
+        if(Date.now()-standbyStart<11000) return;
+        assert.deepStrictEqual(status,['Receiver ready']);
+        assert(!require('fs').existsSync('/dev/shm/video-started'));
+    }
+    client=link.open(frame,fail,stage=>stages.push(stage));
+}
+const poll=setInterval(tick,75);
+tick();
 process.on('exit',()=>{if(!success)process.exitCode=1;});

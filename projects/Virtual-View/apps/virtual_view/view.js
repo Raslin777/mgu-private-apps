@@ -5,7 +5,8 @@ const box = i => [490 + (i % 4)*262, 96 + Math.floor(i/4)*148, 244, 130];
 const tile = i => [1000+(i%4)*142,133+Math.floor(i/4)*100,127,84];
 function snapshot(c) {
     return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message,
-        camera:c.cameraLabel(),lastResponse:c.lastResponse};
+        camera:c.cameraLabel(),lastResponse:c.lastResponse,
+        receiverReady:!!c.io.receiverIssue && !c.io.receiverIssue()};
 }
 function hit(x,y,busy) {
     if (busy && x>=1000 && x<1553 && y>=352 && y<433) return 'CANCEL';
@@ -76,7 +77,8 @@ function draw(c,m,pic,record) {
         c.line(l+193,t+54,l+205,t+66,4,color);
         c.line(l+205,t+66,l+193,t+78,4,color);
     }
-    text(m.blocked || m.message || 'Choose a 3D angle.',490,435,29,m.blocked || m.message ? amber : white,true);
+    text(m.blocked || m.message || (m.receiverReady ? 'Receiver ready. Choose a 3D angle.' : 'Choose a 3D angle.'),
+        490,435,29,m.blocked || m.message ? amber : white,true);
     text(m.lastResponse ? 'Last camera report   '+m.lastResponse : 'Check your surroundings directly.',490,477,24,muted);
 }
 module.exports = {draw,hit,snapshot};

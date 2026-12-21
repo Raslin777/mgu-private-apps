@@ -325,94 +325,74 @@ test('socket errors, fragmented startup progress, receiver faults and frames sta
     assert.throws(()=>new Reader(()=>{}).push(header(15)),/independent picture/);
     assert.throws(()=>new Reader(()=>{}).push(header(16)),/stream headers/);
 });
-test('a cancelled open cannot reconnect after the view closes',()=>{
+function socketsTest(run) {
     const net=require('net'), {EventEmitter}=require('events'), feed=require(path.join(dir,'feed'));
-    const original=net.createConnection, schedule=global.setTimeout, cancel=global.clearTimeout;
-    const sockets=[],paths=[],events=[];
-    let pending=null,cleared=false;
+    const original=net.createConnection, stat=fs.lstatSync, sockets=[];
+    let time=0;
+    const link=feed.createLink(()=>time);
     try {
         net.createConnection=path=>{
             const s=new EventEmitter();
-            s.destroy=()=>s.emit('close');
-            paths.push(path);sockets.push(s);
-            return s;
-        };
-        global.setTimeout=(cb,ms)=>{assert(ms===1200 || ms===3000);pending=cb;return 42;};
-        global.clearTimeout=id=>{assert.equal(id,42);cleared=true;};
-        const client=feed.open(assert.fail,assert.fail,name=>events.push(name),()=>0);
-        sockets[0].emit('error',{code:'ENOENT'});
-        sockets[1].emit('error',{code:'ENOENT'});
-        assert.deepStrictEqual(paths,['/dev/shm/virtual-view-feed/ctl.sock','/run/virtual-view-feed/ctl.sock']);
-        assert.deepStrictEqual(events,['Waiting for receiver']);
-        cleared=false;client.close();assert(cleared);
-        pending();assert.equal(sockets.length,2);
-    } finally {
-        net.createConnection=original;global.setTimeout=schedule;global.clearTimeout=cancel;
-    }
-});
-test('receiver retries survive stalled connects and delayed timers without replaying a request',async()=>{
-    const net=require('net'), {EventEmitter}=require('events'), feed=require(path.join(dir,'feed'));
-    const original=net.createConnection, schedule=global.setTimeout, cancel=global.clearTimeout;
-    const sockets=[],writes=[],timers=[];
-    try {
-        net.createConnection=()=>{
-            const s=new EventEmitter();
+            s.path=path;s.writes=[];
             s.destroy=()=>{s.dead=true;s.emit('close');};
-            s.write=b=>writes.push(b);
+            s.write=b=>s.writes.push(b);
             sockets.push(s);
             return s;
         };
-        // Simulate a delayed timer queue. Only vehicle events drive deadlines.
-        global.setTimeout=cb=>timers.push(cb);
-        global.clearTimeout=()=>{};
-        const {c,io,advance,set,calls}=fixture('P');
-        io.open=feed.open;
-        c.press('VIEW1');await flush();
-        const refresh=ms=>{
-            for(;ms>0;ms-=100) {
-                advance(Math.min(ms,100));
-                set('stage','P');set('speed',0);set('status',2);set('state',free(0));
-            }
-        };
-        refresh(400);assert.equal(sockets.length,1);
-        refresh(1200);assert(sockets[0].dead);
-        sockets[0].emit('connect');assert.deepStrictEqual(writes,[]);
-        refresh(1800);assert.equal(sockets.length,2);
-        sockets[1].emit('error',{code:'ENOENT'});
-        sockets[2].emit('connect');assert.deepStrictEqual(writes,['V']);
-        for(const cb of timers) cb();
-        refresh(3500);assert.equal(sockets.length,3);
-        sockets[2].emit('error',{code:'ECONNREFUSED'});
-        await flush();
-        assert(!c.job && c.message.includes('ECONNREFUSED'));
-        assert.deepStrictEqual(calls.map(a=>a[0]),['clientAttach','changeState','clientDetach']);
-        assert.deepStrictEqual(writes,['V']);
-        sockets.length=0;
-        let now=0,err;
-        const client=feed.open(assert.fail,reason=>{err=reason;},null,()=>now);
-        for(now=0;now<=7200;now+=100) client.tick();
-        assert.equal(sockets.length,3);
-        assert(sockets.every(s=>s.dead));
-        assert.equal(err,'Shared socket connect timeout (ETIMEDOUT)');
-        // If the entire retry window passes between two controller ticks,
-        // retain the socket failure that originally put the app into retry.
-        const next=fixture('P');
-        next.io.open=feed.open;
-        next.c.press('VIEW1');await flush();
-        next.set('status',2);next.set('state',free(0));
-        next.advance(350);next.set('state',free(0));
-        sockets[3].emit('error',{code:'ECONNREFUSED'});
-        assert.equal(next.c.message,'Waiting for receiver');
-        next.advance(9000);
-        for(const data of Object.values(next.c.data)) data.time=next.io.now();
-        next.c.tick();
-        await flush();
-        assert(!next.c.job && next.c.message.includes('ECONNREFUSED'));
-        assert.equal(sockets.length,4);
+        fs.lstatSync=()=>({isSocket:()=>true,isDirectory:()=>true,uid:0,mode:0o750});
+        const tick=ms=>{time+=ms;link.tick();};
+        const hello=Buffer.from('56563501000000000000006a','hex');
+        run({link,sockets,tick,hello});
     } finally {
-        net.createConnection=original;global.setTimeout=schedule;global.clearTimeout=cancel;
+        link.close();
+        net.createConnection=original;fs.lstatSync=stat;
     }
-});
+}
+test('standby survives missing sockets, stalls and repeated failures past the old deadline',()=>socketsTest(({link,sockets,tick,hello})=>{
+    tick(0);
+    sockets[0].emit('error',{code:'ENOENT'});
+    assert.deepStrictEqual(sockets.map(s=>s.path),['/dev/shm/virtual-view-feed/ctl.sock','/run/virtual-view-feed/ctl.sock']);
+    sockets[1].emit('error',{code:'ENOENT'});
+    assert(link.issue().includes('ENOENT'));
+    tick(2999);assert.equal(sockets.length,2);
+    tick(1);tick(1200);assert(sockets[2].dead && link.issue().includes('ETIMEDOUT'));
+    sockets[2].emit('connect');assert.deepStrictEqual(sockets[2].writes,[]);
+    tick(1800);
+    for(let n=3;n<15;n++) {
+        sockets[n].emit('error',{code:'ECONNREFUSED'});
+        assert(link.issue().includes('ECONNREFUSED'));tick(3000);
+    }
+    const s=sockets[15];s.emit('connect');assert.deepStrictEqual(s.writes,['H']);
+    s.emit('data',hello.slice(0,6));assert(link.issue());
+    s.emit('data',hello.slice(6));assert(!link.issue());
+    tick(10000);assert.deepStrictEqual(s.writes,['H','H']);
+    tick(4500);assert(s.dead && link.issue().includes('ETIMEDOUT'));
+    tick(3000);assert.equal(sockets.length,17);
+    link.close();sockets[16].emit('connect');tick(99999);
+    assert(sockets.every(s=>s.dead));assert.equal(sockets.length,17);
+}));
+test('idle hello never requests video, sessions reuse standby and disconnect never replays V',()=>socketsTest(({link,sockets,tick,hello})=>{
+    tick(0);
+    const f=fixture();
+    f.io.receiverIssue=link.issue;
+    f.c.press('VIEW1');assert(!f.c.job && !f.calls.length);
+    const a=sockets[0];a.emit('connect');a.emit('data',hello);
+    assert(snapshot(f.c).receiverReady);
+    for(let i=0;i<8;i++){tick(10000);a.emit('data',hello);}
+    assert(a.writes.every(x=>x==='H'));
+    let error='';
+    const session=link.open(assert.fail,err=>{error=err;},()=>{});
+    assert.equal(a.writes.pop(),'V');assert.equal(sockets.length,1);
+    a.emit('error',{code:'ECONNRESET'});assert(error.includes('ECONNRESET'));
+    tick(3000);
+    const b=sockets[1];b.emit('connect');b.emit('data',hello);
+    session.close();a.emit('close');assert(!b.dead);
+    tick(10000);assert.deepStrictEqual(b.writes,['H','H']);
+    const second=link.open(assert.fail,assert.fail,()=>{});
+    b.emit('data',hello);second.close();assert(b.dead);
+    tick(0);const c=sockets[2];c.emit('connect');assert.deepStrictEqual(c.writes,['H']);
+    tick(4500);assert(c.dead && link.issue().includes('ETIMEDOUT'));
+}));
 test('View 02 preserves the confirmed camera report and the receiver failure separately',async()=>{
     const {c,io,set,advance,calls}=fixture('P');
     let step,end;
@@ -472,7 +452,12 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
     const handlers={},clicks={},calls=[],subs=[];
     let impl,visible=true,overlay,stop,panic,touch,render,timer;
     const main=fs.readFileSync(path.join(dir,dir===src?'main.js':'app.js'),'utf8');
-    const loader=n=>n==='./kit/record' && dir===src?{setImage(){}}:n==='./kit/mgu'?{run:i=>{impl=i;}}:require(path.resolve(dir,n));
+    const links=[];
+    const mockFeed={createLink:()=>{
+        const link={ticks:0,tick(){assert(!this.down);this.ticks++;},issue:()=>'',close(){this.down=true;}};
+        links.push(link);return link;
+    }};
+    const loader=n=>n==='./feed'?mockFeed:n==='./kit/record' && dir===src?{setImage(){}}:n==='./kit/mgu'?{run:i=>{impl=i;}}:require(path.resolve(dir,n));
     const clock={env:{},hrtime:()=>[0,0]};
     require('vm').runInNewContext(main,{require:loader,process:clock,Buffer,setInterval:fn=>{timer=fn;},clearInterval:()=>{}});
     const ctx={spec,app:{on:(n,fn)=>{if(n==='shutdown')stop=fn;}},log:{info(){},warn(){}},
@@ -487,6 +472,7 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
         },call:(p,m,a,t)=>p.callMethod(m,a,t)}};
     await impl.start(ctx);await flush();
     assert.equal(subs.length,3);assert.equal(Object.keys(clicks).length,8);
+    assert.equal(links[0].ticks,1);assert(!calls.length);
     // ctx.canvas returns a Recorder even when the head unit uses software playback.
     // Run the packaged app through both Display.canvas and Display.present.
     let screen;
@@ -523,10 +509,13 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
     visible=false;overlay('MAIN',false);
     await flush();timer();assert.equal(calls[2].name,'clientDetach');
     assert(subs.every(s=>s.down));
+    const ticks=links[0].ticks;timer();assert.equal(links[0].ticks,ticks+1);
+    assert(!links[0].down);assert.equal(links.length,1);
     visible=true;overlay('MAIN',true);await flush();ready();if(ctx.canvas)render();
     clicks.VIEW8();await flush();assert.equal(calls.length,5);panic(true);await flush();timer();
-    assert(subs.every(s=>s.down));panic(false);await flush();ready();
+    assert(subs.every(s=>s.down));assert(links[0].down);panic(false);await flush();ready();assert.equal(links.length,2);
     clicks.VIEW1();await flush();stop();await flush();timer();
+    assert(links[1].down);assert.equal(links.length,2);
     assert.equal(calls[8].name,'clientDetach');assert(subs.every(s=>s.down));
 });
 (async()=>{

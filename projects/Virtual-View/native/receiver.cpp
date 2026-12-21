@@ -262,17 +262,34 @@ struct IdleWatch {
     bool expired(int64_t now) const { return now>deadline; }
 };
 static U packet[limit];
-// Zero-size records 100..105 mark startup and the active decoder. No video is sent
-// before the installed app has been authenticated.
+#ifndef VV_TEST
+static int identityError(int fd);
+#endif
+// Record 106 acknowledges an authenticated idle connection. Only V starts
+// the camera pipeline. Older clients can still send V as their first byte.
 static void serve(int fd,int identity) {
     timeval timeout{2,0};
     setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
     char mode;
-    if (recv(fd,&mode,1,0)!=1 || mode!='V') return;
+    if (recv(fd,&mode,1,0)!=1 || (mode!='V' && mode!='H')) return;
     // Consume the request byte even on denial. Closing with unread bytes
     // can reset the client socket before it sees the reason.
     if(identity) {fail(fd,identity);return;}
+    if(mode=='H') {
+        do {
+            if(!header(fd,0,0,106)) return;
+            // Release a suspended or abandoned client even without a clean close.
+            pollfd next{fd,POLLIN,0};
+            if(poll(&next,1,30000)<=0 || !(next.revents&POLLIN)) return;
+            if(recv(fd,&mode,1,0)!=1) return;
+        } while(mode=='H');
+        if(mode!='V') return;
+#ifndef VV_TEST
+        // A Store update may have changed the registered app during standby.
+        if(int err=identityError(fd)) {fail(fd,err);return;}
+#endif
+    }
     if(!header(fd,0,0,100)) return;
     static Decoder d;
     if(!d.start()) {fail(fd,1);return;}

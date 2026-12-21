@@ -45,6 +45,7 @@ jobs:
           python3 tools/build.py
           (cd dist && sha256sum -c SHA256SUMS.txt)
           node tests/store.cjs ../../upstream dist
+          (cd ../.. && sh projects/Virtual-View/tests/deploy.sh projects/Virtual-View/dist/virtual-view-feed@*.tgz)
           sh tests/receiver.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

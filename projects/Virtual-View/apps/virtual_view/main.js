@@ -15,11 +15,13 @@ function now() {
 mgu.run({
     async start(ctx) {
         const ui = ctx.ui, buttons = ctx.spec.screens[0].buttons;
-        let suspended = false, closed = false, watching = false, last = '', bar = '', loop;
+        let suspended = false, closed = false, watching = false, last = '', bar = '', loop, link;
         const car = attach(ctx,(channel,field,value) => control.update(channel,field,value));
         const focused = () => !closed && !suspended && ui.isVisible('MAIN') && ui.hasFocus('MAIN');
         const control = new Controller({
-            now, focused, log:s=>ctx.log.info(s), online:car.online, call:car.call, open:feed.open,
+            now, focused, log:s=>ctx.log.info(s), online:car.online, call:car.call,
+            receiverIssue:()=>link ? link.issue() : 'Receiver paused',
+            open:(frame,failed,progress)=>link.open(frame,failed,progress),
             clear() {
                 record.setImage(41,1,1,Buffer.alloc(4));
                 last = '';
@@ -28,6 +30,15 @@ mgu.run({
         });
         function sync() {
             if (!focused()) control.finish('');
+            // Keep the authenticated connection while the selector is hidden.
+            // Camera subscriptions and video remain scoped to the focused view.
+            if (closed || suspended) {
+                if (link) link.close();
+                link=null;
+            } else {
+                if (!link) link=feed.createLink(now,s=>ctx.log.info('Virtual View: '+s));
+                link.tick();
+            }
             const need = focused() || control.releasing;
             if (watching === need) return;
             watching = need;

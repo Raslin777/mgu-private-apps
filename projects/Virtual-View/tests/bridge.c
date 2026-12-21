@@ -7,6 +7,12 @@ struct Packet { uint32_t bytes; void *data; };
 static unsigned char frame[256*1024];
 void *ias_avbbridge_create_receiver(const char *id, const char *stream) {
     if(strncmp(id,"virtual.view.",13) || strcmp(stream,"media_transport.avb_streaming.1")) return NULL;
+    const char *mode=getenv("VV_FIXTURE");
+    if(mode && !strcmp(mode,"standby")) {
+        FILE *marker=fopen("/dev/shm/video-started","w");
+        if(!marker) return NULL;
+        fclose(marker);
+    }
     return frame;
 }
 int ias_avbbridge_register_H264_cb(void *h, void (*receive)(void*,const struct Packet*,void*),void *ctx) {

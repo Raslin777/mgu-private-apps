@@ -33,7 +33,7 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
     'Packets received, no complete picture', 'Incomplete camera packets',
     'Decoder needs an independent picture', 'Missing H.264 stream headers'];
 const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture',
-    'Intel hardware','OpenH264'];
+    'Intel hardware','OpenH264','Receiver ready'];
 function socketFailure(code,stage) {
     if(code==='ENOENT') return missingReason();
     const reason={ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
@@ -70,101 +70,117 @@ class Reader {
     }
 }
 
-function open(frame, failed, progress, now=Date.now) {
-    let socket=null, retries=0;
-    let closed = false, timer, waiting = true, last = 0;
-    let stage='connection', decoder='';
-    let alarm=null, roundStart=0, lastError='';
-    // A delayed JS timer must not strand the next attempt. The controller
-    // also checks this deadline when it handles a fresh vehicle update.
-    function disarm() {
-        if(alarm) clearTimeout(alarm.timer);
-        alarm=null;
+// One connection for the lifetime of the app. A failed or completed stream
+// returns to idle on a new socket. Reconnection never replays a V request.
+function createLink(now, log) {
+    let socket=null, session=null, ready=false, closed=false, hello=false;
+    let problem='Connecting to receiver', next=0, deadline=0, heartbeat=0;
+    function status(value) {
+        if(problem===value) return;
+        problem=value;
+        if(log) log(value || 'Receiver ready');
     }
-    function arm(ms,fn) {
-        disarm();
-        const entry=alarm={due:now()+ms};
-        entry.run=()=>{
-            if(closed || alarm!==entry) return;
-            disarm();
-            fn();
-        };
-        entry.timer=setTimeout(entry.run,ms);
+    function drop(reason) {
+        const old=socket, active=session, readyBeforeDrop=ready;
+        socket=session=null;
+        ready=hello=false;
+        deadline=0;
+        if(active) clearTimeout(active.timer);
+        if(old) old.destroy();
+        if(closed) return;
+        if(!reason || readyBeforeDrop) next=now()+(reason?3000:0);
+        status(reason || 'Connecting to receiver');
+        if(active && reason) active.failed(reason);
+    }
+    function send(byte) {
+        try { socket.write(byte); }
+        catch(e) { drop(socketFailure(e.code,'Receiver write')); }
+    }
+    function greet() {
+        hello=true;
+        deadline=now()+4500;
+        send('H');
+    }
+    function progress(name) {
+        if(name==='Receiver ready' && hello) {
+            hello=false;
+            ready=true;
+            deadline=0;
+            heartbeat=now()+10000;
+            status('');
+            return;
+        }
+        if(!session || hello || name==='Receiver ready') throw Error('Unexpected receiver response');
+        if(name===STAGES[4] || name===STAGES[5]) session.decoder=name;
+        session.stage=name;
+        session.progress(name);
+    }
+    function picture(pic) {
+        const s=session;
+        if(!s || hello || !s.waiting || pic.seq<=s.last) throw Error('Camera stream interrupted');
+        if(!s.last) progress('Receiving video');
+        s.last=pic.seq;
+        s.waiting=false;
+        pic.decoder=s.decoder;
+        s.frame(pic);
+        if(session===s) s.timer=setTimeout(()=>{
+            if(session!==s) return;
+            s.waiting=true;
+            send('N');
+        },125);
+    }
+    function connect(index) {
+        if(!index) next=now()+3000;
+        let current, connected=false;
+        try { current=socket=net.createConnection(SOCKETS[index]); }
+        catch(e) { return drop(socketFailure(e.code,'connection')); }
+        deadline=now()+1200;
+        const reader=new Reader(picture,progress);
+        current.once('connect',()=>{
+            if(socket!==current) return;
+            if(!index && !ownedSocket()) return drop('Receiver socket ownership unconfirmed');
+            connected=true;
+            greet();
+        });
+        current.on('data',buf=>{
+            if(socket!==current) return;
+            try { reader.push(buf); }
+            catch(e) { if(socket===current) drop(e.message); }
+        });
+        current.on('error',e=>{
+            if(socket!==current) return;
+            if(!connected && !index && e.code==='ENOENT') {
+                socket=null;
+                current.destroy();
+                return connect(1);
+            }
+            drop(socketFailure(e.code,session?session.stage:'Receiver connection'));
+        });
+        current.on('close',()=>{
+            if(socket===current) drop(hello && !ready ? 'No receiver reply. Check receiver update' :
+                socketFailure('EOF',session?session.stage:'Receiver connection'));
+        });
     }
     function tick() {
-        if(alarm && now()>=alarm.due) alarm.run();
-    }
-    function mark(name) {
-        if(name===STAGES[4] || name===STAGES[5]) decoder=name;
-        stage=name;
-        if(progress && !closed) progress(name);
-    }
-    function close() {
-        closed = true;
-        disarm();
-        if(timer!=null) clearTimeout(timer);
-        if(socket) socket.destroy();
-    }
-    function fail(reason) {
-        if (closed) return;
-        close();
-        failed(reason);
-    }
-    const reader = new Reader(pic => {
-        if (closed) return;
-        if (!waiting || pic.seq <= last) return fail('Camera stream interrupted');
-        if(!last) mark('Receiving video');
-        last = pic.seq;
-        pic.decoder=decoder;
-        waiting = false;
-        frame(pic);
-        if (!closed) timer = setTimeout(() => { waiting = true; socket.write('N'); }, 125);
-    },mark);
-    function connect(index) {
         if(closed) return;
-        if(index===0) roundStart=now();
-        let connected=false;
-        let current;
-        try { current=socket=net.createConnection(SOCKETS[index]); }
-        catch(e) { return fail(socketFailure(e.code,'connection')); }
-        const endpoint=index===0?'Shared socket':'Legacy socket';
-        function retry(code) {
-            disarm();
-            socket=null;
-            current.destroy();
-            if(index===0 && code==='ENOENT') return connect(1);
-            lastError=code==='ETIMEDOUT' ? endpoint+' connect timeout (ETIMEDOUT)' :
-                socketFailure(code,'connection');
-            if(retries++>=2) return fail(lastError);
-            mark('Waiting for receiver');
-            if(!closed) arm(Math.max(0,roundStart+3000-now()),()=>connect(0));
-        }
-        arm(1200,()=>retry('ETIMEDOUT'));
-        current.once('connect', () => {
-            if(closed || current!==socket) return;
-            disarm();
-            lastError='';
-            if(index===0 && !ownedSocket()) return fail('Receiver socket ownership unconfirmed');
-            connected=true;
-            mark('Receiver startup');
-            current.write('V');
-        });
-        current.on('error', e => {
-            if(closed || current!==socket) return;
-            // Retry only before the first request. Never replay a session or
-            // mask an authorization, protocol or camera error.
-            if(!connected && ['ENOENT','ECONNREFUSED','ETIMEDOUT'].includes(e.code)) return retry(e.code);
-            fail(socketFailure(e.code,stage));
-        });
-        current.on('close', () => {
-            if(current===socket) fail(socketFailure('EOF',stage));
-        });
-        current.on('data', buf => {
-            if(closed || current!==socket) return;
-            try { reader.push(buf); } catch (e) { fail(e.message); }
-        });
+        const time=now();
+        if(!socket) {
+            if(time>=next) connect(0);
+        } else if(deadline && time>=deadline) {
+            drop(hello?'Receiver did not answer (ETIMEDOUT)':'Receiver connect timeout (ETIMEDOUT)');
+        } else if(ready && !session && !hello && time>=heartbeat) greet();
     }
-    connect(0);
-    return {close,tick,connectionError:()=>lastError};
+    function open(frame,failed,onProgress) {
+        if(!ready || session || closed) throw Error(problem || 'Receiver unavailable');
+        const s=session={frame,failed,progress:onProgress,stage:'Receiver startup',last:0,
+            decoder:'',waiting:true,timer:null};
+        onProgress(s.stage);
+        if(session===s) send('V');
+        return {close(){ if(session===s) drop(''); }};
+    }
+    return {
+        tick, open, issue:()=>problem,
+        close() { closed=true; drop(''); }
+    };
 }
-module.exports = {Reader,open,socketFailure};
+module.exports = {Reader,createLink,socketFailure};
