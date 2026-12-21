@@ -9,6 +9,34 @@ permissions:
   contents: read
 
 jobs:
+  trace-release:
+    if: github.ref == 'refs/heads/virtual-view-deploy-trace'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: ecccf90f64ab3db57012f15344784c36e5c25d64
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SzymonStach19/szs-blindspot
+          ref: fd35123bf5261092a7dfdf23d2a52ffcb2388c74
+          path: blind
+          sparse-checkout: native/szs-sidecam/package
+          persist-credentials: false
+      - name: Compare the published receiver and Blind Spot in isolated Store test roots
+        run: |
+          set -euo pipefail
+          file=virtual-view-feed@0.5.11.tgz
+          curl --retry 3 -fsSL "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.11/$file" -o "$file"
+          echo "dc0779b4a686fd3b97403c86555c606066f22dd0c74ab0c51f97d0b82de0b632  $file" | sha256sum -c -
+          node projects/Virtual-View/tests/deploy.cjs upstream "$file" blind/native/szs-sidecam/package
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,6 +73,7 @@ jobs:
           python3 tools/build.py
           (cd dist && sha256sum -c SHA256SUMS.txt)
           node tests/store.cjs ../../upstream dist
+          node tests/deploy.cjs ../../upstream dist/virtual-view-feed@*.tgz
           sh tests/receiver.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
