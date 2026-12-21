@@ -427,6 +427,7 @@ test('bounded frame reader and both app kit rendering paths',()=>{
     }
 });
 test('manifest uses the correct instances and only three camera calls',()=>{
+    assert.equal(spec.autostart,true);
     const manifest = dir===src ? null : require(path.join(dir,'../manifest.json')).proxies;
     const methods=[];
     for(const [iface,,fields,instance] of Object.values(sources)) {
@@ -442,6 +443,7 @@ test('manifest uses the correct instances and only three camera calls',()=>{
     }
     assert.deepStrictEqual(methods.sort(),['changeState','clientAttach','clientDetach']);
     if(manifest) {
+        assert.equal(require(path.join(dir,'../package.json')).mguAppStartType,'autostart');
         assert.deepStrictEqual(require(path.join(dir,'../package.json')).requires,{'virtual-view-feed':spec.version});
         assert.deepStrictEqual(require(path.join(dir,'kit/app-spec.json')).screens[0].buttons,spec.screens[0].buttons);
     }
@@ -450,7 +452,9 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
     for(let i=0;i<8;i++) assert.equal(hit(500+i%4*262,120+Math.floor(i/4)*148,false),'VIEW'+(i+1));
     assert.equal(hit(740,120,false),null);assert.equal(hit(1350,430,true),'CANCEL');
     const handlers={},clicks={},calls=[],subs=[];
-    let impl,visible=true,overlay,stop,panic,touch,render,timer;
+    let impl,visible=true,overlay,touch,render,timer,backgroundTimer;
+    const shutdown=[],panics=[];
+    const stop=()=>shutdown.forEach(fn=>fn()),panic=on=>panics.forEach(fn=>fn(on));
     const main=fs.readFileSync(path.join(dir,dir===src?'main.js':'app.js'),'utf8');
     const links=[];
     const mockFeed={createLink:()=>{
@@ -459,9 +463,11 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
     }};
     const loader=n=>n==='./feed'?mockFeed:n==='./kit/record' && dir===src?{setImage(){}}:n==='./kit/mgu'?{run:i=>{impl=i;}}:require(path.resolve(dir,n));
     const clock={env:{},hrtime:()=>[0,0]};
-    require('vm').runInNewContext(main,{require:loader,process:clock,Buffer,setInterval:fn=>{timer=fn;},clearInterval:()=>{}});
-    const ctx={spec,app:{on:(n,fn)=>{if(n==='shutdown')stop=fn;}},log:{info(){},warn(){}},
-        onPanic:fn=>{panic=fn;},onTap:fn=>{touch=fn;},
+    require('vm').runInNewContext(main,{require:loader,process:clock,Buffer,
+        setInterval:(fn,ms)=>{if(ms===250) backgroundTimer=fn;else timer=fn;return fn;},
+        clearInterval:fn=>{if(fn===backgroundTimer) backgroundTimer=null;}});
+    const ctx={spec,app:{on:(n,fn)=>{if(n==='shutdown')shutdown.push(fn);}},log:{info(){},warn(){}},
+        onPanic:fn=>{panics.push(fn);},onTap:fn=>{touch=fn;},
         ui:{onClick:(n,fn)=>{clicks[n]=fn;},onFocus:()=>{},onVisible:fn=>{overlay=fn;},hasFocus:()=>visible,
             isVisible:()=>visible,enabled(){},text(){},image(){}},
         loop:(n,hz,fn)=>{render=fn;return {kick(){}};},
@@ -470,6 +476,8 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
             const s={available:true,proxy:{callMethod:(name,args)=>{calls.push({name,args});return {cookie:7};}},
                 shutdown:()=>{s.down=true;}};subs.push(s);return s;
         },call:(p,m,a,t)=>p.callMethod(m,a,t)}};
+    ctx.background=impl.background({app:ctx.app,log:ctx.log,onPanic:ctx.onPanic});
+    assert.equal(links[0].ticks,1);assert(!subs.length && !calls.length);
     await impl.start(ctx);await flush();
     assert.equal(subs.length,3);assert.equal(Object.keys(clicks).length,8);
     assert.equal(links[0].ticks,1);assert(!calls.length);
@@ -509,13 +517,13 @@ test('selector, touch targets, controller buttons, hidden overlay, Stop all and 
     visible=false;overlay('MAIN',false);
     await flush();timer();assert.equal(calls[2].name,'clientDetach');
     assert(subs.every(s=>s.down));
-    const ticks=links[0].ticks;timer();assert.equal(links[0].ticks,ticks+1);
+    const ticks=links[0].ticks;backgroundTimer();assert.equal(links[0].ticks,ticks+1);
     assert(!links[0].down);assert.equal(links.length,1);
     visible=true;overlay('MAIN',true);await flush();ready();if(ctx.canvas)render();
     clicks.VIEW8();await flush();assert.equal(calls.length,5);panic(true);await flush();timer();
     assert(subs.every(s=>s.down));assert(links[0].down);panic(false);await flush();ready();assert.equal(links.length,2);
     clicks.VIEW1();await flush();stop();await flush();timer();
-    assert(links[1].down);assert.equal(links.length,2);
+    assert(links[1].down);assert.equal(links.length,2);assert(!backgroundTimer);
     assert.equal(calls[8].name,'clientDetach');assert(subs.every(s=>s.down));
 });
 (async()=>{
