@@ -4,6 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {execFileSync} = require('node:child_process');
 const {createRequire} = require('node:module');
 const store = path.resolve(process.argv[2]);
 const receiver = path.resolve(process.argv[3]);
@@ -36,6 +37,12 @@ function inspect(id,artifact,endpoint) {
     const systemd = root.p('etc/systemd/system');
     const link = path.join(systemd,'sockets.target.wants',socket);
     assert.equal(fs.readlinkSync(link),'../'+socket);
+    // Use real systemctl in offline mode. The fixture's is-enabled stub only
+    // checks for a unit file, which would miss a broken wants link.
+    const enabled = () => execFileSync('/usr/bin/systemctl',['--root='+root.R,
+        'is-enabled',socket],{encoding:'utf8'}).trim();
+    assert.equal(enabled(),'enabled');
+    console.log('PASS systemctl --root is-enabled',socket,'enabled');
     assert(!fs.existsSync(path.join(systemd,'multi-user.target.wants',service)));
     const listener = read(link).split(/\r?\n/);
     for(const line of ['ListenStream='+endpoint,'SocketMode=0660','SocketGroup=tm_oap_app',
@@ -57,16 +64,39 @@ function inspect(id,artifact,endpoint) {
     root.reboot(Math.floor(Date.now()/1000)+2);
     const failed = run({FAKE_FAIL:'start '+socket});
     assert(failed.out.includes('could not start '+socket),failed.out);
+    assert.equal(enabled(),'enabled');
+    assert.equal(root.status().components.find(c=>c.id===id).stale,null);
     console.log('PASS',id,'forced socket failure produced a warning despite successful install');
     fs.unlinkSync(link);
     const repaired = run();
     assert.equal(fs.readlinkSync(link),'../'+socket);
+    assert.equal(enabled(),'enabled');
     assert(repaired.calls.includes('start '+socket),repaired.out);
     assert.equal(read(root.unitFile(socket+'.active')).trim(),'active');
     assert(!root.systemctlCalls().some(c=>['start '+service,'restart '+service].includes(c)));
     const again = run();
     assert(!again.calls.some(c=>['start '+socket,'restart '+socket].includes(c)));
     console.log('PASS',id,'reinstall repaired link, started socket once, left service to activation');
+}
+
+function upgrade(old,active) {
+    const id = 'virtual-view-feed', socket = id+'.socket';
+    const root = fakeRoot({recmgr:[id]});
+    const install = file => {
+        const result = root.run(['install','--artifact',file,'--yes']);
+        assert.equal(result.status,0,result.out);
+        return result.out;
+    };
+    const unit = root.p('etc/systemd/system/'+socket);
+    install(old);
+    assert(read(unit).includes('ListenStream=/run/'+id+'/ctl.sock'));
+    assert.equal(read(root.unitFile(socket+'.active')).trim(),'active');
+    if(active) fs.writeFileSync(root.unitFile(id+'.service.active'),'active\n');
+    const output = install(receiver);
+    assert(read(unit).includes('ListenStream=/dev/shm/'+id+'/ctl.sock'));
+    assert.equal(root.systemctlCalls().includes('restart '+socket),!active,output);
+    if(active) assert(output.includes(socket+' changes with the next boot'),output);
+    console.log('PASS upgrade from 0.5.9',active?'busy service defers socket change to boot':'idle service switches socket immediately');
 }
 
 async function main() {
@@ -80,5 +110,6 @@ async function main() {
         fs.writeFileSync(artifact,await pack(spec,files));
         inspect('szs-sidecam',artifact,'/dev/shm/szs-sidecam/sidecam.sock');
     }
+    if(process.argv[5]) for(const active of [false,true]) upgrade(path.resolve(process.argv[5]),active);
 }
 main().finally(()=>fs.rmSync(T,{recursive:true,force:true})).catch(e=>{console.error(e);process.exitCode=1;});

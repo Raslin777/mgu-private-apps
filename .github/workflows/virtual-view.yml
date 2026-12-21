@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   trace-release:
-    if: github.ref == 'refs/heads/virtual-view-deploy-trace'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/virtual-view-deploy-trace'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -36,7 +36,10 @@ jobs:
           file=virtual-view-feed@0.5.11.tgz
           curl --retry 3 -fsSL "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.11/$file" -o "$file"
           echo "dc0779b4a686fd3b97403c86555c606066f22dd0c74ab0c51f97d0b82de0b632  $file" | sha256sum -c -
-          sh projects/Virtual-View/tests/deploy.sh "$file" blind/native/szs-sidecam/package
+          old=virtual-view-feed@0.5.9.tgz
+          curl --retry 3 -fsSL "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.9/$old" -o "$old"
+          echo "4c9470a22ab4d1119c9893d627ccbf7670d395573662f473b6c083e6ca6e002e  $old" | sha256sum -c -
+          sh projects/Virtual-View/tests/deploy.sh "$file" blind/native/szs-sidecam/package "$old"
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
