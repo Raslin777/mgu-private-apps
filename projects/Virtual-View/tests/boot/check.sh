@@ -17,7 +17,7 @@ chmod 3770 "$oap/oap_12201"
 chmod 0750 "$oap/oap_12201/data"
 chmod 0640 "$reg"
 probe() {
-    setpriv --reuid=12243 --regid=12243 --groups=12202 node8 /probe.js "$1"
+    node8 /probe.js "$1"
 }
 cd /etc/systemd/system
 mkdir "$unit.service.d"
