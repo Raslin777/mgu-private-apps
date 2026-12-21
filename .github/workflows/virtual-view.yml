@@ -36,7 +36,7 @@ jobs:
           file=virtual-view-feed@0.5.11.tgz
           curl --retry 3 -fsSL "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.11/$file" -o "$file"
           echo "dc0779b4a686fd3b97403c86555c606066f22dd0c74ab0c51f97d0b82de0b632  $file" | sha256sum -c -
-          node projects/Virtual-View/tests/deploy.cjs upstream "$file" blind/native/szs-sidecam/package
+          sh projects/Virtual-View/tests/deploy.sh "$file" blind/native/szs-sidecam/package
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -73,7 +73,7 @@ jobs:
           python3 tools/build.py
           (cd dist && sha256sum -c SHA256SUMS.txt)
           node tests/store.cjs ../../upstream dist
-          node tests/deploy.cjs ../../upstream dist/virtual-view-feed@*.tgz
+          (cd ../.. && sh projects/Virtual-View/tests/deploy.sh projects/Virtual-View/dist/virtual-view-feed@*.tgz)
           sh tests/receiver.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
