@@ -1,5 +1,5 @@
 {
-  "id":"virtual-view-feed", "version":"0.5.10", "kind":"tool",
+  "id":"virtual-view-feed", "version":"0.5.11", "kind":"tool",
   "title":"Virtual View camera receiver",
   "description":"Local 3D video receiver with Intel hardware decoding and automatic OpenH264 fallback.",
   "mguHmi":["ID7"], "optional":true, "uninstallable":true,

@@ -1,12 +1,12 @@
-# Virtual View 0.5.10 for iDrive 7
+# Virtual View 0.5.11 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/Virtual-View-0.5.10.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.11/Virtual-View-0.5.11.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.10**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.11**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
 2. When the app says **Choose a 3D angle**, the camera is idle or the recorder is on standby. You can check the display while stationary in Park. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
 3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
@@ -20,16 +20,16 @@ The [Intel path](native/intel.h) opens `/dev/dri/renderD128`, initializes VA-API
 
 All 16 required Media SDK and VA-API functions are exported by the libraries in the reviewed 000056e5 018_030_018 firmware image. The Linux tests exercise a simulated Intel driver and real OpenH264, including a device failure during playback. Hardware access, speed and live 3D output still require an in-car check.
 
-## Receiver startup in 0.5.10
+## Receiver startup in 0.5.11
 
 Like [Blind Spot's receiver](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/package/component.json), Virtual View now requires mgu-deploy 0.7.11 or newer and registers the receiver for service and crash handling. The Store installs the service and enables its socket at boot. The [app connection](apps/virtual_view/feed.js) starts the receiver on demand.
 
 * The primary socket is `/dev/shm/virtual-view-feed/ctl.sock`. The app checks the ownership of this shared path. It also checks the previous `/run/virtual-view-feed/ctl.sock` when the new socket is missing during an upgrade.
-* If the receiver is missing or refuses a connection, Virtual View retries twice at three-second intervals. Closing the view cancels the wait. Identity failures and decoder errors stop the session.
+* If the receiver is missing, refuses a connection or stalls, Virtual View retries twice at three-second intervals. Each connection attempt has 1.2 seconds to connect. Both the app timer and the controller check retry deadlines. The first-picture wait begins separately once connected. Closing the view cancels the wait. Identity failures and decoder errors stop the session.
 * A listener stays up for 45 seconds after disconnect to handle repeated opens within the Store's service start limit. Each view session has its own process. Closing a view releases its camera connection and decoder immediately.
-* The Linux test uses `systemd-socket-activate` with the path in the packaged socket unit, a synthetic registration, and a simulated AVB library. It checks delayed activation, upgrade compatibility, and 24 opens on one listener. It cannot verify the vehicle's boot sequence or installed Store state.
+* The Linux test uses `systemd-socket-activate` with the path in the packaged socket unit, a synthetic registration, and a simulated AVB library. It checks delayed activation, recovery from a stalled retry with timer callbacks suppressed, upgrade compatibility, and 24 opens on one listener. It cannot verify the vehicle's boot sequence or installed Store state.
 
-If a restart has already completed, check **Installed → Virtual View camera receiver** for the matching version and any pending status. A missing receiver folder means that the app cannot see the socket directory. A missing socket in an existing folder means the directory is visible and the listener file is absent. Neither message indicates that a video decoder ran.
+A **Shared socket connect timeout** or **Legacy socket connect timeout** means the named path did not finish connecting. If a restart has already completed, check **Installed → Virtual View camera receiver** for the matching version and any pending status. A missing receiver folder means that the app cannot see the socket directory. A missing socket in an existing folder means the directory is visible and the listener file is absent. Neither message indicates that a video decoder ran.
 
 ## Tracking the receiver
 
@@ -49,7 +49,7 @@ See [camera access and the historical parking button trace](BUTTON-TRACE.md) for
 
 Both apps subscribe to `media_transport.avb_streaming.1` through the [BMW AVB bridge](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/avb_source.cpp). The [blind-spot project](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#what-a-g05-sends) reports a G05 side camera sending 1280 × 480 at 30 fps, with SPS and PPS headers and an independent I picture each time. There were no IDR pictures. That recording describes a side view. The G12 free-camera stream still needs verification.
 
-| Stage | Blind-spot app | Virtual View 0.5.10 |
+| Stage | Blind-spot app | Virtual View 0.5.11 |
 | --- | --- | --- |
 | Selection | Requests side views and checks side metadata | Requests only TOPREARVIEW / FREE_CAMERA. Confirms the requested angle twice and checks recognized 3D metadata. |
 | Receiver | Keeps the stream open and can retry in the background | Starts on demand after confirmation and closes with the view. |

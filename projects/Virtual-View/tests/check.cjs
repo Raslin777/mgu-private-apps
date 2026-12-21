@@ -394,6 +394,21 @@ test('receiver retries survive stalled connects and delayed timers without repla
         assert.equal(sockets.length,3);
         assert(sockets.every(s=>s.dead));
         assert.equal(err,'Shared socket connect timeout (ETIMEDOUT)');
+        // If the entire retry window passes between two controller ticks,
+        // retain the socket failure that originally put the app into retry.
+        const next=fixture('P');
+        next.io.open=feed.open;
+        next.c.press('VIEW1');await flush();
+        next.set('status',2);next.set('state',free(0));
+        next.advance(350);next.set('state',free(0));
+        sockets[3].emit('error',{code:'ECONNREFUSED'});
+        assert.equal(next.c.message,'Waiting for receiver');
+        next.advance(9000);
+        for(const data of Object.values(next.c.data)) data.time=next.io.now();
+        next.c.tick();
+        await flush();
+        assert(!next.c.job && next.c.message.includes('ECONNREFUSED'));
+        assert.equal(sockets.length,4);
     } finally {
         net.createConnection=original;global.setTimeout=schedule;global.clearTimeout=cancel;
     }
