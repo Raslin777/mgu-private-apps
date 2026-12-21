@@ -17,7 +17,15 @@ grep -Fx 'WantedBy=sockets.target' "$root/units/virtual-view-feed.socket"
 grep -Fx 'Requires=virtual-view-feed.socket' "$root/units/virtual-view-feed.service"
 grep -Fx 'ExecStart=/var/opt/virtual-view-feed/current/virtual-view-feed' "$root/units/virtual-view-feed.service"
 mv "$root/files/virtual-view-feed" "$root/var/opt/virtual-view-feed/current/"
-cp .cache/sample.h264 .cache/rtp.bin tests/client.cjs "$root/"
+cp .cache/sample.h264 .cache/rtp.bin tests/client.cjs tests/overlap.cjs "$root/"
+# Verify the old and new packages against the same overlapping clients.
+baseline=""
+if [ -n "${VV_BASELINE:-}" ]; then
+    tar -xOf "$VV_BASELINE/virtual-view-feed@0.5.12.tgz" files/virtual-view-feed > "$root/baseline"
+    tar -xOf "$VV_BASELINE/virtual_view@0.5.12.tgz" package/javascript/feed.js > "$root/previous.js"
+    chmod 755 "$root/baseline"
+    baseline=baseline
+fi
 cc -O2 -Wall -Werror -fPIC -shared tests/bridge.c -o "$root/lib/libias-media_transport-avb_ufipc_bridge.so.1"
 cc -O2 -Wall -Werror -fPIC -shared tests/intel.c -o "$root/lib/libmfxhw64.so"
 ln -s libmfxhw64.so "$root/lib/libva.so.1"
@@ -33,6 +41,6 @@ cp -L /lib64/ld-linux-x86-64.so.2 "$root/lib/"
 for lib in libm.so.6 libdl.so.2 libc.so.6 libpthread.so.0; do cp -L "/lib/x86_64-linux-gnu/$lib" "$root/lib/"; done
 printf 'FROM scratch\nCOPY . /\nENV LD_LIBRARY_PATH=/lib\n' > "$root/Dockerfile"
 docker build --network none -q -t "$image" "$root"
-for mode in ok standby late stall legacy repeat rtp intel intel-rtp intel-busy intel-3d intel-side switch fail-init fail-sync fail-pool fail-vpp fail-bad fail-old fail-empty fail-busy wrong-user missing-registration missing-socket missing-file wrong-owner denied; do
+for mode in $baseline overlap ok standby late stall legacy repeat rtp intel intel-rtp intel-busy intel-3d intel-side switch fail-init fail-sync fail-pool fail-vpp fail-bad fail-old fail-empty fail-busy wrong-user missing-registration missing-socket missing-file wrong-owner denied; do
     docker run --rm --network none --security-opt no-new-privileges -e "VV_FIXTURE=$mode" "$image" /activate "$mode" "$socket"
 done

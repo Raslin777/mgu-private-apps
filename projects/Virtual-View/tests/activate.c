@@ -22,7 +22,8 @@ static pid_t client(const char *mode) {
     pid_t app=fork();assert(app>=0);
     if(!app) {
         identity(!strcmp(mode,"wrong-user")?12244:12243,12202);
-        execl("/node","node","/client.cjs",mode,NULL);
+        int overlap=!strcmp(mode,"overlap") || !strcmp(mode,"baseline");
+        execl("/node","node",overlap?"/overlap.cjs":"/client.cjs",mode,NULL);
         perror("node exec");_exit(1);
     }
     return app;
@@ -32,7 +33,9 @@ int main(int argc,char **argv) {
         assert(getenv("LISTEN_FDS") && atoi(getenv("LISTEN_FDS"))==1);
         assert(getenv("LISTEN_PID") && atoi(getenv("LISTEN_PID"))==getpid());
         identity(5000,12201);
-        execl("/var/opt/virtual-view-feed/current/virtual-view-feed","virtual-view-feed",NULL);
+        const char *receiver=!strcmp(getenv("VV_FIXTURE"),"baseline") ?
+            "/baseline" : "/var/opt/virtual-view-feed/current/virtual-view-feed";
+        execl(receiver,"virtual-view-feed",NULL);
         perror("receiver exec");return 1;
     }
     assert(argc==3);

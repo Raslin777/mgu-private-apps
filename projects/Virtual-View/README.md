@@ -1,12 +1,12 @@
-# Virtual View 0.5.12 for iDrive 7
+# Virtual View 0.5.13 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.12/Virtual-View-0.5.12.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.13/Virtual-View-0.5.13.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.12**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.13**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
 2. When the app says **Receiver ready. Choose a 3D angle.**, the camera is idle or the recorder is on standby. You can check the display while stationary in Park. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
 3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
@@ -20,16 +20,16 @@ The [Intel path](native/intel.h) opens `/dev/dri/renderD128`, initializes VA-API
 
 All 16 required Media SDK and VA-API functions are exported by the libraries in the reviewed 000056e5 018_030_018 firmware image. The Linux tests exercise a simulated Intel driver and real OpenH264, including a device failure during playback. Hardware access, speed and live 3D output still require an in-car check.
 
-## Receiver startup in 0.5.12
+## Receiver startup in 0.5.13
 
 Like [Blind Spot's receiver](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/package/component.json), Virtual View now requires mgu-deploy 0.7.11 or newer and registers the receiver for service and crash handling. The Store installs the service and enables its socket at boot. Virtual View registers for the same platform autostart mode as Blind Spot. Its [background hook](apps/virtual_view/main.js) runs even without a screen and [connects](apps/virtual_view/feed.js) as soon as iDrive starts the app. The selector waits for an authenticated reply before it enables the angles.
 
 * The primary socket is `/dev/shm/virtual-view-feed/ctl.sock`. The app checks the ownership of this shared path. It also checks the previous `/run/virtual-view-feed/ctl.sock` when the new socket is missing during an upgrade.
-* The app maintains one local connection even while its selector is hidden. It retries every three seconds after connection failures. A connection gets 1.2 seconds to open and the receiver gets 4.5 seconds to answer. An idle link checks in every ten seconds. After 30 seconds without a command the receiver frees an abandoned connection.
+* Each app instance maintains a local connection even while its selector is hidden. The receiver answers up to eight idle clients while one video worker handles the selected view. A second video request is declined until the first view closes. It retries every three seconds after connection failures. A connection gets 1.2 seconds to open and the receiver gets 4.5 seconds to answer. An idle link checks in every ten seconds. After 30 seconds without a command the receiver frees an abandoned connection.
 * Standby uses no camera client, AVB subscription or decoder. Opening an angle starts video on the ready connection after ICAM2 confirms the requested view. Closing or hiding the view releases the camera and returns to standby. Failed sessions never reopen video automatically. Stop all and shutdown close the connection and stop retries.
-* The Linux integration test waits through a heartbeat on a real socket, checks that the simulated media library has received no subscription, requests a picture, closes the session and verifies a new standby connection. Live vehicle startup and video remain unverified.
+* The Linux tests compare the released 0.5.12 receiver with this build while another app connection stays open. They check simultaneous handshakes, a single video session, and handoff after the view closes. A separate integration test waits through a heartbeat on a real socket, checks that the simulated media library has received no subscription, requests a picture, closes the session and verifies a new standby connection. Live vehicle startup and video remain unverified.
 
-A **Receiver connect timeout** means the connection did not complete. **Receiver did not answer** means the receiver failed to acknowledge the handshake or heartbeat. If the old receiver is still running it may close the connection without replying. If a restart has already completed, check **Installed → Virtual View camera receiver** for the matching version and any pending status. A missing receiver folder means that the app cannot see the socket directory. A missing socket in an existing folder means the directory is visible and the listener file is absent. Neither message indicates that a video decoder ran.
+A **Receiver connect timeout** means the connection did not complete. **Receiver handshake timeout** means the first reply was missing. **Receiver heartbeat timeout** means a previously responsive connection stopped answering. If the old receiver is still running it may close the connection without replying. If a restart has already completed, check **Installed → Virtual View camera receiver** for the matching version and any pending status. A missing receiver folder means that the app cannot see the socket directory. A missing socket in an existing folder means the directory is visible and the listener file is absent. Neither message indicates that a video decoder ran.
 
 ## Tracking the receiver
 
@@ -49,7 +49,7 @@ See [camera access and the historical parking button trace](BUTTON-TRACE.md) for
 
 Both apps subscribe to `media_transport.avb_streaming.1` through the [BMW AVB bridge](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/avb_source.cpp). The [blind-spot project](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#what-a-g05-sends) reports a G05 side camera sending 1280 × 480 at 30 fps, with SPS and PPS headers and an independent I picture each time. There were no IDR pictures. That recording describes a side view. The G12 free-camera stream still needs verification.
 
-| Stage | Blind-spot app | Virtual View 0.5.12 |
+| Stage | Blind-spot app | Virtual View 0.5.13 |
 | --- | --- | --- |
 | Selection | Requests side views and checks side metadata | Requests only TOPREARVIEW / FREE_CAMERA. Confirms the requested angle twice and checks recognized 3D metadata. |
 | Receiver | Keeps the stream open and can retry in the background | Maintains a background connection and requests video only for a confirmed angle. |

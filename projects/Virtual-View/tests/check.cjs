@@ -324,6 +324,7 @@ test('socket errors, fragmented startup progress, receiver faults and frames sta
     assert.throws(()=>new Reader(()=>{}).push(header(14)),/Incomplete camera packets/);
     assert.throws(()=>new Reader(()=>{}).push(header(15)),/independent picture/);
     assert.throws(()=>new Reader(()=>{}).push(header(16)),/stream headers/);
+    assert.throws(()=>new Reader(()=>{}).push(header(17)),/Another Virtual View session/);
 });
 function socketsTest(run) {
     const net=require('net'), {EventEmitter}=require('events'), feed=require(path.join(dir,'feed'));
@@ -366,7 +367,7 @@ test('standby survives missing sockets, stalls and repeated failures past the ol
     s.emit('data',hello.slice(0,6));assert(link.issue());
     s.emit('data',hello.slice(6));assert(!link.issue());
     tick(10000);assert.deepStrictEqual(s.writes,['H','H']);
-    tick(4500);assert(s.dead && link.issue().includes('ETIMEDOUT'));
+    tick(4500);assert(s.dead && link.issue().includes('heartbeat timeout (ETIMEDOUT)'));
     tick(3000);assert.equal(sockets.length,17);
     link.close();sockets[16].emit('connect');tick(99999);
     assert(sockets.every(s=>s.dead));assert.equal(sockets.length,17);
@@ -391,7 +392,7 @@ test('idle hello never requests video, sessions reuse standby and disconnect nev
     const second=link.open(assert.fail,assert.fail,()=>{});
     b.emit('data',hello);second.close();assert(b.dead);
     tick(0);const c=sockets[2];c.emit('connect');assert.deepStrictEqual(c.writes,['H']);
-    tick(4500);assert(c.dead && link.issue().includes('ETIMEDOUT'));
+    tick(4500);assert(c.dead && link.issue().includes('handshake timeout (ETIMEDOUT)'));
 }));
 test('View 02 preserves the confirmed camera report and the receiver failure separately',async()=>{
     const {c,io,set,advance,calls}=fixture('P');

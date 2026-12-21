@@ -2,7 +2,7 @@
   "id": "virtual_view",
   "title": "Virtual View",
   "vendor": "Raslin777",
-  "version": "0.5.12",
+  "version": "0.5.13",
   "description": "Choose one of eight 3D Surround View angles. Stay on the selected view without a countdown. Requires iDrive 7 and compatible ICAM2 Surround View.",
   "autostart": true,
   "loggingId": "VIVW",

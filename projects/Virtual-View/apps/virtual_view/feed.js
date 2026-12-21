@@ -31,7 +31,8 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
     'App registration missing', 'Receiver cannot read app registration',
     'App registration invalid', 'Camera packet subscription failed',
     'Packets received, no complete picture', 'Incomplete camera packets',
-    'Decoder needs an independent picture', 'Missing H.264 stream headers'];
+    'Decoder needs an independent picture', 'Missing H.264 stream headers',
+    'Another Virtual View session is streaming'];
 const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture',
     'Intel hardware','OpenH264','Receiver ready'];
 function socketFailure(code,stage) {
@@ -167,7 +168,8 @@ function createLink(now, log) {
         if(!socket) {
             if(time>=next) connect(0);
         } else if(deadline && time>=deadline) {
-            drop(hello?'Receiver did not answer (ETIMEDOUT)':'Receiver connect timeout (ETIMEDOUT)');
+            const phase=!hello ? 'Receiver connect' : ready ? 'Receiver heartbeat' : 'Receiver handshake';
+            drop(phase+' timeout (ETIMEDOUT)');
         } else if(ready && !session && !hello && time>=heartbeat) greet();
     }
     function open(frame,failed,onProgress) {

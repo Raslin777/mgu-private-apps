@@ -46,6 +46,17 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS.txt)
           node tests/store.cjs ../../upstream dist
           (cd ../.. && sh projects/Virtual-View/tests/deploy.sh projects/Virtual-View/dist/virtual-view-feed@*.tgz)
+          export VV_BASELINE="$RUNNER_TEMP/virtual-view-baseline"
+          mkdir -p "$VV_BASELINE"
+          (
+            cd "$VV_BASELINE"
+            for id in virtual_view virtual-view-feed; do
+              file="$id@0.5.12.tgz"
+              curl -fsSL --retry 3 "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.12/$file" -o "$file"
+            done
+            echo "6bc9ac5e302377c33db021aaa84f588963b1c7db2ff7b8e594792f029bda5c7e  virtual_view@0.5.12.tgz" | sha256sum -c -
+            echo "8a314e39de69a5bfa17b3a3e214bfb1d8cd4540e48c619884ed148a5660993b1  virtual-view-feed@0.5.12.tgz" | sha256sum -c -
+          )
           sh tests/receiver.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

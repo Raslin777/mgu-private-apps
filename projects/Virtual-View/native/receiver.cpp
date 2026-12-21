@@ -262,34 +262,11 @@ struct IdleWatch {
     bool expired(int64_t now) const { return now>deadline; }
 };
 static U packet[limit];
-#ifndef VV_TEST
-static int identityError(int fd);
-#endif
-// Record 106 acknowledges an authenticated idle connection. Only V starts
-// the camera pipeline. Older clients can still send V as their first byte.
-static void serve(int fd,int identity) {
+// Camera resources exist only in the isolated worker for one live view.
+static void streamVideo(int fd) {
     timeval timeout{2,0};
     setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
-    char mode;
-    if (recv(fd,&mode,1,0)!=1 || (mode!='V' && mode!='H')) return;
-    // Consume the request byte even on denial. Closing with unread bytes
-    // can reset the client socket before it sees the reason.
-    if(identity) {fail(fd,identity);return;}
-    if(mode=='H') {
-        do {
-            if(!header(fd,0,0,106)) return;
-            // Release a suspended or abandoned client even without a clean close.
-            pollfd next{fd,POLLIN,0};
-            if(poll(&next,1,30000)<=0 || !(next.revents&POLLIN)) return;
-            if(recv(fd,&mode,1,0)!=1) return;
-        } while(mode=='H');
-        if(mode!='V') return;
-#ifndef VV_TEST
-        // A Store update may have changed the registered app during standby.
-        if(int err=identityError(fd)) {fail(fd,err);return;}
-#endif
-    }
     if(!header(fd,0,0,100)) return;
     static Decoder d;
     if(!d.start()) {fail(fd,1);return;}
@@ -347,33 +324,97 @@ static int identityError(int fd) {
     if(!k || sscanf(k+8," : %u %c",&uid,&delim)!=2 || (delim!=',' && delim!='}')) return 11;
     return uid==cred.uid ? 0 : 7;
 }
+// An autostart client may stay connected while a screen client starts.
+// Poll the idle sockets together. Keep the single decoder out of this process.
+static constexpr int maxIdle=8;
+static bool workerActive(pid_t &worker) {
+    if(worker<=0) return false;
+    int status=0;
+    pid_t result;
+    do { result=waitpid(worker,&status,WNOHANG); } while(result<0 && errno==EINTR);
+    if(!result) return true;
+    if(result<0 || !WIFEXITED(status) || WEXITSTATUS(status))
+        fprintf(stderr,"Virtual View: video worker ended unexpectedly (%d)\n",status);
+    worker=0;
+    return false;
+}
 int main() {
-    // systemd passes the listener on fd 3. Keep only the listener warm
-    // between nearby opens, so they don't each consume a service start.
-    // No decoder or AVB thread is initialized in this parent.
-    pollfd listener{3,POLLIN,0};
+    pollfd fds[maxIdle+1];
+    int64_t expires[maxIdle+1]={};
+    for(auto &f:fds) f={-1,POLLIN,0};
+    fds[0].fd=3;
+    pid_t worker=0;
+    int64_t last=ms();
+    fprintf(stderr,"Virtual View: receiver listening on inherited socket\n");
     for(;;) {
-        int ready=poll(&listener,1,45000);
-        if(!ready) return 0;
-        if(ready<0 && errno==EINTR) continue;
-        if(ready<0 || !(listener.revents&POLLIN)) return 1;
-        int fd=accept(3,nullptr,nullptr);
-        if(fd<0 && (errno==EINTR || errno==EAGAIN)) continue;
-        if(fd<0) return 1;
-        pid_t pid=fork();
-        if(pid==0) {
-            close(3);
-            serve(fd,identityError(fd));
-            close(fd);
-            return 0;
+        const int64_t now=ms();
+        int freeSlot=0;
+        int wait=workerActive(worker)?250:45000;
+        for(int i=1;i<=maxIdle;i++) {
+            if(fds[i].fd>=0 && now>=expires[i]) {
+                close(fds[i].fd);
+                fds[i].fd=-1;
+            }
+            if(fds[i].fd<0) freeSlot=i;
+            else if(expires[i]-now<wait) wait=int(expires[i]-now);
         }
-        close(fd);
-        if(pid<0) return 1;
-        int status;
-        while(waitpid(pid,&status,0)<0) if(errno!=EINTR) return 1;
-        if(!WIFEXITED(status) || WEXITSTATUS(status)) return 1;
+        fds[0].events=freeSlot?POLLIN:0;
+        const int n=poll(fds,maxIdle+1,wait);
+        if(n<0 && errno==EINTR) continue;
+        if(n<0 || (fds[0].revents&(POLLERR|POLLHUP|POLLNVAL))) {
+            fprintf(stderr,"Virtual View: inherited listener unavailable (%d)\n",fds[0].revents);
+            return 1;
+        }
+        if(!n && !worker && ms()-last>=45000) {
+            bool idle=false;
+            for(int i=1;i<=maxIdle;i++) if(fds[i].fd>=0) idle=true;
+            if(!idle) return 0;
+        }
+        if(freeSlot && (fds[0].revents&POLLIN)) {
+            const int fd=accept(3,nullptr,nullptr);
+            if(fd<0 && errno!=EINTR && errno!=EAGAIN) {perror("Virtual View accept");return 1;}
+            if(fd>=0) {
+                fds[freeSlot].fd=fd;
+                expires[freeSlot]=ms()+2000;
+                last=ms();
+                // Bound a stalled reader's effect on other control sockets.
+                timeval timeout{0,50000};
+                setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
+            }
+        }
+        for(int i=1;i<=maxIdle;i++) {
+            const int fd=fds[i].fd;
+            if(fd<0 || !fds[i].revents) continue;
+            char op=0;
+            if((fds[i].revents&POLLIN) && recv(fd,&op,1,MSG_DONTWAIT)==1 && (op=='H' || op=='V')) {
+                last=ms();
+                const int error=identityError(fd);
+                if(error) {
+                    fail(fd,error);
+                } else if(op=='H') {
+                    if(header(fd,0,0,106)) {
+                        expires[i]=ms()+30000;
+                        continue;
+                    }
+                } else if(workerActive(worker)) {
+                    fail(fd,17);
+                } else {
+                    worker=fork();
+                    if(!worker) {
+                        // Never inherit another client's standby connection.
+                        for(const auto &s:fds) if(s.fd>=0 && s.fd!=fd) close(s.fd);
+                        streamVideo(fd);
+                        close(fd);
+                        return 0;
+                    }
+                    if(worker<0) {perror("Virtual View fork");worker=0;fail(fd,0);}
+                }
+            }
+            close(fd);
+            fds[i].fd=-1;
+        }
     }
 }
 #else
-int main() {serve(3,0);return 0;}
+int main() {streamVideo(3);return 0;}
 #endif
