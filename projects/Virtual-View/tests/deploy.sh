@@ -1,6 +1,7 @@
 #!/bin/sh
 # Match the upstream Store test runtime. Only the temporary filesystem is writable.
 set -eu
+make -s -C upstream/deploy/wipe-guard check-target
 docker build -q -t virtual-view-deploy - <<'EOF'
 FROM node:8.16.2-stretch AS unit
 FROM node:22.12.0-bookworm
