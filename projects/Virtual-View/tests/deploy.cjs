@@ -15,8 +15,8 @@ const runner = path.join(store,'deploy/test/run.js');
 const source = read(runner).replace(/^#!.*\n/,'');
 const end = source.indexOf('let crashed = null;\ntry {');
 assert(end > 0, 'Review the Store test runner before using a different revision');
-const {fakeRoot,T} = new Function('require','__dirname',
-    source.slice(0,end)+'\nreturn {fakeRoot,T};')(createRequire(runner),path.dirname(runner));
+const {fakeRoot,donorRoot,T} = new Function('require','__dirname',
+    source.slice(0,end)+'\nreturn {fakeRoot,donorRoot,T};')(createRequire(runner),path.dirname(runner));
 
 function inspect(id,artifact,endpoint) {
     const socket = id+'.socket', service = id+'.service';
@@ -99,7 +99,49 @@ function upgrade(old,active) {
     console.log('PASS upgrade from 0.5.9',active?'busy service defers socket change to boot':'idle service switches socket immediately');
 }
 
+function lifecycle() {
+    const tool='virtual-view-feed',app='virtual_view';
+    const root=donorRoot({recmgr:[tool]});
+    assert.equal(root.env.MGU_DEPLOY_FAKE_ROOT,'1');
+    const installed=id=>root.status().components.find(c=>c.id===id);
+    const run=(args,code=0)=>{
+        const r=root.run(args.concat('--yes'));
+        assert.equal(r.status,code,r.out);
+        return r.out;
+    };
+    const origins=root.p('var/opt/mgu-updater/state/origins.json');
+    fs.mkdirSync(path.dirname(origins),{recursive:true});
+    for(const v of ['0.5.11','0.5.12']) {
+        run(['install','--artifact',path.resolve(tool+'@'+v+'.tgz')]);
+        assert.equal(installed(tool).version,v);
+        if(v==='0.5.12') assert(root.systemctlCalls().includes('restart '+tool+'.service'));
+        run(['install','--artifact',path.resolve(app+'@'+v+'.tgz')]);
+        assert.equal(installed(app).version,v);
+        const uid=JSON.parse(read(root.entry(app))).userId;
+        const pkg=JSON.parse(read(path.join(root.home(uid),'source/package.json')));
+        assert.deepEqual(pkg.requires,{[tool]:v});
+        fs.writeFileSync(origins,JSON.stringify({[app]:{source:'test',requires:pkg.requires}}));
+        fs.writeFileSync(root.unitFile(tool+'.service.active'),'active\n');
+        console.log('PASS installed receiver and app',v);
+    }
+    const refusal=run(['uninstall',tool],2);
+    assert(refusal.includes(tool+' is required by '+app),refusal);
+    assert.equal(installed(tool).version,'0.5.12');
+    console.log('PASS removal refused while required',refusal.trim());
+    run(['uninstall',app]);
+    assert(!installed(app) && installed(tool));
+    run(['uninstall',tool]);
+    assert(!installed(tool));
+    for(const ext of ['.socket','.service']) {
+        assert(root.systemctlCalls().includes('stop '+tool+ext));
+        assert(!fs.existsSync(root.p('etc/systemd/system/'+tool+ext)));
+    }
+    assert(!fs.existsSync(root.tool(tool)));
+    console.log('PASS tool removed after app, including active socket and service');
+}
+
 async function main() {
+    if(process.argv[3]==='lifecycle') return lifecycle();
     inspect('virtual-view-feed',receiver,'/dev/shm/virtual-view-feed/ctl.sock');
     if(process.argv[4]) {
         const dir = path.resolve(process.argv[4]);
