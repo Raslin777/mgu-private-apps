@@ -1,12 +1,12 @@
-# Virtual View 0.5.13 for iDrive 7
+# Virtual View 0.5.14 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.13/Virtual-View-0.5.13.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.14/Virtual-View-0.5.14.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.13**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.14**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
 2. When the app says **Receiver ready. Choose a 3D angle.**, the camera is idle or the recorder is on standby. You can check the display while stationary in Park. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
 3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
@@ -20,7 +20,11 @@ The [Intel path](native/intel.h) opens `/dev/dri/renderD128`, initializes VA-API
 
 All 16 required Media SDK and VA-API functions are exported by the libraries in the reviewed 000056e5 018_030_018 firmware image. The Linux tests exercise a simulated Intel driver and real OpenH264, including a device failure during playback. Hardware access, speed and live 3D output still require an in-car check.
 
-## Receiver startup in 0.5.13
+## Receiver startup in 0.5.14
+
+The published 0.5.13 service asked systemd for supplementary group 12201. This is the app manager's numeric ID, absent from the group lists in six reviewed firmware builds. [systemd 237 looks up even numeric groups](https://github.com/systemd/systemd/blob/v237/src/basic/user-util.c#L240-L254). In the [boot test](tests/boot/check.sh) that lookup failed with `216/GROUP` before the receiver ran. The client reported a handshake timeout. Once the service hit its start limit, systemd removed the socket and the client reported a missing socket in an existing folder. The test shortens the old service's limit from 20 attempts to two. This reproduces the symptoms in a VM. Vehicle logs are unavailable.
+
+The new [service](native/units/virtual-view-feed.service) gives the unprivileged receiver just Virtual View's registration as read-only standard input. The listener stays on descriptor 3. The receiver checks file ownership, reads the current registration on every handshake and video request, and compares it with the connecting process's UID. Replacing the file during an update invalidates the old handle. The next activation opens the new registration. The test uses systemd 237, Node 8.16.2 and synthetic app identities. No vehicle firmware is included.
 
 Like [Blind Spot's receiver](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/package/component.json), Virtual View now requires mgu-deploy 0.7.11 or newer and registers the receiver for service and crash handling. The Store installs the service and enables its socket at boot. Virtual View registers for the same platform autostart mode as Blind Spot. Its [background hook](apps/virtual_view/main.js) runs even without a screen and [connects](apps/virtual_view/feed.js) as soon as iDrive starts the app. The selector waits for an authenticated reply before it enables the angles.
 
@@ -49,7 +53,7 @@ See [camera access and the historical parking button trace](BUTTON-TRACE.md) for
 
 Both apps subscribe to `media_transport.avb_streaming.1` through the [BMW AVB bridge](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/avb_source.cpp). The [blind-spot project](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#what-a-g05-sends) reports a G05 side camera sending 1280 × 480 at 30 fps, with SPS and PPS headers and an independent I picture each time. There were no IDR pictures. That recording describes a side view. The G12 free-camera stream still needs verification.
 
-| Stage | Blind-spot app | Virtual View 0.5.13 |
+| Stage | Blind-spot app | Virtual View 0.5.14 |
 | --- | --- | --- |
 | Selection | Requests side views and checks side metadata | Requests only TOPREARVIEW / FREE_CAMERA. Confirms the requested angle twice and checks recognized 3D metadata. |
 | Receiver | Keeps the stream open and can retry in the background | Maintains a background connection and requests video only for a confirmed angle. |

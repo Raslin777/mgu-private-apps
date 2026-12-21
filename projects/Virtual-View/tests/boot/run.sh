@@ -2,7 +2,9 @@
 set -eu
 lab=$(mktemp -d)
 cp tests/boot/* "$lab/"
-cp native/units/* "$lab/"
+mkdir "$lab/candidate"
+tar xf dist/virtual-view-feed@*.tgz -C "$lab/candidate" units files/virtual-view-feed
+tar xf dist/virtual_view@*.tgz -C "$lab/candidate" package/javascript/feed.js
 cd "$lab"
 for id in virtual_view virtual-view-feed; do
     file="$id@0.5.13.tgz"

@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <sys/time.h>
 #include <dlfcn.h>
@@ -308,17 +309,27 @@ static void streamVideo(int fd) {
 }
 
 #ifndef VV_TEST
-// Only the installed Virtual View UID may start a session. A missing or
-// unreadable app registration refuses access, even to another OAP app.
+// systemd opens only this app's registration read-only on fd 0. The receiver
+// has no access to MainApp's private directory. Never trust a replaced file.
+static int registration(struct stat &st) {
+    if(fstat(STDIN_FILENO,&st) || !S_ISREG(st.st_mode) || !st.st_nlink) return 9;
+    if(st.st_nlink!=1 || (st.st_uid!=12201 && st.st_uid!=0) || (st.st_mode&S_IWOTH) ||
+        ((st.st_mode&S_IWGRP) && st.st_gid!=12201 && st.st_gid!=0)) return 10;
+    return st.st_size>0 && st.st_size<=65536 ? 0 : 11;
+}
 static int identityError(int fd) {
     struct ucred cred{}; socklen_t size=sizeof(cred);
     if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&cred,&size) || size!=sizeof(cred) || cred.uid<12203) return 7;
-    FILE *reg=fopen("/var/opt/public/oap/oap_12201/data/apps/virtual_view.json","r");
-    if(!reg) return errno==ENOENT ? 9 : 10;
-    char data[65537]={}; size_t n=fread(data,1,sizeof(data),reg);
-    bool valid=n && n<sizeof(data) && !ferror(reg);
-    fclose(reg);
-    if(!valid) return 11;
+    struct stat before{},after{};
+    int error=registration(before);
+    if(error) return error;
+    char data[65537]={};
+    ssize_t n;
+    do { n=pread(STDIN_FILENO,data,sizeof(data),0); } while(n<0 && errno==EINTR);
+    if(n<0) return 10;
+    if((error=registration(after))) return error;
+    if(n!=before.st_size || n!=after.st_size || before.st_ctim.tv_sec!=after.st_ctim.tv_sec ||
+       before.st_ctim.tv_nsec!=after.st_ctim.tv_nsec || memchr(data,0,n)) return 11;
     const char *k=strstr(data,"\"userId\"");
     unsigned uid=0; char delim=0;
     if(!k || sscanf(k+8," : %u %c",&uid,&delim)!=2 || (delim!=',' && delim!='}')) return 11;
@@ -391,6 +402,9 @@ int main() {
                 const int error=identityError(fd);
                 if(error) {
                     fail(fd,error);
+                    // Store updates can replace the file atomically. Let the
+                    // listener activate us again with the new registration.
+                    if(error==9 && !workerActive(worker)) return 0;
                 } else if(op=='H') {
                     if(header(fd,0,0,106)) {
                         expires[i]=ms()+30000;
@@ -403,6 +417,7 @@ int main() {
                     if(!worker) {
                         // Never inherit another client's standby connection.
                         for(const auto &s:fds) if(s.fd>=0 && s.fd!=fd) close(s.fd);
+                        close(STDIN_FILENO);
                         streamVideo(fd);
                         close(fd);
                         return 0;

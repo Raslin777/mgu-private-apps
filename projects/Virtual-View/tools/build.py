@@ -53,8 +53,9 @@ def check_receiver(data):
             loaders.append(data[pos:pos+size])
     if loaders != [b'/lib/ld-linux-x86-64.so.2\0']:
         raise ValueError('Wrong iDrive 7 receiver loader: ' + repr(loaders)[:120])
-    if b'/data/apps/virtual_view.json' not in data:
-        raise ValueError('Missing receiver identity check')
+    service = (ROOT / 'native/units/virtual-view-feed.service').read_text().splitlines()
+    if 'StandardInput=file:/var/opt/public/oap/oap_12201/data/apps/virtual_view.json' not in service:
+        raise ValueError('Missing receiver registration input')
 
 
 def package_receiver(out, version):

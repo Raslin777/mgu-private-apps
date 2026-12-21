@@ -3,6 +3,7 @@ const assert=require('assert');
 const feed=require('/package/javascript/feed');
 const mode=process.argv[2];
 const errors={'wrong-user':/rejected the app identity/,'missing-registration':/registration missing/,
+    'untrusted-registration':/cannot read app registration/,
     'missing-socket':/folder missing .*ENOENT/,'missing-file':/folder present, socket missing .*ENOENT/,
     'denied':/access denied .*EACCES/,'wrong-owner':/ownership unconfirmed/,
     'intel-side':/3D video mode unconfirmed/};

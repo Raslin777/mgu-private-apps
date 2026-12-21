@@ -18,7 +18,7 @@ chmod 3770 "$oap/oap_12201"
 chmod 0750 "$oap/oap_12201/data"
 chmod 0640 "$reg"
 probe() {
-    node8 /probe.js "$1"
+    node8 /probe.js "$1" "${2:-12243}"
 }
 cd /etc/systemd/system
 mkdir "$unit.service.d"
@@ -34,12 +34,27 @@ test "$(systemctl show -p ExecMainStatus --value "$unit.service")" = 216
 test "$(systemctl show -p Result --value "$unit.socket")" = service-start-limit-hit
 probe 'Receiver folder present, socket missing (ENOENT)'
 systemctl stop "$unit.socket" "$unit.service"
-cp /candidate/* .
+cp /candidate/units/* .
+cp /candidate/files/$unit /var/opt/$unit/current/
+cp /candidate/package/javascript/feed.js /feed.js
+printf '[Unit]\nStartLimitIntervalSec=600\nStartLimitBurst=20\n' > "$unit.service.d/test.conf"
 systemctl daemon-reload
 systemctl reset-failed
 systemctl start "$unit.socket"
-probe 'Receiver cannot read app registration'
+probe 'Receiver ready'
 pid=$(systemctl show -p MainPID --value "$unit.service")
-ls -l /proc/$pid/fd
-grep -E 'Uid|Gid|Groups' /proc/$pid/status
+test "$(readlink /proc/$pid/fd/0)" = "$reg"
+test "$(awk '/^Uid:/{print $3}' /proc/$pid/status)" = 5000
+grep -E 'Uid|Gid|Groups|CapEff' /proc/$pid/status
+probe 'Receiver rejected the app identity' 12244
+probe 'Receiver ready'
+# Simulate a Store reinstall with a new app UID and an atomic replacement.
+echo '{"userId":12244}' > "$reg.new"
+chmod 0640 "$reg.new"
+chown 12201:12201 "$reg.new"
+mv "$reg.new" "$reg"
+probe 'App registration missing'
+probe 'Receiver rejected the app identity'
+probe 'Receiver ready' 12244
+test "$(systemctl show -p MainPID --value "$unit.service")" != "$pid"
 echo 'PASS boot test'

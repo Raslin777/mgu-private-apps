@@ -1,10 +1,11 @@
 'use strict';
 process.setgroups([12202]);
-process.setgid(12243);
-process.setuid(12243);
+const uid=Number(process.argv[3]);
+process.setgid(uid);
+process.setuid(uid);
 const link=require('./feed').createLink(Date.now,value=>{
     console.log('probe',value);
-    if(value===process.argv[2]) process.exit(0);
+    process.exit(value===process.argv[2]?0:1);
 });
 setTimeout(()=>process.exit(1),12000);
 setInterval(()=>link.tick(),100);

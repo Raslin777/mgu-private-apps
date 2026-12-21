@@ -6,7 +6,7 @@ COPY --from=node8 /usr/local/bin/node /usr/bin/node8
 COPY files/virtual-view-feed /var/opt/virtual-view-feed/current/virtual-view-feed
 COPY package/javascript/feed.js probe.js check.sh init /
 COPY units /etc/systemd/system/
-COPY virtual-view-feed.* /candidate/
+COPY candidate /candidate/
 COPY boot.service /etc/systemd/system/
 RUN chmod +x /init && ln -s /lib/x86_64-linux-gnu/ld-2.27.so /lib/ld-linux-x86-64.so.2 && \
     echo 'hmi_5000:x:5000:5000::/:/bin/false' >> /etc/passwd && \

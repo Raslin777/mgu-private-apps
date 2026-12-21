@@ -3,6 +3,7 @@
 #include <signal.h>
 #include <assert.h>
 #include <grp.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -10,6 +11,7 @@
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
+static const char *reg="/var/opt/public/oap/oap_12201/data/apps/virtual_view.json";
 static void identity(int uid,int group) {
     gid_t g=group;
     assert(setgroups(1,&g)==0 && setgid(uid)==0 && setuid(uid)==0);
@@ -32,8 +34,16 @@ int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"activated")) {
         assert(getenv("LISTEN_FDS") && atoi(getenv("LISTEN_FDS"))==1);
         assert(getenv("LISTEN_PID") && atoi(getenv("LISTEN_PID"))==getpid());
-        identity(5000,12201);
-        const char *receiver=!strcmp(getenv("VV_FIXTURE"),"baseline") ?
+        int baseline=!strcmp(getenv("VV_FIXTURE"),"baseline");
+        if(!baseline) {
+            int input=open(reg,O_RDONLY);
+            if(input>=0) {
+                assert(dup2(input,STDIN_FILENO)==STDIN_FILENO);
+                if(input!=STDIN_FILENO)close(input);
+            } else assert(!strcmp(getenv("VV_FIXTURE"),"missing-registration"));
+        }
+        identity(5000,baseline?12201:915);
+        const char *receiver=baseline ?
             "/baseline" : "/var/opt/virtual-view-feed/current/virtual-view-feed";
         execl(receiver,"virtual-view-feed",NULL);
         perror("receiver exec");return 1;
@@ -47,11 +57,11 @@ int main(int argc,char **argv) {
     }
     int missing=!strcmp(mode,"missing-socket") || !strcmp(mode,"missing-file");
     if(!strcmp(mode,"missing-file")) assert(mkdir("/dev/shm/virtual-view-feed",0755)==0);
-    const char *reg="/var/opt/public/oap/oap_12201/data/apps/virtual_view.json";
     if(strcmp(mode,"missing-registration")) {
         FILE *f=fopen(reg,"w"); assert(f);
         fprintf(f,"{%5000s\"userId\":12243}","");
         assert(fclose(f)==0 && chown(reg,12201,12201)==0 && chmod(reg,0640)==0);
+        if(!strcmp(mode,"untrusted-registration"))assert(chown(reg,12243,12243)==0);
     }
     const char *path=!strcmp(mode,"legacy")?"/run/virtual-view-feed/ctl.sock":argv[2];
     assert(access(path,F_OK)!=0);
@@ -74,7 +84,9 @@ int main(int argc,char **argv) {
     if(receiver) {
         int status;
         assert(kill(receiver,SIGTERM)==0);
-        assert(waitpid(receiver,&status,0)==receiver && WIFSIGNALED(status) && WTERMSIG(status)==SIGTERM);
+        assert(waitpid(receiver,&status,0)==receiver);
+        assert((WIFSIGNALED(status) && WTERMSIG(status)==SIGTERM) ||
+               (!strcmp(mode,"missing-registration") && WIFEXITED(status) && !WEXITSTATUS(status)));
     }
     printf("PASS packaged Unix socket test %s\n",mode);
     return 0;
