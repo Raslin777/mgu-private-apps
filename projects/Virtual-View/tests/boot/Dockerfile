@@ -12,8 +12,8 @@ RUN chmod +x /init && ln -s /lib/x86_64-linux-gnu/ld-2.27.so /lib/ld-linux-x86-6
     echo 'hmi_5000:x:5000:5000::/:/bin/false' >> /etc/passwd && \
     printf 'hmi_5000:x:5000:\nmgu_persist:x:903:hmi_5000\ntm_oap_app:x:12202:\nmgu_ufipc:x:915:\n' >> /etc/group && \
     mkdir /out && cp /boot/vmlinuz-* /out/vmlinuz && \
-    find init bin etc lib lib64 sbin usr var/opt run tmp root candidate probe.js check.sh feed.js \
-      -path lib/modules -prune -o -path lib/firmware -prune -o -print | cpio -o -H newc | gzip -1 > /out/guest.gz
+    find init bin etc lib lib64 sbin usr var run tmp root candidate probe.js check.sh feed.js \
+      -path lib/modules -prune -o -path lib/firmware -prune -o -path var/lib/apt -prune -o -print | cpio -o -H newc | gzip -1 > /out/guest.gz
 FROM debian:bookworm-slim
 RUN apt-get update -qq && apt-get install -y --no-install-recommends qemu-system-x86
 COPY --from=guest /out/ /out/
