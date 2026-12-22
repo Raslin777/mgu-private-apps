@@ -258,7 +258,9 @@ const ROAD_VS =
   'attribute vec3 a_position;\n' +
   'attribute vec2 a_texcoord;\n' +
   'uniform mat4 u_mvp;\n' +
+  'uniform vec2 u_roadWindow;\n' +
   'uniform float u_curve;\n' +
+  'varying float v_roadFade;\n' +
   'varying vec2 v_uv;\n' +
   'void main() {\n' +
   '  v_uv = a_texcoord;\n' +
@@ -266,10 +268,13 @@ const ROAD_VS =
   '  float dist = a_texcoord.y;\n' +
   '  p.x += u_curve * dist * dist * 0.55;\n' +
   '  gl_Position = u_mvp * vec4(p, 1.0);\n' +
+  '  float y = 323.0 * (1.0 - gl_Position.y / gl_Position.w);\n' +
+  '  v_roadFade = smoothstep(0.0, 24.0, min(y - u_roadWindow.x, u_roadWindow.y - y));\n' +
   '}\n';
 
 const ROAD_FS =
   PREC +
+  'varying float v_roadFade;\n' +
   'varying vec2 v_uv;\n' +
   'uniform float u_scroll;\n' +
   'uniform vec4 u_accent;\n' +
@@ -309,7 +314,7 @@ const ROAD_FS =
   '    float speedPulse = smoothstep(0.86, 0.98, fract(y * 7.0 - u_scroll)) * insideLane * spdHeat * 0.16;\n' +
   '    c += hotRed * speedPulse;\n' +
   '    float a = clamp((insideLane * 0.55 + shoulder * 0.65 + chromeRail + redStrip + redBloom * 0.65) * deckMask + (horBar + horGlow * 0.75) * smoothstep(0.96, 0.80, y), 0.0, 1.0);\n' +
-  '    gl_FragColor = vec4(clamp(c, 0.0, 1.0), a);\n' +
+  '    gl_FragColor = vec4(clamp(c, 0.0, 1.0), a * v_roadFade);\n' +
   '    return;\n' +
   '  }\n' +
   '  // Styles 1 & 2: Cyber Ribbed Red Highway (1) & Molten Track Curving Highway (2)\n' +
@@ -344,7 +349,7 @@ const ROAD_FS =
   '  float trackHor = isTrack * exp(-pow((y - 0.82) * 16.0, 2.0)) * exp(-x * x * 1.4);\n' +
   '  col += hotRed * trackHor * (0.45 + 0.40 * spdHeat);\n' +
   '  float alpha = clamp((railCore + rail2 + railHalo * 0.82 + centerLine * 0.92 + centerBloom * 0.65 + rib * 0.72 + centerGlow * 0.62) * mask + trackHor * 0.65, 0.0, 1.0);\n' +
-  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);\n' +
+  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * v_roadFade);\n' +
   '}\n';
 
 /* ---------- 6. 3D Shift-Light Visor Bar Shader ---------- */
@@ -859,6 +864,7 @@ const VISION_SIDEBAR_FS =
 /* ---------- 19. Vision 3-Mode Adaptive Perspective Highway / Bridge Shader ---------- */
 const VISION_ROAD_FS =
   PREC +
+  'varying float v_roadFade;\n' +
   'varying vec2 v_uv;\n' +
   'uniform float u_scroll;\n' +
   'uniform float u_mode_id;\n' +
@@ -888,7 +894,7 @@ const VISION_ROAD_FS =
   '    col += cyan2 * wave * (0.28 + 0.35 * spdHeat);\n' +
   '    col += blue1 * centerMist * 0.22;\n' +
   '    float a = clamp((rail + railGlow * 0.72 + wave * 0.58 + centerMist * 0.42) * mask, 0.0, 1.0);\n' +
-  '    gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);\n' +
+  '    gl_FragColor = vec4(clamp(col, 0.0, 1.0), a * v_roadFade);\n' +
   '    return;\n' +
   '  }\n' +
   '  // MODE 1: COMFORT — BMW 7-Series Executive Autobahn Twilight Satin Bridge (Platinum + Warm Amber)\n' +
@@ -907,7 +913,7 @@ const VISION_ROAD_FS =
   '    col += plat * (chromeRail * 0.92 + midLine);\n' +
   '    col += amber * (amberStrip * 0.90 + amberHalo * 0.44 + horBar * 0.95 + horGlow * 0.42);\n' +
   '    float a = clamp((inside * 0.50 + chromeRail + amberStrip + amberHalo * 0.60 + midLine) * mask + (horBar + horGlow * 0.70) * smoothstep(0.96, 0.80, y), 0.0, 1.0);\n' +
-  '    gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);\n' +
+  '    gl_FragColor = vec4(clamp(col, 0.0, 1.0), a * v_roadFade);\n' +
   '    return;\n' +
   '  }\n' +
   '  // MODE 2: SPORT / SPORT+ / M TRACK — Molten BMW M Performance Track Highway (Crimson + Speed Ribs!)\n' +
@@ -925,7 +931,7 @@ const VISION_ROAD_FS =
   '  col += hotRed * (railHalo * (0.55 + 0.85 * spdHeat) + rib * (0.28 + 0.52 * spdHeat) + centerBloom * 0.48 + trackHor * 0.72);\n' +
   '  col += mix(vec3(1.0, 0.82, 0.76), hotRed, 0.28) * centerLine * 0.92;\n' +
   '  float a = clamp((rail1 + rail2 + railHalo * 0.82 + centerLine * 0.92 + centerBloom * 0.60 + rib * 0.78) * mask + trackHor * 0.68, 0.0, 1.0);\n' +
-  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);\n' +
+  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), a * v_roadFade);\n' +
   '}\n';
 
 /* ==========================================================================
@@ -1114,6 +1120,7 @@ const HYPERION_CAR_FS =
 /* ---------- 24. Hyperion 3D Holographic Telemetry Stage Floor (Under the 3D BMW Car!) ---------- */
 const HYPERION_FLOOR_FS =
   PREC +
+  'varying float v_roadFade;\n' +
   'varying vec2 v_uv;\n' +
   'uniform float u_scroll;\n' +
   'uniform float u_mode_id;\n' +
@@ -1146,7 +1153,7 @@ const HYPERION_FLOOR_FS =
   '  vec3 col = c2 * (gridZ * 0.28 + gridX * 0.14) + mix(c1, vec3(1.0), 0.35) * (rail * 0.90 + stream * 0.75);\n' +
   '  col += c1 * (railGlow * 0.45 + ring1 * 0.95 + ring2 * 0.55 + underGlow * 0.70);\n' +
   '  float a = clamp((gridZ * 0.38 + gridX * 0.22 + rail + railGlow * 0.55 + stream * 0.70 + ring1 * 0.85 + ring2 * 0.50 + underGlow * 0.58) * mask, 0.0, 1.0);\n' +
-  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);\n' +
+  '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), a * v_roadFade);\n' +
   '}\n';
 
 /* ---------- 25. Hyperion Canted 3D Fighter-Jet Chamfered Octagon Glass HUD Panel Shader ---------- */

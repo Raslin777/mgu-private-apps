@@ -1632,18 +1632,22 @@ function buildVisionGeometries(fontMetrics, opts) {
  *   true-3D sculpted BMW M-Coupe hologram, & 26-deg canted fighter-jet HUD wings!)
  * ========================================================================== */
 
-function hyperionCanopyPt(t) {
+function hyperionCanopyPt(t, fitted) {
   // t = 0..1 across full panoramic cockpit width (-2.56 .. +2.56), lifted cleanly above canted HUD wings!
   const s = t * 2 - 1;
   const x = s * 2.56;
-  const y = 0.93 - s * s * 0.19;
+  // Carry the rail, blades and numerals around the center accessory
+  // together. Leave the middle flat, then sweep above the side displays.
+  const u = Math.min(1, Math.max(0, (Math.abs(s) - 0.30) / 0.54));
+  const y = fitted ? 0.93 + 0.33 * u * u * (3 - 2 * u) - 0.07 * s * s
+    : 0.93 - s * s * 0.19;
   const z = -0.06 + s * s * 0.36;
   const h = 0.080 + t * 0.088;
   return { x: x, y: y, z: z, h: h, s: s };
 }
 
 /** Wrap-around panoramic 3D sculpted carbon/platinum overhead RPM canopy frame. */
-function buildHyperionCanopyFrame() {
+function buildHyperionCanopyFrame(fitted) {
   const b = createBuilder(true, true, true);
   const platinum  = [0.86, 0.90, 0.96, 1.0];
   const satin     = [0.46, 0.50, 0.58, 1.0];
@@ -1662,7 +1666,7 @@ function buildHyperionCanopyFrame() {
   const base = b.pos.length / 3;
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
-    const c = hyperionCanopyPt(t);
+    const c = hyperionCanopyPt(t, fitted);
     const yTop = c.y + c.h * 0.55;
     for (let k = 0; k < R; k++) {
       const p = ring[k];
@@ -1681,7 +1685,7 @@ function buildHyperionCanopyFrame() {
   const base2 = b.pos.length / 3;
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
-    const c = hyperionCanopyPt(t);
+    const c = hyperionCanopyPt(t, fitted);
     const yBot = c.y - c.h * 0.55;
     addVert(b, c.x, yBot + 0.004, c.z + 0.028, 0,  0.4, 0.92, t, 0, satin[0], satin[1], satin[2], 1);
     addVert(b, c.x, yBot - 0.016, c.z + 0.036, 0, -0.3, 0.95, t, 0.5, platinum[0], platinum[1], platinum[2], 1);
@@ -1697,12 +1701,12 @@ function buildHyperionCanopyFrame() {
 }
 
 /** Panoramic 3D sweeping 48-blade RPM turbine ribbon inside overhead canopy. */
-function buildHyperionRpmRibbon() {
+function buildHyperionRpmRibbon(fitted) {
   const b = createBuilder(false, true, false);
   const segs = 64;
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
-    const c = hyperionCanopyPt(t);
+    const c = hyperionCanopyPt(t, fitted);
     const hh = c.h * 0.50;
     addVert(b, c.x, c.y - hh, c.z + 0.018, 0, 0, 1, t, 0, 1, 1, 1, 1);
     addVert(b, c.x, c.y + hh, c.z + 0.032, 0, 0, 1, t, 1, 1, 1, 1, 1);
@@ -1715,11 +1719,11 @@ function buildHyperionRpmRibbon() {
 }
 
 /** Embedded 3D Eurostile RPM numerals 0..8 curving directly under the panoramic overhead canopy. */
-function buildHyperionRpmLabels(fontMetrics) {
+function buildHyperionRpmLabels(fontMetrics, fitted) {
   const labels = [];
   for (let i = 0; i <= 8; i++) {
     const t = i / 8;
-    const c = hyperionCanopyPt(t);
+    const c = hyperionCanopyPt(t, fitted);
     const isRed = i >= 7;
     labels.push({
       text: String(i),
@@ -1915,11 +1919,11 @@ function buildHyperionBarPair(upperY, lowerY, h) {
 /**
  * Complete BMW Monolith Hyperion 3D Geometry Kit (Zero round dials!).
  */
-function buildHyperionGeometries(fontMetrics) {
+function buildHyperionGeometries(fontMetrics, fitted) {
   const geos = {
-    canopyFrame:    buildHyperionCanopyFrame(),
-    canopyRpm:      buildHyperionRpmRibbon(),
-    canopyLabels:   buildHyperionRpmLabels(fontMetrics),
+    canopyFrame:    buildHyperionCanopyFrame(fitted),
+    canopyRpm:      buildHyperionRpmRibbon(fitted),
+    canopyLabels:   buildHyperionRpmLabels(fontMetrics, fitted),
     bmwCar:         buildHyperionBmwCar(),
     stageFloor:     buildRoadDeck(),
     centerBrackets: buildHyperionCenterBrackets(),

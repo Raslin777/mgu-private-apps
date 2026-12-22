@@ -61,6 +61,7 @@ function pack(b) {
   });
   return { parts: out, stats: b.stats };
 }
+const {canopyFrame, canopyRpm, canopyLabels} = buildHyperionGeometries(fontM5Metrics, true).parts;
 process.stdout.write(JSON.stringify({
   shaders: SHADERS,
   cameras: CAMERAS,
@@ -89,6 +90,7 @@ process.stdout.write(JSON.stringify({
   geoVisionKmh: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 300 })),
   geoAlpine: pack(require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics)),
   geoHyperion: pack(buildHyperionGeometries(fontM5Metrics)),
+  canopy: pack({parts: {canopyFrame, canopyRpm, canopyLabels}}).parts,
 }));
 """
     raw = subprocess.check_output(['node', '-e', js, str(APP_DIR)], text=True)

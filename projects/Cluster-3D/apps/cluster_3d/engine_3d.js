@@ -474,7 +474,8 @@ class Cluster3DEngine {
     const hasHub = f.needleStyle === 'm5-hub' ? 1 : 0;
     const sym = f.drivelogic === 'symmetric' ? 1 : 0;
     const gfa = f.gforceAlways ? 1 : 0;
-    return [style, fontKey, hasHub, sym, gfa, speedMax].join(':');
+    const fittedCanopy = style === 'bmw-hyperion' && this.panelFit() !== 'original';
+    return [style, fontKey, hasHub, sym, gfa, speedMax, fittedCanopy].join(':');
   }
 
   _ensureGeometries(theme, speedMax) {
@@ -489,7 +490,7 @@ class Cluster3DEngine {
     if (f.style === 'alpine-gt') {
       this.geoBundle = buildAlpine(fontObj.metrics);
     } else if (f.style === 'bmw-hyperion') {
-      this.geoBundle = buildHyperionGeometries(fontObj.metrics);
+      this.geoBundle = buildHyperionGeometries(fontObj.metrics, this.panelFit() !== 'original');
     } else if (f.style === 'bmw-vision') {
       this.geoBundle = buildVisionGeometries(fontObj.metrics, { speedMax: speedMax });
     } else if (f.style === 'm5-horseshoe') {
@@ -620,6 +621,7 @@ class Cluster3DEngine {
   // Keep both complete main dials together in front of the center and side
   // instruments. Hyperion only needs its road behind the rest of the cockpit.
   _buildMeshes(cam, H, hyperion) {
+    cam = this.layout.camera(cam);
     const cr = this.cr;
     const opts = {
       target: this.target, klass: 'content', z: 10, x: 0, y: 0, w: PANEL_W, h: H,
@@ -646,11 +648,10 @@ class Cluster3DEngine {
     if (this.refs.extraMesh) this.cr.set(this.refs.extraMesh, camera);
   }
 
-  // All instrument effects share the mesh viewport, including layers
-  // positioned again on a later frame. The opaque backdrop covers BMW's
-  // panel to its normal edge, including the margins around the scene.
+  // Full-bleed backdrop, mesh-aligned lighting and native-pixel readouts.
+  // Leave the BMW footer mask in panel coordinates.
   _effect(opts) {
-    if (opts.fs === SHADERS.BAND_FS) return this.cr.effect(opts);
+    if (opts.fs === SHADERS.BAND_FS || opts.fs === SHADERS.TEXT_FS) return this.cr.effect(opts);
     if (!opts.exclusive) return this.cr.effect(this.layout.place(opts));
     const ref = this.cr.effect(opts);
     this.cr.uniform(ref, 'u_panelFit', this.layout.background);
@@ -658,7 +659,7 @@ class Cluster3DEngine {
   }
 
   _moveText(key, coords) {
-    this.cr.set(this.refs.texts[key].ref, this.layout.place(coords));
+    this.cr.set(this.refs.texts[key].ref, this.layout.text(key, coords));
   }
 
   _buildAll() {
@@ -668,10 +669,10 @@ class Cluster3DEngine {
 
     const H = this._layerHeight();
     this.mountedFit = this.panelFit();
-    this.layout = panelLayout(this.mountedFit, H);
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const theme = this._activeTheme();
     this.mountedTheme = theme;
+    this.layout = panelLayout(this.mountedFit, H, theme.features);
     const pal = theme.palette;
     const mat = theme.materials;
     const feat = theme.features || {};
@@ -787,9 +788,10 @@ class Cluster3DEngine {
 
     // Center 3D road deck
     addPart(PART.ROAD, parts.roadDeck, { vs: SHADERS.ROAD_VS, fs: isVision ? SHADERS.VISION_ROAD_FS : SHADERS.ROAD_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-    cr.transform(mesh, PART.ROAD, { tx: 0, ty: (isM5 || isVision) ? -0.36 : -0.34, tz: -0.45 });
+    cr.transform(mesh, PART.ROAD, this.layout.pose('road', { tx: 0, ty: (isM5 || isVision) ? -0.36 : -0.34, tz: -0.45 }));
     cr.uniform(mesh, 'u_scroll', [0], { part: PART.ROAD });
     cr.uniform(mesh, 'u_curve', [0], { part: PART.ROAD });
+    cr.uniform(mesh, 'u_roadWindow', this.layout.roadWindow, { part: PART.ROAD });
     cr.uniform(mesh, 'u_speed_norm', [0], { part: PART.ROAD });
     if (isVision) {
       cr.uniform(mesh, 'u_mode_id', [1], { part: PART.ROAD });
@@ -804,7 +806,7 @@ class Cluster3DEngine {
 
     // Optional top visor hood + 11-LED shift visor / Vision Ambient Light-Blade
     addPart(PART.BRIDGE, parts.centerBridge, { vs: SHADERS.LIT_VS, fs: SHADERS.LIT_FS, depth: true, cull: 'back', blend: 'alpha' });
-    cr.transform(mesh, PART.BRIDGE, { sx: (!isVision && feat.shiftBar) ? 1 : 0, sy: (!isVision && feat.shiftBar) ? 1 : 0, sz: (!isVision && feat.shiftBar) ? 1 : 0 });
+    cr.transform(mesh, PART.BRIDGE, this.layout.pose('shift', { sx: (!isVision && feat.shiftBar) ? 1 : 0, sy: (!isVision && feat.shiftBar) ? 1 : 0, sz: (!isVision && feat.shiftBar) ? 1 : 0 }));
     cr.uniform(mesh, 'u_accent', pal.accent, { part: PART.BRIDGE });
     cr.uniform(mesh, 'u_tint', bezelTint, { part: PART.BRIDGE });
     cr.uniform(mesh, 'u_metallic', [mat.bezelMetallic], { part: PART.BRIDGE });
@@ -813,6 +815,7 @@ class Cluster3DEngine {
     cr.uniform(mesh, 'u_shift_col', [1, 0.78, 0.02, 1], { part: PART.BRIDGE });
 
     addPart(PART.SHIFT_BAR, parts.shiftBar, { vs: SHADERS.SHIFT_VS, fs: isVision ? SHADERS.VISION_VISOR_FS : SHADERS.SHIFT_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
+    if (this.layout.top) cr.transform(mesh, PART.SHIFT_BAR, this.layout.pose('shift', {}));
     cr.uniform(mesh, 'u_progress', [0], { part: PART.SHIFT_BAR });
     cr.uniform(mesh, 'u_flash', [0], { part: PART.SHIFT_BAR });
     if (isVision) {
@@ -829,7 +832,7 @@ class Cluster3DEngine {
     const gfXf = (feat.gforceAlways || isVision)
       ? { tx: 0, ty: 0.34, tz: 0.12, rx: -32, sx: 1.24, sy: 0.74, sz: 1.0 }
       : { tx: 0, ty: -0.20, tz: 0.12, rx: -16 };
-    cr.transform(mesh, PART.GFORCE, gfXf);
+    cr.transform(mesh, PART.GFORCE, this.layout.pose('target', gfXf));
     cr.uniform(mesh, 'u_alpha', [feat.gforceAlways ? 0.94 : 0], { part: PART.GFORCE });
     cr.uniform(mesh, 'u_g', [0, 0], { part: PART.GFORCE });
     cr.uniform(mesh, 'u_accent', pal.accent, { part: PART.GFORCE });
@@ -838,7 +841,7 @@ class Cluster3DEngine {
     // BMW Vision Floating Studio Emblem Quad (Roundel <-> ///M!)
     if (isVision && parts.emblemQuad && visionEmblemAsset) {
       addPart(PART.EMBLEM_QUAD, parts.emblemQuad, { vs: SHADERS.ARC_VS, fs: SHADERS.VISION_EMBLEM_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-      cr.transform(mesh, PART.EMBLEM_QUAD, { tx: 0, ty: 0.62, tz: 0.14 });
+      cr.transform(mesh, PART.EMBLEM_QUAD, this.layout.pose('badge', { tx: 0, ty: 0.62, tz: 0.14 }));
       cr.bind(mesh, 'u_emblem', visionEmblemAsset, PART.EMBLEM_QUAD);
       cr.uniform(mesh, 'u_emblem_mix', [0], { part: PART.EMBLEM_QUAD });
       cr.uniform(mesh, 'u_alpha', [1.0], { part: PART.EMBLEM_QUAD });
@@ -847,7 +850,7 @@ class Cluster3DEngine {
     // Optional M5 / Vision Center 3D Parts: ///M Emblem, Drivelogic Shift Bars, & Curved Bottom Console
     if (isM5 && parts.mEmblem) {
       addPart(PART.M_EMBLEM, parts.mEmblem, { vs: SHADERS.LIT_VS, fs: SHADERS.LIT_FS, depth: true, cull: 'back', blend: 'alpha' });
-      cr.transform(mesh, PART.M_EMBLEM, { tx: 0, ty: feat.gforceAlways ? 0.66 : 0.60, tz: 0.12, sx: feat.mEmblem ? 1 : 0, sy: feat.mEmblem ? 1 : 0, sz: feat.mEmblem ? 1 : 0 });
+      cr.transform(mesh, PART.M_EMBLEM, this.layout.pose('badge', { tx: 0, ty: feat.gforceAlways ? 0.66 : 0.60, tz: 0.12, sx: feat.mEmblem ? 1 : 0, sy: feat.mEmblem ? 1 : 0, sz: feat.mEmblem ? 1 : 0 }));
       cr.uniform(mesh, 'u_accent', pal.accent, { part: PART.M_EMBLEM });
       cr.uniform(mesh, 'u_tint', [1, 1, 1, 1], { part: PART.M_EMBLEM });
       cr.uniform(mesh, 'u_metallic', [0.94], { part: PART.M_EMBLEM });
@@ -857,7 +860,7 @@ class Cluster3DEngine {
     }
     if ((isM5 || isVision) && parts.drivelogic) {
       addPart(PART.DRIVELOGIC, parts.drivelogic, { vs: SHADERS.ARC_VS, fs: SHADERS.DRIVELOGIC_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-      cr.transform(mesh, PART.DRIVELOGIC, { tx: 0, ty: (feat.gforceAlways || isVision) ? -0.02 : 0.06, tz: 0.12 });
+      cr.transform(mesh, PART.DRIVELOGIC, this.layout.pose('logic', { tx: 0, ty: (feat.gforceAlways || isVision) ? -0.02 : 0.06, tz: 0.12 }));
       cr.uniform(mesh, 'u_alpha', [(!isVision && feat.drivelogic !== 'none') ? 0.96 : 0], { part: PART.DRIVELOGIC });
       cr.uniform(mesh, 'u_accent', pal.accent, { part: PART.DRIVELOGIC });
     }
@@ -865,7 +868,7 @@ class Cluster3DEngine {
       const conVs = isVision ? SHADERS.VISION_LIT_VS : SHADERS.LIT_VS;
       const conFs = isVision ? SHADERS.VISION_LIT_FS : SHADERS.LIT_FS;
       addPart(PART.BOTTOM_CONSOLE, parts.bottomConsole, { vs: conVs, fs: conFs, depth: true, cull: 'none', blend: 'alpha' });
-      cr.transform(mesh, PART.BOTTOM_CONSOLE, { tx: 0, ty: -0.02, tz: 0.14, sx: feat.bottomConsole ? 1 : 0, sy: feat.bottomConsole ? 1 : 0, sz: feat.bottomConsole ? 1 : 0 });
+      cr.transform(mesh, PART.BOTTOM_CONSOLE, this.layout.pose('console', { tx: 0, ty: -0.02, tz: 0.14, sx: feat.bottomConsole ? 1 : 0, sy: feat.bottomConsole ? 1 : 0, sz: feat.bottomConsole ? 1 : 0 }));
       if (isVision && visionMatAsset) {
         cr.bind(mesh, 'u_mat_tex', visionMatAsset, PART.BOTTOM_CONSOLE);
         cr.uniform(mesh, 'u_mode_col', vm0.modeCol, { part: PART.BOTTOM_CONSOLE });
@@ -882,10 +885,10 @@ class Cluster3DEngine {
     }
 
     // Helper for Left & Right Main 3D Pods
-    const podX = (isM5 || isVision) ? 1.56 : 1.62;
+    const podX = this.layout.podX;
     const setupMainPod = (isRight, tx, ry, hId, aId, tId, lId, nId, redFrom) => {
       const mesh = this._partLayer(hId);
-      const xform = { tx: tx, ty: -0.02, tz: 0.0, ry: ry };
+      const xform = this.layout.pose('dial', { tx: tx, ty: -0.02, tz: 0.0, ry: ry });
       const gH = isRight ? parts.rightHousing : parts.leftHousing;
       const gA = isRight ? parts.rightArc : parts.leftArc;
       const gT = isRight ? parts.rightTicks : parts.leftTicks;
@@ -964,7 +967,7 @@ class Cluster3DEngine {
     const miniX = (isM5 || isVision) ? 2.84 : 2.90;
     const sideLitVs = isVision ? SHADERS.VISION_LIT_VS : SHADERS.LIT_VS;
     const sideLitFs = isVision ? SHADERS.VISION_LIT_FS : SHADERS.LIT_FS;
-    const fuelXf = { tx: -miniX, ty: -0.44, tz: 0.06, ry: cam.miniTilt };
+    const fuelXf = this.layout.pose('mini', { tx: -miniX, ty: -0.44, tz: 0.06, ry: cam.miniTilt });
     addPart(PART.FUEL_HOUSING, parts.fuelHousing, { vs: sideLitVs, fs: sideLitFs, depth: true, cull: 'back', blend: 'alpha' });
     cr.transform(mesh, PART.FUEL_HOUSING, fuelXf);
     if (isVision && visionMatAsset) {
@@ -1017,7 +1020,7 @@ class Cluster3DEngine {
       cr.uniform(mesh, 'u_shift_col', [1, 0.78, 0.02, 1], { part: PART.FUEL_NEEDLE });
     }
 
-    const oilXf = { tx: miniX, ty: -0.44, tz: 0.06, ry: -cam.miniTilt };
+    const oilXf = this.layout.pose('mini', { tx: miniX, ty: -0.44, tz: 0.06, ry: -cam.miniTilt });
     addPart(PART.OIL_HOUSING, parts.oilHousing, { vs: sideLitVs, fs: sideLitFs, depth: true, cull: 'back', blend: 'alpha' });
     cr.transform(mesh, PART.OIL_HOUSING, oilXf);
     if (isVision && visionMatAsset) {
@@ -1077,6 +1080,7 @@ class Cluster3DEngine {
       this.fontMetrics.rows,
     ];
     const makeText = (key, x, y, w, h, color, color2, glow, scale2) => {
+      ({ x, y, w, h } = this.layout.text(key, { x, y, w, h }));
       const ref = this._effect({
         target: this.target,
         klass: 'content',
@@ -1099,7 +1103,7 @@ class Cluster3DEngine {
       this.refs.texts[key] = { ref: ref, w: w, h: h, scale2: sc2 };
     };
 
-    const pxScale = H / (2 * cam.cz * Math.tan(cam.fov * 0.5 * DEG));
+    const pxScale = this.layout.height / (2 * cam.cz * Math.tan(cam.fov * 0.5 * DEG));
     const lxPx = Math.round(960 - podX * pxScale);
     const rxPx = Math.round(960 + podX * pxScale);
     const rl = this._readoutLayout(feat);
@@ -1218,14 +1222,14 @@ class Cluster3DEngine {
       cr.uniform(mesh, 'u_shift_col', [1, 0.78, 0.02, 1], { part: id });
     };
 
-    const lWingXf = { tx: -2.24, ty: -0.22, tz: 0.22, ry: 26 };
-    const rWingXf = { tx:  2.24, ty: -0.22, tz: 0.22, ry: -26 };
+    const lWingXf = this.layout.pose('wing', { tx: -2.24, ty: -0.22, tz: 0.22, ry: 26 });
+    const rWingXf = this.layout.pose('wing', { tx:  2.24, ty: -0.22, tz: 0.22, ry: -26 });
 
     addPart(PART.H_CANOPY_FRAME, parts.canopyFrame, { vs: SHADERS.VISION_LIT_VS, fs: SHADERS.VISION_LIT_FS, depth: true, cull: 'none', blend: 'alpha' });
-    bindPbr(PART.H_CANOPY_FRAME, { tx: 0, ty: 0.02, tz: 0.0 });
+    bindPbr(PART.H_CANOPY_FRAME, this.layout.pose('canopy', { tx: 0, ty: 0.02, tz: 0.0 }));
 
     addPart(PART.H_CANOPY_RPM, parts.canopyRpm, { vs: SHADERS.ARC_VS, fs: SHADERS.HYPERION_RPM_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-    cr.transform(mesh, PART.H_CANOPY_RPM, { tx: 0, ty: 0.02, tz: 0.0 });
+    cr.transform(mesh, PART.H_CANOPY_RPM, this.layout.pose('canopy', { tx: 0, ty: 0.02, tz: 0.0 }));
     cr.uniform(mesh, 'u_progress', [0], { part: PART.H_CANOPY_RPM });
     cr.uniform(mesh, 'u_red_from', [6.5 / 8.0], { part: PART.H_CANOPY_RPM });
     cr.uniform(mesh, 'u_mode_id', [2], { part: PART.H_CANOPY_RPM });
@@ -1236,7 +1240,7 @@ class Cluster3DEngine {
     cr.uniform(mesh, 'u_shift_col', [1, 0.78, 0.02, 1], { part: PART.H_CANOPY_RPM });
 
     addPart(PART.H_CANOPY_LBL, parts.canopyLabels, { vs: SHADERS.DIAL_TEXT_VS, fs: SHADERS.DIAL_TEXT_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-    cr.transform(mesh, PART.H_CANOPY_LBL, { tx: 0, ty: 0.02, tz: 0.0 });
+    cr.transform(mesh, PART.H_CANOPY_LBL, this.layout.pose('canopy', { tx: 0, ty: 0.02, tz: 0.0 }));
     cr.bind(mesh, 'u_font', fontAsset, PART.H_CANOPY_LBL);
     cr.uniform(mesh, 'u_alpha', [1.0], { part: PART.H_CANOPY_LBL });
     cr.uniform(mesh, 'u_shift_flash', [0], { part: PART.H_CANOPY_LBL });
@@ -1246,9 +1250,10 @@ class Cluster3DEngine {
 
     const floor = this._partLayer(PART.H_FLOOR);
     addPart(PART.H_FLOOR, parts.stageFloor, { vs: SHADERS.ROAD_VS, fs: SHADERS.HYPERION_FLOOR_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-    cr.transform(floor, PART.H_FLOOR, { tx: 0, ty: -0.52, tz: -0.35 });
+    cr.transform(floor, PART.H_FLOOR, this.layout.pose('floor', { tx: 0, ty: -0.52, tz: -0.35 }));
     cr.uniform(floor, 'u_scroll', [0], { part: PART.H_FLOOR });
     cr.uniform(floor, 'u_curve', [0], { part: PART.H_FLOOR });
+    cr.uniform(floor, 'u_roadWindow', this.layout.roadWindow, { part: PART.H_FLOOR });
     cr.uniform(floor, 'u_mode_id', [2], { part: PART.H_FLOOR });
     cr.uniform(floor, 'u_mode_col', vm0.modeCol, { part: PART.H_FLOOR });
     cr.uniform(floor, 'u_mode_col2', vm0.modeCol2, { part: PART.H_FLOOR });
@@ -1256,7 +1261,7 @@ class Cluster3DEngine {
     cr.uniform(floor, 'u_g', [0, 0], { part: PART.H_FLOOR });
 
     addPart(PART.H_BMW_CAR, parts.bmwCar, { vs: SHADERS.LIT_VS, fs: SHADERS.HYPERION_CAR_FS, depth: true, cull: 'none', blend: 'alpha' });
-    cr.transform(mesh, PART.H_BMW_CAR, { tx: 0, ty: -0.58, tz: 0.62, rx: 12, ry: 26, rz: 0, sx: 0.86, sy: 0.86, sz: 0.86 });
+    cr.transform(mesh, PART.H_BMW_CAR, this.layout.pose('car', { tx: 0, ty: -0.58, tz: 0.62, rx: 12, ry: 26, rz: 0, sx: 0.86, sy: 0.86, sz: 0.86 }));
     cr.uniform(mesh, 'u_mode_col', vm0.modeCol, { part: PART.H_BMW_CAR });
     cr.uniform(mesh, 'u_mode_col2', vm0.modeCol2, { part: PART.H_BMW_CAR });
     cr.uniform(mesh, 'u_mode_id', [2], { part: PART.H_BMW_CAR });
@@ -1264,7 +1269,7 @@ class Cluster3DEngine {
     cr.uniform(mesh, 'u_scroll', [0], { part: PART.H_BMW_CAR });
 
     addPart(PART.H_BRACKETS, parts.centerBrackets, { vs: SHADERS.VISION_LIT_VS, fs: SHADERS.VISION_LIT_FS, depth: true, cull: 'back', blend: 'alpha' });
-    bindPbr(PART.H_BRACKETS, { tx: 0, ty: 0.08, tz: 0.14 });
+    bindPbr(PART.H_BRACKETS, this.layout.pose('brackets', { tx: 0, ty: 0.08, tz: 0.14 }));
 
     addPart(PART.H_L_GLASS, parts.leftWingGlass, { vs: SHADERS.ARC_VS, fs: SHADERS.HYPERION_PANEL_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
     cr.transform(mesh, PART.H_L_GLASS, lWingXf);
@@ -1294,7 +1299,7 @@ class Cluster3DEngine {
     addBarPair(PART.H_THERMAL_BARS, parts.thermalBars, rWingXf, [2, 2]);
 
     addPart(PART.GFORCE, parts.gforceDisc, { vs: SHADERS.GFORCE_VS, fs: SHADERS.GFORCE_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-    cr.transform(mesh, PART.GFORCE, { tx: rWingXf.tx, ty: rWingXf.ty + 0.16, tz: rWingXf.tz + 0.04, ry: rWingXf.ry });
+    cr.transform(mesh, PART.GFORCE, this.layout.pose('target', { tx: rWingXf.tx, ty: rWingXf.ty + 0.16, tz: rWingXf.tz + 0.04, ry: rWingXf.ry }));
     cr.uniform(mesh, 'u_alpha', [0.95], { part: PART.GFORCE });
     cr.uniform(mesh, 'u_g', [0, 0], { part: PART.GFORCE });
     cr.uniform(mesh, 'u_accent', vm0.modeCol, { part: PART.GFORCE });
@@ -1302,18 +1307,19 @@ class Cluster3DEngine {
 
     if (embAsset) {
       addPart(PART.EMBLEM_QUAD, parts.emblemQuad, { vs: SHADERS.ARC_VS, fs: SHADERS.VISION_EMBLEM_FS, depth: true, depth_write: false, cull: 'none', blend: 'alpha' });
-      cr.transform(mesh, PART.EMBLEM_QUAD, { tx: 0, ty: 0.48, tz: 0.16 });
+      cr.transform(mesh, PART.EMBLEM_QUAD, this.layout.pose('badge', { tx: 0, ty: 0.48, tz: 0.16 }));
       cr.bind(mesh, 'u_emblem', embAsset, PART.EMBLEM_QUAD);
       cr.uniform(mesh, 'u_emblem_mix', [1], { part: PART.EMBLEM_QUAD });
       cr.uniform(mesh, 'u_alpha', [1.0], { part: PART.EMBLEM_QUAD });
     }
 
     addPart(PART.BOTTOM_CONSOLE, parts.bottomConsole, { vs: SHADERS.VISION_LIT_VS, fs: SHADERS.VISION_LIT_FS, depth: true, cull: 'none', blend: 'alpha' });
-    bindPbr(PART.BOTTOM_CONSOLE, { tx: 0, ty: -0.02, tz: 0.14 });
+    bindPbr(PART.BOTTOM_CONSOLE, this.layout.pose('console', { tx: 0, ty: -0.02, tz: 0.14 }));
 
     // 4. 12 Crisp 2D SDF Typography Layers (Center Hero Monolith + Left/Right Wing HUDs + Bottom Bar)
     const cells = [this.fontMetrics.cols, this.fontMetrics.cellW / this.fontMetrics.cellH, this.fontMetrics.rows];
     const makeText = (key, x, y, w, h, color, color2, glow, scale2) => {
+      ({ x, y, w, h } = this.layout.text(key, { x, y, w, h }));
       const ref = this._effect({ target: this.target, klass: 'content', z: 20, x: x, y: y, w: w, h: h, fs: SHADERS.TEXT_FS });
       cr.bind(ref, 'u_font', fontAsset);
       cr.uniform(ref, 'u_size', [w, h]);
@@ -1436,11 +1442,11 @@ class Cluster3DEngine {
     const carSig = r3(gx) + ',' + r3(gy);
     if (this.lastSent.hCar !== carSig) {
       this.lastSent.hCar = carSig;
-      this.cr.transform(m, PART.H_BMW_CAR, {
+      this.cr.transform(m, PART.H_BMW_CAR, this.layout.pose('car', {
         tx: r3(gx * 0.14), ty: r3(-0.58 - gy * 0.03), tz: r3(0.62 - gy * 0.08),
         rx: r3(12 - gy * 8.0), ry: r3(26 - gx * 16.0), rz: r3(-gx * 10.0),
         sx: 0.86, sy: 0.86, sz: 0.86,
-      });
+      }));
     }
     this._setUniform(m, 'u_mode_col', vm.modeCol, PART.H_BMW_CAR);
     this._setUniform(m, 'u_mode_col2', vm.modeCol2, PART.H_BMW_CAR);
@@ -1607,7 +1613,7 @@ class Cluster3DEngine {
     cr.uniform(m, 'u_road_speed_red', [feat.roadSpeedRed ? 1 : 0], { part: PART.ROAD });
     cr.uniform(m, 'u_road_style', [roadStyleCode(feat.roadStyle)], { part: PART.ROAD });
     cr.uniform(m, 'u_alpha', [feat.shiftBar ? 1 : 0], { part: PART.SHIFT_BAR });
-    cr.transform(m, PART.BRIDGE, { sx: feat.shiftBar ? 1 : 0, sy: feat.shiftBar ? 1 : 0, sz: feat.shiftBar ? 1 : 0 });
+    cr.transform(m, PART.BRIDGE, this.layout.pose('shift', { sx: feat.shiftBar ? 1 : 0, sy: feat.shiftBar ? 1 : 0, sz: feat.shiftBar ? 1 : 0 }));
     cr.uniform(this._partLayer(PART.RIGHT_ARC), 'u_shift_mode', [feat.rpmGaugeShiftFlash ? 1 : 0], { part: PART.RIGHT_ARC });
     [PART.ROAD, PART.BRIDGE, PART.SHIFT_BAR, PART.GFORCE, PART.LEFT_HOUSING, PART.LEFT_TICKS, PART.LEFT_NEEDLE,
       PART.RIGHT_HOUSING, PART.RIGHT_TICKS, PART.RIGHT_NEEDLE, PART.FUEL_HOUSING, PART.OIL_HOUSING].forEach((p) => {
@@ -1637,6 +1643,9 @@ class Cluster3DEngine {
   _applyCamera(cam) {
     if (this.geoBundle && this.geoBundle.parts.dial) return;
     if (!this.shown || !this.refs.mesh) return;
+    cam = this.layout.camera(cam);
+    delete this.lastSent.dynPod;
+    delete this.lastSent.dynCam;
     const hasMiniNeedles = !!(this.geoBundle && this.geoBundle.parts && this.geoBundle.parts.fuelNeedle);
     this._setMeshCamera({
       fov: cam.fov,
@@ -1783,17 +1792,18 @@ class Cluster3DEngine {
 
     // Dynamic 3D pod motion & live 3-Mode Drive Transformation (ECO PRO / COMFORT / SPORT!)
     const m = this.refs.mesh;
-    const podX = (isM5 || isVision) ? 1.56 : 1.62;
-    const H = this._layerHeight();
+    const podX = this.layout.podX;
     const modeEntryLive = s.get('vehicle.drive_mode');
     const vModeIdx = driveModeIndex(modeEntryLive && modeEntryLive.value);
     const vm = VISION_MODES[vModeIdx];
     const dynScale = isVision ? vm.dynScale : 1.0;
     const activePodTilt = isVision && this.cameraKey() === 'theme' ? vm.podTilt : cam.podTilt;
 
-    if (feat.podDynamicG || cam.dynamic || isVision) {
-      const gx = clamp(this.smooth.gx, -1.2, 1.2) * dynScale;
-      const gy = clamp(this.smooth.gy, -1.2, 1.2) * dynScale;
+    // Recenter static dials too when changing from a moving camera.
+    const movingPods = feat.podDynamicG || cam.dynamic || isVision;
+    if (movingPods || !this.lastSent.dynPod) {
+      const gx = movingPods ? clamp(this.smooth.gx, -1.2, 1.2) * dynScale * this.layout.motion : 0;
+      const gy = movingPods ? clamp(this.smooth.gy, -1.2, 1.2) * dynScale * this.layout.motion : 0;
       const dx = gx * 0.14;
       const dy = -gy * 0.07;
       const dz = -gy * 0.18;
@@ -1802,15 +1812,15 @@ class Cluster3DEngine {
       const sigPod = r3(dx) + ',' + r3(dy) + ',' + r3(dz) + ',' + r3(tiltExtra) + ',' + r3(pitchDeg) + ',' + r3(activePodTilt);
       if (this.lastSent.dynPod !== sigPod) {
         this.lastSent.dynPod = sigPod;
-        const lXf = { tx: r3(-podX + dx), ty: r3(-0.02 + dy), tz: r3(dz), rx: r3(pitchDeg), ry: r3(activePodTilt + tiltExtra) };
-        const rXf = { tx: r3(podX + dx),  ty: r3(-0.02 + dy), tz: r3(dz), rx: r3(pitchDeg), ry: r3(-activePodTilt + tiltExtra) };
+        const lXf = this.layout.pose('dial', { tx: r3(-podX + dx), ty: r3(-0.02 + dy), tz: r3(dz), rx: r3(pitchDeg), ry: r3(activePodTilt + tiltExtra) });
+        const rXf = this.layout.pose('dial', { tx: r3(podX + dx),  ty: r3(-0.02 + dy), tz: r3(dz), rx: r3(pitchDeg), ry: r3(-activePodTilt + tiltExtra) });
         [PART.LEFT_HOUSING, PART.LEFT_ARC, PART.LEFT_TICKS, PART.LEFT_LABELS, PART.LEFT_NEEDLE].forEach((p) => {
           this.cr.transform(this._partLayer(p), p, lXf);
         });
         [PART.RIGHT_HOUSING, PART.RIGHT_ARC, PART.RIGHT_TICKS, PART.RIGHT_LABELS, PART.RIGHT_NEEDLE].forEach((p) => {
           this.cr.transform(this._partLayer(p), p, rXf);
         });
-        const pxScale = H / (2 * (cam.cz - dz) * Math.tan(cam.fov * 0.5 * DEG));
+        const pxScale = this.layout.height / (2 * (cam.cz - dz) * Math.tan(cam.fov * 0.5 * DEG));
         const lxPx = Math.round(960 + (-podX + dx) * pxScale);
         const rxPx = Math.round(960 + (podX + dx) * pxScale);
         const cyOff = Math.round(-dy * pxScale);
@@ -1949,6 +1959,7 @@ class Cluster3DEngine {
 
     this.tickCount++;
     if (this.tickCount % 2 === 0) {
+      this._setUniform(m, 'u_roadWindow', this.layout.roadFor(bcIdx, vModeIdx), PART.ROAD);
       this._updateTexts(t, isKmh, bcIdx);
     }
   }
@@ -1997,14 +2008,12 @@ class Cluster3DEngine {
       this._setUniform(this.refs.texts.gear.ref, 'u_glow', [vm.modeCol[0], vm.modeCol[1], vm.modeCol[2], 0.45]);
       this._setUniform(this.refs.texts.speedVal.ref, 'u_glow', [vm.modeCol[0], vm.modeCol[1], vm.modeCol[2], 0.30]);
       this._setUniform(this.refs.texts.rpmVal.ref, 'u_glow', [vm.modeCol[0], vm.modeCol[1], vm.modeCol[2], 0.30]);
-      if (vModeIdx === 2) {
-        // In Sport, G-Force reticle occupies upper center — keep modeHdr minimal on Page 0!
-        this._setText('modeHdr', bcIdx === 0 ? [{ text: '', secondary: false }] : [{ text: modeStr + '  |  ' + pageInfo.label, secondary: false }], 0.5);
-      } else {
-        this._setText('modeHdr', bcIdx === 0 ? [{ text: modeStr, secondary: false }] : [{ text: modeStr, secondary: false }, { text: '  |  ' + pageInfo.label, secondary: true }], 0.5);
-      }
+      const hideMode = vModeIdx === 2 && !this.layout.top;
+      this._setText('modeHdr', bcIdx === 0
+        ? [{ text: hideMode ? '' : modeStr, secondary: false }]
+        : [{ text: modeStr, secondary: false }, { text: '  |  ' + pageInfo.label, secondary: true }], 0.5);
     } else if (isM5 && bcIdx === 0) {
-      this._setText('modeHdr', [{ text: '', secondary: false }], 0.5);
+      this._setText('modeHdr', [{ text: this.layout.top ? modeStr : '', secondary: false }], 0.5);
     } else {
       this._setText('modeHdr', [
         { text: modeStr, secondary: false },

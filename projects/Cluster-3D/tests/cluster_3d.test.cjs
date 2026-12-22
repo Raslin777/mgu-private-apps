@@ -201,7 +201,9 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
           if (l.kind==='asset' || id===e.refs.band || id===e.refs.backdrop) continue;
           const b=l.opts;
           assert(b.x>=0 && b.y>=0 && b.x+b.w<=1920 && b.y+b.h<=h,theme.id+' '+rect(id));
-          if (!isAlpine) assert(b.y>=top && b.x>=mesh.opts.x && b.x+b.w<=1920-mesh.opts.x,theme.id);
+          if (!isAlpine && l.kind === 'effect' && b.z === 20) {
+            assert(b.y >= top,theme.id+' '+rect(id));
+          }
         }
         if (isAlpine) {
           const pose = name => mesh.parts.get(1+alpine.parts.findIndex(p=>p[0]===name)).transform;
@@ -215,13 +217,94 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
           assert(textBox('page').y+textBox('page').h<textBox('label0').y);
           assert.deepStrictEqual(rect(e.refs.mesh),[0,(h-646)/2,1920,646]);
         } else {
-          assert.strictEqual(mesh.opts.y,top);
-          assert.strictEqual(mesh.opts.y+mesh.opts.h,h);
-          assert(Math.abs(mesh.opts.w-1920*mesh.opts.h/h)<=1);
+          assert.deepStrictEqual(rect(e.refs.mesh),top ? [0,(h-646)/2,1920,646] : [0,0,1920,h]);
+          const box = key => layer(e.refs.texts[key].ref);
+          if (top) {
+            assert(box('bottomBar').h >= 28);
+            assert(box('speedVal').h >= 64);
+            if (theme.features.style === 'bmw-hyperion') {
+              assert(box('lHdr').x < 240 && box('rHdr').x > 1340);
+              assert(box('modeHdr').y + box('modeHdr').h <= box('speedVal').y);
+              assert(box('speedVal').y + box('speedVal').h <= box('speedUnit').y);
+              assert(mesh.parts.get(27).transform.sx >= 1);
+            } else {
+              const dials=cr.layers.get(e.refs.extraMesh).parts;
+              for (const [id,key] of [[5,'speedVal'],[10,'rpmVal']]) {
+                const dial=dials.get(id).transform;
+                assert(dial.sx >= .9 && dial.sx === dial.sy);
+                const projected=960+mesh.opts.h*dial.tx/(2*(mesh.opts.cz-dial.tz)*Math.tan(mesh.opts.fov*Math.PI/360));
+                assert(Math.abs(projected-box(key).x-box(key).w/2)<1,theme.id+' '+key);
+                for (let k=id+1;k<id+5;k++) for(const axis of ['tx','ty','sx','sy','ry'])
+                  assert.strictEqual(dials.get(k).transform[axis],dial[axis]);
+              }
+              assert(box('modeHdr').y+box('modeHdr').h<=box('gear').y);
+              assert(box('bcLine1').y+box('bcLine1').h<=box('bcLine2').y);
+              assert(box('bcLine2').y+box('bcLine2').h<box('bottomBar').y);
+            }
+          }
           assert.deepStrictEqual(rect(e.refs.mesh),rect(e.refs.extraMesh));
         }
       }
     }
+  } finally { e.stop(); }
+});
+
+runTest('Fitted gauges and Hyperion ribbon clear the estimated G12 mask at every camera preset', () => {
+  const cr=new ClusterRender('cluster_3d'), signals=new SignalStore();
+  let theme, profile, camera, now=10000;
+  const e=new Cluster3DEngine({client:cr, signals, themeProvider:()=>theme,
+    panelFit:()=>profile, cameraKey:()=>camera, now:()=>now,
+    enabled:()=>true, live:()=>true, settleMs:0, log:{info(){},warn(){}}});
+  cr.emit('ready');
+  signals.set('vehicle.drive_mode','SPORT_PLUS');
+  signals.set('vehicle.speed',180);
+  // Project the real part vertices in the same rotation order as the tester.
+  function check(id,name) {
+    const layer=cr.layers.get(e._partLayer(id));
+    const cam=layer.opts, xf=layer.parts.get(id).transform;
+    const pts=e.geoBundle.parts[name].positions;
+    const rot=degrees=>{const a=(degrees||0)*Math.PI/180; return [Math.cos(a),Math.sin(a)];};
+    const [c,s]=rot(xf.ry), [a,b]=rot(xf.rx), [p,q]=rot(xf.rz);
+    const [u,v]=rot(-cam.crx), [d,f]=rot(-cam.cry), [j,k]=rot(-cam.crz);
+    const px=cam.h/2/Math.tan(cam.fov*Math.PI/360);
+    const top=profile==='extra'?192:164;
+    let clearance=Infinity;
+    for (let i=0;i<pts.length;i+=3) {
+      let x=pts[i]*(xf.sx||1), y=pts[i+1]*(xf.sy||1), z=pts[i+2]*(xf.sz||1);
+      [x,y]=[x*p-y*q,x*q+y*p];
+      [y,z]=[y*a-z*b,y*b+z*a];
+      [x,z]=[x*c+z*s,-x*s+z*c];
+      x+=(xf.tx||0)-cam.cx; y+=(xf.ty||0)-cam.cy; z+=(xf.tz||0)-cam.cz;
+      [x,y]=[x*j-y*k,x*k+y*j];
+      [x,z]=[x*d+z*f,-x*f+z*d];
+      [y,z]=[y*u-z*v,y*v+z*u];
+      x=960-x*px/z; y=cam.h/2+y*px/z;
+      const edge=Math.min(x,1920-x);
+      const bezel=215*Math.pow(Math.max(0,1-edge/670),2.65);
+      clearance=Math.min(clearance, edge, cam.h-y, y-bezel, Math.abs(x-960)<222 ? y-top : Infinity);
+    }
+    assert(clearance>=0,[theme.id,profile,camera,name,clearance].join(' '));
+  }
+  try {
+    for(theme of BUNDLED_THEMES.filter(t=>t.features.style!=='alpine-gt'))
+      for(profile of ['protected','extra']) for(camera of ['theme',...Object.keys(CAMERAS)])
+        for(const [gx,gy] of [[0,0],[1.2,-1.2],[-1.2,1.2],[1.2,1.2],[-1.2,-1.2]]) {
+          signals.set('chassis.g.lateral',gx); signals.set('chassis.g.longitudinal',gy);
+          now+=200; e.tick(); now+=200; e.tick();
+          if(theme.features.style==='bmw-hyperion') {
+            check(27,'canopyFrame'); check(29,'canopyLabels');
+            check(34,'leftWingFrame'); check(36,'rightWingFrame');
+          } else {
+            check(5,'leftHousing'); check(10,'rightHousing');
+            check(8,'leftLabels'); check(13,'rightLabels');
+            check(15,'fuelHousing'); check(18,'oilHousing');
+            if (theme.features.shiftBar) {
+              check(3,'shiftBar');
+              if (theme.features.style==='round') check(2,'centerBridge');
+            }
+            if (theme.features.style==='m5-horseshoe') check(23,'mEmblem');
+          }
+        }
   } finally { e.stop(); }
 });
 

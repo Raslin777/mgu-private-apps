@@ -555,7 +555,7 @@ async function refreshIdrive() {
   const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.16',
+    version: '0.13.17',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -752,6 +752,7 @@ function initWebGL() {
     alpine:        up(ASSETS.geoAlpine.parts),
     hyperion:      up(ASSETS.geoHyperion.parts),
   };
+  GEO_SETS.fittedHyperion = Object.assign({}, GEO_SETS.hyperion, up(ASSETS.canopy));
 }
 
 function m4Ident() { const m = new Float32Array(16); m[0]=m[5]=m[10]=m[15]=1; return m; }
@@ -797,12 +798,17 @@ function meshDrawer(cam, GEOS) {
     return drawH;
 }
 
+function sceneClock(now, km) {
+  const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
+  const hour = Number(clock.slice(0,2));
+  return km ? clock : (hour % 12 || 12) + clock.slice(2,5) + (hour < 12 ? ' AM' : ' PM');
+}
 function drawAlpine(theme, cam, fm, km, fit) {
   const now = new Date();
   const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
   const hour = Number(clock.slice(0, 2));
   STATE.car.localDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), hour, Number(clock.slice(3,5))));
-  STATE.car.clockLabel = km ? clock : (hour % 12 || 12) + clock.slice(2, 5) + (hour < 12 ? ' AM' : ' PM');
+  STATE.car.clockLabel = sceneClock(now, km);
   const frame = Alpine.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam, fit);
   const textures = {font:fontTexSans,mat_tex:visionMatTex};
   const bind = (p,key,names) => names.forEach(name => {
@@ -892,7 +898,6 @@ function drawFrame(ts) {
   STATE.car.peakG = Math.max(STATE.car.peakG, Math.hypot(STATE.car.gx,STATE.car.gy));
   STATE.car.roadScroll = (STATE.car.roadScroll + (mps * dt) / 3800) % 1000;
 
-  const layout = panelLayout(document.getElementById('clusterFit').value,H);
   gl.viewport(0, 0, W, H);
   gl.clearColor(0.02, 0.02, 0.03, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -904,6 +909,11 @@ function drawFrame(ts) {
   }
 
   const th = activeTheme(), pal = th.palette, mat = th.materials, feat = th.features || {};
+  const layout = panelLayout(document.getElementById('clusterFit').value, H, feat);
+  const fitLine = ([key, x, y, w, h, ...style]) => {
+    const box = layout.text(key, {x,y,w,h});
+    return [box.x, box.y, box.w, box.h, ...style];
+  };
   const isM5 = feat.style === 'm5-horseshoe';
   const isVision = feat.style === 'bmw-vision';
   const isHyperion = feat.style === 'bmw-hyperion';
@@ -911,11 +921,11 @@ function drawFrame(ts) {
   const useM5Font = feat.font === 'm5' || isM5 || isVision || isHyperion;
   const activeFontTex = useM5Font ? fontTexM5 : fontTexSans;
   const fm = useM5Font ? ASSETS.fontM5Metrics : ASSETS.fontMetrics;
-  const cam = activeCamera(th);
+  const cam = layout.camera(activeCamera(th));
   const isKmh = STATE.units === 'kmh';
   const speedMax = isKmh ? 300 : 200;
   const geoKey = isHyperion
-    ? 'hyperion'
+    ? (layout.top ? 'fittedHyperion' : 'hyperion')
     : isVision
       ? (isKmh ? 'visionKmh' : 'visionMph')
       : isM5
@@ -990,7 +1000,13 @@ function drawFrame(ts) {
       gl.uniform1f(gl.getUniformLocation(p, 'u_shift_flash'), rpmShiftVal);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_shift_col'), shiftCol);
     });
-    const drawH = meshDrawer(cam, GEOS);
+    const hyperMesh = meshDrawer(cam, GEOS);
+    const groups = {
+      canopyFrame:'canopy', canopyLabels:'canopy', canopyRpm:'canopy', centerBrackets:'brackets',
+      stageFloor:'floor', bmwCar:'car', bottomConsole:'console', emblemQuad:'badge', gforceDisc:'target'
+    };
+    const drawH = (key, prog, xf, opts, fn) =>
+      hyperMesh(key, prog, layout.pose(groups[key] || 'wing', xf), opts, fn);
     const gxH = Math.max(-1.2, Math.min(1.2, STATE.car.gx));
     const gyH = Math.max(-1.2, Math.min(1.2, STATE.car.gy));
     const lWingXf = { tx: -2.24, ty: -0.22, tz: 0.22, ry: 26 };
@@ -998,6 +1014,7 @@ function drawFrame(ts) {
 
     drawH('stageFloor', PROGS.hyperionFloor, { tx: 0, ty: -0.52, tz: -0.35 }, { dw: false, cull: 'none' }, p => {
       gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+      gl.uniform2fv(gl.getUniformLocation(p, 'u_roadWindow'), layout.roadWindow);
       gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), gxH * 1.35);
       gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
       gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
@@ -1101,7 +1118,7 @@ function drawFrame(ts) {
     const cellsH = [fm.cols, fm.cellW / fm.cellH, fm.rows];
     const modeStrH = STATE.car.mode.replace('_PLUS', '+').replace(/_/g, ' ');
     const nowH = new Date();
-    const hhH = String(nowH.getHours()).padStart(2, '0'), mmH = String(nowH.getMinutes()).padStart(2, '0');
+    const clockH = sceneClock(nowH, isKmh);
     const distUH = isKmh ? ' km' : ' mi';
     const rngH = Math.round(isKmh ? STATE.car.rangeKm : STATE.car.rangeKm * 0.621371);
     const tripH = ((isKmh ? STATE.car.odoKm : STATE.car.odoKm * 0.621371) % 100).toFixed(1);
@@ -1110,19 +1127,19 @@ function drawFrame(ts) {
     const coolH = isKmh ? (Math.round(STATE.car.coolant) + '°C') : (Math.round(STATE.car.coolant * 1.8 + 32) + '°F');
     const shiftTagH = (rpmShiftVal > 0.5 && inRedShift) ? 'SHIFT' : (rpmShiftVal > 0.5 && inYellowShift) ? 'PREP' : (Math.round(STATE.car.rpm) + ' RPM');
     const hLines = [
-      [780, 250, 360, 88, [{ text: String(Math.round(STATE.car.speed)), secondary: false }], pal.textHi, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.42], 0.45],
-      [720, 344, 480, 26, [{ text: (STATE.car.prog + STATE.car.gear) + '   ', secondary: true }, { text: (isKmh ? 'KM/H' : 'MPH') + '   ', secondary: false }, { text: shiftTagH, secondary: true }], pal.textHi, rpmShiftVal > 0.5 ? shiftCol : vm.modeCol, [0,0,0,0], 0.92],
-      [750, 224, 420, 20, [{ text: modeStrH, secondary: false }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.4], 0.85],
-      [205, 256, 340, 20, [{ text: 'PROPULSION', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
-      [205, 304, 340, 22, [{ text: 'BOOST ', secondary: true }, { text: Alpine.boostReading(STATE.car.boost, STATE.units === 'kmh').join(' '), secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
-      [205, 378, 340, 22, [{ text: 'TORQUE ', secondary: true }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
-      [205, 416, 340, 22, [{ text: 'FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%  ' + rngH + distUH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
-      [1375, 244, 340, 20, [{ text: 'DYNAMICS', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
-      [1375, 368, 340, 22, [{ text: 'OIL ', secondary: true }, { text: oilH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
-      [1375, 434, 340, 22, [{ text: 'COOL ', secondary: true }, { text: coolH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
-      [560, 584, 800, 28, [{ text: hhH + ':' + mmH + '   ', secondary: true }, { text: 'TRIP ', secondary: false }, { text: tripH + distUH + '   ', secondary: true }, { text: extH, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.96],
+      ['speedVal', 780, 250, 360, 88, [{ text: String(Math.round(STATE.car.speed)), secondary: false }], pal.textHi, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.42], 0.45],
+      ['speedUnit', 720, 344, 480, 26, [{ text: (STATE.car.prog + STATE.car.gear) + '   ', secondary: true }, { text: (isKmh ? 'KM/H' : 'MPH') + '   ', secondary: false }, { text: shiftTagH, secondary: true }], pal.textHi, rpmShiftVal > 0.5 ? shiftCol : vm.modeCol, [0,0,0,0], 0.92],
+      ['modeHdr', 750, 224, 420, 20, [{ text: modeStrH, secondary: false }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.4], 0.85],
+      ['lHdr', 205, 256, 340, 20, [{ text: 'PROPULSION', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
+      ['lLine1', 205, 304, 340, 22, [{ text: 'BOOST ', secondary: true }, { text: Alpine.boostReading(STATE.car.boost, STATE.units === 'kmh').join(' '), secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      ['lLine2', 205, 378, 340, 22, [{ text: 'TORQUE ', secondary: true }, { text: Math.round(STATE.car.torque) + ' Nm', secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      ['lLine3', 205, 416, 340, 22, [{ text: 'FUEL ', secondary: true }, { text: Math.round(STATE.car.fuel) + '%  ' + rngH + distUH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      ['rHdr', 1375, 244, 340, 20, [{ text: 'DYNAMICS', secondary: false }], vm.modeCol, pal.textSub, [0,0,0,0], 0.85],
+      ['rLine1', 1375, 368, 340, 22, [{ text: 'OIL ', secondary: true }, { text: oilH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      ['rLine2', 1375, 434, 340, 22, [{ text: 'COOL ', secondary: true }, { text: coolH, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78],
+      ['bottomBar', 560, 584, 800, 28, [{ text: clockH + '   ', secondary: true }, { text: 'TRIP ', secondary: false }, { text: tripH + distUH + '   ', secondary: true }, { text: extH, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.96],
     ];
-    hLines.forEach(l => {
+    hLines.map(fitLine).forEach(l => {
       const lay = layoutLine(l[4], fm, l[2] / l[3], 0.5, 0.04, l[8], true);
       drawQuad(PROGS.text, l[0], l[1], l[2], l[3], p => {
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
@@ -1186,7 +1203,12 @@ function drawFrame(ts) {
   // Mirror the two native passes. Keep the dial geometry together so that
   // labels and needles still depth-test against their own housings.
   const gauges = [];
+  const groups = {
+    roadDeck:'road', centerBridge:'shift', shiftBar:'shift', gforceDisc:'target',
+    mEmblem:'badge', emblemQuad:'badge', drivelogic:'logic', bottomConsole:'console'
+  };
   function drawPart(k, prog, xf, opts, fn) {
+    xf = layout.pose(groups[k] || (k.startsWith('fuel') || k.startsWith('oil') ? 'mini' : 'dial'), xf);
     if (k.startsWith('left') || k.startsWith('right')) {
       gauges.push([k, prog, xf, opts, fn]);
       return;
@@ -1218,7 +1240,7 @@ function drawFrame(ts) {
 
   // Dynamic G-force MPH & RPM pod motion (lat G + long G)!
   const dynG = !!(feat.podDynamicG || cam.dynamic || isVision);
-  const dynScale = isVision ? vm.dynScale : 1.0;
+  const dynScale = (isVision ? vm.dynScale : 1.0) * layout.motion;
   const activePodTilt = isVision && STATE.cameraOverride === 'theme' ? vm.podTilt : cam.podTilt;
   const gx = Math.max(-1.2, Math.min(1.2, STATE.car.gx)) * dynScale;
   const gy = Math.max(-1.2, Math.min(1.2, STATE.car.gy)) * dynScale;
@@ -1227,7 +1249,7 @@ function drawFrame(ts) {
   const dz = dynG ? -gy * 0.18 : 0;
   const tiltExtra = dynG ? gx * 4.5 : 0;
   const pitchDeg = dynG ? -gy * 5.0 : 0;
-  const podX = (isM5 || isVision) ? 1.56 : 1.62;
+  const podX = layout.podX;
   const miniX = (isM5 || isVision) ? 2.84 : 2.90;
   const pxScale = H / (2 * (cam.cz - dz) * Math.tan(cam.fov * 0.5 * DEG));
   const lxPx = Math.round(960 + (-podX + dx) * pxScale);
@@ -1295,6 +1317,7 @@ function drawFrame(ts) {
       const cGain = vModeIdx === 2 ? 1.50 : 0.70;
       drawPart('roadDeck', PROGS.visionRoad, { tx: 0, ty: -0.36, tz: -0.45 }, { dw: false, cull: 'none' }, p => {
         gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+        gl.uniform2fv(gl.getUniformLocation(p, 'u_roadWindow'), layout.roadFor(STATE.bcIdx, vModeIdx));
         gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), STATE.car.gx * cGain * vm.dynScale);
         gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
         gl.uniform1f(gl.getUniformLocation(p, 'u_mode_id'), vm.id);
@@ -1306,6 +1329,7 @@ function drawFrame(ts) {
       const cGain = feat.roadStyle === 'cyber-curving' ? 1.50 : 0.85;
       drawPart('roadDeck', PROGS.road, { tx: 0, ty: isM5 ? -0.36 : -0.34, tz: -0.45 }, { dw: false, cull: 'none' }, p => {
         gl.uniform1f(gl.getUniformLocation(p, 'u_scroll'), STATE.car.roadScroll);
+        gl.uniform2fv(gl.getUniformLocation(p, 'u_roadWindow'), layout.roadFor(STATE.bcIdx, vModeIdx));
         gl.uniform1f(gl.getUniformLocation(p, 'u_curve'), STATE.car.gx * cGain);
         gl.uniform1f(gl.getUniformLocation(p, 'u_speed_norm'), speedNorm);
         gl.uniform1f(gl.getUniformLocation(p, 'u_road_speed_red'), feat.roadSpeedRed ? 1.0 : 0.0);
@@ -1468,7 +1492,7 @@ function drawFrame(ts) {
   const cells = [fm.cols, fm.cellW / fm.cellH, fm.rows];
   const modeStr = STATE.car.mode.replace('_PLUS', '+').replace(/_/g, ' ');
   const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0');
+  const clock = sceneClock(now, isKmh);
   const rngNum = Math.round(isKmh ? STATE.car.rangeKm : STATE.car.rangeKm * 0.621371);
   const distU = isKmh ? ' km' : ' mi';
   const rng = rngNum + distU;
@@ -1509,32 +1533,34 @@ function drawFrame(ts) {
   const gearXPos = (isM5 && feat.drivelogic === 'right') || (isVision && vModeIdx === 2) ? 798 : 820;
 
   const lines = [
-    [lxPx - (isHub ? 120 : 125), (isHub ? 376 : 266) + cyOff, isHub ? 240 : 250, isHub ? 64 : 76, [{ text: String(Math.round(STATE.car.speed)), secondary: false }], pal.textHi, pal.textSub, [glowC[0],glowC[1],glowC[2],0.30], 0.42],
-    [lxPx - 80, (isHub ? 218 : 348) + cyOff, 160, 24, [{ text: spdUnitTxt, secondary: false }], isVision ? vm.modeCol2 : pal.textSub, pal.textSub, [0,0,0,0], 1.0],
-    [rxPx - (isHub ? 120 : 125), (isHub ? 376 : 272) + cyOff, isHub ? 240 : 250, isHub ? 56 : 64, [{ text: STATE.car.rpm > 120 ? String(Math.round(STATE.car.rpm)) : 'READY', secondary: false }], rpmShiftVal > 0.5 ? [1, 0.96, 0.90, 1] : pal.textHi, pal.textSub, rpmShiftVal > 0.5 ? [shiftCol[0],shiftCol[1],shiftCol[2],0.80] : [glowC[0],glowC[1],glowC[2],0.30], 0.42],
-    [rxPx - 80, (isHub ? 218 : 348) + cyOff, 160, isHub ? 24 : 26, [{ text: rpmSubTxt, secondary: false }], rpmShiftVal > 0.5 ? shiftCol : (isVision ? vm.modeCol : pal.textSub), pal.textSub, [0,0,0,0], 1.0],
-    [gearXPos, isVision ? 260 : (isM5 ? (feat.gforceAlways ? 260 : 236) : 134), 280, (isM5 || isVision) ? 82 : 96, gearParts, pal.textHi, (isM5 || isVision) ? pal.textHi : pal.accent, [glowC[0],glowC[1],glowC[2],0.45], (isM5 || isVision) ? 0.82 : 0.44],
-    [730, isVision ? 412 : 476, 460, 30, bc1, pal.textHi, isVision ? vm.modeCol2 : pal.textSub, [0,0,0,0], 0.72],
-    [730, isVision ? 448 : 512, 460, 26, bc2, pal.textSub, isVision ? vm.modeCol : pal.accent, [0,0,0,0], 0.80],
+    ['speedVal', lxPx - (isHub ? 120 : 125), (isHub ? 376 : 266) + cyOff, isHub ? 240 : 250, isHub ? 64 : 76, [{ text: String(Math.round(STATE.car.speed)), secondary: false }], pal.textHi, pal.textSub, [glowC[0],glowC[1],glowC[2],0.30], 0.42],
+    ['speedUnit', lxPx - 80, (isHub ? 218 : 348) + cyOff, 160, 24, [{ text: spdUnitTxt, secondary: false }], isVision ? vm.modeCol2 : pal.textSub, pal.textSub, [0,0,0,0], 1.0],
+    ['rpmVal', rxPx - (isHub ? 120 : 125), (isHub ? 376 : 272) + cyOff, isHub ? 240 : 250, isHub ? 56 : 64, [{ text: STATE.car.rpm > 120 ? String(Math.round(STATE.car.rpm)) : 'READY', secondary: false }], rpmShiftVal > 0.5 ? [1, 0.96, 0.90, 1] : pal.textHi, pal.textSub, rpmShiftVal > 0.5 ? [shiftCol[0],shiftCol[1],shiftCol[2],0.80] : [glowC[0],glowC[1],glowC[2],0.30], 0.42],
+    ['rpmUnit', rxPx - 80, (isHub ? 218 : 348) + cyOff, 160, isHub ? 24 : 26, [{ text: rpmSubTxt, secondary: false }], rpmShiftVal > 0.5 ? shiftCol : (isVision ? vm.modeCol : pal.textSub), pal.textSub, [0,0,0,0], 1.0],
+    ['gear', gearXPos, isVision ? 260 : (isM5 ? (feat.gforceAlways ? 260 : 236) : 134), 280, (isM5 || isVision) ? 82 : 96, gearParts, pal.textHi, (isM5 || isVision) ? pal.textHi : pal.accent, [glowC[0],glowC[1],glowC[2],0.45], (isM5 || isVision) ? 0.82 : 0.44],
+    ['bcLine1', 730, isVision ? 412 : 476, 460, 30, bc1, pal.textHi, isVision ? vm.modeCol2 : pal.textSub, [0,0,0,0], 0.72],
+    ['bcLine2', 730, isVision ? 448 : 512, 460, 26, bc2, pal.textSub, isVision ? vm.modeCol : pal.accent, [0,0,0,0], 0.80],
   ];
   if (isVision) {
-    if (vModeIdx !== 2 || STATE.bcIdx !== 0) {
-      lines.push([750, 182, 420, 24, STATE.bcIdx === 0 ? [{ text: modeStr, secondary: false }] : [{ text: modeStr, secondary: false }, { text: '  |  ' + ASSETS.bcPages[STATE.bcIdx].label, secondary: true }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.42], 0.85]);
+    if (layout.top || vModeIdx !== 2 || STATE.bcIdx !== 0) {
+      lines.push(['modeHdr', 750, 182, 420, 24, STATE.bcIdx === 0 ? [{ text: modeStr, secondary: false }] : [{ text: modeStr, secondary: false }, { text: '  |  ' + ASSETS.bcPages[STATE.bcIdx].label, secondary: true }], vm.modeCol, pal.textSub, [vm.modeCol[0],vm.modeCol[1],vm.modeCol[2],0.42], 0.85]);
     }
+  } else if (isM5 && STATE.bcIdx === 0 && layout.top) {
+    lines.push(['modeHdr', 750, 54, 420, 24, [{ text: modeStr }], pal.accent2, pal.textSub, [0,0,0,0], 0.85]);
   } else if (!isM5 || STATE.bcIdx !== 0) {
-    lines.push([750, isM5 ? 54 : 88, 420, 24, [{ text: modeStr, secondary: false }, { text: '  |  ' + ASSETS.bcPages[STATE.bcIdx].label, secondary: true }], pal.accent2, pal.textSub, [0,0,0,0], 0.85]);
+    lines.push(['modeHdr', 750, isM5 ? 54 : 88, 420, 24, [{ text: modeStr, secondary: false }, { text: '  |  ' + ASSETS.bcPages[STATE.bcIdx].label, secondary: true }], pal.accent2, pal.textSub, [0,0,0,0], 0.85]);
   }
   if (isM5 || isVision) {
     const tripVal = ((isKmh ? STATE.car.odoKm : STATE.car.odoKm * 0.621371) % 100).toFixed(1);
-    lines.push([560, 584, 800, 28, [{ text: hh + ':' + mm + '   ', secondary: true }, { text: 'TRIP ', secondary: false }, { text: tripVal + distU + '   ', secondary: true }, { text: extStr, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.96]);
-    lines.push([isVision ? 116 : 132, isVision ? 548 : 496, 146, 22, [{ text: String(rngNum), secondary: false }, { text: distU, secondary: true }], pal.textHi, pal.textSub, [0,0,0,0], 0.78]);
+    lines.push(['bottomBar', 560, 584, 800, 28, [{ text: clock + '   ', secondary: true }, { text: 'TRIP ', secondary: false }, { text: tripVal + distU + '   ', secondary: true }, { text: extStr, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.96]);
+    lines.push(['fuelRange', isVision ? 116 : 132, isVision ? 548 : 496, 146, 22, [{ text: String(rngNum), secondary: false }, { text: distU, secondary: true }], pal.textHi, pal.textSub, [0,0,0,0], 0.78]);
     if (isVision) {
-      lines.push([1658, 548, 146, 22, [{ text: oilDisp, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78]);
+      lines.push(['oilTempVal', 1658, 548, 146, 22, [{ text: oilDisp, secondary: false }], pal.textHi, pal.textSub, [0,0,0,0], 0.78]);
     }
   } else {
-    lines.push([560, 604, 800, 28, [{ text: hh + ':' + mm, secondary: true }, { text: '  |  +' + STATE.car.extC.toFixed(1) + '°C  |  ', secondary: false }, { text: rng, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.92]);
+    lines.push(['bottomBar', 560, 604, 800, 28, [{ text: clock, secondary: true }, { text: '  |  ' + extStr + '  |  ', secondary: false }, { text: rng, secondary: true }], pal.textSub, pal.textHi, [0,0,0,0], 0.92]);
   }
-  lines.forEach(l => {
+  lines.map(fitLine).forEach(l => {
     const lay = layoutLine(l[4], fm, l[2] / l[3], 0.5, 0.04, l[8], true);
     drawQuad(PROGS.text, l[0], l[1], l[2], l[3], p => {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, activeFontTex);
