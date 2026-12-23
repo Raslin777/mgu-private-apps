@@ -1,6 +1,29 @@
-# Cluster 3D (`cluster_3d` v0.16.0)
+# Cluster 3D (`cluster_3d` v0.17.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Pacific GT in 0.17.0
+
+![Pacific GT 3D by day at 64 mph](previews/pacific_day.jpg)
+
+[Sunset](previews/pacific_sunset.jpg) · [Night](previews/pacific_night.jpg) · [Rain](previews/pacific_rain.jpg) · [Parked, hood open](previews/pacific_parked.jpg)
+
+**Pacific GT 3D** is a second road theme beside Alpine GT, with its own scene and layout. A blue BMW M6 follows a coast road across the whole panel. The rev counter arcs along the bottom and two smoked glass panels carry the readings.
+
+Alpine GT's own functions drive it, so both themes respond to the car alike: steering and road bend, rolling wheels, suspension, the parked orbit, doors, trunk, hood, windows, mirrors, cabin lighting, headlamps, indicators, brake lights, wipers, rain, spray, fog, seasonal daylight, the four BC pages and the shift cue. The **Alpine GT steering** and **daylight** settings apply to both.
+
+- **Scenery.** The rock face, road, verges, rail and plants were path traced offline from the driver's own direction, and those pictures are laid over shapes that match them. A scenery pixel on the panel is one or two texture lookups, a change of light, haze and a film curve.
+- **Light.** One set of pictures serves the whole day. They mark where the sun reaches, so afternoon, sunset, moonlight and rain each light sun and shade separately. The sun and moon share one place in the sky, so the shadows stay true.
+- **Car.** On the move the tail wears a path-traced picture of exactly that view, with separate pictures for the brake lights and indicators. When it turns in Park or a panel opens, it fades to the live 3D model.
+- **Doors.** The coupe has two. A rear door contact opens the door on the same side and the left panel names the contact that is really open.
+- **Paint.** The driving view is always blue, because that color is part of the pictures. `materials.paint` and the optional `materials.paintSport` (linear red, green and blue from 0 to 1) only change the live model in Park.
+- **Badges.** BMW's roundel and the M6 lettering were left out, because they are trademarks. The number plate reads PACIFIC.
+- **Start.** The LEDs sweep once when the theme appears in Park. The digits always show the measured engine speed.
+- **Cost.** One mesh with 16 parts, 86,465 vertices, 16 shader programs and about 11.5 MB of the 16 MB texture and geometry budget. In the same software renderer a daylight frame took as long as Alpine GT's, within 2 percent. Dusk and night took about 8 percent longer and rain about 13 percent. The frame rate has not been measured on a car.
+- **Other cluster apps.** All of them share the renderer's 16 MB. A map, a camera or a HUD picture fits beside this scene, but a full map and a full HUD video together do not. If others hold the memory first, the scene uses lighter road, rock and plant textures instead of failing, and **Cockpit** says so. If the scene is up first, the renderer refuses the picture that no longer fits.
+- **Storage.** The scenes and fonts are stored packed, without loss, so the installed app takes about 20.4 MB. A head unit gives an app 21 MB by default. The package now asks for 50 MB, as My Cluster does, which leaves room for downloaded themes.
+
+Pacific GT has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display, not yet on a car. Select it while parked. If the panel flickers or the scene does not appear, turn **Show on the cluster** off and check **Cockpit** for the reason. This release needs Cluster renderer 0.9.0 or later, for every theme. From that version on the renderer paces new shaders and takes an app off the cluster after two display restarts in ten minutes. Sources and licenses are in [NOTICE.md](NOTICE.md).
 
 ## Classic Black in 0.16.0
 
@@ -137,9 +160,9 @@ A Cockpit loss of `waiting / none / slot locked` indicates a display lock. Panel
 
 While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enlarge it. **Back to themes** leaves your cluster unchanged. **INSTALL** downloads and applies the selected theme. Under **In car**, preview built-in and installed themes or use **APPLY** to switch. To remove a download, select another theme first, then tap **DEL**.
 
-[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 12 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
+[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 15 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
 
-The app includes compressed previews for the fourteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
+The app includes compressed previews for the fifteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
 
@@ -174,8 +197,8 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.16.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.16.0).
-2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.17.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.17.0).
+2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
 
@@ -300,5 +323,6 @@ Run the commands below from `projects/Cluster-3D` with Python 3.10+, Git and Nod
 python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.10.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
+CLUSTER_RENDER_HOST=<host_service> node tests/renderer_service.cjs    # Asks the real Cluster renderer service
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test
 ```

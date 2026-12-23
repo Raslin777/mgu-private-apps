@@ -3,13 +3,13 @@
 // Mounts Crystal on cluster-render and feeds it live BMW readings. The scene
 // is a list of 2D layers (crystal.js), so nothing is tessellated per frame:
 // a normal tick sends a few short uniform messages and no pixels.
-const fs = require('fs');
 const path = require('path');
 const Alpine = require('./alpine');
 const Crystal = require('./crystal');
 const { cabinInputs } = require('./cabin_signals');
 const S = require('./crystal_gl');
 const metrics = require('./font_crystal');
+const packed = require('./packed');
 
 const PANEL_W = 1920, PANEL_H = 720;
 const HOLD_MS = 4000; // the textures take 1 to 3 s at the renderer's upload caps
@@ -50,7 +50,7 @@ function build(engine, height, km) {
     const t = TEXTURES[name];
     const ref = cr.asset({ target: target, format: t[1], w: t[2], h: t[3], sampling: t[4], wrap: 'clamp' });
     crystal.assets[name] = ref;
-    cr.pixels(ref, null, fs.readFileSync(fileFor(name, km)));
+    cr.pixels(ref, null, packed(fileFor(name, km)));
   });
   Crystal.quads.forEach((q) => {
     const full = q[3] === 0;

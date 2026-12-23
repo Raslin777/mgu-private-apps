@@ -1,6 +1,6 @@
 """Pack the traced plates into the three textures the app loads."""
 from exr import *; from grade_terrain import enc,lin; import cv2,json,os
-import sys
+import sys, zlib
 APP=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','apps','cluster_3d')
 D=sys.argv[1]; OUT=os.path.join(APP,'')
 def L(n):
@@ -11,7 +11,7 @@ base=np.clip(fit(L('base'),1920,646),0,1); g=enc(base)
 Y=(g[...,0]+2*g[...,1]+g[...,2])/4; Co=(g[...,0]-g[...,2])/2; Cg=(2*g[...,1]-g[...,0]-g[...,2])/4
 half=lambda a:cv2.resize(a.astype(np.float32),(960,323),interpolation=cv2.INTER_AREA)
 co,cg=half(Co),half(Cg); R=.6; print('chroma peak',np.abs(co).max(),np.abs(cg).max())
-q(Y).tofile(OUT+'crystal_deck_base.wad'); c8=np.clip(np.concatenate([co,cg])/R*255+128+rng.uniform(-.5,.5,(646,960)),0,255).round().astype(np.uint8); c8.tofile(OUT+'crystal_deck_chroma.wad')
+open(OUT+'crystal_deck_base.wad','wb').write(zlib.compress(q(Y).tobytes(),9)); c8=np.clip(np.concatenate([co,cg])/R*255+128+rng.uniform(-.5,.5,(646,960)),0,255).round().astype(np.uint8); open(OUT+'crystal_deck_chroma.wad','wb').write(zlib.compress(c8.tobytes(),9))
 A=np.zeros((494,768,4),np.uint8); A[...,3]=255
 # rpm light
 r=[fit(L(f'red{k}'),760,276) for k in(0,1)]
@@ -31,4 +31,4 @@ for i in range(2):
     A[277:492,322:582,i*2]=s(e[25:240,50:310],.8); A[277:492,322:582,i*2+1]=q(uu[25:240,50:310])
 f=fit(L('fuel'),400,260)[60:260,80:370,1]; print('fuel',f.max()); A[277:377,584:729,0]=s(cv2.resize(f.astype(np.float32),(145,100),interpolation=cv2.INTER_AREA),.8)
 art=cv2.cvtColor(cv2.imread('work/art.png'),cv2.COLOR_BGR2RGB); A[380:464,584:668,:3]=cv2.resize(art,(84,84),interpolation=cv2.INTER_AREA)
-A.tofile(OUT+'crystal_deck_lights.wad'); cv2.imwrite('work/atlas.png',A[...,2::-1])
+open(OUT+'crystal_deck_lights.wad','wb').write(zlib.compress(A.tobytes(),9)); cv2.imwrite('work/atlas.png',A[...,2::-1])

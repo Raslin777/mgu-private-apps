@@ -2,9 +2,14 @@
 
 const Alpine = require('./alpine');
 const { cabinInputs } = require('./cabin_signals');
-const S = Object.assign({}, require('./shaders_3d'), require('./alpine_gl'));
+const packed = require('./packed');
+const S = Object.assign({}, require('./shaders_3d'), require('./alpine_gl'), require('./pacific_gl'));
 
-function build(engine, bundle, height) {
+// Alpine and Pacific are both road scenes. They share this adapter, the
+// signals and all vehicle dynamics. A scene supplies its parts, layout and
+// textures. Without one this draws Alpine.
+function build(engine, bundle, height, scene) {
+  if (scene && scene !== Alpine) return buildScene(engine, bundle, height, scene);
   const cr = engine.cr,
     refs = engine.refs,
     fm = engine.fontMetrics;
@@ -78,10 +83,17 @@ function build(engine, bundle, height) {
     cr.geometry(refs.mesh, id, bundle.parts[part[0]]);
     if (assets[part[3]]) cr.bind(refs.mesh, 'u_' + part[3], assets[part[3]], id);
   });
-  Object.keys(Alpine.layout).forEach((key) => {
-    const box = fit.box(key, Alpine.layout[key]);
+  buildTexts(engine, Alpine, inset, assets.font, fit.box);
+}
+
+function buildTexts(engine, scene, inset, font, place) {
+  const cr = engine.cr,
+    refs = engine.refs,
+    fm = engine.fontMetrics;
+  Object.keys(scene.layout).forEach((key) => {
+    const box = place(key, scene.layout[key]);
     const ref = cr.effect({
-      target: target,
+      target: engine.target,
       klass: 'content',
       z: 20,
       x: box[0],
@@ -90,7 +102,7 @@ function build(engine, bundle, height) {
       h: box[3],
       fs: S.TEXT_FS,
     });
-    cr.bind(ref, 'u_font', assets.font);
+    cr.bind(ref, 'u_font', font);
     cr.uniform(ref, 'u_size', [box[2], box[3]]);
     cr.uniform(ref, 'u_keep', [1]);
     cr.uniform(ref, 'u_font_cells', [fm.cols, fm.cellW / fm.cellH, fm.rows]);
@@ -101,12 +113,61 @@ function build(engine, bundle, height) {
       w: box[2],
       h: box[3],
       scale2: box[5] || 0.72,
-      tracking: Alpine.tracking(key),
+      tracking: scene.tracking(key),
     };
   });
 }
 
-function tick(engine, theme, cam, t, km, page, dt) {
+// Compressed textures are read when a scene is mounted and sent once. The
+// client keeps its own copy for a reconnect, so nothing is cached here.
+function buildScene(engine, bundle, height, scene) {
+  const cr = engine.cr,
+    refs = engine.refs,
+    fm = engine.fontMetrics,
+    target = engine.target;
+  const inset = (height - 646) / 2;
+  const names = Object.keys(scene.assets);
+  const compact = engine.compactFor === engine.mountedTheme.id;
+  const textures = {};
+  refs.sceneAssets = [];
+  refs.fontAsset = cr.asset({
+    target: target, format: 'r8', w: fm.cols * fm.cellW, h: fm.rows * fm.cellH, sampling: 'bilinear', wrap: 'clamp',
+  });
+  cr.pixels(refs.fontAsset, null, engine.fontPixels);
+  names.forEach((name) => {
+    const a = scene.assets[name];
+    // A picture holds its mip levels one after another, so a lighter one
+    // simply starts at the second.
+    const down = compact && a.spare ? 2 : 1;
+    const pixels = packed(a.file).slice(down > 1 ? a.w * a.h * (a.format === 'etc2rgb' ? 0.5 : 1) : 0);
+    const ref = cr.asset({
+      target: target, format: a.format, w: a.w / down, h: a.h / down, sampling: a.sampling, wrap: a.wrap, anisotropy: a.anisotropy,
+    });
+    if (!cr.pixels(ref, null, pixels)) throw new Error('texture does not fit its asset: ' + a.file);
+    textures[name] = ref;
+    refs.sceneAssets.push(ref);
+  });
+  refs.backdrop = cr.effect({
+    target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
+    exclusive: true, contend: engine.panelContend, fs: S[scene.background],
+  });
+  cr.uniform(refs.backdrop, 'u_inset', [inset]);
+  scene.bgAssets.forEach((name) => cr.bind(refs.backdrop, 'u_' + name, textures[name]));
+  refs.mesh = cr.mesh(Object.assign({
+    target: target, klass: 'content', z: 10, x: 0, y: inset, w: 1920, h: 646, projection: 'perspective',
+  }, scene.camera));
+  scene.parts.forEach((part, i) => {
+    const id = i + 1;
+    cr.part(refs.mesh, id, Object.assign({ vs: S[part[1]], fs: S[part[2]] }, scene.material(part[0])));
+    cr.geometry(refs.mesh, id, bundle.parts[part[0]]);
+    [].concat(part[3] || []).forEach((name) => cr.bind(refs.mesh, 'u_' + name, textures[name], id));
+  });
+  buildTexts(engine, scene, inset, refs.fontAsset, scene.box);
+  engine.smooth.mountedAt = null;
+}
+
+function tick(engine, theme, cam, t, km, page, dt, scene) {
+  scene = scene || Alpine;
   const s = engine.signals,
     sm = engine.smooth,
     refs = engine.refs;
@@ -223,12 +284,17 @@ function tick(engine, theme, cam, t, km, page, dt) {
     const night = read('light.night');
     car.night = night == null ? car.lowLeft : night;
   }
-  const frame = Alpine.frame(theme, car, km, page, clock.time, cam, engine.layout.alpine);
-  Alpine.bg.forEach((name) => engine._setUniform(refs.backdrop, 'u_' + name, frame.uniform('bg', name)));
+  if (scene.sweep) {
+    if (sm.mountedAt == null || t < sm.mountedAt) sm.mountedAt = t;
+    car.sweep = sm.body.parked ? scene.sweep(t - sm.mountedAt) : 0;
+    car.panels = contacts;
+  }
+  const frame = scene.frame(theme, car, km, page, clock.time, cam, engine.layout.alpine);
+  scene.bg.forEach((name) => engine._setUniform(refs.backdrop, 'u_' + name, frame.uniform('bg', name)));
   // Several passes use the same pose. Avoid formatting identical
   // rotations and translations once for every attached mesh part.
   let lastPose, poseSignature;
-  Alpine.parts.forEach((part, i) => {
+  scene.parts.forEach((part, i) => {
     const key = part[0],
       id = i + 1;
     const send = (name, value) => engine._setUniform(refs.mesh, 'u_' + name, value, id);
@@ -240,6 +306,10 @@ function tick(engine, theme, cam, t, km, page, dt) {
     }
     if (key === 'rain' && frame.uniform(key, 'weather')[0] === 0) {
       send('weather', [0, 0]);
+      return;
+    }
+    if (key === 'cabin' && !frame.uniform(key, 'drawn')[0]) {
+      send('drawn', [0]);
       return;
     }
     if (key === 'scope' && !frame.uniform(key, 'alpha')[0]) {
@@ -265,7 +335,7 @@ function tick(engine, theme, cam, t, km, page, dt) {
     const ref = refs.texts[key].ref;
     engine._setUniform(ref, 'u_color', frame.ink(key, false));
     engine._setUniform(ref, 'u_color2', frame.ink(key, true));
-    engine._setText(key, frame.text[key], Alpine.layout[key][4]);
+    engine._setText(key, frame.text[key], scene.layout[key][4]);
   });
 }
 

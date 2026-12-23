@@ -36,20 +36,20 @@ def export_engine_assets():
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'classic_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')));
 const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
 const deckType = require(path.join(appDir, 'crystal_deck_type'));
-const b64 = (name) => fs.readFileSync(path.join(appDir, name)).toString('base64');
-const classic = (name) => require('zlib').inflateSync(fs.readFileSync(path.join(appDir, name + '.wad'))).toString('base64');
+const b64 = (name) => require(path.join(appDir, 'packed'))(name).toString('base64');
+const classic = (name) => b64(name + '.wad');
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require(path.join(appDir, 'mesh_builder'));
 const { CAMERAS, BC_PAGES, VISION_MODES } = require(path.join(appDir, 'engine_3d'));
 const { BUNDLED_THEMES } = require(path.join(appDir, 'themes'));
 const fontMetrics = require(path.join(appDir, 'font_sans'));
-const fontPixels = fs.readFileSync(path.join(appDir, 'font_sans.wad'));
+const fontPixels = require(path.join(appDir, 'packed'))('font_sans.wad');
 const fontM5Metrics = require(path.join(appDir, 'font_m5'));
-const fontM5Pixels = fs.readFileSync(path.join(appDir, 'font_m5.wad'));
+const fontM5Pixels = require(path.join(appDir, 'packed'))('font_m5.wad');
 const visionMatPixels = fs.readFileSync(path.join(appDir, 'vision_mat.wad'));
-const visionEmblemPixels = fs.readFileSync(path.join(appDir, 'vision_emblem.wad'));
+const visionEmblemPixels = require(path.join(appDir, 'packed'))('vision_emblem.wad');
 
 function pack(b) {
   const out = {};
@@ -101,6 +101,14 @@ process.stdout.write(JSON.stringify({
     kmh: { day: classic('classic_kmh_day'), lit: classic('classic_kmh_lit') },
   },
   geoAlpine: pack(require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics)),
+  geoPacific: pack(require(path.join(appDir, 'pacific_mesh')).buildPacific()),
+  pacificTextures: (() => {
+    const assets = require(path.join(appDir, 'pacific')).assets;
+    return Object.keys(assets).reduce((out, key) => {
+      out[key] = require(path.join(appDir, 'packed'))(assets[key].file).toString('base64');
+      return out;
+    }, {});
+  })(),
   geoHyperion: pack(buildHyperionGeometries(fontM5Metrics)),
   geoDeckMph: pack(CrystalDeck.labels(fontMetrics, deckType, false)),
   geoDeckKmh: pack(CrystalDeck.labels(fontMetrics, deckType, true)),
@@ -357,11 +365,11 @@ def make_handler(assets_json: bytes, state_box: dict):
                 file = APP_DIR / (p.rsplit('/', 1)[1] + '.wad')
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
-                self._send(200, 'application/octet-stream', file.read_bytes())
-            elif p in ('/alpine.js', '/crystal.js', '/crystal_deck.js', '/classic.js', '/performance.js', '/panel_layout.js'):
+                self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
+            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/classic.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
-            elif p == '/etc2.js':
-                self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / 'etc2.js').read_bytes())
+            elif p in ('/etc2.js', '/etc2_mips.js'):
+                self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / p[1:]).read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)
             elif re.fullmatch(r'/api/preview/[a-zA-Z0-9_-]+-(456|960)', p):

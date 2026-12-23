@@ -82,5 +82,11 @@
     "sha256": "0ec8674a0bcb45cbba050ad8dcdf9e9b3d96c88f945dabeee090e984ca476f6f",
     "previewSha256": "e148d2e8930c32d7e368d84bdcc550066fc20cc3d0dfa98e2831101eb7d8c9a2",
     "builtin": "crystal-deck-3d"
+  },
+  "pacific-gt-3d": {
+    "version": "1.0.0",
+    "sha256": "80d43a1e7b293b0f3d8176d22a2b5da8d3d643a279b52af95684e71974ab1dbb",
+    "previewSha256": "bdf21004711f3f64afd1ec748984ddcf4512123cf23f9e03f293349602b39c94",
+    "builtin": "pacific-gt-3d"
   }
 }

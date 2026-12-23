@@ -12,6 +12,7 @@ Uses pure NumPy + OpenCV (zero Pillow dependency). Generates:
 """
 from pathlib import Path
 import math
+import zlib
 import cv2
 import numpy as np
 
@@ -244,7 +245,7 @@ def bake_emblem_atlas():
     atlas = np.concatenate([roundel, mbadge], axis=1)  # (256, 512, 4) RGBA8
 
     out_wad = APP_DIR / 'vision_emblem.wad'
-    out_wad.write_bytes(atlas.tobytes())
+    out_wad.write_bytes(zlib.compress(atlas.tobytes(), 9))
     # OpenCV imwrite expects BGRA
     cv2.imwrite(str(PREV_DIR / 'vision_emblem_check.png'), cv2.cvtColor(atlas, cv2.COLOR_RGBA2BGRA))
     print(f'Baked {out_wad} ({out_wad.stat().st_size} bytes, 512x256 RGBA8)')

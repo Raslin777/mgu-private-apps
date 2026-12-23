@@ -122,7 +122,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
   cr.emit('ready');
   try {
     for (theme of BUNDLED_THEMES.filter(t => t.features.style !== 'crystal')) {
-      const alpine = theme.features.style === 'alpine-gt';
+      const roadScene = ['alpine-gt','pacific-gt'].includes(theme.features.style);
       const deck = theme.features.style === 'crystal-deck';
       const classic = theme.features.style === 'classic-analog';
       const hyperion = theme.features.style === 'bmw-hyperion';
@@ -136,7 +136,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
         const meshes = layers.filter(l => l.kind === 'mesh');
         const mem = e.memoryStats();
         assert.strictEqual(layers.filter(l => l.kind !== 'asset').length, mem.layers);
-        assert.strictEqual(meshes.length, classic ? 0 : alpine || deck ? 1 : 2);
+        assert.strictEqual(meshes.length, classic ? 0 : roadScene || deck ? 1 : 2);
         assert.strictEqual(meshes.length, mem.meshLayers);
         const ids = new Set();
         meshes.forEach(l => {
@@ -152,7 +152,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
           }
         });
         assert.strictEqual(ids.size, mem.meshParts);
-        if (alpine || deck || classic) continue;
+        if (roadScene || deck || classic) continue;
         const main = cr.layers.get(e.refs.mesh), extra = cr.layers.get(e.refs.extraMesh);
         if (hyperion) {
           assert(extra.opts.z < main.opts.z && extra.uniforms['31:u_scroll']);
@@ -198,7 +198,7 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
         assert.deepStrictEqual(rect(e.refs.backdrop),[0,0,1920,h]);
         if (strip==='car') assert.deepStrictEqual(rect(e.refs.band),[0,646,1920,16]);
         const mesh = cr.layers.get(e.refs.mesh);
-        const isAlpine = theme.features.style==='alpine-gt';
+        const isAlpine = theme.features.style==='alpine-gt', isPacific = theme.features.style==='pacific-gt';
         const isDeck = theme.features.style==='crystal-deck';
         const isClassic = theme.features.style==='classic-analog';
         for (const [id,l] of cr.layers) {
@@ -208,7 +208,7 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
           if (isClassic && b.z === 20 && id!==e.refs.texts.speed.ref && Math.abs(b.x+b.w/2-960)<222) {
             // The whole screen starts under the accessory in every fit.
             assert(b.y >= (h-646)/2+192,theme.id+' '+rect(id));
-          } else if (!isAlpine && l.kind === 'effect' && b.z === 20) {
+          } else if (!isAlpine && !isPacific && l.kind === 'effect' && b.z === 20) {
             // Crystal Deck's speed stands in the open wing beside the accessory.
             const beside = isDeck && (b.x + b.w < 733 || b.x > 1187);
             assert(beside || b.y >= top,theme.id+' '+rect(id));
@@ -217,6 +217,18 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
         if (isClassic) {
           assert.strictEqual(e.refs.mesh,0);
           assert.deepStrictEqual(rect(e.refs.halo),[748,182+(h-646)/2,424,428]);
+          continue;
+        }
+        if (isPacific) {
+          // Both sheets and the dial already clear the obstruction, so every
+          // fit setting keeps the same placement.
+          const inset=(h-646)/2;
+          assert.deepStrictEqual(rect(e.refs.mesh),[0,inset,1920,646]);
+          for (const key of Object.keys(e.refs.texts)) {
+            const b=layer(e.refs.texts[key].ref), left=b.x, right=1920-b.x-b.w, edge=Math.min(left,right);
+            assert(b.x+b.w<=738 || b.x>=1182 || b.y>=192,'Pacific '+key+' under the accessory');
+            assert(b.y-inset>=215*Math.pow(Math.max(0,1-edge/670),2.65),'Pacific '+key+' under the bezel');
+          }
           continue;
         }
         if (isAlpine) {
@@ -304,7 +316,7 @@ runTest('Fitted gauges and Hyperion ribbon clear the estimated G12 mask at every
     assert(clearance>=0,[theme.id,profile,camera,name,clearance].join(' '));
   }
   try {
-    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','crystal','crystal-deck','classic-analog'].includes(t.features.style)))
+    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','pacific-gt','crystal','crystal-deck','classic-analog'].includes(t.features.style)))
       for(profile of ['protected','extra']) for(camera of ['theme',...Object.keys(CAMERAS)])
         for(const [gx,gy] of [[0,0],[1.2,-1.2],[-1.2,1.2],[1.2,1.2],[-1.2,-1.2]]) {
           signals.set('chassis.g.lateral',gx); signals.set('chassis.g.longitudinal',gy);
@@ -565,7 +577,7 @@ runTest('All 23 BMW Vision Neue-M 3D geometries and RGBA8 studio textures stay w
     });
   });
   assert.strictEqual(fs.statSync(path.join(appDir, 'vision_mat.wad')).size, 512 * 512 * 4);
-  assert.strictEqual(fs.statSync(path.join(appDir, 'vision_emblem.wad')).size, 512 * 256 * 4);
+  assert.strictEqual(require(path.join(appDir, 'packed'))('vision_emblem.wad').length, 512 * 256 * 4);
 });
 
 runTest('All 15 BMW Monolith Hyperion 3D panoramic geometries (including 3D BMW coupe) are valid', () => {
@@ -1312,7 +1324,7 @@ runTest('Alpine holds on quiet BMW feeds, recenters on disconnect, and uses live
   } finally {e.stop();v.stop();}
 });
 
-runTest('Contend updates only the backdrop, survives reconnect and defaults on for all fourteen themes', () => {
+runTest('Contend updates only the backdrop, survives reconnect and defaults on for all fifteen themes', () => {
   const client = new ClusterRender('cluster_3d');
   const signals = new SignalStore();
   let now = 1000, theme;
@@ -2266,6 +2278,197 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   assert.strictEqual(cr.layers.size, 0);
 });
 
+runTest('Pacific GT stays inside every renderer limit and its textures match their declared size', () => {
+  const Pacific = require(path.join(appDir,'pacific'));
+  const { buildPacific } = require(path.join(appDir,'pacific_mesh')), packed = require(path.join(appDir,'packed'));
+  const bundle = buildPacific(fontMetrics);
+  assert.deepStrictEqual(Object.keys(bundle.parts).sort(), Pacific.parts.map(p => p[0]).sort());
+  assert(Pacific.parts.length <= 16 && Object.keys(Pacific.assets).length + 1 <= 16);
+  for (const key of Object.keys(bundle.parts)) {
+    const g = bundle.parts[key];
+    const v = g.positions ? g.positions.length / 3 : null;
+    if (v === null) continue;
+    assert(v >= 3 && v <= 65535, key);
+    // The service refuses a larger part, and the car would be missing.
+    assert(g.indices.length <= 196605, key + ' indices ' + g.indices.length);
+    for (const a of ['positions','normals','texcoords','colors']) if (g[a]) assert(Array.prototype.every.call(g[a], Number.isFinite), key + ' ' + a);
+    assert(g.indices.length % 3 === 0 && Array.prototype.every.call(g.indices, i => i < v), key + ' indices');
+  }
+  assert(bundle.stats.totalIndices < 393216);
+  let pixels = 0;
+  for (const name of Object.keys(Pacific.assets)) {
+    const a = Pacific.assets[name];
+    assert(['etc2rgba','etc2rgb','rgba8'].includes(a.format), name);
+    assert(a.w <= 2048 && a.h <= 2048 && a.w % 4 === 0 && a.h % 4 === 0);
+    let w = a.w, h = a.h, bytes = 0;
+    const perPixel = a.format === 'rgba8' ? 4 : a.format === 'etc2rgb' ? .5 : 1;
+    // Mipmaps need sides that are powers of two on every renderer.
+    if (/mips/.test(a.sampling)) assert((w & (w - 1)) === 0 && (h & (h - 1)) === 0, name);
+    do { bytes += w * h * perPixel; w /= 2; h /= 2; } while (/mips/.test(a.sampling) && w % 4 === 0 && h % 4 === 0);
+    assert.strictEqual(packed(a.file).length, bytes, a.file);
+    pixels += bytes;
+  }
+  assert(pixels < 11 * 1024 * 1024, 'pixels ' + pixels);
+  // Opaque passes come first, near to far, and only they write depth.
+  const order = Pacific.parts.map(p => p[0]);
+  assert.deepStrictEqual(order.slice(0,4), ['mask','car','wheels','cabin']);
+  order.forEach(key => {
+    const look = Pacific.material(key);
+    if (['glass','fog','glow','spray','rain'].includes(key)) assert(look.depth && !look.depth_write, key);
+    if (['gauge','panels','scope'].includes(key)) assert(!look.depth && !look.depth_write, key);
+  });
+  // Every declared input exists in its program, so nothing is sent in vain.
+  const GL = Object.assign({}, require(path.join(appDir,'shaders_3d')), require(path.join(appDir,'alpine_gl')), require(path.join(appDir,'pacific_gl')));
+  const declares = (src, name) => new RegExp('uniform\\s+(?:highp |mediump )?\\w+\\s+u_' + name + '\\b').test(src);
+  Pacific.parts.forEach(([key,vs,fsrc,textures,uniforms]) => {
+    const src = GL[vs] + GL[fsrc];
+    assert(src.length < 65536, key);
+    uniforms.concat(textures || []).forEach(name => assert(declares(src,name), key + ' has no u_' + name));
+  });
+  Pacific.bg.concat(Pacific.bgAssets,'inset').forEach(name => assert(declares(GL[Pacific.background],name), 'backdrop has no u_' + name));
+});
+
+runTest('No theme asks for what the renderer refuses', () => {
+  // The client sends these unchecked, and one refused part hides a whole scene.
+  // tests/renderer_service.cjs asks the real service.
+  for (const theme of BUNDLED_THEMES) {
+    const cr = new ClusterRender('cluster_3d'), engine = new Cluster3DEngine({client:cr, signals:new SignalStore(), themeProvider:()=>theme,
+      now:()=>10000, enabled:()=>true, live:()=>true, settleMs:0, log:{info(){},warn(){}}});
+    const given = new Map(), send = cr.geometry.bind(cr);
+    cr.geometry = (ref, part, g) => { given.set(ref + ':' + part, g); return send(ref, part, g); };
+    engine.tick();
+    cr.layers.forEach((l, ref) => l.parts && l.parts.forEach((p, id) => {
+      const at = theme.id + ' part ' + id, g = given.get(ref + ':' + id);
+      if (p.msg.depth === 0) assert(p.msg.depth_write === undefined && p.msg.depth_func === undefined, at + ' ignores depth but sets how it is written');
+      for (const [name, key] of [['a_normal','normals'],['a_texcoord','texcoords'],['a_color','colors']])
+        if (new RegExp('attribute\\s+(?:\\w+\\s+)?vec\\d\\s+' + name).test(p.msg.vs)) assert(g[key] && g[key].length, at + ' has no ' + key);
+    }));
+    engine.stop();
+  }
+});
+
+runTest('Pacific GT leaves room for a map or a HUD picture and has a lighter version', () => {
+  const Pacific = require(path.join(appDir,'pacific'));
+  const cr = new ClusterRender('cluster_3d'), warnings = [];
+  let theme = BUNDLED_THEMES.find(t => t.id === 'pacific-gt-3d'), now = 10000;
+  const engine = new Cluster3DEngine({client:cr, signals:new SignalStore(), themeProvider:()=>theme, now:()=>now,
+    enabled:()=>true, live:()=>true, settleMs:0, log:{info(){},warn(m){warnings.push(m);}}});
+  const size = name => cr.layers.get(engine.refs.sceneAssets[Object.keys(Pacific.assets).indexOf(name)]).opts;
+  engine.tick();
+  // What Maps on cluster holds for its 1088x480 map.
+  const full = engine.memoryStats();
+  assert(!full.compact && 16 * 1024 * 1024 - full.rendererBytes > 4308992, 'left ' + (16 * 1024 * 1024 - full.rendererBytes));
+  cr.emit('refused', 'asset', engine.refs.sceneAssets[7], "the service's pixel memory is full");
+  assert(!engine.failed && !engine.shown && warnings.length === 1);
+  now += 50; engine.tick();
+  assert(engine.shown && engine.memoryStats().compact && engine.memoryStats().rendererBytes < 7.6 * 1024 * 1024);
+  Object.keys(Pacific.assets).forEach(k => assert.strictEqual(size(k).w, Pacific.assets[k].w / (Pacific.assets[k].spare ? 2 : 1), k));
+  // There is nothing lighter still, so a second refusal hands the panel back.
+  cr.emit('refused', 'asset', engine.refs.sceneAssets[7], "the service's pixel memory is full");
+  assert(engine.failed && /scene texture/.test(engine.renderError));
+  theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d'); now += 50; engine.tick(); now += 50; engine.tick();
+  theme = BUNDLED_THEMES.find(t => t.id === 'pacific-gt-3d'); now += 50; engine.tick();
+  assert(engine.shown && !engine.memoryStats().compact);
+  engine.stop();
+});
+
+runTest('Pacific GT follows the car through Alpine mechanics on the native client', () => {
+  const Pacific = require(path.join(appDir,'pacific'));
+  const cr = new ClusterRender('cluster_3d'), store = new SignalStore();
+  let theme = BUNDLED_THEMES.find(t => t.id === 'pacific-gt-3d'), now = 10000, bc = 0, strip = 'car';
+  const engine = new Cluster3DEngine({client:cr, signals:store, themeProvider:()=>theme, now:()=>now,
+    enabled:()=>true, live:()=>true, settleMs:0, bottomStrip:()=>strip, bcPageIndex:()=>bc, log:{info(){},warn(){}}});
+  const send = cr.uniform.bind(cr);
+  cr.uniform = (ref,key,v,opts) => { assert(v.every(Number.isFinite), 'invalid uniform ' + key); return send(ref,key,v,opts); };
+  const at = (part,name) => cr.layers.get(engine.refs.mesh).uniforms[(Pacific.parts.findIndex(p => p[0] === part) + 1) + ':u_' + name].v.split(' ').map(Number);
+  const tick = (ms) => { now += ms; engine.tick(); };
+  store.set('provider.speed',true,now); store.set('provider.gear',true,now);
+  store.set('vehicle.speed',0,now); store.set('transmission.gear','P',now); store.set('engine.rpm',760,now);
+  engine.tick();
+  const mesh = engine.refs.mesh, mem = engine.memoryStats(), programs = new Set();
+  cr.layers.forEach(l => { if (l.kind === 'effect') programs.add(l.opts.fs); l.parts.forEach(p => programs.add(p.msg.vs + '\n' + p.msg.fs)); });
+  assert(programs.size <= 16, 'programs ' + programs.size);
+  assert(mem.layers < 64 && mem.rendererBytes < 16 * 1024 * 1024 && mem.meshParts === Pacific.parts.length);
+  assert.strictEqual(Array.from(cr.layers.values()).filter(l => l.kind === 'asset').length, Object.keys(Pacific.assets).length + 1);
+  // The LED sweep belongs to a parked start. It never changes the reading.
+  tick(700);
+  assert(at('gauge','tach')[0] > .5 && /7[56]\d/.test(engine.lastText.rpm), engine.lastText.rpm);
+  tick(1200);
+  assert(at('gauge','tach')[0] < .2);
+  assert.strictEqual(at('cabin','drawn')[0], 1);
+  // Two real doors stand in for four contacts. The text names the contact.
+  store.set('panel.rl',true,now);
+  for (let i = 0; i < 40; i++) tick(60);
+  assert(at('car','doors')[0] > .9 && at('car','doors')[1] === 0);
+  assert(engine.lastText.notice.includes('REAR LEFT DOOR OPEN'));
+  store.set('panel.rl',false,now); store.set('panel.trunk',true,now);
+  for (let i = 0; i < 40; i++) tick(60);
+  assert(at('car','doors')[0] === 0 && at('car','doors')[2] > .9 && engine.lastText.notice.includes('TRUNK OPEN'));
+  store.set('panel.trunk',false,now);
+  for (let i = 0; i < 40; i++) tick(60);
+  // On the move the cabin is skipped and the road follows the wheel. The
+  // coast leans to the left on its own, so steering is measured against that.
+  const rest = at('ground','road')[0];
+
+  store.set('transmission.gear','4',now); store.set('transmission.program','D',now);
+  for (const [sign,degrees] of [[1,60],[-1,-60]]) {
+    for (let i = 0; i < 80; i++) {
+      store.set('vehicle.speed',90,now); store.set('engine.rpm',3000,now); store.set('chassis.steering.degrees',degrees,now);
+      tick(50);
+    }
+    assert(sign * (at('ground','road')[0] - rest) > .05, 'road bend ' + at('ground','road'));
+    assert(sign * at('car','pose')[2] > 0);
+    ['rail','cliff','plants','car'].forEach(part => assert.deepStrictEqual(at(part,'road'), at('ground','road')));
+  }
+  assert.strictEqual(at('cabin','drawn')[0], 0);
+  // Everything is shut and the tail faces the camera, so the picture holds.
+  assert.strictEqual(at('car','plate')[0], 1);
+  const metres = at('ground','odo')[0];
+  for (let i = 0; i < 10; i++) tick(50);
+  assert(at('ground','odo')[0] > metres + 8);
+  // Lamps, weather and warnings.
+  store.set('light.brake',true,now); store.set('light.indicators','left',now); store.set('light.dipped.left',true,now); store.set('light.dipped.right',true,now);
+  tick(60);
+  assert(at('car','tail')[1] > .9 && at('car','tail')[2] > .5 && at('car','tail')[3] === 0 && at('ground','beams')[0] > .5);
+  for (let i = 0; i < 40; i++) { store.set('wiper.sweep',true,now); store.set('wiper.level',1,now); store.set('vehicle.speed',90,now); tick(250); }
+  assert(at('rain','weather')[0] > .5 && at('ground','road')[1] > .5 && Math.abs(at('spray','axles')[3]) > 0);
+  store.set('engine.rpm',6200,now); tick(16);
+  assert(engine.lastText.rpm.includes('SHIFT') && at('gauge','tach')[3] > .9);
+  for (bc = 0; bc < 4; bc++) {
+    tick(100);
+    assert.strictEqual(engine.refs.mesh, mesh);
+    assert(engine.lastText.page.includes(engine.status().bcPage));
+    assert(!JSON.stringify(engine.lastText).match(/NaN|undefined/));
+  }
+  // A change of theme drops every texture, both ways.
+  const pacific = theme;
+  theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d'); engine.tick();
+  assert.strictEqual(Array.from(cr.layers.values()).filter(l => l.kind === 'asset').length, 2);
+  theme = pacific; strip = 'off'; engine.tick();
+  assert.strictEqual(Array.from(cr.layers.values()).filter(l => l.kind === 'asset').length, Object.keys(Pacific.assets).length + 1);
+  assert(!engine.refs.band);
+  engine.stop();
+  assert.strictEqual(cr.layers.size, 0);
+});
+
+runTest('Pacific GT light stays continuous through day, dusk, night and rain', () => {
+  const Pacific = require(path.join(appDir,'pacific'));
+  for (const rain of [0,.5,1]) {
+    let last = null;
+    for (let h = 1; h >= -1; h -= .005) {
+      const l = Pacific.daylight([0, 1 - Math.min(1, Math.abs(h) * 1.6), 0, h], rain);
+      const flat = [].concat(l.sunc, l.amb, l.haze, l.zenith, l.room, l.lit, l.shade, l.gloom);
+      assert(flat.every(x => Number.isFinite(x) && x >= 0));
+      assert(l.times[0] === 0 || l.times[0] === 2);
+      assert(Math.abs(Math.hypot(l.sund[0],l.sund[1],l.sund[2]) - 1) < 1e-6);
+      if (last) flat.forEach((x,i) => assert(Math.abs(x - last[i]) < .16, 'jump at ' + h.toFixed(3)));
+      last = flat;
+    }
+  }
+  const paint = sanitizeTheme(Object.assign({}, BUNDLED_THEMES.find(t => t.id === 'pacific-gt-3d'), {materials:{paint:[2,'x',0]}}));
+  assert.deepStrictEqual(paint.materials.paint, [.009,.042,.155]);
+});
+
 runTest('All themes use valid shader identifiers and link when GLSLANG_VALIDATOR is supplied', () => {
   // Match the renderer's default effect vertex interface. Check only the
   // program pairs actually submitted by the cluster client.
@@ -2329,7 +2532,7 @@ runTest('Release starts with the packaged Car and draws Cockpit and Themes witho
   }
 });
 
-runTest('Current SDK-free package includes all fourteen themes, meshes, shaders and font assets', () => {
+runTest('Current SDK-free package includes all fifteen themes, meshes, shaders and font assets', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
   assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
@@ -2359,16 +2562,29 @@ runTest('Current SDK-free package includes all fourteen themes, meshes, shaders 
   assert.strictEqual(manifest.proxies['de.bmw.infotainment.navigation.guiding.Guidance'].attributes.nextIntersection,'s');
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
-  assert.strictEqual(ids.length, 14);
+  assert.strictEqual(ids.length, 15);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
   ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_base','crystal_deck_chroma','crystal_deck_lights','crystal_deck_type','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
   });
+  // The head unit gives an app a disk quota. Without a figure of its own that
+  // is 20 MB, so the installed files must fit it.
+  const installed = execFileSync('tar', ['-tvzf',tgz]).toString().split('\n').reduce((sum, line) => sum + (/^-/.test(line) ? Number(line.trim().split(/\s+/)[2]) : 0), 0);
+  assert(installed > 5e6 && installed < 20.6e6, 'installed ' + installed);
+  assert.strictEqual(JSON.parse(execFileSync('tar', ['-xOzf',tgz,'package/package.json'])).oapAppSettings.maxDiskUsage, 52428800);
+  const wads = Object.values(require(path.join(appDir,'pacific')).assets).map(a => a.file).concat('pacific_car.wad','pacific_scene.wad');
+  assert.strictEqual(wads.length, 16);
+  wads.forEach(file => {
+    assert(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file],{maxBuffer:1<<24}).equals(fs.readFileSync(path.join(appDir,file))), file);
+  });
+  for (const file of ['NOTICE.md'])
+    assert(execFileSync('tar', ['-xOzf',tgz,'package/' + file]).equals(fs.readFileSync(path.join(__dirname,'..',file))), file);
+  assert(ids.indexOf('pacific-gt-3d') >= 0, 'Missing pacific-gt-3d');
   assert(ids.indexOf('bmw-hyperion-3d') >= 0, 'Missing bmw-hyperion-3d');
   assert(ids.indexOf('bmw-vision-3d') >= 0, 'Missing bmw-vision-3d');
   assert(ids.indexOf('m5-heritage-3d') >= 0, 'Missing m5-heritage-3d');
@@ -2376,7 +2592,7 @@ runTest('Current SDK-free package includes all fourteen themes, meshes, shaders 
   assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
 });
 
-runTest('Previewing all fourteen online themes preserves selection and requires explicit install', () => {
+runTest('Previewing all fifteen online themes preserves selection and requires explicit install', () => {
   const index = require(path.join(appDir,'previews/index.json'));
   const repo = 'Raslin777/Cluster-3D-Themes';
   const remoteThemes = BUNDLED_THEMES.map(t => Object.assign({repo}, t, index[t.id]));
@@ -2389,7 +2605,7 @@ runTest('Previewing all fourteen online themes preserves selection and requires 
     st.themePage = i;
     const hits = page.drawPage(cv, st).hits;
     const cards = hits.filter(h => h.action === 'previewTheme' && h.w === 456);
-    assert.strictEqual(cards.length, i < 4 ? 3 : 2);
+    assert.strictEqual(cards.length, 3);
     assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 4);
     cards.forEach(card => {
       st.expanded = card.payload;
@@ -2537,7 +2753,7 @@ runTest('Release includes one copy of each compressed preview and matches the pu
   const files = execFileSync('tar',['-tzf',packageFile],{encoding:'utf8'}).split(/\r?\n/);
   assert(!files.includes('package/javascript/previews.pack'));
   const keys = new Set(Object.keys(index));
-  assert.strictEqual(keys.size,14);
+  assert.strictEqual(keys.size,15);
   for (const id of Object.keys(index)) {
     keys.add(index[id].builtin);
     const file = path.join(repo,'previews',id+'.png');
@@ -2688,7 +2904,7 @@ runTest('Crystal mounts compressed light once, stays within renderer memory and 
     assert.strictEqual(rig.pixels, assets.length, 'No pixels after mounting');
     Object.keys(crystalNative.TEXTURES).forEach(k => [false, true].forEach(km => {
       const t = crystalNative.TEXTURES[k];
-      assert.strictEqual(fs.statSync(crystalNative.fileFor(k, km)).size, t[2] * t[3], k);
+      assert.strictEqual(require(path.join(appDir,'packed'))(crystalNative.fileFor(k, km)).length, t[2] * t[3], k);
     }));
   } finally { rig.e.stop(); }
   assert.strictEqual(rig.cr.layers.size, 0);
@@ -3027,7 +3243,7 @@ runTest('A refused Crystal texture names itself and restores the theme that was 
 runTest('PC tester decodes the exact compressed layers sent to the car', () => {
   const web = require(path.resolve(appDir, '../../tools/crystal_web'));
   ['base', 'keysA', 'keysB', 'stones'].forEach(k => {
-    const data = fs.readFileSync(crystalNative.fileFor(k, false));
+    const data = require(path.join(appDir,'packed'))(crystalNative.fileFor(k, false));
     const rgba = web.decode(data, 1920, 720);
     assert.strictEqual(rgba.length, 1920 * 720 * 4);
     let min = 255, max = 0;

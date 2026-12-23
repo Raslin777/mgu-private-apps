@@ -84,6 +84,18 @@ const DEFAULT_THEME = {
 const BUNDLED_THEMES = [
   {
     "schema": "cluster3d-theme-v1",
+    "id": "pacific-gt-3d",
+    "name": "Pacific GT 3D",
+    "author": "Cluster-3D",
+    "version": "1.0.0",
+    "description": "A path-traced coast road across the whole panel with a blue BMW M6, in afternoon, sunset, moonlight, rain and fog. Doors, trunk and hood open in Park. The rev counter arcs along the bottom. Shares Alpine GT's mechanics. Use Cluster 3D 0.17.0 or later.",
+    "palette": {"accent": [1, 0.62, 0.27, 1], "accent2": [0.32, 0.72, 0.86, 1], "arcLo": [1, 0.5, 0.16, 1], "arcHi": [1, 0.86, 0.6, 1], "arcRed": [1, 0.1, 0.09, 1], "textHi": [0.98, 0.985, 1, 1], "textSub": [0.68, 0.73, 0.79, 1], "bgBase": [0.006, 0.008, 0.012, 1]},
+    "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
+    "materials": {"bezelMetallic": 0.94, "bezelColor": [0.86, 0.88, 0.92, 1], "bowlColor": [0.012, 0.014, 0.018, 1], "needleColor": [1, 0.55, 0.2, 1], "redlineRpm": 6000, "maxRpm": 8000, "shiftStartRpm": 4800, "ambientSlots": ["#ff9546", "#ff9546/#eaf4ff", "#ff4612", "#ff4612/#eaf4ff", "#eff6ff", "#166aff", "#166aff/#eaf4ff", "#15ed8c", "#15ed8c/#eaf4ff", "#b355ff", "#b355ff/#eaf4ff", "#26d9ff"], "paint": [0.009, 0.042, 0.155]},
+    "features": {"style": "pacific-gt", "font": "sans", "needleStyle": "floating-laser", "drivelogic": "none", "road": true, "roadStyle": "cyber-curving", "roadSpeedRed": false, "podDynamicG": true, "rpmGaugeShiftFlash": true, "shiftBar": true, "miniPods": false, "miniNeedles": false, "centerBridge": false, "mEmblem": false, "bottomConsole": true, "gforceAlways": false, "activeNumeralHalo": true, "adaptiveModes": true}
+  },
+  {
+    "schema": "cluster3d-theme-v1",
     "id": "crystal-3d",
     "name": "Crystal 3D",
     "author": "Cluster-3D",
@@ -520,6 +532,16 @@ const BUNDLED_THEMES = [
   },
 ];
 
+// Linear RGB car paint, with an optional second colour for the Sport modes.
+function paintColors(m) {
+  const clean = (v) => Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every(Number.isFinite)
+    ? v.slice(0, 3).map((x) => Math.min(1, Math.max(0, x))) : null;
+  const out = { paint: clean(m.paint) || [0.009, 0.042, 0.155] };
+  const sport = clean(m.paintSport);
+  if (sport) out.paintSport = sport;
+  return out;
+}
+
 function sanitizeTheme(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('theme must be a JSON object');
   if (raw.schema !== 'cluster3d-theme-v1') throw new Error('unsupported schema: ' + raw.schema);
@@ -541,11 +563,12 @@ function sanitizeTheme(raw) {
   const m = raw.materials || {};
   const dm = DEFAULT_THEME.materials;
   const f = raw.features || {};
-  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'crystal', 'crystal-deck', 'classic-analog'], 'round');
+  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'classic-analog'], 'round');
   const isM5 = style === 'm5-horseshoe';
-  const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || style === 'alpine-gt' || style === 'crystal-deck';
-  // Both read the cabin lighting, and both draw with a font of their own.
-  const lit = style === 'alpine-gt' || style === 'crystal';
+  const isRoad = style === 'alpine-gt' || style === 'pacific-gt';
+  const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || isRoad || style === 'crystal-deck';
+  // These read the cabin lighting and bring a font of their own.
+  const lit = isRoad || style === 'crystal';
 
   return {
     schema: 'cluster3d-theme-v1',
@@ -589,7 +612,7 @@ function sanitizeTheme(raw) {
         const value = Array.isArray(m.ambientSlots) && m.ambientSlots[i];
         return typeof value === 'string' && /^#[a-f\d]{6}(\/#[a-f\d]{6})?$/i.test(value) ? value : fallback;
       }),
-    } : {}),
+    } : {}, style === 'pacific-gt' ? paintColors(m) : {}),
     features: {
       style:              style,
       font:               lit || style === 'crystal-deck' || style === 'classic-analog' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),

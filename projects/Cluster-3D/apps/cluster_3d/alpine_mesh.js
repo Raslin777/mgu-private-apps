@@ -647,7 +647,19 @@ function sedanBody() {
 
 // Thin, rounded instrument pictograms. The first UV coordinate selects
 // the BC page. Negative values are shared across all four pages.
-function icons() {
+const ALPINE_ICONS = [
+  ['boost', 'torque', 'oil', 'temp'],
+  ['oil', 'temp', 'rpm', 'dsc'],
+  ['road', 'drop', 'fuel', 'rpm'],
+]
+  .map((list, page) => list.map((kind, i) => [1373, 173 + 87 * i, page, kind]))
+  .reduce((all, list) => all.concat(list), [])
+  .concat([
+    [110, 562, -1, 'clock'],
+    [275, 562, -1, 'temp'],
+    [423, 562, -1, 'road'],
+  ]);
+function icons(places) {
   const b = createBuilder(false, true, true);
   function icon(x, y, page, kind) {
     function v(a, c) {
@@ -847,14 +859,7 @@ function icons() {
       ]);
     }
   }
-  [
-    ['boost', 'torque', 'oil', 'temp'],
-    ['oil', 'temp', 'rpm', 'dsc'],
-    ['road', 'drop', 'fuel', 'rpm'],
-  ].forEach((list, page) => list.forEach((kind, i) => icon(1373, 173 + 87 * i, page, kind)));
-  icon(110, 562, -1, 'clock');
-  icon(275, 562, -1, 'temp');
-  icon(423, 562, -1, 'road');
+  (places || ALPINE_ICONS).forEach((place) => icon(...place));
   return finish(b);
 }
 
@@ -921,4 +926,5 @@ function buildAlpine(font) {
   return { parts: parts, stats: packStats(parts) };
 }
 
-module.exports = { buildAlpine };
+// The Pacific GT scene shares the pictograms and the rain and spray seeds.
+module.exports = { buildAlpine, icons, particles };

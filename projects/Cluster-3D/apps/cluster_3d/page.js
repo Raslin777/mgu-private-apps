@@ -200,7 +200,7 @@ function drawCockpitTab(cv, st) {
     return;
   }
   if (display) {
-    const steering = st.activeThemeId === 'alpine-gt-3d' ? '     |     Alpine GT steering  ' + display.sensitivity + '%' : '';
+    const steering = st.activeThemeId === 'alpine-gt-3d' || st.activeThemeId === 'pacific-gt-3d' ? '     |     Road steering  ' + display.sensitivity + '%' : '';
     cv.text(st.engine.panelContend === false ? 'DISPLAY SETTINGS     |     CONTEND OFF' : 'DISPLAY SETTINGS', 60, 406, 17, C.blue, 'left', 'bold');
     cv.text('Show in drive modes     ' + display.label + steering, 60, 438, 18, C.text, 'left');
     cv.text(test ? 'Park only. Use M-Track diagnostics to see the panel holder. If flicker starts, turn cluster output off.' :
@@ -210,7 +210,7 @@ function drawCockpitTab(cv, st) {
   }
   cv.text('ARCHITECTURE & SAFETY', 60, 406, 17, C.blue, 'left', 'bold');
   cv.text('The active theme uses ' + (mem.meshLayers === 0 ? 'baked light with no meshes'
-    : mem.meshParts + ' parts in ' + (mem.meshLayers || 1) + ' mesh pass' + (mem.meshLayers > 1 ? 'es' : '')) + ', ' + mem.layers + ' layers and ' + fmtMb(mem.rendererBytes) + ' of renderer memory.', 60, 438, 18, C.text, 'left');
+    : mem.meshParts + ' parts in ' + (mem.meshLayers || 1) + ' mesh pass' + (mem.meshLayers > 1 ? 'es' : '')) + ', ' + mem.layers + ' layers and ' + fmtMb(mem.rendererBytes) + ' of renderer memory' + (mem.compact ? ', with lighter textures beside other cluster apps.' : '.'), 60, 438, 18, C.text, 'left');
   cv.text('Use the Themes & Repos tabs to install community 3D themes from GitHub. Turn My Cluster OFF before turning Cluster 3D ON.', 60, 468, 18, C.sub, 'left');
 }
 

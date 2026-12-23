@@ -85,6 +85,7 @@ const find=action=>display.pageTargets.find(q=>q.key.startsWith(action+':'));
   assert(find('themePagePrev'));
   swipe(420,399,420,110);
   swipe(420,399,120,399);
+  assert(find('themePageNext'));
   swipe(420,399,120,399);
   assert(!find('themePageNext'));
   swipe(420,399,120,399);
