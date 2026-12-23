@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "components": [
+    {
+      "title": "Cluster 3D",
+      "author": "Raslin777",
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.16.0/cluster_3d_icon.png",
+      "iconSha256": "f895101479f2427f2435fe6990265df08e7994d7a331a26385e4f8110d6fc75b",
+      "description": "14 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. Display and takeover off by default. Not tested on a car.",
+      "id": "cluster_3d",
+      "kind": "app",
+      "version": "0.16.0",
+      "requires": {
+        "cluster-render": "0.8.19",
+        "mgu-deploy": "0.8.27"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "artifact": {
+        "name": "cluster_3d@0.16.0.tgz",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.16.0/cluster_3d%400.16.0.tgz",
+        "size": 11712483,
+        "sha256": "1f88fb405ab4bbe6753d2f6dda9468f91e7de1a44be47b24db067a30e2b89ac8"
+      }
+    }
+  ]
+}
