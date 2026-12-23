@@ -91,7 +91,8 @@ def main():
     # Ensure binary SDF font & studio RGBA texture assets (.wad) are copied into stage/javascript
     for wad_name in ('font_sans.wad', 'font_m5.wad', 'vision_mat.wad', 'vision_emblem.wad', 'font_crystal.wad',
                      'crystal_base.wad', 'crystal_keys_a.wad', 'crystal_keys_b.wad', 'crystal_stones.wad',
-                     'crystal_art_mph.wad', 'crystal_art_kmh.wad'):
+                     'crystal_art_mph.wad', 'crystal_art_kmh.wad',
+                     'crystal_deck_base.wad', 'crystal_deck_chroma.wad', 'crystal_deck_lights.wad', 'crystal_deck_type.wad'):
         wad_src = ROOT / 'apps' / APP / wad_name
         wad_dst = stage / 'javascript' / wad_name
         if wad_src.exists() and not wad_dst.exists():

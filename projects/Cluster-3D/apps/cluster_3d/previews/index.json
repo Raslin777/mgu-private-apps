@@ -70,5 +70,11 @@
     "sha256": "d46f97ca88da5c86f0dff1b022db43dbc63385735a00b05ff162bf7a107e45e7",
     "previewSha256": "82113169b1bc172bd6cae8a5c221f38bae4cb1cbd7d3682749e279f3a4b2d5e4",
     "builtin": "crystal-3d"
+  },
+  "crystal-deck-3d": {
+    "version": "1.0.0",
+    "sha256": "0ec8674a0bcb45cbba050ad8dcdf9e9b3d96c88f945dabeee090e984ca476f6f",
+    "previewSha256": "e148d2e8930c32d7e368d84bdcc550066fc20cc3d0dfa98e2831101eb7d8c9a2",
+    "builtin": "crystal-deck-3d"
   }
 }

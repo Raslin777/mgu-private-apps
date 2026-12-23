@@ -55,7 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chrome', default=r'C:\Program Files\Google\Chrome\Application\chrome.exe')
     parser.add_argument('--repo', type=Path, default=pc.DEFAULT_LOCAL_REPO)
-    parser.add_argument('--only', help='Render one theme ID and keep every other published image')
+    parser.add_argument('--only', nargs='+', metavar='ID', help='Render these themes and keep every other image and index entry')
     args = parser.parse_args()
     assets = pc.export_engine_assets()
     repo = args.repo.resolve()
@@ -63,6 +63,8 @@ def main():
     entries = {e['id']: e for e in catalog['themes']}
     assets['gallery'] = []
     for theme in assets['bundledThemes']:
+        if args.only and theme['id'] not in args.only:
+            continue
         entry = entries[theme['id']]
         raw = (repo / entry['file']).read_bytes()
         if hashlib.sha256(raw).hexdigest() != entry['sha256']:
@@ -94,7 +96,7 @@ def main():
         def do_GET(self):
             if self.path.startswith('/?'):
                 return self._send(200, 'text/html; charset=utf-8', html.encode())
-            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/crystal.js','/crystal_web.js','/panel_layout.js','/performance.js') or \
+            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/panel_layout.js','/performance.js') or \
                     self.path.startswith('/api/crystal/'):
                 return super().do_GET()
             self._send(404, 'text/plain', b'')

@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"
@@ -64,6 +64,19 @@
       "brightnessAmbientLight": "rs",
       "brightnessAmbientContourLine": "rs",
       "currentInteriorLightProfile": "rs"
+    },
+    "de.bmw.environmentalmodel.SignRecognitionFrontCamera": {
+      "_instances": "1",
+      "_optional": "Crystal Deck speed limit plate, from the front camera",
+      "_broadcasts": ["TrafficSignRecognitionFrontCamera"]
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_instances": "Main_Instance",
+      "_optional": "Crystal Deck next exit sign, while route guidance runs",
+      "currentLaneGuiding": "s",
+      "currentRoad": "s",
+      "guidanceState": "s",
+      "nextIntersection": "s"
     },
     "de.bmw.chassis.SteeringAngle": {
       "_optional": "Alpine GT steering wheel angle",
@@ -151,6 +164,7 @@
       "options": [
         ["crystal-3d", "Crystal 3D (Cut Crystal + Path-Traced Light)"],
         ["alpine-gt-3d", "Alpine GT 3D (Chronograph + Alpine Pass)"],
+        ["crystal-deck-3d", "Crystal Deck 3D (Path-traced Glass)"],
         ["bmw-hyperion-3d", "BMW Monolith Hyperion 3D (Panoramic + 3D BMW Car)"],
         ["bmw-vision-3d", "BMW Vision Neue-M 3D (Adaptive Eco/Comfort/Sport)"],
         ["m5-heritage-3d", "M5 Heritage 3D (F90 Classic + Cyber)"],

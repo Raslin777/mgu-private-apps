@@ -223,11 +223,12 @@
 <script src="/alpine.js"></script>
 <script src="/crystal.js"></script>
 <script src="/crystal_web.js"></script>
+<script src="/crystal_deck.js"></script>
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
 let ASSETS = null;
-let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, visionMatTex = null, visionEmblemTex = null, quadBuf = null, GEO_SETS = {};
+let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, visionMatTex = null, visionEmblemTex = null, DECK_TEX = null, quadBuf = null, GEO_SETS = {};
 
 const STATE = {
   showing: true,
@@ -256,6 +257,9 @@ const STATE = {
     gx: 0, gy: 0, peakG: 0.42, gear: '4', prog: 'S', mode: 'SPORT_PLUS',
     rangeKm: 432, dsc: 'ON', tripKm: 0, odoKm: 34826, avgL: 10.4, extC: 19.5, roadScroll: 0, sceneryMetres: 0,
   },
+  // Crystal Deck sample data for the readouts without a slider.
+  limit: 65, media: { title: 'Blurred Lines', artist: 'BMW Playlist' },
+  nav: { name: 'Exit 12', dist: '1.2 mi', turn: 'right', road: 'Route 9', roadDist: '3.3 mi' },
   idriveHits: [],
 };
 
@@ -550,17 +554,17 @@ async function refreshIdrive() {
   const th = activeTheme();
   const cam = activeCamera(th);
   const style = th.features.style;
-  const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion';
+  const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion', deck = style === 'crystal-deck';
   const m5 = style === 'm5-horseshoe';
   const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
   const prefix = vision ? 'geoVision' : !m5 ? 'geo' : th.features.needleStyle === 'm5-hub' ? 'geoM5Hub' :
     th.features.drivelogic === 'symmetric' ? 'geoM5FloatSym' : 'geoM5FloatRight';
   document.getElementById('alpineControls').hidden = !alpine && !crystal;
-  const gStats = (crystal ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : alpine ? ASSETS.geoAlpine : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
+  const gStats = (crystal ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
   const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
-    (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
+    (alpine ? 512*512*4 : deck ? CrystalDeck.BASE_W*CrystalDeck.BASE_H*1.5 + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.14.1',
+    version: '0.15.0',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -582,7 +586,7 @@ async function refreshIdrive() {
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: crystal ? ASSETS.crystalStats.layers + 1 : alpine ? 3 + Object.keys(Alpine.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal ? 0 : alpine ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: crystal ? ASSETS.crystalStats.layers + 1 : alpine ? 3 + Object.keys(Alpine.layout).length : deck ? 4 + Object.keys(CrystalDeck.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal ? 0 : alpine || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes,
         rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2, maxRendererBytes: 16 * 1024 * 1024,
@@ -723,6 +727,22 @@ function initWebGL() {
   Alpine.parts.forEach(([key,vs,fs]) => {
     PROGS['alpine_'+key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
   });
+  // Crystal Deck: the same plates, light atlas and shaders as the head unit.
+  PROGS.deckBg    = prog(QUAD_VS, ASSETS.shaders.DECK_BG);
+  PROGS.deckCube  = prog(QUAD_VS, ASSETS.shaders.DECK_CUBE);
+  PROGS.deckLabel = prog(ASSETS.shaders.DECK_LABEL_VS, ASSETS.shaders.DECK_LABEL_FS);
+  const ct = ASSETS.deckType, cb = ASSETS.deckB64;
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const atlas = bytes(cb.lights);
+  CrystalDeck.emblem(atlas, bytes(ASSETS.visionEmblemB64), {x: 670, y: 380, size: 98});
+  let packed = '';
+  for (let i = 0; i < atlas.length; i += 32768) packed += String.fromCharCode.apply(null, atlas.subarray(i, i + 32768));
+  DECK_TEX = {
+    type: mkFontTex(cb.type, ct.cols * ct.cellW, ct.rows * ct.cellH),
+    base: mkFontTex(cb.base, CrystalDeck.BASE_W, CrystalDeck.BASE_H),
+    chroma: mkFontTex(cb.chroma, CrystalDeck.BASE_W / 2, CrystalDeck.BASE_H),
+    lights: mkRgbaTex(btoa(packed), CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, gl.CLAMP_TO_EDGE),
+  };
   fontTexSans     = mkFontTex(ASSETS.fontB64, ASSETS.fontW, ASSETS.fontH);
   fontTexM5       = mkFontTex(ASSETS.fontM5B64, ASSETS.fontM5W, ASSETS.fontM5H);
   visionMatTex    = mkRgbaTex(ASSETS.visionMatB64, 512, 512, gl.REPEAT);
@@ -756,6 +776,8 @@ function initWebGL() {
     visionKmh:     up(ASSETS.geoVisionKmh.parts),
     alpine:        up(ASSETS.geoAlpine.parts),
     hyperion:      up(ASSETS.geoHyperion.parts),
+    deckMph:    up(ASSETS.geoDeckMph.parts),
+    deckKmh:    up(ASSETS.geoDeckKmh.parts),
   };
   GEO_SETS.fittedHyperion = Object.assign({}, GEO_SETS.hyperion, up(ASSETS.canopy));
 }
@@ -807,6 +829,58 @@ function sceneClock(now, km) {
   const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
   const hour = Number(clock.slice(0,2));
   return km ? clock : (hour % 12 || 12) + clock.slice(2,5) + (hour < 12 ? ' AM' : ' PM');
+}
+function drawDeck(theme, km, fit, ts, dt, mps) {
+  const car = STATE.car, type = ASSETS.deckType;
+  const input = Object.assign({}, car, {
+    kmh: mps * 3.6, rpm: car.rpm, limit: STATE.limit, media: STATE.media, nav: STATE.nav, low: car.fuel < 10,
+    clockLabel: sceneClock(new Date(), km), tripKm: car.tripKm,
+  });
+  STATE.deck = CrystalDeck.advance(STATE.deck, input, ts, dt);
+  if (STATE.shiftHold != null) STATE.deck.shiftAt = ts - STATE.shiftHold;
+  const f = CrystalDeck.frame(input, km, STATE.bcIdx, STATE.deck, ts, theme);
+  const set = (p, name, v) => gl['uniform' + v.length + 'fv'](gl.getUniformLocation(p, 'u_' + name), v);
+  const tex = (p, name, t, unit) => {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, 'u_' + name), unit);
+  };
+  const T = DECK_TEX;
+  drawQuad(PROGS.deckBg, 0, 0, W, H, p => {
+    tex(p, 'base', T.base, 0); tex(p, 'chroma', T.chroma, 1); tex(p, 'lights', T.lights, 2);
+    set(p, 'size', [W, H]); set(p, 'fit', [fit.y, fit.scale]);
+    CrystalDeck.backdrop.forEach(name => set(p, name, f.backdrop[name]));
+  });
+  const text = key => {
+    const o = CrystalDeck.layout[key], b = fit.box(o), m = o.font === 'type' ? type : ASSETS.fontMetrics;
+    const line = f.text[key];
+    if (!line.some(part => part.text)) return;
+    const lay = layoutLine(line, m, o.w / o.h, o.align, o.tracking, o.scale2, true);
+    drawQuad(PROGS.text, f.x[key] === undefined ? b.x : Math.round(f.x[key]), b.y, b.w, b.h, p => {
+      tex(p, 'font', o.font === 'type' ? T.type : fontTexSans, 0);
+      set(p, 'size', [o.w, o.h]); set(p, 'keep', [1]); set(p, 'font_cells', [m.cols, m.cellW / m.cellH, m.rows]);
+      gl.uniform4fv(gl.getUniformLocation(p, 'u_text'), lay.codes); gl.uniform4fv(gl.getUniformLocation(p, 'u_x'), lay.centres);
+      set(p, 'color', f.ink(key, false)); set(p, 'color2', f.ink(key, true)); set(p, 'glow', [0, 0, 0, 0]); set(p, 'scale2', [o.scale2]);
+    });
+  };
+  const keys = Object.keys(CrystalDeck.layout);
+  keys.filter(k => CrystalDeck.layout[k].z < 8).forEach(text);
+  if (f.cube.pose[3] > 0.002) {
+    const c = CrystalDeck.CUBE, b = fit.box(c), word = CrystalDeck.word('M/S', type);
+    drawQuad(PROGS.deckCube, b.x, b.y, b.w, b.h, p => {
+      tex(p, 'base', T.base, 0); tex(p, 'chroma', T.chroma, 1); tex(p, 'type', T.type, 2);
+      set(p, 'size', [c.w, c.h]); set(p, 'type_cells', [type.cols, type.cellW / type.cellH, type.rows]);
+      set(p, 'word', word.codes); set(p, 'wordx', word.centres); set(p, 'pose', f.cube.pose); set(p, 'road', f.cube.road);
+      set(p, 'faces', [type.chars.indexOf(String(f.cube.gear).slice(0, 1)), -1, 0, 0]);
+    });
+  }
+  const geo = GEO_SETS[km ? 'deckKmh' : 'deckMph'], hh = 646 * fit.scale, mvp = m4Ident();
+  mvp[0] = 2 / W; mvp[5] = 2 * fit.scale / H; mvp[13] = 1 - (2 * fit.y + hh) / H;
+  [['figures', fontTexSans], ['icons', T.type]].forEach(([k, t]) => {
+    const p = PROGS.deckLabel, g = geo[k];
+    gl.useProgram(p); tex(p, 'font', t, 0); gl.uniformMatrix4fv(gl.getUniformLocation(p, 'u_mvp'), false, mvp);
+    bindAttr(p, 'a_position', g.pos, 3); bindAttr(p, 'a_texcoord', g.uv, 2); bindAttr(p, 'a_color', g.col, 4);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0); unbindAll(p);
+  });
+  keys.filter(k => CrystalDeck.layout[k].z >= 8).forEach(text);
 }
 function drawAlpine(theme, cam, fm, km, fit) {
   const now = new Date();
@@ -1023,6 +1097,12 @@ function drawFrame(ts) {
     car.cabin=Alpine.cabinState(car.cabin,ts,car.cabinInput,car.body.parked,th.materials.ambientSlots);
     if(car.body.parked && car.azimuth==null) document.getElementById('orbitAngle').value=((ts-car.body.start)%24000)*.015;
     drawAlpine(th,cam,ASSETS.fontMetrics,isKmh,layout.alpine);
+    STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
+  if (feat.style === 'crystal-deck') {
+    drawDeck(th, isKmh, layout.deck, ts, dt, mps);
     STATE.captureFrames = (STATE.captureFrames || 0) + 1;
     if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
     return;
