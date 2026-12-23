@@ -113,7 +113,7 @@ process.stdout.write(JSON.stringify({
   geoDeckMph: pack(CrystalDeck.labels(fontMetrics, deckType, false)),
   geoDeckKmh: pack(CrystalDeck.labels(fontMetrics, deckType, true)),
   deckType: deckType,
-  deckB64: {type: b64('crystal_deck_type.wad'), base: b64('crystal_deck_base.wad'), chroma: b64('crystal_deck_chroma.wad'), lights: b64('crystal_deck_lights.wad')},
+  deckB64: {type: b64('crystal_deck_type.wad'), plate: b64('crystal_deck_plate.wad'), lights: b64('crystal_deck_lights.wad'), tiles: b64('crystal_deck_tiles.wad')},
   canopy: pack({parts: {canopyFrame, canopyRpm, canopyLabels}}).parts,
 }));
 """

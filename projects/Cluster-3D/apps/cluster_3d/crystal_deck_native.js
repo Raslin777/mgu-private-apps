@@ -8,48 +8,66 @@ const { TEXT_FS } = require('./shaders_3d');
 const typeMetrics = require('./crystal_deck_type');
 
 const file = require('./packed');
-const ASSETS = ['deckBase', 'deckChroma', 'deckLights', 'deckType'];
-const BYTES = CrystalDeck.BASE_W * CrystalDeck.BASE_H * 1.5 + CrystalDeck.LIGHT_W * CrystalDeck.LIGHT_H * 4 +
+// The renderer keeps the compressed scene once and the other textures twice.
+const PLATE_BYTES = CrystalDeck.PLATE_W * CrystalDeck.PLATE_H;
+const BYTES = CrystalDeck.LIGHT_W * CrystalDeck.LIGHT_H * 4 + CrystalDeck.TILES_W * CrystalDeck.TILES_H * 4 +
   typeMetrics.cols * typeMetrics.cellW * typeMetrics.rows * typeMetrics.cellH;
 // The camera names a sign only while it sees it. Road Sight holds the last
 // one this long. After that the limit may no longer apply.
 const LIMIT_MS = 120000;
-const EMBLEM = { x: 670, y: 380, size: 98 };
 
 function build(engine, bundle, height) {
   const cr = engine.cr, refs = engine.refs, target = engine.target, sans = engine.fontMetrics;
   const fit = engine.layout.deck;
+  const deck = refs.deck = { quads: {}, assets: {} };
   function upload(key, format, w, h, pixels) {
     const ref = cr.asset({ target: target, format: format, w: w, h: h, sampling: 'bilinear', wrap: 'clamp' });
     cr.pixels(ref, null, pixels);
-    refs[key] = ref;
+    if (key === 'fontAsset') refs[key] = ref;
+    else deck.assets[key] = ref;
     return ref;
   }
   const font = upload('fontAsset', 'r8', sans.cols * sans.cellW, sans.rows * sans.cellH, engine.fontPixels);
   const type = upload('deckType', 'r8', typeMetrics.cols * typeMetrics.cellW, typeMetrics.rows * typeMetrics.cellH, file('crystal_deck_type.wad'));
-  const base = upload('deckBase', 'r8', CrystalDeck.BASE_W, CrystalDeck.BASE_H, file('crystal_deck_base.wad'));
-  const chroma = upload('deckChroma', 'r8', CrystalDeck.BASE_W / 2, CrystalDeck.BASE_H, file('crystal_deck_chroma.wad'));
-  const atlas = file('crystal_deck_lights.wad');
-  if (engine.visionEmblemPixels) CrystalDeck.emblem(atlas, engine.visionEmblemPixels, EMBLEM);
-  const lights = upload('deckLights', 'rgba8', CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, atlas);
+  const plate = upload('deckPlate', 'etc2rgba', CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, file('crystal_deck_plate.wad'));
+  const lights = upload('deckLights', 'rgba8', CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, file('crystal_deck_lights.wad'));
+  const marks = file('crystal_deck_tiles.wad');
+  if (engine.visionEmblemPixels) CrystalDeck.emblem(marks, engine.visionEmblemPixels);
+  const tiles = upload('deckTiles', 'rgba8', CrystalDeck.TILES_W, CrystalDeck.TILES_H, marks);
 
   refs.backdrop = cr.effect({
     target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
     exclusive: true, contend: engine.panelContend, fs: GL.DECK_BG,
   });
-  cr.bind(refs.backdrop, 'u_base', base);
-  cr.bind(refs.backdrop, 'u_chroma', chroma);
-  cr.bind(refs.backdrop, 'u_lights', lights);
-  cr.uniform(refs.backdrop, 'u_size', [1920, height]);
+  cr.bind(refs.backdrop, 'u_plate', plate);
+  cr.uniform(refs.backdrop, 'u_rect', [0, 0, 1920, height]);
   cr.uniform(refs.backdrop, 'u_fit', [fit.y, fit.scale]);
+
+  Object.keys(CrystalDeck.areas).forEach((key) => {
+    const o = CrystalDeck.areas[key], box = fit.box(o);
+    const ref = deck.quads[key] = cr.effect({ target: target, klass: 'content', z: o.z, x: box.x, y: box.y, w: box.w, h: box.h, fs: GL[o.fs] });
+    cr.bind(ref, 'u_plate', plate);
+    if (o.lights) cr.bind(ref, 'u_lights', lights);
+    cr.uniform(ref, 'u_rect', [box.x, box.y, box.w, box.h]);
+    cr.uniform(ref, 'u_fit', [fit.y, fit.scale]);
+  });
+  deck.shown = {};
+  Object.keys(CrystalDeck.tiles).forEach((key) => {
+    const o = CrystalDeck.tiles[key], box = fit.box(o);
+    const ref = deck.quads[key] = cr.effect({
+      target: target, klass: 'content', z: o.z, x: box.x, y: box.y, w: box.w, h: box.h, visible: false, fs: GL.DECK_TILE,
+    });
+    cr.bind(ref, 'u_tiles', tiles);
+    cr.uniform(ref, 'u_tile', CrystalDeck.tileRect(o));
+    deck.shown[key] = false;
+  });
 
   const c = CrystalDeck.CUBE, cube = fit.box(c);
   refs.cube = cr.effect({
     target: target, klass: 'content', z: 8, x: cube.x, y: cube.y, w: cube.w, h: cube.h, visible: false, fs: GL.DECK_CUBE,
   });
   const word = CrystalDeck.word('M/S', typeMetrics);
-  cr.bind(refs.cube, 'u_base', base);
-  cr.bind(refs.cube, 'u_chroma', chroma);
+  cr.bind(refs.cube, 'u_plate', plate);
   cr.bind(refs.cube, 'u_type', type);
   cr.uniform(refs.cube, 'u_size', [c.w, c.h]);
   cr.uniform(refs.cube, 'u_type_cells', [typeMetrics.cols, typeMetrics.cellW / typeMetrics.cellH, typeMetrics.rows]);
@@ -111,12 +129,24 @@ function tick(engine, theme, t, km, page, dt) {
   };
   sm.deck = CrystalDeck.advance(sm.deck, car, t, dt);
   const f = CrystalDeck.frame(car, km, page, sm.deck, t, theme);
-  CrystalDeck.backdrop.forEach((name) => engine._setUniform(refs.backdrop, 'u_' + name, f.backdrop[name]));
+  const deck = refs.deck;
+  Object.keys(f.lights).forEach((key) => {
+    Object.keys(f.lights[key]).forEach((name) => engine._setUniform(deck.quads[key], 'u_' + name, f.lights[key][name]));
+  });
+  Object.keys(f.tiles).forEach((key) => {
+    if (deck.shown[key] === f.tiles[key]) return;
+    deck.shown[key] = f.tiles[key];
+    engine.cr.set(deck.quads[key], { visible: f.tiles[key] });
+  });
+  if (deck.limitX !== f.limitX) {
+    deck.limitX = f.limitX;
+    engine.cr.set(deck.quads.limit, { x: f.limitX });
+  }
   const showing = f.cube.pose[3] > 0.002;
   if (showing) {
     engine._setUniform(refs.cube, 'u_pose', f.cube.pose);
-    engine._setUniform(refs.cube, 'u_road', f.cube.road);
-    engine._setUniform(refs.cube, 'u_faces', [typeMetrics.chars.indexOf(String(f.cube.gear).slice(0, 1)), -1, 0, 0]);
+    engine._setUniform(refs.cube, 'u_turn', f.cube.turn);
+    engine._setUniform(refs.cube, 'u_digit', [typeMetrics.chars.indexOf(String(f.cube.gear).slice(0, 1))]);
   }
   if (engine.lastSent.cube !== showing) {
     engine.lastSent.cube = showing;
@@ -135,4 +165,12 @@ function tick(engine, theme, t, km, page, dt) {
   });
 }
 
-module.exports = { build: build, tick: tick, ASSETS: ASSETS, BYTES: BYTES, LIMIT_MS: LIMIT_MS, LAYERS: 3 + Object.keys(CrystalDeck.layout).length };
+function drop(engine) {
+  const deck = engine.refs.deck;
+  if (!deck) return;
+  Object.keys(deck.quads).forEach((k) => engine.cr.drop(deck.quads[k]));
+  Object.keys(deck.assets).forEach((k) => engine.cr.drop(deck.assets[k]));
+}
+
+const LAYERS = 3 + ['areas', 'tiles', 'layout'].reduce((sum, k) => sum + Object.keys(CrystalDeck[k]).length, 0);
+module.exports = { build: build, tick: tick, drop: drop, BYTES: BYTES, PLATE_BYTES: PLATE_BYTES, LIMIT_MS: LIMIT_MS, LAYERS: LAYERS };

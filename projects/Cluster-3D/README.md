@@ -1,4 +1,4 @@
-# Cluster 3D (`cluster_3d` v0.17.0)
+# Cluster 3D (`cluster_3d` v0.17.1)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
 
@@ -53,15 +53,17 @@ The dials and screen clear the estimated G12 mask, so **Cluster fit** does not m
 
 ![Crystal Deck in the simulator](previews/crystal_deck.png)
 
-Crystal Deck is a new layout made of glass. Select **Themes → Crystal Deck 3D → Apply**. The scene is path traced with Blender Cycles at 1920 x 646 and shipped as three textures. The app never plays a recording. Every gauge has its own traced light pass, and the shader adds them for the current values.
+Crystal Deck is a new layout made of glass. Select **Themes → Crystal Deck 3D → Apply**. The scene is path traced with Blender Cycles at 1920 x 646 and shipped as three pictures. The app never plays a recording. Every gauge has its own traced light pass, and the shader adds them for the current values.
 
-**How it works.** `crystal_deck_base.wad` and `crystal_deck_chroma.wad` hold the scene with every gauge dark, as full-resolution brightness and half-resolution color. `crystal_deck_lights.wad` holds the light passes, plus where in each slab that light came from, so the hot edge can sit at any rpm. `crystal_deck_gl.js` combines them in one full-screen pass. The shift cube is a second small pass that traces refraction and internal reflection per pixel, and is hidden between shifts. [crystal_deck.js](apps/cluster_3d/crystal_deck.js) holds placement, animation and text for the head unit and the PC tester. `tools/crystal_deck/render.sh` rebuilds the textures from scratch.
+**How it works.** `crystal_deck_plate.wad` holds the scene with every gauge dark as one ETC2 image, with brightness in the alpha channel and color in the other two. `crystal_deck_lights.wad` holds the light passes, plus where in each slab that light came from, so the hot edge can sit at any rpm. `crystal_deck_tiles.wad` holds the signs, the limit plate and the other marks that never change shape. Each gauge has a short shader over its own area only. The shift cube bends the view once on the way in and once on the way out, and is hidden between shifts. [crystal_deck.js](apps/cluster_3d/crystal_deck.js) holds placement, animation and text for the head unit and the PC tester. `tools/crystal_deck/render.sh` rebuilds the textures from scratch.
+
+**Redrawn in 0.17.1.** On a car the first version appeared for a second and then the display changed. The likely cause is its shift cube. The instrument cluster compiles each shader inside its render loop, and a watchdog restarts the cluster and the HUD when that loop stalls for 1.2 seconds. The cube traced four samples through up to five bounces. Unrolled, that came to 6,383 instructions and 92 texture reads, and it was compiled when the theme started even though the cube was hidden. The new cube has about 340 instructions and 2 texture reads. The full-panel shader went from 831 to 30. A test now rejects loops and long shaders in this theme. The fix has not been confirmed on a car.
 
 **Signals.** The speed limit plate reads `SignRecognitionFrontCamera` and the exit sign reads `Guidance`, both read-only and optional, with the payload shapes Road Sight uses. Neither has been confirmed from this app on a car. Without a reading the sign stays off. A limit is dropped two minutes after the camera last saw it, or at once if the camera names an end-of-limit sign. The numeric code for that sign is not known. The card has a slot for the current track (`media.track`), but no head unit signal for it is known. On the car it shows the BMW trip average until one is found.
 
 **Safeguards.** If the speed, gear or engine provider drops out, or a speed or RPM sample is marked invalid, those readouts show dashes or empty blocks instead of holding the last value. Simulated driving is labeled **DEMO** beside the badge. The redline pulse runs at 2.5 a second, below the photosensitive limit of three. The layout never writes to the car. It shows no turn signal or high beam symbols, so use BMW's own indications for those.
 
-**Limits.** The view is traced from one fixed eye, so the 3D camera override has no effect. The landscape stands still while the road markings and route move. Renderer memory is about 7.7 MiB. Tested in the simulator only.
+**Limits.** The view is traced from one fixed eye, so the 3D camera override has no effect. The landscape stands still while the road markings and route move. Renderer memory is about 5.8 MiB. In the PC tester with software rendering a frame took 62 ms, against 117 ms for Hyperion and 289 ms for Alpine GT.
 
 ## Crystal 3D in 0.14.1
 
@@ -197,7 +199,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.17.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.17.0).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.17.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.17.1).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
