@@ -224,11 +224,14 @@
 <script src="/crystal.js"></script>
 <script src="/crystal_web.js"></script>
 <script src="/crystal_deck.js"></script>
+<script src="/classic.js"></script>
+<script src="/etc2.js"></script>
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
 let ASSETS = null;
 let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, visionMatTex = null, visionEmblemTex = null, DECK_TEX = null, quadBuf = null, GEO_SETS = {};
+const classicTex = {};
 
 const STATE = {
   showing: true,
@@ -308,7 +311,7 @@ function activeTheme() {
 }
 
 function bcLabel(theme) {
-  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : theme.features.style === 'alpine-gt' ? Alpine.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
+  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : theme.features.style === 'alpine-gt' ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
 }
 
 function activeCamera(theme) {
@@ -555,16 +558,23 @@ async function refreshIdrive() {
   const cam = activeCamera(th);
   const style = th.features.style;
   const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion', deck = style === 'crystal-deck';
+  const classic = style === 'classic-analog';
   const m5 = style === 'm5-horseshoe';
   const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
   const prefix = vision ? 'geoVision' : !m5 ? 'geo' : th.features.needleStyle === 'm5-hub' ? 'geoM5Hub' :
     th.features.drivelogic === 'symmetric' ? 'geoM5FloatSym' : 'geoM5FloatRight';
-  document.getElementById('alpineControls').hidden = !alpine && !crystal;
-  const gStats = (crystal ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
-  const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
+  document.getElementById('alpineControls').hidden = !alpine && !crystal && !classic;
+  // Classic Black shares the clock, lamps, doors and cabin color. It has no road or car.
+  ['sSteer','sSensitivity','selWipers','selBrake','selFog','orbitAngle','parkView','resumeOrbit','foldLock','glass-fl','glass-fr','glass-rl','glass-rr','glass-slide','glass-tilt'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) (el.closest('.ctrl') || el).style.display = classic ? 'none' : '';
+  });
+  const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
+  const fm = ASSETS.fontClassicMetrics, plates = classic ? 1920*720 : 0;
+  const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : deck ? CrystalDeck.BASE_W*CrystalDeck.BASE_H*1.5 + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.15.0',
+    version: '0.16.0',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -586,10 +596,10 @@ async function refreshIdrive() {
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: crystal ? ASSETS.crystalStats.layers + 1 : alpine ? 3 + Object.keys(Alpine.layout).length : deck ? 4 + Object.keys(CrystalDeck.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal ? 0 : alpine || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : alpine ? 3 + Object.keys(Alpine.layout).length : deck ? 4 + Object.keys(CrystalDeck.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : alpine || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
-        geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes,
-        rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2, maxRendererBytes: 16 * 1024 * 1024,
+        geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes + plates,
+        rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2 + plates, maxRendererBytes: 16 * 1024 * 1024,
         budget: { capKb: 5500 },
       },
     },
@@ -724,6 +734,27 @@ function initWebGL() {
     return tex;
   };
   PROGS.alpineBg = prog(QUAD_VS,ASSETS.shaders.ALPINE_BG);
+  PROGS.classicPlate = prog(QUAD_VS,ASSETS.shaders.CLASSIC_PLATE);
+  PROGS.classicDisplay = prog(QUAD_VS,ASSETS.shaders.CLASSIC_DISPLAY);
+  PROGS.classicText = prog(QUAD_VS,ASSETS.shaders.CLASSIC_TEXT);
+  Classic.iconCodes = ASSETS.fontClassicMetrics.icons;
+  const cm = ASSETS.fontClassicMetrics;
+  classicTex.font = mkFontTex(ASSETS.fontClassicB64, cm.cols*cm.cellW, cm.rows*cm.cellH);
+  classicTex.plate = (unit, kind) => {
+    const key = unit + '_' + kind;
+    if (!classicTex[key]) {
+      const raw = Uint8Array.from(atob(ASSETS.classicPlates[unit][kind]), c => c.charCodeAt(0));
+      const tex = classicTex[key] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1920, 720, 0, gl.RGBA, gl.UNSIGNED_BYTE, Etc2.decode(raw, 1920, 720));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    return classicTex[key];
+  };
   Alpine.parts.forEach(([key,vs,fs]) => {
     PROGS['alpine_'+key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
   });
@@ -967,6 +998,51 @@ function drawCrystal(theme, km, ts) {
   const frame = Crystal.frame(theme, reading, km, STATE.bcIdx, clock, STATE.crystal, STATE.crystalColor);
   crystalDraw(frame, km, document.getElementById('clusterFit').value);
 }
+function drawClassic(theme, km, ts) {
+  const now = new Date(), car = STATE.car, fm = ASSETS.fontClassicMetrics;
+  const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
+  car.localDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), Number(clock.slice(0,2)), Number(clock.slice(3,5))));
+  car.clockLabel = sceneClock(now, km);
+  car.strobe = !!STATE.forceFlashOn || Math.floor(ts / 200) % 2 === 0;
+  car.hasCabinColor = true;
+  const frame = Classic.frame(theme, car, km, STATE.bcIdx, clock);
+  const send = (p,names) => names.forEach(name => {
+    const v = frame.uniform(name);
+    gl['uniform'+v.length+'fv'](gl.getUniformLocation(p,'u_'+name),v);
+  });
+  const texture = (p,name,unit,tex) => {
+    gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.uniform1i(gl.getUniformLocation(p,'u_'+name),unit);
+  };
+  const cells = p => gl.uniform3f(gl.getUniformLocation(p,'u_font_cells'),fm.cols,fm.cellW/fm.cellH,fm.rows);
+  // Decode both first. Creating a texture also binds it to the active unit.
+  const [day,lit] = ['day','lit'].map(kind => classicTex.plate(km?'kmh':'mph',kind));
+  gl.disable(gl.DEPTH_TEST);
+  drawQuad(PROGS.classicPlate,0,0,W,H,p=>{
+    texture(p,'day_tex',0,day);
+    texture(p,'lit_tex',1,lit);
+    send(p,Classic.plate);
+  });
+  drawQuad(PROGS.classicDisplay,...Classic.screen,p=>{ texture(p,'font',0,classicTex.font); cells(p); send(p,Classic.display); });
+  Object.keys(Classic.layout).forEach(key=>{
+    const [x,y,w,h,align,scale,,,weight,track] = frame.box(key);
+    const line = frame.text[key];
+    if (!line.some(part=>part.text)) return;
+    const lay = layoutLine(line,fm,w/h,align,track,scale,true);
+    drawQuad(PROGS.classicText,x,y,w,h,p=>{
+      texture(p,'font',0,classicTex.font); cells(p);
+      gl.uniform2f(gl.getUniformLocation(p,'u_size'),w,h);
+      gl.uniform1f(gl.getUniformLocation(p,'u_keep'),1);
+      gl.uniform1f(gl.getUniformLocation(p,'u_weight'),weight);
+      gl.uniform1f(gl.getUniformLocation(p,'u_scale2'),scale);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_text'),lay.codes);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_x'),lay.centres);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_color'),frame.ink(key,false));
+      gl.uniform4fv(gl.getUniformLocation(p,'u_color2'),frame.ink(key,true));
+    });
+  });
+  gl.activeTexture(gl.TEXTURE0);
+}
 
 let lastFrameTs = performance.now(), fpsFrames = 0, fpsSince = performance.now();
 
@@ -1082,6 +1158,17 @@ function drawFrame(ts) {
     return;
   }
   STATE.crystal = null;
+  if (feat.style === 'classic-analog') {
+    const car = STATE.car;
+    car.lowLeft = car.lowRight = STATE.headlights === 'low' || STATE.headlights === 'high';
+    car.highBeam = STATE.headlights === 'high';
+    car.effects = Alpine.effects(car.effects, STATE.turn, 0, ts);
+    car.cabin = Alpine.cabinState(car.cabin, ts, car.cabinInput, false, Classic.ambientSlots);
+    drawClassic(th, isKmh, ts);
+    STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
   if (feat.style === 'alpine-gt') {
     STATE.car.lowLeft = STATE.car.lowRight = STATE.headlights === 'auto' ? null : STATE.headlights !== 'off';
     STATE.car.highBeam = STATE.headlights === 'high';

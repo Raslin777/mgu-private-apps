@@ -1,6 +1,30 @@
-# Cluster 3D (`cluster_3d` v0.15.0)
+# Cluster 3D (`cluster_3d` v0.16.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Classic Black in 0.16.0
+
+![Classic Black by day](previews/classic_black_day.png)
+
+A photorealistic analog cluster with the features of Alpine GT and no road or car. Select **Themes → Classic Black 3D → Apply**. [Night](previews/classic_black_night.png) · [Redline](previews/classic_black_redline.png) · [G-Force](previews/classic_black_gforce.png)
+
+**Dials.** Speedometer and tachometer with inset fuel and oil temperature gauges. The plates follow the units setting: 180 mph and °F or 280 km/h and °C. The red zone is printed from 6,000 rpm. The fuel symbol turns amber at reserve or below 15%. The oil symbol turns red from 135 °C (275 °F).
+
+**Center screen.** Drive mode, speed, gear, outside temperature, clock, range and odometer. Press the BC stalk for Performance, Vitals, Trip & Fuel or G-Force. The accent is orange in Comfort, red in Sport and green in Eco Pro. An open door, hood or trunk replaces the page title. Torque reads lb-ft with MPH and Nm with km/h.
+
+**Shift lights.** Eight lamps in the tachometer fill from 4,800 rpm. PREP appears at 5,300. At 6,000 they flash red with SHIFT, 2.5 times a second. That is below the photosensitive limit of three. `materials.shiftStartRpm` and `materials.redlineRpm` move these cues but not the printed red zone.
+
+**Light.** The room light on the metal and leather follows the clock and the **Alpine, Crystal and Classic Black daylight** setting. The print stays backlit at night. After dark the leather picks up the reported cabin color. With no reading there is no tint.
+
+**Lamps.** Dipped and main beam symbols and turn signals follow the same BMW readings as Alpine GT. The clock never lights a lamp symbol.
+
+**Lost readings.** If BMW reports no value, or a data provider disconnects, speed, gear, rpm, temperatures and torque change to dashes and the needles rest at zero. They return with the first new reading. The demo drive shows **DEMO** in place of the drive mode. The speed is BMW's vehicle speed signal, which can read slightly lower than the factory dial.
+
+**Limits.** Shift lights start at 4,800 rpm and the red zone at 6,000, below the 6,500 rpm cutoff BMW lists for the N63TU2. The oil symbol and bar turn red at 135 °C and the coolant bar at 115 °C. BMW's N63 cooling manual starts engine protection near 148 °C oil and 117 °C coolant. These cues add to the BMW warnings and never replace them.
+
+**How it is drawn.** The metal, leather and print are path traced once and stored as two ETC2 images per unit system, one for room light and one for the backlight. A shader adds them and draws the needles, their shadows and the shift lights. It uses no meshes, 29 of 64 layers with the car strip and about 2.8 MiB of the 16 MiB renderer budget. Regenerate the images with [make_classic_assets.py](tools/make_classic_assets.py). ETC2 images have been drawn on an iDrive 7 panel by the [renderer's own test](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/TEST-ETC2.md), in the version with alpha. The opaque version used here and this dashboard have not been tested in a car.
+
+The dials and screen clear the estimated G12 mask, so **Cluster fit** does not move them.
 
 ## Crystal Deck in 0.15.0
 
@@ -32,7 +56,7 @@ Select **Themes → Crystal 3D → Apply**. The theme is built in and needs no d
 
 **Shift cue.** The RPM stones warm from 4,800. The whole ring pulses amber with PREP at 5,300 and red with SHIFT at 6,000, never more than three times a second. Change `materials.shiftStartRpm` and `materials.redlineRpm` in the theme to move them.
 
-**Moving light.** Four studio lights slide across the metal and stones with lateral G. They are neutral by day, warmer at dusk and dimmer at night, following **Settings → Alpine GT and Crystal daylight**.
+**Moving light.** Four studio lights slide across the metal and stones with lateral G. They are neutral by day, warmer at dusk and dimmer at night, following **Settings → Alpine, Crystal and Classic Black daylight**.
 
 **Start-up sweep.** Both hands sweep once when the cluster appears with the car stationary. There is no sweep while moving or without a valid speed reading, and any movement ends it.
 
@@ -115,7 +139,7 @@ While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enla
 
 [Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 12 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
 
-The app includes compressed previews for the thirteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
+The app includes compressed previews for the fourteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
 
@@ -150,7 +174,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.15.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.15.0).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.16.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.16.0).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
@@ -266,7 +290,7 @@ Anyone can fork/publish their own `owner/repo` with `catalog.json` + `themes/*.j
 
 ### Refresh the official gallery
 
-With the theme repository beside this project, update the theme JSON and run its `python tools/build_catalog.py`. From this project run `python tools/render_theme_gallery.py` with Chrome installed (use `--chrome` to set the executable). This renders the live WebGL simulator, writes full PNGs into the theme repo and generates compressed RGBA images for the app. Run the catalog builder again to include the new preview paths and hashes. Publish the matching app and catalog together.
+With the theme repository beside this project, update the theme JSON and run its `python tools/build_catalog.py`. From this project run `python tools/render_theme_gallery.py` with Chrome installed (use `--chrome` to set the executable and `--only THEME_ID` to refresh one theme). This renders the live WebGL simulator, writes full PNGs into the theme repo and generates compressed RGBA images for the app. Run the catalog builder again to include the new preview paths and hashes. Publish the matching app and catalog together.
 
 ## Building & Testing
 

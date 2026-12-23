@@ -3,7 +3,7 @@
  * themes.js - Built-in + installed 3D theme validator & local storage for Cluster 3D.
  *
  * Schema: cluster3d-theme-v1 (pure declarative JSON: palette, 3D camera, materials, features).
- * Includes round, horseshoe, Vision, Hyperion, Alpine GT, Crystal and Crystal Deck layouts.
+ * Includes round, horseshoe, Vision, Hyperion, Alpine GT, Crystal, Crystal Deck and Classic Black layouts.
  * Node 8.16.2 compatible.
  */
 const fs = require('fs');
@@ -117,6 +117,18 @@ const BUNDLED_THEMES = [
     "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
     "materials": {"bezelMetallic": 0.9, "bezelColor": [0.8, 0.88, 0.96, 1], "bowlColor": [0.01, 0.016, 0.024, 1], "needleColor": [1, 0.42, 0.06, 1], "redlineRpm": 6500, "maxRpm": 8000, "shiftStartRpm": 5500},
     "features": {"style": "crystal-deck", "font": "sans", "needleStyle": "floating-laser", "drivelogic": "none", "road": true, "roadStyle": "cyber-curving", "roadSpeedRed": false, "podDynamicG": false, "rpmGaugeShiftFlash": true, "shiftBar": false, "miniPods": false, "miniNeedles": false, "centerBridge": false, "mEmblem": true, "bottomConsole": true, "gforceAlways": false, "activeNumeralHalo": false, "adaptiveModes": false}
+  },
+  {
+    "schema": "cluster3d-theme-v1",
+    "id": "classic-black-3d",
+    "name": "Classic Black 3D",
+    "author": "Cluster-3D",
+    "version": "1.0.0",
+    "description": "Photorealistic analog cluster. Satin chrome speedometer and tachometer, inset fuel and oil gauges, center screen with four BC views and eight shift lights. Use Cluster 3D 0.16.0 or later.",
+    "palette": {"accent": [1, 0.541, 0.169, 1], "accent2": [1, 0.24, 0.16, 1], "arcLo": [0.91, 0.925, 0.94, 1], "arcHi": [1, 1, 1, 1], "arcRed": [1, 0.2, 0.13, 1], "textHi": [0.98, 0.985, 0.99, 1], "textSub": [0.57, 0.59, 0.62, 1], "bgBase": [0, 0, 0, 1]},
+    "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
+    "materials": {"bezelMetallic": 1, "bezelColor": [0.79, 0.8, 0.82, 1], "bowlColor": [0.074, 0.074, 0.082, 1], "needleColor": [0.98, 0.2, 0.15, 1], "redlineRpm": 6000, "maxRpm": 8000, "shiftStartRpm": 4800},
+    "features": {"style": "classic-analog", "font": "sans", "needleStyle": "floating-laser", "drivelogic": "none", "road": false, "roadStyle": "cyber-ribbed", "roadSpeedRed": false, "podDynamicG": false, "rpmGaugeShiftFlash": true, "shiftBar": true, "miniPods": true, "miniNeedles": true, "centerBridge": false, "mEmblem": false, "bottomConsole": false, "gforceAlways": false, "activeNumeralHalo": false, "adaptiveModes": true}
   },
   {
     schema: 'cluster3d-theme-v1',
@@ -529,7 +541,7 @@ function sanitizeTheme(raw) {
   const m = raw.materials || {};
   const dm = DEFAULT_THEME.materials;
   const f = raw.features || {};
-  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'crystal', 'crystal-deck'], 'round');
+  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'crystal', 'crystal-deck', 'classic-analog'], 'round');
   const isM5 = style === 'm5-horseshoe';
   const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || style === 'alpine-gt' || style === 'crystal-deck';
   // Both read the cabin lighting, and both draw with a font of their own.
@@ -580,7 +592,7 @@ function sanitizeTheme(raw) {
     } : {}),
     features: {
       style:              style,
-      font:               lit || style === 'crystal-deck' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
+      font:               lit || style === 'crystal-deck' || style === 'classic-analog' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
       needleStyle:        choice(f.needleStyle, ['floating-laser', 'm5-hub'], 'floating-laser'),
       drivelogic:         choice(f.drivelogic, ['none', 'right', 'symmetric'], (isM5 || isVision) ? 'right' : 'none'),
       road:               f.road !== false,

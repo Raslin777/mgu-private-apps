@@ -36,10 +36,11 @@ def export_engine_assets():
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'classic_gl')));
 const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
 const deckType = require(path.join(appDir, 'crystal_deck_type'));
 const b64 = (name) => fs.readFileSync(path.join(appDir, name)).toString('base64');
+const classic = (name) => require('zlib').inflateSync(fs.readFileSync(path.join(appDir, name + '.wad'))).toString('base64');
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require(path.join(appDir, 'mesh_builder'));
 const { CAMERAS, BC_PAGES, VISION_MODES } = require(path.join(appDir, 'engine_3d'));
 const { BUNDLED_THEMES } = require(path.join(appDir, 'themes'));
@@ -93,6 +94,12 @@ process.stdout.write(JSON.stringify({
   geoM5FloatSymKmh: pack(buildM5Geometries(fontM5Metrics, { speedMax: 300, hasHub: false, symmetricBars: true })),
   geoVisionMph: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 200 })),
   geoVisionKmh: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 300 })),
+  fontClassicMetrics: require(path.join(appDir, 'font_classic')),
+  fontClassicB64: classic('font_classic'),
+  classicPlates: {
+    mph: { day: classic('classic_mph_day'), lit: classic('classic_mph_lit') },
+    kmh: { day: classic('classic_kmh_day'), lit: classic('classic_kmh_lit') },
+  },
   geoAlpine: pack(require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics)),
   geoHyperion: pack(buildHyperionGeometries(fontM5Metrics)),
   geoDeckMph: pack(CrystalDeck.labels(fontMetrics, deckType, false)),
@@ -351,8 +358,10 @@ def make_handler(assets_json: bytes, state_box: dict):
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
                 self._send(200, 'application/octet-stream', file.read_bytes())
-            elif p in ('/alpine.js', '/crystal.js', '/crystal_deck.js', '/performance.js', '/panel_layout.js'):
+            elif p in ('/alpine.js', '/crystal.js', '/crystal_deck.js', '/classic.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
+            elif p == '/etc2.js':
+                self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / 'etc2.js').read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)
             elif re.fullmatch(r'/api/preview/[a-zA-Z0-9_-]+-(456|960)', p):
