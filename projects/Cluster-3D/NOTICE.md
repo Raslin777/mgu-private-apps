@@ -9,6 +9,8 @@ retain their respective notices and licenses.
 - **cluster-render client** (`cluster_render_client.js`): Mozilla Public License 2.0 (Copyright (C) 2026 Robert Nisipeanu, `LICENSES/MPL-2.0.txt`).
 - **idv7lol runtime helpers** (`text.js`, `signals.js`, `fuel.js`, `check_control.js`, `tz.js`, `font_sans.js`, `font_sans.wad`): GNU General Public License v3.0 or later (Copyright (C) 2026 idv7lol contributors).
 - **Barlow Font** (`font_sans.wad` glyphs): SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Barlow.txt`).
+- **Saira Font** (`font_crystal.wad` glyphs, `crystal_art_*.wad` numerals): SIL Open Font License 1.1, Copyright 2016 The Saira Project Authors (`LICENSES/OFL-1.1-Saira.txt`).
+- **Material Design Icons** (nine symbols in `crystal_art_*.wad`): Apache License 2.0, by [Pictogrammers](https://pictogrammers.com/).
 - **idv7lol network helpers** (`net.js`, `certs.js`): GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
 
 Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).

@@ -566,6 +566,7 @@ const Alpine = (function () {
     return key === 'speed' ? 0 : key === 'gear' ? -0.04 : 0.04;
   }
   return {
+    lighting: lighting,
     boostReading: boostReading,
     averageReading: averageReading,
     advance: advance,

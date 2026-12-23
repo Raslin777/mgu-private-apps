@@ -119,6 +119,31 @@ class BcStalkTracker {
   }
 }
 
+// Speed and engine readings that the kit holds after a dropout. Each raw sample
+// says whether it carries a value. 65535 is BMW's "no value".
+const FEEDS = {
+  speed: ['de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', 'speedVehicleCentreOfGravity'],
+  rpm: ['de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', 'actualValueRPMEngineCrankshaft'],
+};
+function watchFeeds(ctx, store) {
+  const wrapped = Object.create(ctx);
+  wrapped.signals = {
+    watch(iface, instance, handlers, log, options) {
+      Object.keys(FEEDS).forEach((name) => {
+        const feed = FEEDS[name], fn = handlers[feed[1]];
+        if (feed[0] !== iface || !fn) return;
+        handlers[feed[1]] = (v) => {
+          const raw = v ? v[feed[2]] : null;
+          store.set('reading.' + name, typeof raw === 'number' && isFinite(raw) && raw !== 65535, Date.now());
+          return fn(v);
+        };
+      });
+      return ctx.signals.watch(iface, instance, handlers, log, options);
+    },
+  };
+  return wrapped;
+}
+
 function startVehicle(ctx, opts) {
   const o = opts || {};
   const Car = o.Car || require('./kit/car');
@@ -339,7 +364,7 @@ function startVehicle(ctx, opts) {
     'de.bmw.infotainment.vehicle.Vehicle2': ['light.vehicle.low', 'light.vehicle.high'],
   };
   require('./cabin_signals').addCabinSignals(store, extra, byProvider);
-  const parkInputs = require('./panel_test').parkInputs(ctx);
+  const parkInputs = require('./panel_test').parkInputs(watchFeeds(ctx, store));
   const car = new Car(parkInputs.ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
   if (car.setRedline) car.setRedline(o.redline || 7000);
 
@@ -361,6 +386,7 @@ function startVehicle(ctx, opts) {
       }
     }
     wasDemo = !!d.demo;
+    store.set('source.demo', wasDemo, t);
     if (typeof d.rpm === 'number' && isFinite(d.rpm)) store.set('engine.rpm', d.rpm, t);
     if (typeof d.speed === 'number' && isFinite(d.speed)) store.set('vehicle.speed', d.speed, t);
     if (typeof d.oil === 'number' && isFinite(d.oil)) store.set('engine.oil.temp', d.oil, t);
@@ -398,11 +424,16 @@ function startVehicle(ctx, opts) {
     }
   });
 
-  const connected = {};
+  const connected = {}, feeding = {};
   const restamp = setInterval(() => {
     const d = car.data();
     for (const sub of car.subs || []) {
       parkInputs.available(sub);
+      Object.keys(FEEDS).forEach((name) => {
+        if (FEEDS[name][0] !== sub.iface) return;
+        if (feeding[name] && !sub.available) store.set('reading.' + name, false, Date.now());
+        feeding[name] = sub.available;
+      });
       if (
         sub.iface === 'de.bmw.infrastructure.VehicleInformation' ||
         sub.iface === 'de.bmw.infotainment.vehicle.Vehicle2'

@@ -64,5 +64,11 @@
     "sha256": "f82b7fd3fde50f238d999686a2cf9e7f0b8c158371352e9cd669cc0e3419d575",
     "previewSha256": "010e87ab4013591ddd4c7025ae781d1ea8613980843af17da9ee33df1caccfc3",
     "builtin": "gt-emerald-3d-builtin"
+  },
+  "crystal-3d": {
+    "version": "1.0.0",
+    "sha256": "d46f97ca88da5c86f0dff1b022db43dbc63385735a00b05ff162bf7a107e45e7",
+    "previewSha256": "82113169b1bc172bd6cae8a5c221f38bae4cb1cbd7d3682749e279f3a4b2d5e4",
+    "builtin": "crystal-3d"
   }
 }

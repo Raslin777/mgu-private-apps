@@ -55,6 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chrome', default=r'C:\Program Files\Google\Chrome\Application\chrome.exe')
     parser.add_argument('--repo', type=Path, default=pc.DEFAULT_LOCAL_REPO)
+    parser.add_argument('--only', help='Render one theme ID and keep every other published image')
     args = parser.parse_args()
     assets = pc.export_engine_assets()
     repo = args.repo.resolve()
@@ -71,6 +72,10 @@ def main():
         assets['gallery'].append({'key':theme['id'], 'theme':online})
         if any(online[k] != theme[k] for k in ('palette','camera','features','materials')):
             assets['gallery'].append({'key':theme['id'] + '-builtin', 'theme':theme})
+    if args.only:
+        assets['gallery'] = [g for g in assets['gallery'] if g['key'] in (args.only, args.only + '-builtin')]
+        if not assets['gallery']:
+            raise ValueError('Unknown theme ' + args.only)
     if len(entries) != len(assets['bundledThemes']):
         raise ValueError('The official catalog must match the bundled themes')
     token = secrets.token_urlsafe()
@@ -89,7 +94,8 @@ def main():
         def do_GET(self):
             if self.path.startswith('/?'):
                 return self._send(200, 'text/html; charset=utf-8', html.encode())
-            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/performance.js'):
+            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/crystal.js','/crystal_web.js','/panel_layout.js','/performance.js') or \
+                    self.path.startswith('/api/crystal/'):
                 return super().do_GET()
             self._send(404, 'text/plain', b'')
 
@@ -127,7 +133,7 @@ def main():
     dest = pc.APP_DIR / 'previews'
     dest.mkdir(exist_ok=True)
     (repo / 'previews').mkdir(exist_ok=True)
-    index = {}
+    index = json.loads((dest / 'index.json').read_text(encoding='utf-8')) if args.only else {}
     for key in keys:
         png = results[key + '.png']
         if not png.startswith(b'\x89PNG') or not pc.SAFE_ID_RE.fullmatch(key):

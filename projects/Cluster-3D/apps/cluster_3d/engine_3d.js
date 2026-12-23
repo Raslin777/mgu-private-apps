@@ -10,6 +10,8 @@ const Alpine = require('./alpine');
 const panelLayout = require('./panel_layout');
 const { panelMode } = require('./signals');
 const alpineNative = require('./alpine_native');
+const crystalNative = require('./crystal_native');
+const Crystal = require('./crystal');
 const { buildAlpine } = require('./alpine_mesh');
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require('./mesh_builder');
 const { layoutLine, formatNumber, formatClock, enumText } = require('./text');
@@ -209,6 +211,7 @@ class Cluster3DEngine {
     this.bcPageIndex = opts.bcPageIndex || (() => 0);
     this.utcOffsetMinutes = opts.utcOffsetMinutes || (() => 0);
     this.alpineDaylight = opts.alpineDaylight || (() => 'north');
+    this.crystalColor = opts.crystalColor || (() => 'ice');
     this.clockFormat = opts.clockFormat || (() => 'auto');
     this.redline = opts.redline || 7000;
     this.settleMs = opts.settleMs !== undefined ? opts.settleMs : SETTLE_MS;
@@ -364,7 +367,8 @@ class Cluster3DEngine {
     });
     this.cr.on('layer', (ref, state, reason) => {
       if (state === 'error') this._reject('layer', ref, reason);
-      if (state === 'shown' && ref && (ref === this.refs.mesh || ref === this.refs.extraMesh)) {
+      if (state === 'shown' && ref && (ref === this.refs.mesh || ref === this.refs.extraMesh ||
+          (this.refs.crystal && ref === this.refs.backdrop))) {
         this.shownMeshes.add(ref);
       }
     });
@@ -377,7 +381,10 @@ class Cluster3DEngine {
   _reject(op, ref, reason) {
     // Replies can arrive after a switch. A retired ref cannot fail the new scene.
     if (!this.mountedTheme || this.failed || !ref) return;
-    const name = Object.keys(this.refs).find(k => this.refs[k] === ref) ||
+    const own = this.refs.crystal;
+    const name = (own && (Object.keys(own.quads).find(k => own.quads[k] === ref) ||
+      Object.keys(own.assets).find(k => own.assets[k] === ref))) ||
+      Object.keys(this.refs).find(k => this.refs[k] === ref) ||
       Object.keys(this.refs.texts).find(k => this.refs.texts[k].ref === ref);
     if (!name) return;
     const theme = this.mountedTheme;
@@ -470,6 +477,8 @@ class Cluster3DEngine {
   _geoSigFor(theme, speedMax) {
     const f = theme.features || {};
     const style = f.style || 'round';
+    // Crystal has no meshes. Its scale art depends on the speed unit alone.
+    if (style === 'crystal') return 'crystal:' + speedMax;
     const fontKey = f.font === 'm5' ? 'm5' : 'sans';
     const hasHub = f.needleStyle === 'm5-hub' ? 1 : 0;
     const sym = f.drivelogic === 'symmetric' ? 1 : 0;
@@ -487,7 +496,9 @@ class Cluster3DEngine {
     this.activeFontKey = fontKey;
     this.fontMetrics = fontObj.metrics;
     this.fontPixels = fontObj.pixels;
-    if (f.style === 'alpine-gt') {
+    if (f.style === 'crystal') {
+      this.geoBundle = { parts: {}, stats: { partCount: 0, totalVertices: 0, totalTriangles: 0, totalIndices: 0, totalBytes: 0 } };
+    } else if (f.style === 'alpine-gt') {
       this.geoBundle = buildAlpine(fontObj.metrics);
     } else if (f.style === 'bmw-hyperion') {
       this.geoBundle = buildHyperionGeometries(fontObj.metrics, this.panelFit() !== 'original');
@@ -513,6 +524,17 @@ class Cluster3DEngine {
     const f = theme.features || {};
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const g = this._ensureGeometries(theme, speedMax);
+    const base = {
+      maxLayers: 64, vertices: g.stats.totalVertices, triangles: g.stats.totalTriangles, indices: g.stats.totalIndices,
+      maxIndicesPerMesh: 393216, geometryBytes: g.stats.totalBytes, maxRendererBytes: 16 * 1024 * 1024, budget: this.budget,
+    };
+    if (f.style === 'crystal') {
+      const c = crystalNative.stats();
+      return Object.assign(base, {
+        layers: c.layers + (this.bottomStrip() === 'car' ? 1 : 0), meshLayers: 0, meshParts: 0,
+        fontAssetBytes: c.assetBytes, rendererBytes: c.rendererBytes,
+      });
+    }
     const fontBytes = this.fontPixels.length;
     const isVision = f.style === 'bmw-vision';
     const isHyperion = f.style === 'bmw-hyperion';
@@ -587,7 +609,8 @@ class Cluster3DEngine {
       alpineSensitivity: th.features.style === 'alpine-gt' ? this.alpineSensitivity() : null,
       palette: th.name,
       camera: cam.name,
-      bcPage: th.features.style === 'alpine-gt' ? Alpine.headings[this.bcPageIndex() % 4]
+      bcPage: th.features.style === 'crystal' ? Crystal.headings[this.bcPageIndex() % 4]
+        : th.features.style === 'alpine-gt' ? Alpine.headings[this.bcPageIndex() % 4]
         : BC_PAGES[this.bcPageIndex() % BC_PAGES.length].label,
       memory: this.memoryStats(),
       monitoring: !!this.monitor,
@@ -684,8 +707,9 @@ class Cluster3DEngine {
     // Status polling can populate the geometry cache before the renderer
     // has swapped layers. Track what is actually mounted separately.
     this.mountedGeoSig = this.builtGeoSig;
-    if (feat.style === 'alpine-gt') {
-      alpineNative.build(this, bundle, H);
+    if (feat.style === 'alpine-gt' || feat.style === 'crystal') {
+      if (feat.style === 'crystal') crystalNative.build(this, H, this.units() === 'kmh');
+      else alpineNative.build(this, bundle, H);
       if (this.bottomStrip() === 'car') {
         const band = this._effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
         cr.uniform(band, 'u_size', [PANEL_W, BAND.h]);
@@ -1550,6 +1574,7 @@ class Cluster3DEngine {
         if (this.refs.texts[k] && this.refs.texts[k].ref) cr.drop(this.refs.texts[k].ref);
       });
       if (this.refs.band) cr.drop(this.refs.band);
+      crystalNative.drop(this);
       if (this.refs.glass) cr.drop(this.refs.glass);
       if (this.refs.extraMesh) cr.drop(this.refs.extraMesh);
       if (this.refs.mesh) cr.drop(this.refs.mesh);
@@ -1559,7 +1584,7 @@ class Cluster3DEngine {
       if (this.refs.visionMatAsset) cr.drop(this.refs.visionMatAsset);
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
     }
-    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, texts: {} };
+    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, crystal: null, texts: {} };
     this.shown = false;
     this.lastSent = {};
     this.lastText = {};
@@ -1588,13 +1613,14 @@ class Cluster3DEngine {
     if (this.lastText[key] === sig) return;
     this.lastText[key] = sig;
     const boxW = slot.w / slot.h;
-    const lay = layoutLine(parts, this.fontMetrics, boxW, align, slot.tracking === undefined ? 0.04 : slot.tracking, slot.scale2 || 0.55, true);
+    const lay = layoutLine(parts, slot.metrics || this.fontMetrics, boxW, align, slot.tracking === undefined ? 0.04 : slot.tracking, slot.scale2 || 0.55, true);
     this.cr.uniform(slot.ref, 'u_text', packVec4s(lay.codes), { type: 'vec4' });
     this.cr.uniform(slot.ref, 'u_x', packVec4s(lay.centres), { type: 'vec4' });
+    return lay;
   }
 
   _applyTheme(theme) {
-    if (theme.features.style === 'alpine-gt' || theme.features.style === 'bmw-hyperion') return;
+    if (['alpine-gt', 'bmw-hyperion', 'crystal'].indexOf(theme.features.style) !== -1) return;
     const cr = this.cr;
     if (!this.shown || !this.refs.mesh) return;
     const m = this.refs.mesh;
@@ -1712,7 +1738,7 @@ class Cluster3DEngine {
     const speedMax = this.units() === 'kmh' ? 300 : 200;
     const wantGeoSig = this._geoSigFor(theme, speedMax);
     if (this.mountedFit !== this.panelFit() || this.lastBottomStrip !== this.bottomStrip() || this.mountedGeoSig !== wantGeoSig) {
-      if (this.shownMeshes.has(this.refs.mesh) &&
+      if (this.shownMeshes.has(this.refs.crystal ? this.refs.backdrop : this.refs.mesh) &&
           (!this.refs.extraMesh || this.shownMeshes.has(this.refs.extraMesh))) {
         this.previousTheme = this.mountedTheme;
       }
@@ -1782,6 +1808,10 @@ class Cluster3DEngine {
       this.smooth.sceneryMetres = Alpine.advance(this.smooth.sceneryMetres, mps, dt);
       const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
       alpineNative.tick(this, theme, cam, t, isKmh, page, dt);
+      return;
+    }
+    if (feat.style === 'crystal') {
+      crystalNative.tick(this, theme, t, isKmh, ((this.bcPageIndex() % 4) + 4) % 4);
       return;
     }
     if (isHyperion) {

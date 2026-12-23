@@ -103,7 +103,7 @@ runTest('VehicleCondition holdFor protects KOMBI during off/shutdown/startup tra
 
 runTest('All dashboards obey the native 16-part cap and keep camera, bindings and live updates on the right mesh', () => {
   const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
-  let t = 8000, camera = 'theme', theme = BUNDLED_THEMES[0];
+  let t = 8000, camera = 'theme', theme = BUNDLED_THEMES.find(b => b.id === 'alpine-gt-3d');
   const e = new Cluster3DEngine({
     client: cr, signals, themeProvider: () => theme, cameraKey: () => camera,
     log: {info(){},warn(){}}, enabled: () => true, live: () => true, settleMs: 0, now: () => t
@@ -121,7 +121,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
   };
   cr.emit('ready');
   try {
-    for (theme of BUNDLED_THEMES) {
+    for (theme of BUNDLED_THEMES.filter(t => t.features.style !== 'crystal')) {
       const alpine = theme.features.style === 'alpine-gt';
       const hyperion = theme.features.style === 'bmw-hyperion';
       for (camera of ['theme', 'cockpit', 'theme']) {
@@ -182,7 +182,7 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
   assert.strictEqual(spec.default,'protected');
   cr.emit('ready');
   try {
-    for (theme of BUNDLED_THEMES) for (strip of ['car','full']) for ([profile] of spec.options) {
+    for (theme of BUNDLED_THEMES.filter(t => t.features.style !== 'crystal')) for (strip of ['car','full']) for ([profile] of spec.options) {
       const h = strip === 'car' ? 646 : 720;
       const top = profile === 'original' ? 0 : profile === 'extra' ? 192 : 164;
       for (const mode of ['ADAPTIVE','SPORT_PLUS']) {
@@ -286,7 +286,7 @@ runTest('Fitted gauges and Hyperion ribbon clear the estimated G12 mask at every
     assert(clearance>=0,[theme.id,profile,camera,name,clearance].join(' '));
   }
   try {
-    for(theme of BUNDLED_THEMES.filter(t=>t.features.style!=='alpine-gt'))
+    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','crystal'].includes(t.features.style)))
       for(profile of ['protected','extra']) for(camera of ['theme',...Object.keys(CAMERAS)])
         for(const [gx,gy] of [[0,0],[1.2,-1.2],[-1.2,1.2],[1.2,1.2],[-1.2,-1.2]]) {
           signals.set('chassis.g.lateral',gx); signals.set('chassis.g.longitudinal',gy);
@@ -2311,7 +2311,7 @@ runTest('Release starts with the packaged Car and draws Cockpit and Themes witho
   }
 });
 
-runTest('Current SDK-free package includes all eleven themes, meshes, shaders and font assets', () => {
+runTest('Current SDK-free package includes all twelve themes, meshes, shaders and font assets', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
   assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
@@ -2339,9 +2339,12 @@ runTest('Current SDK-free package includes all eleven themes, meshes, shaders an
   assert(listing.indexOf('package/javascript/vision_emblem.wad') >= 0, 'Missing vision_emblem.wad in package');
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
-  assert.strictEqual(ids.length, 11);
+  assert.strictEqual(ids.length, 12);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
-  ['performance','core','tz','page','cabin_signals','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal'].forEach(name => {
+    assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
+  });
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2353,7 +2356,7 @@ runTest('Current SDK-free package includes all eleven themes, meshes, shaders an
   assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
 });
 
-runTest('Previewing all eleven online themes preserves selection and requires explicit install', () => {
+runTest('Previewing all twelve online themes preserves selection and requires explicit install', () => {
   const index = require(path.join(appDir,'previews/index.json'));
   const repo = 'Raslin777/Cluster-3D-Themes';
   const remoteThemes = BUNDLED_THEMES.map(t => Object.assign({repo}, t, index[t.id]));
@@ -2366,7 +2369,7 @@ runTest('Previewing all eleven online themes preserves selection and requires ex
     st.themePage = i;
     const hits = page.drawPage(cv, st).hits;
     const cards = hits.filter(h => h.action === 'previewTheme' && h.w === 456);
-    assert.strictEqual(cards.length, i === 3 ? 2 : 3);
+    assert.strictEqual(cards.length, 3);
     assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 3);
     cards.forEach(card => {
       st.expanded = card.payload;
@@ -2405,7 +2408,7 @@ runTest('Release includes one copy of each compressed preview and matches the pu
   const files = execFileSync('tar',['-tzf',packageFile],{encoding:'utf8'}).split(/\r?\n/);
   assert(!files.includes('package/javascript/previews.pack'));
   const keys = new Set(Object.keys(index));
-  assert.strictEqual(keys.size,11);
+  assert.strictEqual(keys.size,12);
   for (const id of Object.keys(index)) {
     keys.add(index[id].builtin);
     const file = path.join(repo,'previews',id+'.png');
@@ -2488,4 +2491,420 @@ runTest('Panel takeover is opt-in, session-only, guarded and never replayed to a
     hello(0); arm(); assert.strictEqual(sent.length,1);
     assert.strictEqual(settings.get(key),'off');
   } finally {core.stop();fs.rmSync(dataDir,{recursive:true,force:true});}
+});
+
+// ---------------------------------------------------------------- Crystal 3D
+const Crystal = require(path.join(appDir, 'crystal'));
+const crystalNative = require(path.join(appDir, 'crystal_native'));
+const crystalTheme = BUNDLED_THEMES.find(t => t.id === 'crystal-3d');
+function crystalRig(opts) {
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  const rig = { cr, signals, t: 5000, units: 'mph', page: 0, color: 'ice', theme: crystalTheme, sent: [], pixels: 0 };
+  ['uniform', 'set', 'bind', 'transform'].forEach(op => {
+    const real = cr[op].bind(cr);
+    cr[op] = (...args) => { rig.sent.push([op].concat(args)); return real(...args); };
+  });
+  const pixels = cr.pixels.bind(cr);
+  cr.pixels = (...args) => { rig.pixels++; return pixels(...args); };
+  rig.e = new Cluster3DEngine(Object.assign({
+    client: cr, signals, themeProvider: () => rig.theme, units: () => rig.units, bcPageIndex: () => rig.page,
+    crystalColor: () => rig.color, enabled: () => true, live: () => true, settleMs: 0, now: () => rig.t,
+    utcOffsetMinutes: () => 0, log: {info(){}, warn(){}}
+  }, opts));
+  rig.run = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      rig.t += 1000 / 60; rig.e.tick();
+      const light = rig.e.refs.crystal && rig.e.refs.backdrop;
+      if (light && !rig.slow && !rig.e.shownMeshes.has(light)) cr.emit('layer', light, 'shown', '');
+    }
+  };
+  rig.uniform = (layer, name) => {
+    const ref = rig.e.refs.crystal.quads[layer];
+    return cr.layers.get(ref).uniforms[name] || cr.layers.get(ref).uniforms['0:' + name];
+  };
+  rig.last = (layer, name) => {
+    const ref = rig.e.refs.crystal.quads[layer];
+    const hit = rig.sent.filter(s => s[0] === 'uniform' && s[1] === ref && s[2] === name).pop();
+    return hit && hit[3];
+  };
+  cr.emit('ready');
+  return rig;
+}
+const crystalCar = { speed: 64, rpm: 3760, prog: 'S', gear: '4', gx: 0.2, gy: 0.1, mode: 'SPORT', boost: 0.8, torque: 334,
+  oil: 96, coolant: 90, fuel: 74, rangeKm: 431, odoKm: 34826, tripKm: 12, avgL: 10.4, litres: 50.3, extC: 19.5, dsc: 'ON', peakG: 0.5 };
+function crystalFrame(car, km, page, source, frames) {
+  const reading = Object.assign({}, crystalCar, car);
+  const input = Crystal.inputs(reading, km, Crystal.speedMax(km));
+  let s = Crystal.advance(null, 0, Object.assign({}, input, { speed: 1 }));
+  for (let i = 1; i <= (frames || 400); i++) s = Crystal.advance(s, i * 1000 / 60, input);
+  return Object.assign(Crystal.frame(crystalTheme, reading, !!km, page || 0, '12:00', s, source || 'ice'), { state: s });
+}
+
+runTest('Crystal mounts compressed light once, stays within renderer memory and releases every layer', () => {
+  const rig = crystalRig();
+  try {
+    rig.run(3);
+    const layers = Array.from(rig.cr.layers.values());
+    const assets = layers.filter(l => l.kind === 'asset');
+    assert.strictEqual(layers.filter(l => l.kind === 'mesh').length, 0);
+    assert(layers.length - assets.length <= 64 && assets.length <= 16);
+    assert.strictEqual(rig.pixels, Object.keys(crystalNative.TEXTURES).length);
+    assert.strictEqual(assets.filter(l => l.opts.format === 'etc2rgba' && l.opts.w === 1920 && l.opts.h === 720).length, 4);
+    // Compressed textures count once in the service, R8 atlases twice.
+    const used = assets.reduce((n, l) => n + l.opts.w * l.opts.h * (l.opts.format === 'r8' ? 2 : 1), 0);
+    const mem = rig.e.memoryStats();
+    assert.strictEqual(mem.rendererBytes, used);
+    assert(used < 9 * 1024 * 1024, 'Leaves room for other cluster apps: ' + used);
+    rig.run(600);
+    assert.strictEqual(rig.pixels, assets.length, 'No pixels after mounting');
+    Object.keys(crystalNative.TEXTURES).forEach(k => [false, true].forEach(km => {
+      const t = crystalNative.TEXTURES[k];
+      assert.strictEqual(fs.statSync(crystalNative.fileFor(k, km)).size, t[2] * t[3], k);
+    }));
+  } finally { rig.e.stop(); }
+  assert.strictEqual(rig.cr.layers.size, 0);
+});
+
+runTest('Crystal drives sixty frames a second with a few short messages and none at rest', () => {
+  const rig = crystalRig();
+  try {
+    const feed = (i) => {
+      rig.signals.set('vehicle.speed', 90 + 40 * Math.sin(i / 90), rig.t);
+      rig.signals.set('engine.rpm', 3200 + 1500 * Math.sin(i / 40), rig.t);
+      rig.signals.set('chassis.g.lateral', 0.5 * Math.sin(i / 70), rig.t);
+      rig.signals.set('chassis.g.longitudinal', 0.2, rig.t);
+    };
+    for (let i = 0; i < 240; i++) { feed(i); rig.run(1); }
+    rig.sent.length = 0;
+    for (let i = 240; i < 540; i++) { feed(i); rig.run(1); }
+    const perFrame = rig.sent.length / 300;
+    const bytes = rig.sent.reduce((n, s) => n + JSON.stringify(s.slice(1)).length, 0) / 300;
+    assert(perFrame < 16, 'Messages per frame: ' + perFrame);
+    assert(bytes < 1400, 'Bytes per frame: ' + bytes);
+    // Hold every reading. The springs settle and the socket goes quiet.
+    rig.run(400);
+    rig.sent.length = 0;
+    rig.run(120);
+    assert.strictEqual(rig.sent.length, 0);
+  } finally { rig.e.stop(); }
+});
+
+runTest('Crystal lights the right stones and points both hands at the same reading', () => {
+  for (const [car, km, speed, rpm] of [[{}, false, 16, 18.8], [{speed: 130, rpm: 6000}, true, 20, 30], [{speed: 0, rpm: 0}, false, 0, 0],
+    [{speed: 400, rpm: 9000}, true, 40, 40], [{speed: null, rpm: null}, false, 0, 0]]) {
+    const f = crystalFrame(car, km);
+    const ring = f.quads.light.ring;
+    assert(Math.abs(ring[0] - speed) < 0.01 && Math.abs(ring[1] - rpm) < 0.01, JSON.stringify([car, ring]));
+    [['speedDial', speed], ['rpmDial', rpm]].forEach(([k, stones]) => {
+      const degrees = f.quads[k].dial[0] * 180 / Math.PI;
+      assert(Math.abs(degrees - (225 - 270 * stones / 40)) < 0.1, k + ' ' + degrees);
+    });
+  }
+  assert.strictEqual(crystalFrame({}).quads.light.more[1], 30, 'First red stone at 6,000 rpm');
+  assert.strictEqual(crystalFrame({speed: null}).text.speed[0].text, '--');
+  const bars = crystalFrame({}).quads.light.bars.concat(crystalFrame({}).quads.light.more[0]);
+  [7.8, 334 / 800 * 15, 5.75, 50 / 90 * 15, 11.1].forEach((x, i) => assert(Math.abs(bars[i] - x) < 0.02, i + ' ' + bars[i]));
+});
+
+runTest('Crystal hands follow slow bus data smoothly and identically at any frame rate', () => {
+  const run = (fps) => {
+    let s = Crystal.spring(null, 0, 24, 0), worst = 0, before = 0;
+    for (let i = 1; i <= fps; i++) {
+      s = Crystal.spring(s, 20, 24, 1 / fps);
+      assert(s[0] <= 20.0001, 'Overshoot');
+      worst = Math.max(worst, s[0] - before);
+      before = s[0];
+    }
+    return [s[0], worst * fps];
+  };
+  const at = (fps, ms) => { let s = [0, 0]; for (let i = 0; i < ms * fps / 1000; i++) s = Crystal.spring(s, 20, 24, 1 / fps); return s[0]; };
+  assert(Math.abs(at(60, 100) - at(20, 100)) < 1e-9);
+  assert(Math.abs(at(60, 200) - at(30, 200)) < 1e-9);
+  assert(run(60)[0] === 20);
+  // A 10 Hz staircase must not show up as ten jerks a second.
+  let s = [0, 0], last = 0, change = 0, lastStep = 0;
+  for (let i = 0; i < 120; i++) {
+    s = Crystal.spring(s, Math.floor(i / 6) * 1.2, 24, 1 / 60);
+    const step = s[0] - last;
+    if (i > 30) change = Math.max(change, Math.abs(step - lastStep));
+    lastStep = step; last = s[0];
+  }
+  assert(change < 0.12, 'Step change per frame ' + change);
+});
+
+runTest('Crystal sweeps its hands only at a standstill and hands back at once when the car moves', () => {
+  const play = (speedAt) => {
+    let s = null; const out = [];
+    for (let i = 0; i < 180; i++) {
+      const t = i * 1000 / 60;
+      s = Crystal.advance(s, t, Crystal.inputs(Object.assign({}, crystalCar, { speed: speedAt(t), rpm: 800 }), false, 160));
+      out.push(s.pos.slice());
+    }
+    return out;
+  };
+  const still = play(() => 0);
+  assert(Math.max(...still.map(p => p[0])) > 39.9 && Math.max(...still.map(p => p[1])) > 39.9);
+  assert.deepStrictEqual(still[179][0], 0);
+  assert(Math.abs(still[179][1] - 4) < 0.01);
+  play(() => 30).forEach(p => assert(p[0] < 7.6 && p[1] < 4.01, 'No sweep while driving'));
+  play(() => null).forEach(p => assert(p[0] === 0, 'No sweep without a speed reading'));
+  const away = play(t => t < 500 ? 0 : 5);
+  assert(away[60][0] < 1.5, 'Released within half a second: ' + away[60][0]);
+});
+
+runTest('Crystal shows all four BC views, both units, warnings and open doors', () => {
+  const words = (f) => Object.keys(f.text).map(k => f.text[k].map(p => p.text).join('')).filter(Boolean);
+  const has = (f, ...list) => list.forEach(w => assert(words(f).includes(w), w + ' missing in ' + words(f).join(' | ')));
+  has(crystalFrame({}), '64', 'MPH', '3760', 'RPM', 'SPORT', 'S4', '11.6PSI', '334NM', '205°F', '194°F', '74%', '268 mi', '21640 mi', '67°F', 'TRIP 7.5 mi');
+  has(crystalFrame({speed: 103}, true), '103', 'KM/H', '0.8bar', '96°C', '90°C', '431 km', '34826 km', '20°C', 'TRIP 12.0 km');
+  has(crystalFrame({}, false, 1), 'VITALS', 'STABILITY', 'ON', 'PEAK BOOST', 'PEAK TORQUE', 'PEAK RPM');
+  has(crystalFrame({}, false, 2), 'TRIP & FUEL', 'AVERAGE', '22.6MPG', 'FUEL LEFT', '13.3GAL');
+  has(crystalFrame({}, true, 2), '10.4L/100', '50.3L');
+  has(crystalFrame({}, false, 3), 'G-FORCE', 'LAT +0.20', 'LONG +0.10', 'TOTAL 0.22', 'PEAK 0.50');
+  has(crystalFrame({rpm: 80}), 'READY');
+  has(crystalFrame({rpm: 5400}), 'PREP');
+  has(crystalFrame({rpm: 6000}), 'SHIFT');
+  has(crystalFrame({panels: {fl: true}}), 'DOOR OPEN');
+  has(crystalFrame({panels: {trunk: true}}), 'TRUNK OPEN');
+  assert.strictEqual(Crystal.notice({fl: false, hood: null}), '');
+  assert(crystalFrame({fuel: 9}).quads.light.warn[0] > 0.4 && crystalFrame({}).quads.light.warn[0] === 0);
+  assert(crystalFrame({oil: 135}).quads.light.warn[1] > 0.4 && crystalFrame({coolant: 121}).quads.light.warn[2] > 0.4);
+  assert.strictEqual(crystalFrame({}).visible.lamp, false);
+  assert.strictEqual(crystalFrame({lowBeam: true}).visible.lamp, true);
+  const missing = crystalFrame({gear: null, mode: null, boost: null, torque: null, oil: null, coolant: null, fuel: null,
+    rangeKm: null, odoKm: null, tripKm: null, extC: null, gx: null, gy: null, peakG: null, dsc: null, avgL: null, litres: null}, false, 3);
+  assert(!/NaN|undefined|null/.test(words(missing).join(' ')), words(missing).join(' '));
+});
+
+runTest('Crystal colors stay ice blue by default and can follow the drive mode or cabin', () => {
+  const hue = (f) => f.quads.light.lo;
+  const ice = hue(crystalFrame({}));
+  assert(ice[2] > ice[1] && ice[1] > ice[0]);
+  assert.deepStrictEqual(hue(crystalFrame({mode: 'ECO_PRO'})), ice);
+  const sport = hue(crystalFrame({mode: 'SPORT_PLUS'}, false, 0, 'mode')), eco = hue(crystalFrame({mode: 'ECO_PRO'}, false, 0, 'mode'));
+  assert(sport[0] > sport[2] * 5 && eco[1] > eco[0] * 5);
+  assert.deepStrictEqual(hue(crystalFrame({mode: 'COMFORT'}, false, 0, 'mode')), ice);
+  const violet = hue(crystalFrame({cabin: [0.35, 0.16, 0.5]}, false, 0, 'cabin'));
+  assert(violet[2] === 1 && violet[0] > violet[1]);
+  assert.deepStrictEqual(hue(crystalFrame({cabin: [0, 0, 0]}, false, 0, 'cabin')), ice, 'Lights off falls back to ice');
+  // Dimming the cabin must not shift the hue.
+  const dim = hue(crystalFrame({cabin: [0.07, 0.032, 0.1]}, false, 0, 'cabin'));
+  dim.forEach((v, i) => assert(Math.abs(v - violet[i]) < 1e-6));
+});
+
+runTest('Crystal light slides toward the loaded side and warms at dusk', () => {
+  const keys = (gx) => crystalFrame({gx}).quads.light.key;
+  const [rest, right, left] = [keys(0), keys(0.8), keys(-0.8)];
+  assert(Math.abs(rest[0] - rest[3]) < 1e-6 && Math.abs(rest[1] - rest[2]) < 1e-6);
+  assert(right[3] > rest[3] * 1.8 && right[0] < rest[0] && left[0] > rest[0] * 1.8);
+  const at = (hour) => {
+    const car = Object.assign({}, crystalCar, { localDate: new Date(Date.UTC(2026, 11, 23, hour)) });
+    const s = Crystal.advance(null, 0, Crystal.inputs(car, false, 160));
+    return Crystal.frame(crystalTheme, car, false, 0, '00:00', s, 'ice').quads.light.tint;
+  };
+  assert(at(12)[3] > at(1)[3] * 1.2, 'Brighter by day');
+  assert(at(16)[0] / at(16)[2] > at(1)[0] / at(1)[2] * 1.15, 'Warmer near sunset');
+});
+
+runTest('Crystal keeps every readout and instrument clear of the G12 accessory, corners and footer', () => {
+  const mask = (x) => { const edge = Math.min(x, 1920 - x); return 215 * Math.pow(Math.max(0, 1 - edge / 670), 2.65); };
+  for (const [fit, top] of [['protected', 164], ['extra', 192]]) {
+    const boxes = {};
+    Object.keys(Crystal.layout).forEach(k => {
+      const l = Crystal.layout[k], b = Crystal.place(k, l.box, fit);
+      // Measure capitals, not the empty margin of the glyph cell.
+      boxes[k] = [b[0], b[1] + b[3] * 12 / 88, b[2], b[3] * 54 / 88];
+    });
+    Crystal.quads.filter(q => q[2] && q[3]).forEach(q => { boxes[q[0]] = Crystal.place(q[0], q[2], fit); });
+    [0, 3].forEach(p => { boxes['scope' + p] = crystalFrame({}, false, p).boxes.scope; });
+    boxes.stripes[0] = 880;
+    Object.keys(boxes).forEach(k => {
+      const [x, y, w, h] = boxes[k];
+      assert(x >= 40 && x + w <= 1880 && y + h <= 634, k + ' ' + boxes[k]);
+      if (x + w > 735 && x < 1185 && !/Dial/.test(k)) assert(y >= top, fit + ' ' + k + ' ' + boxes[k]);
+      if (!/Dial|Labels/.test(k)) assert(y > Math.max(mask(x), mask(x + w)), fit + ' ' + k + ' ' + boxes[k]);
+    });
+  }
+  // Text of one view never collides with text of the same view.
+  for (let page = 0; page < 4; page++) {
+    const f = crystalFrame({}, false, page);
+    const shown = Object.keys(f.text).filter(k => f.text[k].some(p => p.text)).map(k => {
+      const l = Crystal.layout[k];
+      const { layoutLine } = require(path.join(appDir, 'text'));
+      const m = require(path.join(appDir, 'font_crystal'));
+      const width = layoutLine(f.text[k], m, l.box[2] / l.box[3], l.align, l.tracking, l.scale2, true).width * l.box[3];
+      assert(width <= l.box[2] + 0.5, k + ' is wider than its box');
+      return [k, l.box[0] + (l.box[2] - width) * l.align, l.box[1] + l.box[3] * 12 / 88, width, l.box[3] * 54 / 88];
+    });
+    shown.forEach((a, i) => shown.slice(i + 1).forEach(b => assert(
+      a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1] || a[2] + a[4] <= b[2] || b[2] + b[4] <= a[2],
+      'Page ' + page + ': ' + a[0] + ' overlaps ' + b[0])));
+  }
+});
+
+runTest('Native Crystal updates pages, units, lamps, doors and turn signals and rests hidden layers', () => {
+  const rig = crystalRig();
+  const set = (k, v) => rig.signals.set(k, v, rig.t);
+  try {
+    set('vehicle.speed', 103); set('engine.rpm', 3760); set('vehicle.drive_mode', 'SPORT'); set('transmission.gear', '4');
+    set('transmission.program', 'S'); set('chassis.g.lateral', 0); set('chassis.g.longitudinal', 0); set('fuel.level', 74);
+    rig.run(200);
+    const c = rig.e.refs.crystal, layer = (name) => rig.cr.layers.get(c.quads[name]).opts;
+    const shown = (key) => rig.cr.layers.get(rig.e.refs.texts[key].ref).opts.visible !== false;
+    assert(shown('trip') && !shown('title') && !shown('key0') && layer('scope').visible !== false);
+    assert.strictEqual(layer('lamp').visible, false);
+    assert(layer('stripes').x > 860 && layer('stripes').x < 940);
+    rig.page = 1; rig.run(2);
+    assert(!shown('trip') && shown('title') && shown('key0') && shown('info3') && layer('scope').visible === false);
+    rig.sent.length = 0;
+    set('chassis.g.lateral', 0.7); rig.run(20);
+    assert(!rig.sent.some(s => s[1] === c.quads.scope), 'A hidden scope receives nothing');
+    rig.page = 3; rig.run(20);
+    assert(rig.sent.some(s => s[1] === c.quads.scope && s[2] === 'u_g'));
+    assert(shown('g0') && layer('scope').w > 100);
+    set('light.dipped.left', true); set('light.indicators', 'left'); set('panel.fl', true); rig.run(4);
+    assert(layer('lamp').visible !== false);
+    assert.strictEqual(rig.last('speedDial', 'u_light')[2], 1);
+    assert.strictEqual(rig.last('rpmDial', 'u_light')[2], 0);
+    const before = rig.pixels;
+    rig.units = 'kmh'; rig.run(3);
+    assert.strictEqual(rig.pixels, before * 2, 'A unit change remounts with its own scale');
+    assert.strictEqual(rig.cr.layers.size, Object.keys(crystalNative.TEXTURES).length + rig.e.memoryStats().layers);
+  } finally { rig.e.stop(); }
+});
+
+runTest('Crystal shift pulse stays within three flashes a second however the hand moves', () => {
+  const revs = {
+    prep: () => 5500, shift: () => 6300,
+    hover: (t) => 6000 + 60 * Math.sin(t / 40), hoverLow: (t) => 5300 + 70 * Math.sin(t / 55),
+    limiter: (t) => 6050 + 240 * Math.sin(t / 70), pull: (t) => 3000 + (t % 1400) * 2.6,
+    jitter: (t) => 5650 + 420 * Math.sin(t / 97) * Math.sin(t / 13),
+    square: (t) => (t % 90 < 45 ? 6400 : 3000), slowSquare: (t) => (t % 340 < 170 ? 6400 : 5000), steps: (t) => [3000, 5500, 6400][Math.floor(t / 110) % 3],
+  };
+  const found = {};
+  Object.keys(revs).forEach((name) => {
+    let s = null, high = 0, low = 1, rising = true;
+    const flashes = [];
+    for (let t = 0; t <= 20000; t += 1000 / 60) {
+      const car = Object.assign({}, crystalCar, { rpm: revs[name](t), rawRpm: revs[name](t) });
+      s = Crystal.advance(s, t, Crystal.inputs(car, false, 160, 6000));
+      const v = Crystal.frame(crystalTheme, car, false, 0, '12:00', s, 'ice').quads.light.more[2];
+      // One flash is a rise and a fall of at least a tenth of full brightness.
+      if (rising) { high = Math.max(high, v); if (v < high - 0.1) { flashes.push(t); rising = false; low = v; } }
+      else { low = Math.min(low, v); if (v > low + 0.1) { rising = true; high = v; } }
+    }
+    found[name] = 0;
+    flashes.forEach((t, i) => { found[name] = Math.max(found[name], flashes.filter((x, j) => j >= i && x < t + 1000).length); });
+  });
+  Object.keys(found).forEach((name) => assert(found[name] <= 3, JSON.stringify(found)));
+  assert(found.shift >= 2 && found.prep >= 2, 'The cue must still pulse');
+});
+
+runTest('A lost or invalid speed or RPM feed never leaves the last reading on Crystal', () => {
+  const V2 = 'de.bmw.infotainment.vehicle.Vehicle2', CDS = 'de.bmw.infotainment.vehicle.CDS';
+  const watched = {}, timers = [], realInterval = global.setInterval;
+  class FeedCar {
+    constructor(ctx, groups, extra) {
+      this.live = {}; this.lastCar = Date.now();
+      this.subs = [{ iface: V2, available: true, shutdown() {} }, { iface: CDS, available: true, shutdown() {} }];
+      // Like the kit: a value that means "none" is dropped and the old one kept.
+      const put = (k, v) => { if (v !== null) this.live[k] = v; if (this.fn) this.fn(this.live, Date.now()); };
+      ctx.signals.watch(V2, '1', Object.assign({}, extra[V2], { statusCarSpeed2: v => put('speed', v.speedVehicleCentreOfGravity === 65535 ? null : v.speedVehicleCentreOfGravity / 64) }));
+      ctx.signals.watch(CDS, '1', Object.assign({}, extra[CDS], { statusEngineSpeed2: v => put('rpm', v.actualValueRPMEngineCrankshaft === 65535 ? null : v.actualValueRPMEngineCrankshaft / 4) }));
+    }
+    onSample(fn) { this.fn = fn; }
+    data() { return this.live; }
+  }
+  global.setInterval = (fn) => { timers.push(fn); return 0; };
+  let vehicle;
+  try { vehicle = require(path.join(appDir, 'vehicle')).startVehicle({ signals: { watch(i, n, h) { watched[i] = h; } } }, { Car: FeedCar }); }
+  finally { global.setInterval = realInterval; }
+  const speed = v => watched[V2].statusCarSpeed2({ speedVehicleCentreOfGravity: v });
+  const rpm = v => watched[CDS].statusEngineSpeed2({ actualValueRPMEngineCrankshaft: v });
+  const second = () => timers.forEach(fn => fn());
+  const rig = crystalRig({ signals: vehicle.store });
+  const shows = (key) => String(rig.e.lastText[key]);
+  try {
+    speed(100 * 64); rpm(3000 * 4); second(); rig.run(120);
+    assert(/62/.test(shows('speed')) && /MPH/.test(shows('unit')), shows('speed') + shows('unit'));
+    // "No value" from the car, with other samples still arriving.
+    speed(65535); rpm(3100 * 4); rig.run(90);
+    assert(/--/.test(shows('speed')) && /NO DATA/.test(shows('unit')), shows('speed') + shows('unit'));
+    assert(!/NO DATA/.test(shows('rpmUnit')));
+    assert(rig.last('light', 'u_ring')[0] < 0.1, 'The hand returns to zero');
+    speed(90 * 64); rig.run(90);
+    assert(/5[56]/.test(shows('speed')) && /MPH/.test(shows('unit')), shows('speed'));
+    // The whole provider goes away.
+    vehicle.car.subs.forEach(s => { s.available = false; }); second(); rig.run(60);
+    ['speed', 'rpm', 'value2', 'value3'].forEach(k => assert(/--/.test(shows(k)), k + ' ' + shows(k)));
+    assert(/NO DATA/.test(shows('unit')) && /NO DATA/.test(shows('rpmUnit')));
+    vehicle.car.subs.forEach(s => { s.available = true; }); second(); rig.run(5);
+    assert(/--/.test(shows('speed')), 'Waits for a new sample');
+    speed(80 * 64); rpm(2000 * 4); rig.run(120);
+    assert(/49|50/.test(shows('speed')) && /MPH/.test(shows('unit')), shows('speed'));
+  } finally { rig.e.stop(); vehicle.stop(); }
+});
+
+runTest('Crystal stays dark until its picture arrives but never holds the readings back for long', () => {
+  const rig = crystalRig();
+  const alpha = () => rig.last('light', 'u_warn')[3];
+  try {
+    rig.slow = true;
+    rig.signals.set('vehicle.speed', 0, rig.t); rig.signals.set('engine.rpm', 800, rig.t);
+    rig.run(120);
+    assert.strictEqual(alpha(), 0, 'No text over the factory dials');
+    rig.cr.emit('layer', rig.e.refs.backdrop, 'shown', '');
+    rig.run(45);
+    assert(alpha() > 0.99 && rig.last('light', 'u_ring')[0] > 20, 'Fades in and sweeps once the picture is there');
+    // A renderer restart sends the textures again.
+    rig.cr.emit('disconnected'); rig.cr.emit('ready'); rig.run(30);
+    assert.strictEqual(alpha(), 0);
+    rig.run(300);
+    assert(alpha() > 0.99, 'Readings return even if the renderer never confirms the picture');
+  } finally { rig.e.stop(); }
+});
+
+runTest('Crystal labels simulated driving on the cluster itself', () => {
+  const rig = crystalRig();
+  try {
+    rig.signals.set('vehicle.speed', 80, rig.t); rig.signals.set('source.demo', true, rig.t); rig.run(5);
+    assert(/DEMO/.test(String(rig.e.lastText.title)), String(rig.e.lastText.title));
+    const title = rig.e.refs.texts.title;
+    rig.signals.set('source.demo', false, rig.t); rig.run(5);
+    assert.strictEqual(title.shown, false);
+  } finally { rig.e.stop(); }
+});
+
+runTest('A refused Crystal texture names itself and restores the theme that was showing', () => {
+  let restored = null;
+  const alpine = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
+  const rig = crystalRig({ onReject: (prior) => { restored = prior.id; rig.theme = prior; } });
+  rig.theme = alpine;
+  try {
+    rig.run(2);
+    rig.cr.emit('layer', rig.e.refs.mesh, 'shown', '');
+    rig.theme = crystalTheme;
+    rig.run(2);
+    const ref = rig.e.refs.crystal.assets.stones;
+    rig.cr.emit('refused', 'asset', ref, 'format must be rgba8 or r8');
+    assert(/Crystal 3D \/ stones/.test(rig.e.renderError), rig.e.renderError);
+    assert.strictEqual(restored, 'alpine-gt-3d');
+    assert.strictEqual(rig.cr.layers.size, 0);
+    rig.run(3);
+    assert.strictEqual(rig.e.mountedTheme.id, 'alpine-gt-3d');
+  } finally { rig.e.stop(); }
+});
+
+runTest('PC tester decodes the exact compressed layers sent to the car', () => {
+  const web = require(path.resolve(appDir, '../../tools/crystal_web'));
+  ['base', 'keysA', 'keysB', 'stones'].forEach(k => {
+    const data = fs.readFileSync(crystalNative.fileFor(k, false));
+    const rgba = web.decode(data, 1920, 720);
+    assert.strictEqual(rgba.length, 1920 * 720 * 4);
+    let min = 255, max = 0;
+    for (let i = 3; i < rgba.length; i += 4) { min = Math.min(min, rgba[i]); max = Math.max(max, rgba[i]); }
+    assert(min < 12 && max > 200, k + ' range ' + min + '-' + max);
+  });
+  const html = fs.readFileSync(path.resolve(appDir, '../../tools/simulator.html'), 'utf8');
+  assert(html.includes('CrystalWeb.create(gl, ASSETS.shaders') && html.includes('Crystal.frame(theme, reading'));
 });

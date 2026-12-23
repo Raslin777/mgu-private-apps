@@ -3,7 +3,7 @@
  * themes.js - Built-in + installed 3D theme validator & local storage for Cluster 3D.
  *
  * Schema: cluster3d-theme-v1 (pure declarative JSON: palette, 3D camera, materials, features).
- * Includes round, horseshoe, Vision, Hyperion and Alpine GT layouts.
+ * Includes round, horseshoe, Vision, Hyperion, Alpine GT and Crystal layouts.
  * Node 8.16.2 compatible.
  */
 const fs = require('fs');
@@ -82,6 +82,18 @@ const DEFAULT_THEME = {
 };
 
 const BUNDLED_THEMES = [
+  {
+    "schema": "cluster3d-theme-v1",
+    "id": "crystal-3d",
+    "name": "Crystal 3D",
+    "author": "Cluster-3D",
+    "version": "1.0.0",
+    "description": "Eighty cut-crystal stones light up with speed and RPM on path-traced metal and lacquer. Four BC views, live reflections and a 6,000 rpm shift cue. Use Cluster 3D 0.14.1 or later.",
+    "palette": {"accent": [0.35, 0.74, 1, 1], "accent2": [1, 0.6, 0.12, 1], "arcLo": [0.11, 0.58, 1, 1], "arcHi": [0.58, 0.89, 1, 1], "arcRed": [1, 0.13, 0.12, 1], "textHi": [0.95, 0.98, 1, 1], "textSub": [0.63, 0.68, 0.74, 1], "bgBase": [0, 0, 0, 1]},
+    "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
+    "materials": {"bezelMetallic": 0.92, "bezelColor": [0.8, 0.86, 0.94, 1], "bowlColor": [0.004, 0.005, 0.007, 1], "needleColor": [0.8, 0.93, 1, 1], "redlineRpm": 6000, "maxRpm": 8000, "shiftStartRpm": 4800, "ambientSlots": ["#ff9546", "#ff9546/#eaf4ff", "#ff4612", "#ff4612/#eaf4ff", "#eff6ff", "#166aff", "#166aff/#eaf4ff", "#15ed8c", "#15ed8c/#eaf4ff", "#b355ff", "#b355ff/#eaf4ff", "#26d9ff"]},
+    "features": {"style": "crystal", "font": "sans", "needleStyle": "floating-laser", "drivelogic": "none", "road": false, "roadStyle": "cyber-curving", "roadSpeedRed": false, "podDynamicG": true, "rpmGaugeShiftFlash": true, "shiftBar": true, "miniPods": false, "miniNeedles": false, "centerBridge": false, "mEmblem": false, "bottomConsole": false, "gforceAlways": false, "activeNumeralHalo": true, "adaptiveModes": false}
+  },
   {
     "schema": "cluster3d-theme-v1",
     "id": "alpine-gt-3d",
@@ -505,9 +517,11 @@ function sanitizeTheme(raw) {
   const m = raw.materials || {};
   const dm = DEFAULT_THEME.materials;
   const f = raw.features || {};
-  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt'], 'round');
+  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'crystal'], 'round');
   const isM5 = style === 'm5-horseshoe';
   const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || style === 'alpine-gt';
+  // Both read the cabin lighting, and both draw with a font of their own.
+  const lit = style === 'alpine-gt' || style === 'crystal';
 
   return {
     schema: 'cluster3d-theme-v1',
@@ -546,7 +560,7 @@ function sanitizeTheme(raw) {
       redlineRpm:    num(m.redlineRpm, dm.redlineRpm, 4500, 9000),
       maxRpm:        num(m.maxRpm, dm.maxRpm, 6000, 10000),
       shiftStartRpm: num(m.shiftStartRpm, dm.shiftStartRpm, 3000, 8500),
-    }, style === 'alpine-gt' ? {
+    }, lit ? {
       ambientSlots: BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d').materials.ambientSlots.map((fallback, i) => {
         const value = Array.isArray(m.ambientSlots) && m.ambientSlots[i];
         return typeof value === 'string' && /^#[a-f\d]{6}(\/#[a-f\d]{6})?$/i.test(value) ? value : fallback;
@@ -554,7 +568,7 @@ function sanitizeTheme(raw) {
     } : {}),
     features: {
       style:              style,
-      font:               style === 'alpine-gt' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
+      font:               lit ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
       needleStyle:        choice(f.needleStyle, ['floating-laser', 'm5-hub'], 'floating-laser'),
       drivelogic:         choice(f.drivelogic, ['none', 'right', 'symmetric'], (isM5 || isVision) ? 'right' : 'none'),
       road:               f.road !== false,

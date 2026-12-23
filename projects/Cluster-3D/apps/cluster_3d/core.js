@@ -184,6 +184,7 @@ function makeCore(ctx, deps) {
     bcPageIndex: () => bcPage,
     utcOffsetMinutes: utcOffsetMinutes,
     alpineDaylight: () => settings.get('alpineDaylight') || 'north',
+    crystalColor: () => settings.get('crystalColor') || 'ice',
     clockFormat: () => settings.get('clockFormat') || 'auto',
     ccWindow: ccWindow,
     settleMs: d.settleMs,

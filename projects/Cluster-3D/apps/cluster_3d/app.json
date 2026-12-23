@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.13.17",
+  "version": "0.14.1",
   "requires": {
     "cluster-render": "0.8.19",
     "mgu-deploy": "0.8.27"
@@ -149,6 +149,7 @@
       "type": "choice",
       "default": "bmw-hyperion-3d",
       "options": [
+        ["crystal-3d", "Crystal 3D (Cut Crystal + Path-Traced Light)"],
         ["alpine-gt-3d", "Alpine GT 3D (Chronograph + Alpine Pass)"],
         ["bmw-hyperion-3d", "BMW Monolith Hyperion 3D (Panoramic + 3D BMW Car)"],
         ["bmw-vision-3d", "BMW Vision Neue-M 3D (Adaptive Eco/Comfort/Sport)"],
@@ -362,8 +363,19 @@
       ]
     },
     {
+      "key": "crystalColor",
+      "label": "Crystal color",
+      "type": "choice",
+      "default": "ice",
+      "options": [
+        ["ice", "Ice blue (default)"],
+        ["mode", "Follow drive mode"],
+        ["cabin", "Follow cabin lighting"]
+      ]
+    },
+    {
       "key": "alpineDaylight",
-      "label": "Alpine GT daylight",
+      "label": "Alpine GT and Crystal daylight",
       "type": "choice",
       "default": "north",
       "options": [

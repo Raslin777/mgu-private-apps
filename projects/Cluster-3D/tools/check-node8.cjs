@@ -104,6 +104,14 @@ if (testedTheme.id === 'alpine-gt-3d') {
     engine.tick();
     assert(engine.lastText.page.includes(engine.status().bcPage));
   }
+} else if (testedTheme.id === 'crystal-3d') {
+  // Drawn by one full-screen shader over baked light: no geometry at all.
+  assert.strictEqual(meshLayers.length, 0);
+  for (bcIdx = 0; bcIdx < BC_PAGES.length; bcIdx++) {
+    fakeNow += 50;
+    engine.tick();
+    assert(engine.status().bcPage);
+  }
 } else assert.strictEqual(meshLayers.length, 2);
 
 // Smoke-test iDrive canvas page draw

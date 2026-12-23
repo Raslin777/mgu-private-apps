@@ -176,9 +176,12 @@
         <div class="ctrl"><label for="glass-brightness">Brightness <output>82%</output></label><input type="range" id="glass-brightness" data-glass="brightness" min="0" max="100" value="82"></div>
       </div>
       <div class="row">
-        <label for="sceneTime">Alpine time</label>
+        <label for="sceneTime">Scene time</label>
         <input type="time" id="sceneTime" style="color-scheme:dark">
         <button id="liveTime">Use local clock</button>
+        <label for="crystalColor">Crystal color</label>
+        <select id="crystalColor"><option value="ice">Ice blue</option><option value="mode">Follow drive mode</option><option value="cabin">Follow cabin lighting</option></select>
+        <button id="crystalSweep">Replay start-up sweep</button>
       </div>
     </div>
     <div class="row">
@@ -218,6 +221,8 @@
 
 <script src="/panel_layout.js"></script>
 <script src="/alpine.js"></script>
+<script src="/crystal.js"></script>
+<script src="/crystal_web.js"></script>
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
@@ -236,12 +241,12 @@ const STATE = {
   units: 'mph',
   autoDrive: true,
   sceneTime: '',
-  turn: 'off', wipers: 0, headlights: 'auto',
+  turn: 'off', wipers: 0, headlights: 'auto', crystalColor: 'ice', crystal: null,
   bcIdx: 0,
   bcPressCount: 0,
   bcLastByte: 0x00,
   cameraOverride: 'theme',
-  activeThemeId: 'alpine-gt-3d',
+  activeThemeId: 'crystal-3d',
   sensitivity: 100,
   installedThemes: [],
   repos: [],
@@ -299,7 +304,7 @@ function activeTheme() {
 }
 
 function bcLabel(theme) {
-  return theme.features.style === 'alpine-gt' ? Alpine.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
+  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : theme.features.style === 'alpine-gt' ? Alpine.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
 }
 
 function activeCamera(theme) {
@@ -545,17 +550,17 @@ async function refreshIdrive() {
   const th = activeTheme();
   const cam = activeCamera(th);
   const style = th.features.style;
-  const alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion';
+  const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion';
   const m5 = style === 'm5-horseshoe';
   const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
   const prefix = vision ? 'geoVision' : !m5 ? 'geo' : th.features.needleStyle === 'm5-hub' ? 'geoM5Hub' :
     th.features.drivelogic === 'symmetric' ? 'geoM5FloatSym' : 'geoM5FloatRight';
-  document.getElementById('alpineControls').hidden = !alpine;
-  const gStats = (alpine ? ASSETS.geoAlpine : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
-  const fontBytes = (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
+  document.getElementById('alpineControls').hidden = !alpine && !crystal;
+  const gStats = (crystal ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : alpine ? ASSETS.geoAlpine : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
+  const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.13.17',
+    version: '0.14.1',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -577,10 +582,10 @@ async function refreshIdrive() {
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: alpine ? 3 + Object.keys(Alpine.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: alpine ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: crystal ? ASSETS.crystalStats.layers + 1 : alpine ? 3 + Object.keys(Alpine.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal ? 0 : alpine ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes,
-        rendererBytes: gStats.totalBytes + fontBytes * 2, maxRendererBytes: 16 * 1024 * 1024,
+        rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2, maxRendererBytes: 16 * 1024 * 1024,
         budget: { capKb: 5500 },
       },
     },
@@ -854,6 +859,41 @@ function drawAlpine(theme, cam, fm, km, fit) {
   });
 }
 
+// Crystal: the same compressed light layers, shaders and frame logic as the car.
+let crystalDraw = null;
+async function loadCrystal() {
+  const names = { base:'crystal_base', keysA:'crystal_keys_a', keysB:'crystal_keys_b', stones:'crystal_stones',
+    artMph:'crystal_art_mph', artKmh:'crystal_art_kmh', font:'font_crystal' };
+  const assets = { metrics: ASSETS.fontCrystalMetrics };
+  await Promise.all(Object.keys(names).map(async k => {
+    const r = await fetch('/api/crystal/' + names[k]);
+    if (!r.ok) throw new Error('Missing ' + names[k]);
+    assets[k] = new Uint8Array(await r.arrayBuffer());
+  }));
+  crystalDraw = CrystalWeb.create(gl, ASSETS.shaders, assets, layoutLine, W, H);
+}
+function drawCrystal(theme, km, ts) {
+  const now = new Date(), car = STATE.car;
+  const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
+  const lamps = STATE.headlights;
+  const reading = Object.assign({}, car, {
+    localDate: new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), Number(clock.slice(0,2)), Number(clock.slice(3,5)))),
+    clockLabel: sceneClock(now, km),
+    highBeam: lamps === 'high', lowBeam: lamps === 'low' || lamps === 'high',
+    effects: car.effects = Alpine.effects(car.effects, STATE.turn, 0, ts),
+    cabin: (car.cabin = Alpine.cabinState(car.cabin, ts, car.cabinInput, false, theme.materials.ambientSlots)).cabin,
+  });
+  const input = Crystal.inputs(reading, km, Crystal.speedMax(km), theme.materials.redlineRpm);
+  if (STATE.singleCapture || STATE.captureFrames > 1) {
+    // Stills show settled readings, never a start-up or transition frame.
+    let s = Crystal.advance(null, ts - 4000, Object.assign({}, input, { speed: input.speed || 1 }));
+    for (let i = 1; i <= 240; i++) s = Crystal.advance(s, ts - 4000 + i * 16.67, input);
+    STATE.crystal = s;
+  } else STATE.crystal = Crystal.advance(STATE.crystal, ts, input);
+  const frame = Crystal.frame(theme, reading, km, STATE.bcIdx, clock, STATE.crystal, STATE.crystalColor);
+  crystalDraw(frame, km, document.getElementById('clusterFit').value);
+}
+
 let lastFrameTs = performance.now(), fpsFrames = 0, fpsSince = performance.now();
 
 function renderFrame(ts) {
@@ -961,6 +1001,13 @@ function drawFrame(ts) {
   const allowShift = (isVision || isHyperion) ? vm.shiftFlash : !!feat.rpmGaugeShiftFlash;
   const rpmShiftVal = allowShift ? shiftPulse : 0.0;
 
+  if (feat.style === 'crystal') {
+    drawCrystal(th, isKmh, ts);
+    if (STATE.singleCapture) STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
+  STATE.crystal = null;
   if (feat.style === 'alpine-gt') {
     STATE.car.lowLeft = STATE.car.lowRight = STATE.headlights === 'auto' ? null : STATE.headlights !== 'off';
     STATE.car.highBeam = STATE.headlights === 'high';
@@ -1688,6 +1735,8 @@ function wireControls() {
     STATE.car.fog = e.target.value === 'auto' ? null : Number(e.target.value);
   });
   document.getElementById('selHeadlights').addEventListener('change', e => { STATE.headlights = e.target.value; });
+  document.getElementById('crystalColor').addEventListener('change', e => { STATE.crystalColor = e.target.value; });
+  document.getElementById('crystalSweep').addEventListener('click', () => { park(); STATE.crystal = null; });
   document.getElementById('selIndicator').addEventListener('change', e => { STATE.turn = e.target.value; });
   document.getElementById('selWipers').addEventListener('change', e => { STATE.wipers = Number(e.target.value); });
   document.getElementById('selBrake').addEventListener('change', e => {
@@ -1791,6 +1840,7 @@ function wireControls() {
   ASSETS = await fetch('/api/assets').then(r => r.json());
   STATE.installedThemes = ASSETS.bundledThemes.map(t => Object.assign({}, t, { _bundled: true, _source: 'bundled' }));
   initWebGL();
+  await loadCrystal();
   wireControls();
   await reloadLocalRepo(true);
   if (qs.has('gallery')) { STATE.tab = 1; STATE.online = qs.get('gallery') === 'online'; STATE.note = ''; }
@@ -1816,6 +1866,7 @@ function wireControls() {
     STATE.car.brake = qs.get('brake') === '1';
     document.getElementById('selBrake').value = STATE.car.brake ? 'on' : 'off';
   }
+  if (['ice','mode','cabin'].includes(qs.get('crystal'))) document.getElementById('crystalColor').value = STATE.crystalColor = qs.get('crystal');
   if (qs.has('metres')) STATE.car.sceneryMetres = Number(qs.get('metres'));
   if (qs.has('speed')) STATE.car.speed = Number(qs.get('speed'));
   if (qs.has('rpm')) STATE.car.rpm = Number(qs.get('rpm'));

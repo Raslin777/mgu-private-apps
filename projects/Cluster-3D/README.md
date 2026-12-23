@@ -1,6 +1,43 @@
-# Cluster 3D (`cluster_3d` v0.13.17)
+# Cluster 3D (`cluster_3d` v0.14.1)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Crystal 3D in 0.14.1
+
+![Crystal 3D in Sport at 64 mph](previews/crystal_drive.jpg)
+
+Two rings of forty cut-crystal stones light up with speed and engine speed. Four more readings and fuel fill bars of the same crystal. Every reflection, refraction and highlight comes from a path-traced model of the cluster, so the metal, glass and lacquer look photographed.
+
+Select **Themes → Crystal 3D → Apply**. The theme is built in and needs no download.
+
+[Redline](previews/crystal_shift.jpg) · [Vitals](previews/crystal_vitals.jpg) · [G-Force](previews/crystal_gforce.jpg) · [Following the drive mode](previews/crystal_eco.jpg)
+
+**Readings.** Speed, RPM with a 6,000 redline, gear and program, drive mode, boost, torque, oil, coolant, fuel, range, clock, outside temperature and odometer are always visible. Dipped and main beam, both turn signals and open doors, trunk or hood appear when BMW reports them. Low fuel turns amber. Oil above 128°C and coolant above 115°C turn red.
+
+**BC views.** The stalk cycles the center between Performance (G meter and trip), Vitals (stability control and peak boost, torque and RPM since the theme started), Trip & Fuel and G-Force.
+
+**Shift cue.** The RPM stones warm from 4,800. The whole ring pulses amber with PREP at 5,300 and red with SHIFT at 6,000, never more than three times a second. Change `materials.shiftStartRpm` and `materials.redlineRpm` in the theme to move them.
+
+**Moving light.** Four studio lights slide across the metal and stones with lateral G. They are neutral by day, warmer at dusk and dimmer at night, following **Settings → Alpine GT and Crystal daylight**.
+
+**Start-up sweep.** Both hands sweep once when the cluster appears with the car stationary. There is no sweep while moving or without a valid speed reading, and any movement ends it.
+
+**Safety behavior.**
+
+- If the car stops sending speed or RPM, or marks the value invalid, the number changes to dashes with an amber **NO DATA**. The last reading never stays on screen.
+- BMW Check Control pop-ups show through, and BMW can take the panel back at any time.
+- Simulated driving is labeled **DEMO** on the cluster.
+- The layout stays dark until its picture has arrived, for four seconds at most, so nothing overlaps BMW's dials.
+
+**Settings → Crystal color** defaults to **Ice blue**. **Follow drive mode** uses green in Eco Pro and orange in Sport. **Follow cabin lighting** uses the ambient color BMW reports. To make your own version, change `arcLo`, `arcHi` and `accent` in the theme. The light itself has no color baked in.
+
+**How it stays light.** Crystal has no meshes. Four ETC2 textures hold one light each at the exact panel resolution, and a single full-screen shader mixes them. After mounting, a frame needs only a few short messages and no pixels. The textures and fonts use 7.7 MB of the renderer's 16 MB. The scale runs to 160 mph or 260 km/h and the number in the hub continues above that.
+
+To rebuild the light layers, run [bake_scene.py](tools/crystal/bake_scene.py) with Blender's `bpy` module, then [make_assets.py](tools/crystal/make_assets.py).
+
+In the PC tester with software rendering, a Crystal frame took about 75 ms against 290 ms for Alpine GT and 118 ms for Hyperion. Only the ratio carries over: Crystal does roughly a quarter of Alpine GT's drawing work. MGU frame times still need in-car testing.
+
+Tested with Node 8.16.2 and the PC tester, and over the socket against cluster-render 0.11.0's own service with a simulated display. That run covered unit and theme changes, a Check Control pop-up, BMW taking the panel, a display restart and the app closing. The renderer refused nothing and stayed at its 5,500 KB/s upload cap. Crystal's largest shader has about a third of the operations of Alpine GT's. It has not been run on a car. ETC2 textures of this kind were confirmed on a G20 cluster by the [renderer's author](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/TEST-ETC2.md).
 
 ## Full-width instrument layouts in 0.13.17
 
@@ -62,9 +99,9 @@ A Cockpit loss of `waiting / none / slot locked` indicates a display lock. Panel
 
 While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enlarge it. **Back to themes** leaves your cluster unchanged. **INSTALL** downloads and applies the selected theme. Under **In car**, preview built-in and installed themes or use **APPLY** to switch. To remove a download, select another theme first, then tap **DEL**.
 
-[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 11 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
+[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 12 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
 
-The app includes compressed previews for the eleven official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
+The app includes compressed previews for the twelve official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
 
@@ -99,7 +136,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.13.17](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.17).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.14.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.14.1).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

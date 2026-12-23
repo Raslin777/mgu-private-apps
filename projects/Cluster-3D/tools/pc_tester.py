@@ -36,7 +36,7 @@ def export_engine_assets():
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')));
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require(path.join(appDir, 'mesh_builder'));
 const { CAMERAS, BC_PAGES, VISION_MODES } = require(path.join(appDir, 'engine_3d'));
 const { BUNDLED_THEMES } = require(path.join(appDir, 'themes'));
@@ -72,6 +72,8 @@ process.stdout.write(JSON.stringify({
   fontW: fontMetrics.cols * fontMetrics.cellW,
   fontH: fontMetrics.rows * fontMetrics.cellH,
   fontB64: fontPixels.toString('base64'),
+  fontCrystalMetrics: require(path.join(appDir, 'font_crystal')),
+  crystalStats: require(path.join(appDir, 'crystal_native')).stats(),
   fontM5Metrics: fontM5Metrics,
   fontM5W: fontM5Metrics.cols * fontM5Metrics.cellW,
   fontM5H: fontM5Metrics.rows * fontM5Metrics.cellH,
@@ -335,7 +337,14 @@ def make_handler(assets_json: bytes, state_box: dict):
             p = urlparse(self.path).path
             if p == '/' or p == '/index.html':
                 self._send(200, 'text/html; charset=utf-8', SIM_HTML.read_bytes())
-            elif p in ('/alpine.js', '/performance.js', '/panel_layout.js'):
+            elif p == '/crystal_web.js':
+                self._send(200, 'application/javascript; charset=utf-8', SIM_HTML.with_name('crystal_web.js').read_bytes())
+            elif re.fullmatch(r'/api/crystal/(font_crystal|crystal_[a-z_]+)', p):
+                file = APP_DIR / (p.rsplit('/', 1)[1] + '.wad')
+                if not file.is_file():
+                    return self._send(404, 'text/plain', b'Missing layer')
+                self._send(200, 'application/octet-stream', file.read_bytes())
+            elif p in ('/alpine.js', '/crystal.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)
