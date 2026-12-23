@@ -121,11 +121,17 @@ class BcStalkTracker {
 }
 
 // Speed and engine readings that the kit holds after a dropout. Each raw sample
-// says whether it carries a value. 65535 is BMW's "no value".
+// says whether it carries a value. The last entry is BMW's "no value".
 const FEEDS = {
-  speed: ['de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', 'speedVehicleCentreOfGravity'],
-  rpm: ['de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', 'actualValueRPMEngineCrankshaft'],
+  speed: ['de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', 'speedVehicleCentreOfGravity', 65535],
+  rpm: ['de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', 'actualValueRPMEngineCrankshaft', 65535],
+  oil: ['de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', 'temperatureEngineOilDrive', 255],
+  coolant: ['de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', 'temperatureEngineDrive', 255],
+  torque: ['de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2', 'actualValueTorqueCrankshaft', 4095],
 };
+// The selector sends partial messages. The kit skips fields without a value,
+// so any message after a dropout proves the gear is live again.
+const GEAR = 'de.bmw.infrastructure.VehicleInformation';
 function watchFeeds(ctx, store) {
   const wrapped = Object.create(ctx);
   wrapped.signals = {
@@ -135,9 +141,13 @@ function watchFeeds(ctx, store) {
         if (feed[0] !== iface || !fn) return;
         handlers[feed[1]] = (v) => {
           const raw = v ? v[feed[2]] : null;
-          store.set('reading.' + name, typeof raw === 'number' && isFinite(raw) && raw !== 65535, Date.now());
+          store.set('reading.' + name, typeof raw === 'number' && isFinite(raw) && raw < feed[3], Date.now());
           return fn(v);
         };
+      });
+      if (iface === GEAR) ['statusGearboxDrive', 'DataPowerTrain2'].forEach((field) => {
+        const fn = handlers[field];
+        if (fn) handlers[field] = (v) => { store.set('reading.gear', true, Date.now()); return fn(v); };
       });
       return ctx.signals.watch(iface, instance, handlers, log, options);
     },
@@ -409,10 +419,18 @@ function startVehicle(ctx, opts) {
     store.set(key, value, t);
     store.get(key).demo = true;
   }
+  // The demo drive overwrites these. Drop them when it ends, so a simulated
+  // speed or fuel level never carries over as a live one. The live readings
+  // the kit already holds are written back right after.
+  const SIMULATED = ['engine.rpm', 'vehicle.speed', 'engine.oil.temp', 'engine.coolant.temp', 'engine.torque',
+    'chassis.g.lateral', 'chassis.g.longitudinal', 'chassis.g.peak', 'transmission.gear', 'transmission.program',
+    'fuel.level', 'vehicle.range', 'vehicle.odometer'];
   let wasDemo = false;
-  car.onSample((d, t) => {
+  const sample = (d, t) => {
     if (!d) return;
     if (wasDemo && !d.demo) {
+      SIMULATED.forEach((key) => store.invalidate(key));
+      peakG = 0;
       for (const key of ['environment.outside.temp', 'engine.boost', 'fuel.avg_consumption', 'road.limit', 'navigation.next', 'media.track']) {
         const value = store.get(key);
         if (value && value.demo) store.invalidate(key);
@@ -458,7 +476,9 @@ function startVehicle(ctx, opts) {
       demoReading('navigation.next', { name: 'Exit 12', dist: '1.2 mi', turn: 'right', road: 'Route 9', roadDist: '3.3 mi' }, t);
       demoReading('media.track', { title: 'Blurred Lines', artist: 'BMW Playlist' }, t);
     }
-  });
+  };
+  // A parked car may send nothing new for minutes after the demo ends.
+  car.onSample(sample, () => { if (wasDemo && !car.data().demo) sample(car.data(), Date.now()); });
 
   const connected = {}, feeding = {};
   const LIVE = {
@@ -471,9 +491,10 @@ function startVehicle(ctx, opts) {
     const d = car.data();
     for (const sub of car.subs || []) {
       parkInputs.available(sub);
-      Object.keys(FEEDS).forEach((name) => {
-        if (FEEDS[name][0] !== sub.iface) return;
-        if (feeding[name] && !sub.available) store.set('reading.' + name, false, Date.now());
+      // A provider that answered even once and then went is a dropout.
+      Object.keys(FEEDS).concat('gear').forEach((name) => {
+        if ((name === 'gear' ? GEAR : FEEDS[name][0]) !== sub.iface) return;
+        if (!sub.available && (feeding[name] || store.get('reading.' + name))) store.set('reading.' + name, false, Date.now());
         feeding[name] = sub.available;
       });
       if (

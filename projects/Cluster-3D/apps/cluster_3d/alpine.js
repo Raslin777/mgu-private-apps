@@ -566,6 +566,8 @@ const Alpine = (function () {
     return key === 'speed' ? 0 : key === 'gear' ? -0.04 : 0.04;
   }
   return {
+    // Reading helpers shared with the Classic Black dashboard.
+    tools: { ratio: ratio, num: num, signed: signed, temp: temp, distance: distance, first: first },
     lighting: lighting,
     boostReading: boostReading,
     averageReading: averageReading,

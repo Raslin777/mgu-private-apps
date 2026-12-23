@@ -5,6 +5,12 @@
     "previewSha256": "a943e107d22f7763080a7077936ca215f2e422f00db3f0e8c9c0f80ba03d11d2",
     "builtin": "alpine-gt-3d"
   },
+  "classic-black-3d": {
+    "version": "1.0.0",
+    "sha256": "0d4b581ee48412bc0272ff64806e093fdd5fa31a62dbfd7b988cdad74c0f0419",
+    "previewSha256": "a1b9f07c853ec46a097fdf4990539200926b7c7653e4f89632ecc90e1b7e98c7",
+    "builtin": "classic-black-3d"
+  },
   "bmw-hyperion-3d": {
     "version": "1.0.0",
     "sha256": "67a0848fc212a5dd20b9fc85657fc2b1af5a9ab2d02bdca2f584c60884275847",

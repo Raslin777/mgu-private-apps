@@ -11,6 +11,8 @@ retain their respective notices and licenses.
 - **Barlow Font** (`font_sans.wad` and `crystal_deck_type.wad` glyphs): SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Barlow.txt`).
 - **Saira Font** (`font_crystal.wad` glyphs, `crystal_art_*.wad` numerals): SIL Open Font License 1.1, Copyright 2016 The Saira Project Authors (`LICENSES/OFL-1.1-Saira.txt`).
 - **Material Design Icons** (nine symbols in `crystal_art_*.wad`): Apache License 2.0, by [Pictogrammers](https://pictogrammers.com/).
+- **Archivo Font** (`font_classic.wad` glyphs and the baked Classic Black dial numerals): SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Archivo.txt`).
+- **Material Design Icons** (`font_classic.wad` icons and the baked fuel and oil symbols): Pictogrammers, Apache License 2.0 (`LICENSES/Apache-2.0.txt`).
 - **idv7lol network helpers** (`net.js`, `certs.js`): GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
 
 Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).

@@ -38,7 +38,7 @@ def write(name, obj):
 
 
 details = dict(title='Cluster 3D', author='Raslin777', icon=icon.name, iconSha256=digest(icon),
-               description='13 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. '
+               description='14 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. '
                            'Display and takeover off by default. Not tested on a car.')
 metadata = write('mgu-store.json', {'apps': {app: details}})
 components = [{

@@ -112,6 +112,14 @@ if (testedTheme.id === 'alpine-gt-3d') {
     engine.tick();
     assert(engine.status().bcPage);
   }
+} else if (testedTheme.id === 'classic-black-3d') {
+  assert.strictEqual(meshLayers.length, 0);
+  assert(engine.refs.dayAsset && engine.refs.litAsset);
+  for (bcIdx = 0; bcIdx < BC_PAGES.length; bcIdx++) {
+    fakeNow += 50;
+    engine.tick();
+    assert(engine.lastText.page.includes(engine.status().bcPage));
+  }
 } else assert.strictEqual(meshLayers.length, testedTheme.id === 'crystal-deck-3d' ? 1 : 2);
 
 // Smoke-test iDrive canvas page draw
