@@ -162,6 +162,13 @@ function panelLayout(profile, height, features) {
   // cross the curved corners or the center accessory. Its camera projects
   // 256 design pixels per world unit. Keep the dial above the footer.
   const inset = (height - 646) / 2;
+  // Crystal Deck is modelled around the accessory: the bridge and its badge
+  // sit below 164 pixels. Extra clearance lowers and slightly flattens the
+  // whole scene, so glass, light and figures stay registered.
+  function deckFit() {
+    const scale = extra ? 0.953 : 1, y = inset + (extra ? 30 : 0);
+    return { y, scale, box: b => ({ x: b.x, y: Math.round(y + b.y * scale), w: b.w, h: Math.round(b.h * scale) }) };
+  }
   const dialTop = Math.max(76, top - inset);
   const dialBottom = top ? 624 : 570;
   const dialY = (dialTop + dialBottom) / 2;
@@ -189,6 +196,7 @@ function panelLayout(profile, height, features) {
   return {
     top, left: 0, width: 1920, height: viewH, viewY, place, pose, text, motion, roadWindow, roadFor, podX, camera,
     background: [0, 0],
+    deck: deckFit(),
     alpine: { box: alpineBox, scale: dialScale, dy: dialY - 323,
       headers: [modeX, modeY, pageX, pageY] },
   };

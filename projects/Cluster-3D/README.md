@@ -1,6 +1,20 @@
-# Cluster 3D (`cluster_3d` v0.14.1)
+# Cluster 3D (`cluster_3d` v0.15.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Crystal Deck in 0.15.0
+
+![Crystal Deck in the simulator](previews/crystal_deck.png)
+
+Crystal Deck is a new layout made of glass. Select **Themes → Crystal Deck 3D → Apply**. The scene is path traced with Blender Cycles at 1920 x 646 and shipped as three textures. The app never plays a recording. Every gauge has its own traced light pass, and the shader adds them for the current values.
+
+**How it works.** `crystal_deck_base.wad` and `crystal_deck_chroma.wad` hold the scene with every gauge dark, as full-resolution brightness and half-resolution color. `crystal_deck_lights.wad` holds the light passes, plus where in each slab that light came from, so the hot edge can sit at any rpm. `crystal_deck_gl.js` combines them in one full-screen pass. The shift cube is a second small pass that traces refraction and internal reflection per pixel, and is hidden between shifts. [crystal_deck.js](apps/cluster_3d/crystal_deck.js) holds placement, animation and text for the head unit and the PC tester. `tools/crystal_deck/render.sh` rebuilds the textures from scratch.
+
+**Signals.** The speed limit plate reads `SignRecognitionFrontCamera` and the exit sign reads `Guidance`, both read-only and optional, with the payload shapes Road Sight uses. Neither has been confirmed from this app on a car. Without a reading the sign stays off. A limit is dropped two minutes after the camera last saw it, or at once if the camera names an end-of-limit sign. The numeric code for that sign is not known. The card has a slot for the current track (`media.track`), but no head unit signal for it is known. On the car it shows the BMW trip average until one is found.
+
+**Safeguards.** If the speed, gear or engine provider drops out, or a speed or RPM sample is marked invalid, those readouts show dashes or empty blocks instead of holding the last value. Simulated driving is labeled **DEMO** beside the badge. The redline pulse runs at 2.5 a second, below the photosensitive limit of three. The layout never writes to the car. It shows no turn signal or high beam symbols, so use BMW's own indications for those.
+
+**Limits.** The view is traced from one fixed eye, so the 3D camera override has no effect. The landscape stands still while the road markings and route move. Renderer memory is about 7.7 MiB. Tested in the simulator only.
 
 ## Crystal 3D in 0.14.1
 
@@ -101,7 +115,7 @@ While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enla
 
 [Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 12 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
 
-The app includes compressed previews for the twelve official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
+The app includes compressed previews for the thirteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
 
@@ -136,7 +150,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.14.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.14.1).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.15.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.15.0).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.8.19 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

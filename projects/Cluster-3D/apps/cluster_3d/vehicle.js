@@ -28,6 +28,7 @@ const {
   dscModeOf,
 } = require('./signals');
 const { parseTank } = require('./fuel');
+const road = require('./road_signals');
 const { carOffsetMinutes } = require('./tz');
 
 const BC_DEBOUNCE_MS = 260;
@@ -222,7 +223,32 @@ function startVehicle(ctx, opts) {
       if (x === 0 || x === prefix + '_GESCHLOSSEN') store.set('panel.' + key, false, t);
     });
   }
+  // Crystal Deck's signs. The parts arrive in separate fields.
+  const next = { guiding: false, junction: null, turn: null, road: '' };
+  function route(change) {
+    Object.assign(next, change);
+    if (!next.guiding || !next.junction) return store.invalidate('navigation.next');
+    store.set('navigation.next', {
+      name: next.junction.name, dist: next.junction.dist, turn: next.turn || 'straight', road: next.road, roadDist: '',
+    }, Date.now());
+  }
+  const GUIDANCE = 'de.bmw.infotainment.navigation.guiding.Guidance';
+  const guidance = {
+    guidanceState: (v) => route({ guiding: road.guidingOf(v) }),
+    nextIntersection: (v) => route({ junction: road.junctionOf(v) }),
+    currentLaneGuiding: (v) => route({ turn: road.turnOf(v) }),
+    currentRoad: (v) => route({ road: road.wording(v).slice(0, 24) }),
+  };
   const extra = {
+    'de.bmw.environmentalmodel.SignRecognitionFrontCamera': {
+      TrafficSignRecognitionFrontCamera: (v) => {
+        const limit = road.limitOf(v);
+        // The camera lists a sign only while it sees it. The theme holds the
+        // last one for a limited time.
+        if (limit) store.set('road.limit', limit, Date.now());
+        else if (road.limitEnds(v)) store.invalidate('road.limit');
+      },
+    },
     'de.bmw.body.DoorsWindowsRoofMirrors': {
       CentralLockingSystemAndPanelStatus: panels,
       CentralLockingSystemAndPanelStatus2: panels,
@@ -350,6 +376,8 @@ function startVehicle(ctx, opts) {
     'de.bmw.infotainment.drivingexcitement.FES': ['vehicle.drive_mode', 'vehicle.drive_mode_raw', 'engine.boost'],
     'de.bmw.infrastructure.EnvironmentalInformation': ['environment.outside.temp'],
     'de.bmw.infotainment.KombiIF': ['fuel.avg_consumption'],
+    'de.bmw.environmentalmodel.SignRecognitionFrontCamera': ['road.limit'],
+    [GUIDANCE]: ['navigation.next'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [
       'light.indicators',
@@ -367,6 +395,11 @@ function startVehicle(ctx, opts) {
   const parkInputs = require('./panel_test').parkInputs(watchFeeds(ctx, store));
   const car = new Car(parkInputs.ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque', 'condition'], extra);
   if (car.setRedline) car.setRedline(o.redline || 7000);
+  // The kit subscribes to instance 1. Route guidance runs as Main_Instance.
+  if (ctx.signals && ctx.signals.watch) {
+    Promise.resolve(ctx.signals.watch(GUIDANCE, 'Main_Instance', guidance, log))
+      .then((sub) => { if (sub && car.subs) car.subs.push(sub); }).catch(() => {});
+  }
 
   // A provider can send its only reading before the kit leaves demo mode.
   // Keep those live readings and discard only simulated ones at handoff.
@@ -380,7 +413,7 @@ function startVehicle(ctx, opts) {
   car.onSample((d, t) => {
     if (!d) return;
     if (wasDemo && !d.demo) {
-      for (const key of ['environment.outside.temp', 'engine.boost', 'fuel.avg_consumption']) {
+      for (const key of ['environment.outside.temp', 'engine.boost', 'fuel.avg_consumption', 'road.limit', 'navigation.next', 'media.track']) {
         const value = store.get(key);
         if (value && value.demo) store.invalidate(key);
       }
@@ -421,10 +454,19 @@ function startVehicle(ctx, opts) {
       demoReading('environment.outside.temp', 19.5, t);
       demoReading('engine.boost', Math.max(-0.4, ((d.rpm || 0) - 1800) / 4200), t);
       store.set('transmission.program', 'S', t);
+      demoReading('road.limit', { value: 65, unit: 'mph' }, t);
+      demoReading('navigation.next', { name: 'Exit 12', dist: '1.2 mi', turn: 'right', road: 'Route 9', roadDist: '3.3 mi' }, t);
+      demoReading('media.track', { title: 'Blurred Lines', artist: 'BMW Playlist' }, t);
     }
   });
 
   const connected = {}, feeding = {};
+  const LIVE = {
+    'de.bmw.infotainment.vehicle.Vehicle2': 'speed',
+    'de.bmw.infrastructure.VehicleInformation': 'gear',
+    'de.bmw.infotainment.vehicle.CDS': 'engine',
+  };
+  const seen = {};
   const restamp = setInterval(() => {
     const d = car.data();
     for (const sub of car.subs || []) {
@@ -441,6 +483,12 @@ function startVehicle(ctx, opts) {
         // The kit retains the previous selector and speed while reconnecting.
         const name = sub.iface === 'de.bmw.infrastructure.VehicleInformation' ? 'gear' : 'speed';
         store.set('provider.' + name, !!sub.available, Date.now());
+      }
+      // Lost means it was there and went. A provider that never answered,
+      // as on the PC, is not a dropout.
+      if (LIVE[sub.iface]) {
+        if (sub.available) seen[sub.iface] = true;
+        store.set('provider.' + LIVE[sub.iface] + '.lost', !!seen[sub.iface] && !sub.available, Date.now());
       }
       const keys = byProvider[sub.iface];
       if (!keys) continue;

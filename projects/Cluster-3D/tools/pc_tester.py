@@ -36,7 +36,10 @@ def export_engine_assets():
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')));
+const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
+const deckType = require(path.join(appDir, 'crystal_deck_type'));
+const b64 = (name) => fs.readFileSync(path.join(appDir, name)).toString('base64');
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require(path.join(appDir, 'mesh_builder'));
 const { CAMERAS, BC_PAGES, VISION_MODES } = require(path.join(appDir, 'engine_3d'));
 const { BUNDLED_THEMES } = require(path.join(appDir, 'themes'));
@@ -92,6 +95,10 @@ process.stdout.write(JSON.stringify({
   geoVisionKmh: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 300 })),
   geoAlpine: pack(require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics)),
   geoHyperion: pack(buildHyperionGeometries(fontM5Metrics)),
+  geoDeckMph: pack(CrystalDeck.labels(fontMetrics, deckType, false)),
+  geoDeckKmh: pack(CrystalDeck.labels(fontMetrics, deckType, true)),
+  deckType: deckType,
+  deckB64: {type: b64('crystal_deck_type.wad'), base: b64('crystal_deck_base.wad'), chroma: b64('crystal_deck_chroma.wad'), lights: b64('crystal_deck_lights.wad')},
   canopy: pack({parts: {canopyFrame, canopyRpm, canopyLabels}}).parts,
 }));
 """
@@ -344,7 +351,7 @@ def make_handler(assets_json: bytes, state_box: dict):
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
                 self._send(200, 'application/octet-stream', file.read_bytes())
-            elif p in ('/alpine.js', '/crystal.js', '/performance.js', '/panel_layout.js'):
+            elif p in ('/alpine.js', '/crystal.js', '/crystal_deck.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)

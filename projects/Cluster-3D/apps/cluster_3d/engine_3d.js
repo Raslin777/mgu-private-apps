@@ -13,6 +13,9 @@ const alpineNative = require('./alpine_native');
 const crystalNative = require('./crystal_native');
 const Crystal = require('./crystal');
 const { buildAlpine } = require('./alpine_mesh');
+const CrystalDeck = require('./crystal_deck');
+const deckNative = require('./crystal_deck_native');
+const deckType = require('./crystal_deck_type');
 const { buildAllGeometries, buildM5Geometries, buildVisionGeometries, buildHyperionGeometries } = require('./mesh_builder');
 const { layoutLine, formatNumber, formatClock, enumText } = require('./text');
 const checkControl = require('./check_control');
@@ -500,6 +503,8 @@ class Cluster3DEngine {
       this.geoBundle = { parts: {}, stats: { partCount: 0, totalVertices: 0, totalTriangles: 0, totalIndices: 0, totalBytes: 0 } };
     } else if (f.style === 'alpine-gt') {
       this.geoBundle = buildAlpine(fontObj.metrics);
+    } else if (f.style === 'crystal-deck') {
+      this.geoBundle = CrystalDeck.labels(fontObj.metrics, deckType, speedMax === 300);
     } else if (f.style === 'bmw-hyperion') {
       this.geoBundle = buildHyperionGeometries(fontObj.metrics, this.panelFit() !== 'original');
     } else if (f.style === 'bmw-vision') {
@@ -539,14 +544,15 @@ class Cluster3DEngine {
     const isVision = f.style === 'bmw-vision';
     const isHyperion = f.style === 'bmw-hyperion';
     const isAlpine = f.style === 'alpine-gt';
-    const extraAssetBytes = (isVision || isHyperion || isAlpine)
+    const isDeck = f.style === 'crystal-deck';
+    const extraAssetBytes = isDeck ? deckNative.BYTES : (isVision || isHyperion || isAlpine)
       ? ((this.visionMatPixels ? this.visionMatPixels.length : 0) + (!isAlpine && this.visionEmblemPixels ? this.visionEmblemPixels.length : 0))
       : 0;
     const rendererBytes = g.stats.totalBytes + (fontBytes + extraAssetBytes) * 2;
     const textCount = isAlpine ? Object.keys(Alpine.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
-    const meshLayers = isAlpine ? 1 : 2;
+    const meshLayers = isAlpine || isDeck ? 1 : 2;
     const baseEffectLayers = (isVision || isHyperion) ? 3 : 1;
-    const layerCount = meshLayers + baseEffectLayers + textCount + (this.bottomStrip() === 'car' ? 1 : 0);
+    const layerCount = (isDeck ? deckNative.LAYERS : meshLayers + baseEffectLayers + textCount) + (this.bottomStrip() === 'car' ? 1 : 0);
     return {
       layers: layerCount,
       maxLayers: 64,
@@ -707,8 +713,9 @@ class Cluster3DEngine {
     // Status polling can populate the geometry cache before the renderer
     // has swapped layers. Track what is actually mounted separately.
     this.mountedGeoSig = this.builtGeoSig;
-    if (feat.style === 'alpine-gt' || feat.style === 'crystal') {
+    if (feat.style === 'alpine-gt' || feat.style === 'crystal' || feat.style === 'crystal-deck') {
       if (feat.style === 'crystal') crystalNative.build(this, H, this.units() === 'kmh');
+      else if (feat.style === 'crystal-deck') deckNative.build(this, bundle, H);
       else alpineNative.build(this, bundle, H);
       if (this.bottomStrip() === 'car') {
         const band = this._effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
@@ -1582,6 +1589,8 @@ class Cluster3DEngine {
       if (this.refs.backdrop) cr.drop(this.refs.backdrop);
       if (this.refs.visionEmblemAsset) cr.drop(this.refs.visionEmblemAsset);
       if (this.refs.visionMatAsset) cr.drop(this.refs.visionMatAsset);
+      if (this.refs.cube) cr.drop(this.refs.cube);
+      deckNative.ASSETS.forEach((k) => { if (this.refs[k]) cr.drop(this.refs[k]); });
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
     }
     this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, crystal: null, texts: {} };
@@ -1620,7 +1629,7 @@ class Cluster3DEngine {
   }
 
   _applyTheme(theme) {
-    if (['alpine-gt', 'bmw-hyperion', 'crystal'].indexOf(theme.features.style) !== -1) return;
+    if (['alpine-gt', 'bmw-hyperion', 'crystal', 'crystal-deck'].indexOf(theme.features.style) !== -1) return;
     const cr = this.cr;
     if (!this.shown || !this.refs.mesh) return;
     const m = this.refs.mesh;
@@ -1667,7 +1676,8 @@ class Cluster3DEngine {
   }
 
   _applyCamera(cam) {
-    if (this.geoBundle && this.geoBundle.parts.dial) return;
+    // Alpine moves only its car. Crystal Deck is traced from one fixed eye.
+    if (this.geoBundle && (this.geoBundle.parts.dial || this.geoBundle.parts.figures)) return;
     if (!this.shown || !this.refs.mesh) return;
     cam = this.layout.camera(cam);
     delete this.lastSent.dynPod;
@@ -1812,6 +1822,11 @@ class Cluster3DEngine {
     }
     if (feat.style === 'crystal') {
       crystalNative.tick(this, theme, t, isKmh, ((this.bcPageIndex() % 4) + 4) % 4);
+      return;
+    }
+    if (feat.style === 'crystal-deck') {
+      const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
+      deckNative.tick(this, theme, t, isKmh, page, dt);
       return;
     }
     if (isHyperion) {

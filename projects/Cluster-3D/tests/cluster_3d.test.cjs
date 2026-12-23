@@ -123,6 +123,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
   try {
     for (theme of BUNDLED_THEMES.filter(t => t.features.style !== 'crystal')) {
       const alpine = theme.features.style === 'alpine-gt';
+      const deck = theme.features.style === 'crystal-deck';
       const hyperion = theme.features.style === 'bmw-hyperion';
       for (camera of ['theme', 'cockpit', 'theme']) {
         t += 80;
@@ -134,7 +135,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
         const meshes = layers.filter(l => l.kind === 'mesh');
         const mem = e.memoryStats();
         assert.strictEqual(layers.filter(l => l.kind !== 'asset').length, mem.layers);
-        assert.strictEqual(meshes.length, alpine ? 1 : 2);
+        assert.strictEqual(meshes.length, alpine || deck ? 1 : 2);
         assert.strictEqual(meshes.length, mem.meshLayers);
         const ids = new Set();
         meshes.forEach(l => {
@@ -150,7 +151,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
           }
         });
         assert.strictEqual(ids.size, mem.meshParts);
-        if (alpine) continue;
+        if (alpine || deck) continue;
         const main = cr.layers.get(e.refs.mesh), extra = cr.layers.get(e.refs.extraMesh);
         if (hyperion) {
           assert(extra.opts.z < main.opts.z && extra.uniforms['31:u_scroll']);
@@ -197,12 +198,15 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
         if (strip==='car') assert.deepStrictEqual(rect(e.refs.band),[0,646,1920,16]);
         const mesh = cr.layers.get(e.refs.mesh);
         const isAlpine = theme.features.style==='alpine-gt';
+        const isDeck = theme.features.style==='crystal-deck';
         for (const [id,l] of cr.layers) {
           if (l.kind==='asset' || id===e.refs.band || id===e.refs.backdrop) continue;
           const b=l.opts;
           assert(b.x>=0 && b.y>=0 && b.x+b.w<=1920 && b.y+b.h<=h,theme.id+' '+rect(id));
           if (!isAlpine && l.kind === 'effect' && b.z === 20) {
-            assert(b.y >= top,theme.id+' '+rect(id));
+            // Crystal Deck's speed stands in the open wing beside the accessory.
+            const beside = isDeck && (b.x + b.w < 733 || b.x > 1187);
+            assert(beside || b.y >= top,theme.id+' '+rect(id));
           }
         }
         if (isAlpine) {
@@ -216,6 +220,10 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
           assert(textBox('mode').x>=(top?260:151) && textBox('mode').y>=(top?124:76));
           assert(textBox('page').y+textBox('page').h<textBox('label0').y);
           assert.deepStrictEqual(rect(e.refs.mesh),[0,(h-646)/2,1920,646]);
+        } else if (isDeck) {
+          const scale = profile === 'extra' ? .953 : 1, y = (h-646)/2 + (profile === 'extra' ? 30 : 0);
+          assert.deepStrictEqual(rect(e.refs.mesh),[0,y,1920,Math.round(646*scale)]);
+          assert.deepStrictEqual(cr.layers.get(e.refs.backdrop).uniforms['0:u_fit'].v,y+' '+scale);
         } else {
           assert.deepStrictEqual(rect(e.refs.mesh),top ? [0,(h-646)/2,1920,646] : [0,0,1920,h]);
           const box = key => layer(e.refs.texts[key].ref);
@@ -286,7 +294,7 @@ runTest('Fitted gauges and Hyperion ribbon clear the estimated G12 mask at every
     assert(clearance>=0,[theme.id,profile,camera,name,clearance].join(' '));
   }
   try {
-    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','crystal'].includes(t.features.style)))
+    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','crystal','crystal-deck'].includes(t.features.style)))
       for(profile of ['protected','extra']) for(camera of ['theme',...Object.keys(CAMERAS)])
         for(const [gx,gy] of [[0,0],[1.2,-1.2],[-1.2,1.2],[1.2,1.2],[-1.2,-1.2]]) {
           signals.set('chassis.g.lateral',gx); signals.set('chassis.g.longitudinal',gy);
@@ -485,7 +493,7 @@ runTest('page.js renders standard tabs, keyboard and optional Performance tab wi
   const fakeCv = { clear: () => ops.push(1), rrect: () => ops.push(2), text: () => ops.push(3) };
   const baseSt = {
     version: '0.2.0', showing: true, activeThemeId: 'm-motorsport-3d',
-    themes: BUNDLED_THEMES, remoteThemes: [], repos: [{ repo: 'Raslin777/Cluster-3D-Themes', official: true, state: 'ok', count: 11 }],
+    themes: BUNDLED_THEMES, remoteThemes: [], repos: [{ repo: 'Raslin777/Cluster-3D-Themes', official: true, state: 'ok', count: 12 }],
     engine: { connected: true, shown: true, targetShown: true, failed: false, held: false, themeName: 'M Motorsport 3D', camera: 'Theme (15°)', bcPage: '3D ROAD', memory: { layers: 12, maxLayers: 64, meshParts: 20, triangles: 6468, indices: 19404, maxIndicesPerMesh: 393216, geometryBytes: 243000, rendererBytes: 930000, maxRendererBytes: 16777216, budget: { capKb: 5500 } } },
     vehicle: { demo: true, bc: { pressCount: 1, lastPressedBit: 1, lastByte: 0, baseline: 0 }, values: {} },
   };
@@ -1294,7 +1302,7 @@ runTest('Alpine holds on quiet BMW feeds, recenters on disconnect, and uses live
   } finally {e.stop();v.stop();}
 });
 
-runTest('Contend updates only the backdrop, survives reconnect and defaults on for all eleven themes', () => {
+runTest('Contend updates only the backdrop, survives reconnect and defaults on for all thirteen themes', () => {
   const client = new ClusterRender('cluster_3d');
   const signals = new SignalStore();
   let now = 1000, theme;
@@ -2311,7 +2319,7 @@ runTest('Release starts with the packaged Car and draws Cockpit and Themes witho
   }
 });
 
-runTest('Current SDK-free package includes all twelve themes, meshes, shaders and font assets', () => {
+runTest('Current SDK-free package includes all thirteen themes, meshes, shaders and font assets', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
   assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
@@ -2337,14 +2345,16 @@ runTest('Current SDK-free package includes all twelve themes, meshes, shaders an
   assert(listing.indexOf('package/javascript/font_m5.js') >= 0, 'Missing font_m5.js in package');
   assert(listing.indexOf('package/javascript/vision_mat.wad') >= 0, 'Missing vision_mat.wad in package');
   assert(listing.indexOf('package/javascript/vision_emblem.wad') >= 0, 'Missing vision_emblem.wad in package');
+  for (const name of ['base','chroma','lights','type']) assert(listing.indexOf('package/javascript/crystal_deck_' + name + '.wad') >= 0, 'Missing crystal_deck_' + name);
+  assert.strictEqual(manifest.proxies['de.bmw.infotainment.navigation.guiding.Guidance'].attributes.nextIntersection,'s');
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
-  assert.strictEqual(ids.length, 12);
+  assert.strictEqual(ids.length, 13);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
-  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal'].forEach(name => {
+  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_base','crystal_deck_chroma','crystal_deck_lights','crystal_deck_type'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','road_signals','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2356,7 +2366,7 @@ runTest('Current SDK-free package includes all twelve themes, meshes, shaders an
   assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
 });
 
-runTest('Previewing all twelve online themes preserves selection and requires explicit install', () => {
+runTest('Previewing all thirteen online themes preserves selection and requires explicit install', () => {
   const index = require(path.join(appDir,'previews/index.json'));
   const repo = 'Raslin777/Cluster-3D-Themes';
   const remoteThemes = BUNDLED_THEMES.map(t => Object.assign({repo}, t, index[t.id]));
@@ -2365,12 +2375,12 @@ runTest('Previewing all twelve online themes preserves selection and requires ex
   const images = [];
   const cv = {clear(){},rrect(){},text(){},picture(key, slot){images.push([key,slot]);return true;}};
   const seen = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     st.themePage = i;
     const hits = page.drawPage(cv, st).hits;
     const cards = hits.filter(h => h.action === 'previewTheme' && h.w === 456);
-    assert.strictEqual(cards.length, 3);
-    assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 3);
+    assert.strictEqual(cards.length, i < 4 ? 3 : 1);
+    assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 4);
     cards.forEach(card => {
       st.expanded = card.payload;
       const detail = page.drawPage(cv,st).hits;
@@ -2385,6 +2395,115 @@ runTest('Previewing all twelve online themes preserves selection and requires ex
   }
   assert.deepStrictEqual(seen.sort(), Object.keys(index).sort());
   assert.strictEqual(st.activeThemeId, 'bmw-hyperion-3d');
+});
+
+runTest('Crystal Deck keeps every scale figure clear of the estimated G12 bezel and accessory', () => {
+  const CrystalDeck = require(path.join(appDir,'crystal_deck'));
+  const layout = require(path.join(appDir,'panel_layout'));
+  for (const km of [false,true]) {
+    const {figures} = CrystalDeck.labels(require(path.join(appDir,'font_sans')),require(path.join(appDir,'crystal_deck_type')),km).parts;
+    assert(figures.positions.length/12 > 25);
+    for (const profile of ['protected','extra']) {
+      const fit = layout(profile,646,{style:'crystal-deck'}).deck;
+      for (let i=0;i<figures.positions.length;i+=12) {
+        const xs=[0,3,6,9].map(k=>960+figures.positions[i+k]), ys=[1,4,7,10].map(k=>323-figures.positions[i+k]);
+        // A glyph cell has side bearings and head room. Test the ink box.
+        const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys), cx=(Math.max(...xs)+Math.min(...xs))/2;
+        const left=cx-w*.24, right=cx+w*.24, top=fit.y+(Math.min(...ys)+h*.14)*fit.scale;
+        const edge=Math.min(left,1920-right), bezel=215*Math.pow(Math.max(0,1-edge/670),2.65);
+        assert(top>=bezel,[profile,km,cx,top,bezel].join(' '));
+        assert(right<738 || left>1182,[profile,km,left,right].join(' '));
+      }
+    }
+  }
+});
+
+runTest('Crystal Deck lights the slabs from live values and shows the shift cube only while a gear changes', () => {
+  const theme=BUNDLED_THEMES.find(t=>t.features.style==='crystal-deck');
+  const cr=new ClusterRender('cluster_3d'), signals=new SignalStore(); let now=50000;
+  const e=new Cluster3DEngine({client:cr,signals,themeProvider:()=>theme,now:()=>now,enabled:()=>true,live:()=>true,settleMs:0,log:{info(){},warn(){}}});
+  const bg=name=>cr.layers.get(e.refs.backdrop).uniforms['0:u_'+name].v.split(' ').map(Number);
+  const run=ms=>{for(let i=0;i<ms;i+=16){now+=16;e.tick();}};
+  cr.emit('ready');
+  try {
+    signals.set('vehicle.speed',60*1.609344); signals.set('engine.rpm',4600); signals.set('transmission.gear','4');
+    signals.set('transmission.program','S'); signals.set('engine.coolant.temp',102); signals.set('vehicle.odometer',20000);
+    run(1500);
+    assert(Math.abs(bg('speed')[0]-3)<.02 && Math.abs(bg('rpm')[0]-4.6)<.02);
+    assert(bg('temps')[1]>.9,'thermal bars glow under load');
+    const cube=()=>cr.layers.get(e.refs.cube).opts.visible;
+    assert.strictEqual(Boolean(cube()),false);
+    signals.set('transmission.gear','5'); run(400);
+    assert.strictEqual(Boolean(cube()),true);
+    const type=require(path.join(appDir,'crystal_deck_type'));
+    assert.strictEqual(Number(cr.layers.get(e.refs.cube).uniforms['0:u_faces'].v.split(' ')[0]),type.chars.indexOf('5'));
+    run(2400); assert.strictEqual(Boolean(cube()),false);
+    signals.set('transmission.gear','P'); run(300); assert.strictEqual(Boolean(cube()),false,'selector moves are not shifts');
+    // Signs follow the car and stay off without it.
+    assert.deepStrictEqual(bg('signs'),[0,0]); assert.strictEqual(bg('plate')[2],0);
+    signals.set('road.limit',{value:65,unit:'mph'},now); signals.set('navigation.next',{name:'Exit 12',dist:'1.2 mi',turn:'right',road:'Route 9'}); run(32);
+    assert.deepStrictEqual(bg('signs'),[1,1]); assert.strictEqual(bg('plate')[2],1);
+    assert(e.lastText.exitName.includes('Exit 12') && e.lastText.limit.includes('65'));
+    signals.set('vehicle.speed',118*1.609344); run(400);
+    assert(bg('plate')[2]===1 && bg('plate')[0]+28<728,'the limit stays up beside three digits, inside the wing');
+    // A sign seen two minutes ago may no longer apply.
+    const native=require(path.join(appDir,'crystal_deck_native'));
+    signals.set('road.limit',{value:65,unit:'mph'},now); now+=native.LIMIT_MS-100; e.tick(); assert.strictEqual(bg('plate')[2],1);
+    now+=200; e.tick(); assert.strictEqual(bg('plate')[2],0,'an old limit goes');
+    // A lost provider must blank its readouts. The kit repeats the last value.
+    signals.set('provider.speed.lost',true,now); signals.set('provider.engine.lost',true,now); run(48);
+    assert(e.lastText.speed.includes('--') && bg('speed')[0]===0 && bg('rpm')[0]===0 && bg('temps')[0]===0 && bg('temps')[2]===0 && e.lastText.coolant.includes('--'));
+    signals.set('provider.speed.lost',false,now); signals.set('provider.engine.lost',false,now); run(400);
+    assert(e.lastText.speed.includes('118'));
+    // A sample the car marks invalid blanks the same way.
+    signals.set('reading.speed',false,now); run(48); assert(e.lastText.speed.includes('--') && bg('speed')[0]===0);
+    signals.set('reading.speed',true,now); run(400);
+    signals.set('source.demo',true,now); run(32); assert(e.lastText.mode.includes('DEMO')); signals.set('source.demo',false,now); run(32); assert(e.lastText.mode.includes('DRIVE'));
+    // Red pulses stay below three a second, the photosensitive limit.
+    signals.set('engine.rpm',7200); run(400); let peaks=0,last=0,rising=false;
+    for(let i=0;i<625;i++){now+=16;e.tick();const v=bg('shift')[0];if(rising&&v<last)peaks++;rising=v>last||(rising&&v===last);last=v;}
+    assert(peaks>=20&&peaks<30,'redline pulses in 10 s: '+peaks);
+    signals.set('engine.rpm',3000);
+    const mem=e.memoryStats(); assert(mem.rendererBytes<8*1024*1024 && mem.layers<64,JSON.stringify(mem));
+  } finally { e.stop(); assert.strictEqual(cr.layers.size,0); }
+});
+
+runTest('A provider that drops out blanks its Crystal Deck readouts, and one never seen does not', () => {
+  const names={speed:'de.bmw.infotainment.vehicle.Vehicle2',engine:'de.bmw.infotainment.vehicle.CDS',gear:'de.bmw.infrastructure.VehicleInformation'};
+  const subs=Object.keys(names).map(k=>({iface:names[k],available:false,shutdown(){}}));
+  class FakeCar { constructor(){this.subs=subs;} onSample(fn){this.sample=fn;} data(){return {};} }
+  let sweep,v,now=60000; const oldInterval=global.setInterval;
+  try { global.setInterval=fn=>{sweep=fn;}; v=require(path.join(appDir,'vehicle')).startVehicle({},{Car:FakeCar}); } finally {global.setInterval=oldInterval;}
+  const theme=BUNDLED_THEMES.find(t=>t.features.style==='crystal-deck'), cr=new ClusterRender('cluster_3d');
+  const e=new Cluster3DEngine({client:cr,signals:v.store,themeProvider:()=>theme,now:()=>now,enabled:()=>true,live:()=>true,settleMs:0,log:{info(){},warn(){}}});
+  // The kit keeps handing out its last sample while a provider is gone.
+  const run=()=>{for(let i=0;i<40;i++){now+=16;v.car.sample({speed:100,rpm:3000,gear:4,coolant:95,oil:100},now);e.tick();}};
+  const bg=name=>cr.layers.get(e.refs.backdrop).uniforms['0:u_'+name].v.split(' ').map(Number);
+  try {
+    cr.emit('ready'); sweep(); run();
+    assert(bg('speed')[0]>0,'a provider that never answered is not a dropout');
+    subs.forEach(s=>{s.available=true;}); sweep(); run(); assert(bg('speed')[0]>0 && bg('rpm')[0]>2);
+    subs.forEach(s=>{s.available=false;}); sweep(); run();
+    assert(e.lastText.speed.includes('--') && bg('speed')[0]===0 && bg('rpm')[0]===0 && e.lastText.coolant.includes('--'));
+    // Back again: dashes stay until a fresh sample arrives, then the reading returns.
+    subs.forEach(s=>{s.available=true;}); sweep(); run(); assert(e.lastText.speed.includes('--'));
+    v.store.set('reading.speed',true,now); v.store.set('reading.rpm',true,now); run(); run(); assert(bg('speed')[0]>0 && !e.lastText.speed.includes('--'));
+  } finally { e.stop(); if(v.stop) v.stop(); }
+});
+
+runTest('Road sign decoders accept Road Sight payload shapes and reject everything else', () => {
+  const road=require(path.join(appDir,'road_signals'));
+  const sign=(type,value,x)=>({type,value,location:{x,y:2,z:2}});
+  assert.deepStrictEqual(road.limitOf({trafficSignRecognition:{speedLimitUnit:2,numberSigns:3},trafficSign:[sign(20,0,12),sign(5,55,60),sign('SPEED_LIMIT',65,24)]}),{value:65,unit:'mph'});
+  assert.deepStrictEqual(road.limitOf({value:{trafficSignRecognition:{speedLimitUnit:'KM_H',numberSigns:1},trafficSign:[sign(5,100,9)]}}),{value:100,unit:'km/h'});
+  for (const v of [null,5,{},{trafficSign:[]},{trafficSignRecognition:{speedLimitUnit:0},trafficSign:[sign(5,65,9)]},{trafficSignRecognition:{speedLimitUnit:2},trafficSign:[sign(5,0,9)]}]) assert.strictEqual(road.limitOf(v),null);
+  assert.deepStrictEqual(road.junctionOf({intersection:{elements:[{text:'Exit'},{icon:4},{text:'12'}]},distance:{distance:'1.2',unit:3}}),{name:'Exit 12',dist:'1.2 mi'});
+  assert(road.limitEnds({trafficSign:[{type:'SPEED_LIMIT_WITHDRAWAL'}]}) && !road.limitEnds({trafficSign:[sign(5,65,9)]}) && !road.limitEnds(null));
+  assert.strictEqual(road.junctionOf({}),null);
+  assert.strictEqual(road.turnOf({rows:[{lanes:[{directionToFollow:1},{directionToFollow:5}]}]}),'right');
+  assert.strictEqual(road.turnOf({rows:[{lanes:[{directionToFollow:'SLIGHT_LEFT'}]}]}),'left');
+  assert.strictEqual(road.turnOf({rows:[]}),null);
+  assert(road.guidingOf('ACTIVE') && road.guidingOf({value:2}) && !road.guidingOf(1) && !road.guidingOf(null));
 });
 
 runTest('Unknown, stale and unrelated repo cards never reuse an official image by name', () => {
@@ -2408,7 +2527,7 @@ runTest('Release includes one copy of each compressed preview and matches the pu
   const files = execFileSync('tar',['-tzf',packageFile],{encoding:'utf8'}).split(/\r?\n/);
   assert(!files.includes('package/javascript/previews.pack'));
   const keys = new Set(Object.keys(index));
-  assert.strictEqual(keys.size,12);
+  assert.strictEqual(keys.size,13);
   for (const id of Object.keys(index)) {
     keys.add(index[id].builtin);
     const file = path.join(repo,'previews',id+'.png');
