@@ -1,0 +1,81 @@
+name: Publish Cluster 3D 0.15.0
+# Merging the pull request that adds this file publishes the release.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cluster-3d-0.15.0.yml']
+permissions:
+  contents: read
+env:
+  RELEASE_COMMIT: '2d9a28a64176a80358a842edc827bb1f6efa208b'
+  FILES_COMMIT: 'f7d430f39b9b1e14c4ce8ca3d9c9e839180ebc4e'
+  TAG: 'cluster-3d-v0.15.0'
+jobs:
+  publish:
+    if: github.repository == 'Raslin777/mgu-private-apps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: mgu-store-catalog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.FILES_COMMIT }}
+          path: dist/cluster-3d
+          persist-credentials: false
+      - name: Check that these are the tested files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          python3 -m unittest discover -s tests -p test_store_catalog.py
+          cd dist/cluster-3d
+          test "$(git rev-parse HEAD)" = "$FILES_COMMIT"
+          echo '105f57570e11449210e68873068e6407b24fc4e6147e3e02e8ebab83800b8ed8  cluster_3d@0.15.0.tgz' | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download catalog -p catalog.json -D dist/previous
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent 2>/dev/null; then
+            echo 'Already published'
+            exit 0
+          fi
+          cd dist/cluster-3d
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --latest=false \
+            --title 'Cluster 3D 0.15.0 - Crystal Deck 3D' --notes-file release-notes.md \
+            cluster_3d@0.15.0.tgz catalog.json mgu-store.json cluster_3d_icon.png SHA256SUMS.txt
+      # Releases created by GITHUB_TOKEN do not trigger the usual release event workflow.
+      - name: Rebuild and verify the shared Store catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for wait in 2 5 15; do
+            sleep "$wait"
+            if python3 tools/store_catalog.py && \
+              jq -e '.components | any(.id=="cluster_3d" and .version=="0.15.0")' dist/store/catalog.json; then
+              break
+            fi
+            if [ "$wait" = 15 ]; then exit 1; fi
+          done
+          jq -e --slurpfile old dist/previous/catalog.json '([$old[0].components[].id] - [.components[].id]) | length == 0' dist/store/catalog.json
+          for wait in 1 5 20; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then
+              gh release download catalog -p catalog.json -D dist/check --clobber
+              cmp dist/store/catalog.json dist/check/catalog.json
+              jq -r '.components[] | select(.id=="cluster_3d") | [.id,.version,.artifact.sha256] | @tsv' dist/check/catalog.json
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/previous/catalog.json --clobber || true
+          exit 1
