@@ -7,6 +7,7 @@ from pathlib import Path
 import json
 import subprocess
 import tempfile
+import zlib
 import cv2
 import numpy as np
 
@@ -251,7 +252,7 @@ def main():
     base_metrics = json.loads(
         subprocess.check_output(['node', '-e', 'console.log(JSON.stringify(require(process.argv[1])))', str(APP_DIR / 'font_sans.js')], text=True)
     )
-    base_wad = bytearray((APP_DIR / 'font_sans.wad').read_bytes())
+    base_wad = bytearray(zlib.decompress((APP_DIR / 'font_sans.wad').read_bytes()))
     cols, rows = base_metrics['cols'], base_metrics['rows']
     atlas_w, atlas_h = cols * CW, rows * CH
     atlas = np.frombuffer(base_wad, dtype=np.uint8).reshape((atlas_h, atlas_w)).copy()
@@ -298,7 +299,7 @@ def main():
 
     out_wad = APP_DIR / 'font_m5.wad'
     out_js = APP_DIR / 'font_m5.js'
-    out_wad.write_bytes(atlas.tobytes())
+    out_wad.write_bytes(zlib.compress(atlas.tobytes(), 9))
     m5_metrics = dict(base_metrics, family='m5_eurostile', adv=adv)
     out_js.write_text("'use strict';\n/* Generated: BMW F90 M5 Eurostile Bold Extended SDF atlas (font_m5.wad). */\nmodule.exports = " + json.dumps(m5_metrics) + ";\n", encoding='utf-8')
     print(f'Generated {out_wad} ({out_wad.stat().st_size} bytes) + {out_js}')

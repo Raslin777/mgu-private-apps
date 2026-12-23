@@ -21,7 +21,7 @@ function panelLayout(profile, height, features) {
   // Keep the projected horizon fixed as presets change pitch or FOV.
   // A free vertical shift can put the ribbon behind the center accessory.
   function camera(cam) {
-    if (!top || style === 'alpine-gt') return cam;
+    if (!top || style === 'alpine-gt' || style === 'pacific-gt') return cam;
     const cy = cam.cz * Math.tan(-cam.crx * Math.PI / 180) - (hyper ? 0.102 : 0.116);
     return Object.assign({}, cam, {cy});
   }

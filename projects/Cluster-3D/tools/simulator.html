@@ -225,7 +225,9 @@
 <script src="/crystal_web.js"></script>
 <script src="/crystal_deck.js"></script>
 <script src="/classic.js"></script>
+<script src="/pacific.js"></script>
 <script src="/etc2.js"></script>
+<script src="/etc2_mips.js"></script>
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
@@ -306,12 +308,13 @@ function layoutLine(parts, metrics, boxW, align, tracking, scale2, tabular) {
   return { codes, centres };
 }
 
+const isRoad = (theme) => ['alpine-gt', 'pacific-gt'].includes(theme.features.style);
 function activeTheme() {
   return STATE.installedThemes.find(t => t.id === STATE.activeThemeId) || STATE.installedThemes[0];
 }
 
 function bcLabel(theme) {
-  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : theme.features.style === 'alpine-gt' ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
+  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : isRoad(theme) ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
 }
 
 function activeCamera(theme) {
@@ -557,24 +560,25 @@ async function refreshIdrive() {
   const th = activeTheme();
   const cam = activeCamera(th);
   const style = th.features.style;
+  const road = isRoad(th), pacific = style === 'pacific-gt';
   const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion', deck = style === 'crystal-deck';
   const classic = style === 'classic-analog';
   const m5 = style === 'm5-horseshoe';
   const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
   const prefix = vision ? 'geoVision' : !m5 ? 'geo' : th.features.needleStyle === 'm5-hub' ? 'geoM5Hub' :
     th.features.drivelogic === 'symmetric' ? 'geoM5FloatSym' : 'geoM5FloatRight';
-  document.getElementById('alpineControls').hidden = !alpine && !crystal && !classic;
+  document.getElementById('alpineControls').hidden = !road && !crystal && !classic;
   // Classic Black shares the clock, lamps, doors and cabin color. It has no road or car.
   ['sSteer','sSensitivity','selWipers','selBrake','selFog','orbitAngle','parkView','resumeOrbit','foldLock','glass-fl','glass-fr','glass-rl','glass-rr','glass-slide','glass-tilt'].forEach(id => {
     const el = document.getElementById(id);
     if (el) (el.closest('.ctrl') || el).style.display = classic ? 'none' : '';
   });
-  const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
+  const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : pacific ? ASSETS.geoPacific : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
   const fm = ASSETS.fontClassicMetrics, plates = classic ? 1920*720 : 0;
   const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : deck ? CrystalDeck.BASE_W*CrystalDeck.BASE_H*1.5 + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.16.0',
+    version: '0.17.0',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -591,12 +595,12 @@ async function refreshIdrive() {
     engine: {
       connected: true, shown: STATE.showing, targetShown: STATE.showing, failed: false, held: false,
       monitoring: !!monitor,
-      alpineSensitivity: alpine ? STATE.sensitivity : null,
+      alpineSensitivity: road ? STATE.sensitivity : null,
       performance: monitor && STATE.tab === 3 ? Object.assign({browser:true}, monitor.snapshot(performance.now())) : null,
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : alpine ? 3 + Object.keys(Alpine.layout).length : deck ? 4 + Object.keys(CrystalDeck.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : alpine || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : deck ? 4 + Object.keys(CrystalDeck.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes + plates,
         rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2 + plates, maxRendererBytes: 16 * 1024 * 1024,
@@ -774,6 +778,10 @@ function initWebGL() {
     chroma: mkFontTex(cb.chroma, CrystalDeck.BASE_W / 2, CrystalDeck.BASE_H),
     lights: mkRgbaTex(btoa(packed), CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, gl.CLAMP_TO_EDGE),
   };
+  PROGS.pacificBg = prog(QUAD_VS, ASSETS.shaders.PACIFIC_BG);
+  Pacific.parts.forEach(([key, vs, fs]) => {
+    PROGS['pacific_' + key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
+  });
   fontTexSans     = mkFontTex(ASSETS.fontB64, ASSETS.fontW, ASSETS.fontH);
   fontTexM5       = mkFontTex(ASSETS.fontM5B64, ASSETS.fontM5W, ASSETS.fontM5H);
   visionMatTex    = mkRgbaTex(ASSETS.visionMatB64, 512, 512, gl.REPEAT);
@@ -806,6 +814,7 @@ function initWebGL() {
     visionMph:     up(ASSETS.geoVisionMph.parts),
     visionKmh:     up(ASSETS.geoVisionKmh.parts),
     alpine:        up(ASSETS.geoAlpine.parts),
+    pacific:       up(ASSETS.geoPacific.parts),
     hyperion:      up(ASSETS.geoHyperion.parts),
     deckMph:    up(ASSETS.geoDeckMph.parts),
     deckKmh:    up(ASSETS.geoDeckKmh.parts),
@@ -828,7 +837,7 @@ function drawQuad(p, x, y, w, h, fn) { gl.useProgram(p); gl.uniform4f(gl.getUnif
 
 function meshDrawer(cam, GEOS) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const projH = m4Persp(cam.fov, W / H, 0.1, 50.0);
+    const projH = m4Persp(cam.fov, W / H, cam.near || 0.1, cam.far || 50.0);
     let viewH = m4RX(-cam.crx); viewH = m4Mul(viewH, m4RY(-cam.cry)); viewH = m4Mul(viewH, m4RZ(-cam.crz)); viewH = m4Mul(viewH, m4T(-cam.cx, -cam.cy, -cam.cz));
     const m4SH = (sx,sy,sz)=>{const m=m4Ident();m[0]=sx;m[5]=sy;m[10]=sz;return m;};
     const drawH = (k, prog, xf, opts, fn) => {
@@ -842,6 +851,7 @@ function meshDrawer(cam, GEOS) {
       gl.useProgram(prog);
       if (opts.depth !== false) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
       gl.depthMask(opts.dw !== false);
+      if (opts.blend === 'none') gl.disable(gl.BLEND); else gl.enable(gl.BLEND);
       if (opts.cull === 'none') gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
       const sm = (n, v) => { const l = gl.getUniformLocation(prog, n); if (l) gl.uniformMatrix4fv(l, false, v); };
       sm('u_mvp', mvp); sm('u_mv', mv); sm('u_normal', nrm);
@@ -913,12 +923,93 @@ function drawDeck(theme, km, fit, ts, dt, mps) {
   });
   keys.filter(k => CrystalDeck.layout[k].z >= 8).forEach(text);
 }
-function drawAlpine(theme, cam, fm, km, fit) {
+
+function sceneDate(km) {
   const now = new Date();
   const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
   const hour = Number(clock.slice(0, 2));
   STATE.car.localDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), hour, Number(clock.slice(3,5))));
   STATE.car.clockLabel = sceneClock(now, km);
+  return clock;
+}
+
+// Desktop GPUs rarely take ETC2, so decode the car's own blocks once.
+let pacificTex = null;
+function loadPacificTextures() {
+  if (pacificTex) return pacificTex;
+  pacificTex = {};
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  Object.keys(Pacific.assets).forEach((name) => {
+    const a = Pacific.assets[name], raw = atob(ASSETS.pacificTextures[name]);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const mips = /mips|trilinear/.test(a.sampling);
+    const levels = a.format === 'rgba8' ? [{ w: a.w, h: a.h, data: bytes }] : ETC2.levels(bytes, a.w, a.h, mips, a.format === 'etc2rgb');
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    levels.forEach((l, i) => gl.texImage2D(gl.TEXTURE_2D, i, gl.RGBA, l.w, l.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, l.data));
+    if (mips) {
+      // WebGL 1 wants the chain down to one pixel. Average the last levels.
+      let { w, h, data } = levels[levels.length - 1];
+      for (let i = levels.length; w > 1 || h > 1; i++) {
+        const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), out = new Uint8Array(nw * nh * 4);
+        for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) for (let c = 0; c < 4; c++) {
+          const at = (u, v) => data[4 * (Math.min(h - 1, v) * w + Math.min(w - 1, u)) + c];
+          out[4 * (y * nw + x) + c] = (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1)) >> 2;
+        }
+        gl.texImage2D(gl.TEXTURE_2D, i, gl.RGBA, nw, nh, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+        w = nw; h = nh; data = out;
+      }
+    }
+    const minify = a.sampling === 'trilinear' ? gl.LINEAR_MIPMAP_LINEAR : mips ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR;
+    const wrap = a.wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    // Sizes that are no power of two have no mips and clamp, as WebGL 1 wants.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minify);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    if (aniso && a.anisotropy) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, a.anisotropy);
+    pacificTex[name] = tex;
+  });
+  return pacificTex;
+}
+
+function drawPacific(theme, cam, fm, km) {
+  const textures = loadPacificTextures();
+  const clock = sceneDate(km);
+  const frame = Pacific.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam);
+  const bind = (p, key, names) => names.forEach((name) => {
+    // The car receives three decimals. Show the same rounding here.
+    const v = frame.uniform(key, name).map((x) => Math.round(x * 1000) / 1000);
+    gl['uniform' + v.length + 'fv'](gl.getUniformLocation(p, 'u_' + name), v);
+  });
+  const sample = (p, names) => [].concat(names || []).forEach((name, i) => {
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, textures[name]);
+    gl.uniform1i(gl.getUniformLocation(p, 'u_' + name), i);
+  });
+  gl.disable(gl.BLEND);
+  drawQuad(PROGS.pacificBg, 0, 0, W, H, (p) => {
+    gl.uniform1f(gl.getUniformLocation(p, 'u_inset'), 0);
+    sample(p, Pacific.bgAssets);
+    bind(p, 'bg', Pacific.bg);
+  });
+  const draw = meshDrawer(Pacific.camera, GEO_SETS.pacific);
+  Pacific.parts.forEach(([key, vs, fs, names, uniforms]) => {
+    if (STATE.skipParts && STATE.skipParts.includes(key)) return;
+    const look = Pacific.material(key);
+    draw(key, PROGS['pacific_' + key], {}, { cull: look.cull, depth: look.depth, dw: look.depth_write, blend: look.blend }, (p) => {
+      sample(p, names);
+      bind(p, key, uniforms);
+    });
+  });
+  gl.activeTexture(gl.TEXTURE0);
+  drawSceneText(Pacific, frame, fm, Pacific.box);
+}
+
+function drawAlpine(theme, cam, fm, km, fit) {
+  const clock = sceneDate(km);
   const frame = Alpine.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam, fit);
   const textures = {font:fontTexSans,mat_tex:visionMatTex};
   const bind = (p,key,names) => names.forEach(name => {
@@ -941,13 +1032,18 @@ function drawAlpine(theme, cam, fm, km, fit) {
       bind(p,key,names);
     });
   });
+  drawSceneText(Alpine, frame, fm, fit.box);
+}
+
+function drawSceneText(scene, frame, fm, place) {
   gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
   gl.depthMask(true);
-  Object.keys(Alpine.layout).forEach(key=>{
-    const [x,y,w,h,align,scale=.72]=fit.box(key,Alpine.layout[key]);
+  Object.keys(scene.layout).forEach(key=>{
+    const [x,y,w,h,align,scale=.72]=place(key,scene.layout[key]);
     const line=frame.text[key];
     if (!line.some(part=>part.text)) return;
-    const lay=layoutLine(line,fm,w/h,align,Alpine.tracking(key),scale,true);
+    const lay=layoutLine(line,fm,w/h,align,scene.tracking(key),scale,true);
     drawQuad(PROGS.text,x,y,w,h,p=>{
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,fontTexSans);
@@ -1169,7 +1265,7 @@ function drawFrame(ts) {
     if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
     return;
   }
-  if (feat.style === 'alpine-gt') {
+  if (isRoad(th)) {
     STATE.car.lowLeft = STATE.car.lowRight = STATE.headlights === 'auto' ? null : STATE.headlights !== 'off';
     STATE.car.highBeam = STATE.headlights === 'high';
     STATE.car.effects = Alpine.effects(STATE.car.effects, STATE.turn, [0,.43,.66,1][STATE.wipers], ts);
@@ -1183,7 +1279,8 @@ function drawFrame(ts) {
     car.motion = Alpine.motion(car.motion, ts, car.sceneryMetres, mps, car.steering.degrees, load, car.gear);
     car.cabin=Alpine.cabinState(car.cabin,ts,car.cabinInput,car.body.parked,th.materials.ambientSlots);
     if(car.body.parked && car.azimuth==null) document.getElementById('orbitAngle').value=((ts-car.body.start)%24000)*.015;
-    drawAlpine(th,cam,ASSETS.fontMetrics,isKmh,layout.alpine);
+    if (feat.style === 'pacific-gt') drawPacific(th,cam,ASSETS.fontMetrics,isKmh);
+    else drawAlpine(th,cam,ASSETS.fontMetrics,isKmh,layout.alpine);
     STATE.captureFrames = (STATE.captureFrames || 0) + 1;
     if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
     return;
@@ -1918,7 +2015,7 @@ function wireControls() {
   document.getElementById('selGear').addEventListener('change', e => {
     manual();
     const val = e.target.value;
-    if (val === 'P' && activeTheme().features.style === 'alpine-gt') park();
+    if (val === 'P' && isRoad(activeTheme())) park();
     else if (val.length === 2) { STATE.car.prog = val[0]; STATE.car.gear = val[1]; }
     else { STATE.car.prog = ''; STATE.car.gear = val; }
     refreshIdrive();

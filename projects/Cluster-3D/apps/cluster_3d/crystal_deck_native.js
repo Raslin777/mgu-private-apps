@@ -2,14 +2,12 @@
 
 // Crystal Deck on the head unit: uploads the traced plates once, then sends
 // only the values that changed.
-const fs = require('fs');
-const path = require('path');
 const CrystalDeck = require('./crystal_deck');
 const GL = require('./crystal_deck_gl');
 const { TEXT_FS } = require('./shaders_3d');
 const typeMetrics = require('./crystal_deck_type');
 
-const file = (name) => fs.readFileSync(path.join(__dirname, name));
+const file = require('./packed');
 const ASSETS = ['deckBase', 'deckChroma', 'deckLights', 'deckType'];
 const BYTES = CrystalDeck.BASE_W * CrystalDeck.BASE_H * 1.5 + CrystalDeck.LIGHT_W * CrystalDeck.LIGHT_H * 4 +
   typeMetrics.cols * typeMetrics.cellW * typeMetrics.rows * typeMetrics.cellH;

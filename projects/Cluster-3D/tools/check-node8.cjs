@@ -80,7 +80,7 @@ for (let i = 0; i < 6; i++) {
 
 const mem = engine.memoryStats();
 assert(mem.layers < 64, 'Layers should stay tiny: ' + mem.layers);
-assert(mem.rendererBytes < 8 * 1024 * 1024, 'Renderer memory should stay well below 16 MiB cap: ' + mem.rendererBytes);
+assert(mem.rendererBytes < (testedTheme.id === 'pacific-gt-3d' ? 11.6 : 8) * 1024 * 1024, 'Renderer memory should stay well below 16 MiB cap: ' + mem.rendererBytes);
 assert(mem.indices < mem.maxIndicesPerMesh, 'Total indices under mesh limit');
 
 // Verify ClusterRender stored all parts with valid binary MESH_T geometry messages
@@ -96,9 +96,9 @@ meshLayers.forEach(layer => {
   });
 });
 assert.strictEqual(ids.size, mem.meshParts);
-if (testedTheme.id === 'alpine-gt-3d') {
+if (['alpine-gt-3d', 'pacific-gt-3d'].includes(testedTheme.id)) {
   assert.strictEqual(meshLayers.length, 1);
-  assert.strictEqual(ids.size, 15);
+  assert.strictEqual(ids.size, testedTheme.id === 'alpine-gt-3d' ? 15 : 16);
   for (bcIdx = 0; bcIdx < BC_PAGES.length; bcIdx++) {
     fakeNow += 50;
     engine.tick();

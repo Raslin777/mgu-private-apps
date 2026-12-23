@@ -28,7 +28,7 @@ const { buildAllGeometries } = require(path.join(appDir, 'mesh_builder'));
 const { PALETTES, CAMERAS, BC_PAGES, PART } = require(path.join(appDir, 'engine_3d'));
 const { layoutLine, formatNumber, formatClock, enumText } = require(path.join(appDir, 'text'));
 const fontMetrics = require(path.join(appDir, 'font_sans'));
-const fontPixels = fs.readFileSync(path.join(appDir, 'font_sans.wad'));
+const fontPixels = require(path.join(appDir, 'packed'))('font_sans.wad');
 
 const bundle = buildAllGeometries(fontMetrics, { speedMax: 200 });
 const parts = {};

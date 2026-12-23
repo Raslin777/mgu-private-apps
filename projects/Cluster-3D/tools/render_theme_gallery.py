@@ -74,12 +74,11 @@ def main():
         assets['gallery'].append({'key':theme['id'], 'theme':online})
         if any(online[k] != theme[k] for k in ('palette','camera','features','materials')):
             assets['gallery'].append({'key':theme['id'] + '-builtin', 'theme':theme})
-    if args.only:
-        assets['gallery'] = [g for g in assets['gallery'] if g['theme']['id'] in args.only]
-        if not assets['gallery']:
-            raise ValueError('Unknown theme ' + ', '.join(args.only))
     if len(entries) != len(assets['bundledThemes']):
         raise ValueError('The official catalog must match the bundled themes')
+    if args.only:
+        if not set(args.only) <= set(entries):
+            raise ValueError('Unknown theme: ' + ', '.join(set(args.only) - set(entries)))
     token = secrets.token_urlsafe()
     html = pc.SIM_HTML.read_text(encoding='utf-8')
     marker = '  requestAnimationFrame(renderFrame);\n})();'
@@ -96,7 +95,7 @@ def main():
         def do_GET(self):
             if self.path.startswith('/?'):
                 return self._send(200, 'text/html; charset=utf-8', html.encode())
-            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/classic.js','/etc2.js','/panel_layout.js','/performance.js') or \
+            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/pacific.js','/classic.js','/etc2.js','/etc2_mips.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/panel_layout.js','/performance.js') or \
                     self.path.startswith('/api/crystal/'):
                 return super().do_GET()
             self._send(404, 'text/plain', b'')

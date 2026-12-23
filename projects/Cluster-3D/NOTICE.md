@@ -13,6 +13,19 @@ retain their respective notices and licenses.
 - **Material Design Icons** (nine symbols in `crystal_art_*.wad`): Apache License 2.0, by [Pictogrammers](https://pictogrammers.com/).
 - **Archivo Font** (`font_classic.wad` glyphs and the baked Classic Black dial numerals): SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Archivo.txt`).
 - **Material Design Icons** (`font_classic.wad` icons and the baked fuel and oil symbols): Pictogrammers, Apache License 2.0 (`LICENSES/Apache-2.0.txt`).
+- **Pacific GT car model** (`pacific_car.wad`, `pacific_plates.wad`): adapted from
+  "BMW M6 2006" by tyrant monkey on Blend Swap, released under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Changes: badges
+  and model lettering were left out, the mesh was simplified and split into
+  hinged parts, and tail lamps, a number plate, cabin parts, an engine bay and a
+  trunk were added. BMW and M6 are trademarks of BMW AG. This project is not
+  affiliated with or endorsed by BMW AG.
+- **Pacific GT scenery** (the other `pacific_*.wad` files): rendered from
+  photographed and scanned materials, plants, stones and skies by
+  [Poly Haven](https://polyhaven.com/license) and asphalt by
+  [ambientCG](https://docs.ambientcg.com/license/), all
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The far hills
+  come from an erosion simulation written for this project.
 - **idv7lol network helpers** (`net.js`, `certs.js`): GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
 
 Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).
