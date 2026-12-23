@@ -418,7 +418,7 @@ class Cluster3DEngine {
   _reject(op, ref, reason) {
     // Replies can arrive after a switch. A retired ref cannot fail the new scene.
     if (!this.mountedTheme || this.failed || !ref) return;
-    const own = this.refs.crystal;
+    const own = this.refs.crystal || this.refs.deck;
     const name = (own && (Object.keys(own.quads).find(k => own.quads[k] === ref) ||
       Object.keys(own.assets).find(k => own.assets[k] === ref))) ||
       Object.keys(this.refs).find(k => this.refs[k] === ref) ||
@@ -602,7 +602,7 @@ class Cluster3DEngine {
       ? ((this.visionMatPixels ? this.visionMatPixels.length : 0) + (!isAlpine && this.visionEmblemPixels ? this.visionEmblemPixels.length : 0))
       : 0;
     // The service keeps uncompressed assets twice and compressed ones once.
-    const plateBytes = isClassic ? classicNative.plateBytes : 0;
+    const plateBytes = isClassic ? classicNative.plateBytes : isDeck ? deckNative.PLATE_BYTES : 0;
     const rendererBytes = g.stats.totalBytes + (fontBytes + extraAssetBytes) * 2 + plateBytes + compressed;
     const textCount = road ? Object.keys(road.scene.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
     const meshLayers = isClassic ? 0 : road || isDeck ? 1 : 2;
@@ -1653,11 +1653,11 @@ class Cluster3DEngine {
       if (this.refs.visionEmblemAsset) cr.drop(this.refs.visionEmblemAsset);
       if (this.refs.visionMatAsset) cr.drop(this.refs.visionMatAsset);
       if (this.refs.cube) cr.drop(this.refs.cube);
-      deckNative.ASSETS.forEach((k) => { if (this.refs[k]) cr.drop(this.refs[k]); });
+      deckNative.drop(this);
       if (this.refs.sceneAssets) this.refs.sceneAssets.forEach((ref) => cr.drop(ref));
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
     }
-    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, dayAsset: 0, litAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, crystal: null, texts: {} };
+    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, dayAsset: 0, litAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, crystal: null, deck: null, texts: {} };
     this.shown = false;
     this.lastSent = {};
     this.lastText = {};

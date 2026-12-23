@@ -2558,13 +2558,13 @@ runTest('Current SDK-free package includes all fifteen themes, meshes, shaders a
   assert(listing.indexOf('package/javascript/font_m5.js') >= 0, 'Missing font_m5.js in package');
   assert(listing.indexOf('package/javascript/vision_mat.wad') >= 0, 'Missing vision_mat.wad in package');
   assert(listing.indexOf('package/javascript/vision_emblem.wad') >= 0, 'Missing vision_emblem.wad in package');
-  for (const name of ['base','chroma','lights','type']) assert(listing.indexOf('package/javascript/crystal_deck_' + name + '.wad') >= 0, 'Missing crystal_deck_' + name);
+  for (const name of ['plate','tiles','lights','type']) assert(listing.indexOf('package/javascript/crystal_deck_' + name + '.wad') >= 0, 'Missing crystal_deck_' + name);
   assert.strictEqual(manifest.proxies['de.bmw.infotainment.navigation.guiding.Guidance'].attributes.nextIntersection,'s');
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
   assert.strictEqual(ids.length, 15);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
-  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_base','crystal_deck_chroma','crystal_deck_lights','crystal_deck_type','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
+  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
   ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
@@ -2648,7 +2648,8 @@ runTest('Crystal Deck lights the slabs from live values and shows the shift cube
   const theme=BUNDLED_THEMES.find(t=>t.features.style==='crystal-deck');
   const cr=new ClusterRender('cluster_3d'), signals=new SignalStore(); let now=50000;
   const e=new Cluster3DEngine({client:cr,signals,themeProvider:()=>theme,now:()=>now,enabled:()=>true,live:()=>true,settleMs:0,log:{info(){},warn(){}}});
-  const bg=name=>cr.layers.get(e.refs.backdrop).uniforms['0:u_'+name].v.split(' ').map(Number);
+  const AREA={speed:'speed',rpm:'revs',shift:'revs',temps:'temps',fuel:'fuel',road:'road'};
+  const bg=name=>cr.layers.get(e.refs.deck.quads[AREA[name]]).uniforms['0:u_'+name].v.split(' ').map(Number);
   const run=ms=>{for(let i=0;i<ms;i+=16){now+=16;e.tick();}};
   cr.emit('ready');
   try {
@@ -2662,20 +2663,22 @@ runTest('Crystal Deck lights the slabs from live values and shows the shift cube
     signals.set('transmission.gear','5'); run(400);
     assert.strictEqual(Boolean(cube()),true);
     const type=require(path.join(appDir,'crystal_deck_type'));
-    assert.strictEqual(Number(cr.layers.get(e.refs.cube).uniforms['0:u_faces'].v.split(' ')[0]),type.chars.indexOf('5'));
+    assert.strictEqual(Number(cr.layers.get(e.refs.cube).uniforms['0:u_digit'].v),type.chars.indexOf('5'));
     run(2400); assert.strictEqual(Boolean(cube()),false);
     signals.set('transmission.gear','P'); run(300); assert.strictEqual(Boolean(cube()),false,'selector moves are not shifts');
     // Signs follow the car and stay off without it.
-    assert.deepStrictEqual(bg('signs'),[0,0]); assert.strictEqual(bg('plate')[2],0);
+    const tile=key=>cr.layers.get(e.refs.deck.quads[key]).opts;
+    const up=key=>Boolean(tile(key).visible);
+    assert.deepStrictEqual(['signRoad','signExit','limit','emblem','chips'].map(up),[false,false,false,true,true]);
     signals.set('road.limit',{value:65,unit:'mph'},now); signals.set('navigation.next',{name:'Exit 12',dist:'1.2 mi',turn:'right',road:'Route 9'}); run(32);
-    assert.deepStrictEqual(bg('signs'),[1,1]); assert.strictEqual(bg('plate')[2],1);
+    assert.deepStrictEqual(['signRoad','signExit','limit'].map(up),[true,true,true]);
     assert(e.lastText.exitName.includes('Exit 12') && e.lastText.limit.includes('65'));
     signals.set('vehicle.speed',118*1.609344); run(400);
-    assert(bg('plate')[2]===1 && bg('plate')[0]+28<728,'the limit stays up beside three digits, inside the wing');
+    assert(up('limit') && tile('limit').x+78<728,'the limit stays up beside three digits, inside the wing');
     // A sign seen two minutes ago may no longer apply.
     const native=require(path.join(appDir,'crystal_deck_native'));
-    signals.set('road.limit',{value:65,unit:'mph'},now); now+=native.LIMIT_MS-100; e.tick(); assert.strictEqual(bg('plate')[2],1);
-    now+=200; e.tick(); assert.strictEqual(bg('plate')[2],0,'an old limit goes');
+    signals.set('road.limit',{value:65,unit:'mph'},now); now+=native.LIMIT_MS-100; e.tick(); assert(up('limit'));
+    now+=200; e.tick(); assert(!up('limit'),'an old limit goes');
     // A lost provider must blank its readouts. The kit repeats the last value.
     signals.set('provider.speed.lost',true,now); signals.set('provider.engine.lost',true,now); run(48);
     assert(e.lastText.speed.includes('--') && bg('speed')[0]===0 && bg('rpm')[0]===0 && bg('temps')[0]===0 && bg('temps')[2]===0 && e.lastText.coolant.includes('--'));
@@ -2704,7 +2707,8 @@ runTest('A provider that drops out blanks its Crystal Deck readouts, and one nev
   const e=new Cluster3DEngine({client:cr,signals:v.store,themeProvider:()=>theme,now:()=>now,enabled:()=>true,live:()=>true,settleMs:0,log:{info(){},warn(){}}});
   // The kit keeps handing out its last sample while a provider is gone.
   const run=()=>{for(let i=0;i<40;i++){now+=16;v.car.sample({speed:100,rpm:3000,gear:4,coolant:95,oil:100},now);e.tick();}};
-  const bg=name=>cr.layers.get(e.refs.backdrop).uniforms['0:u_'+name].v.split(' ').map(Number);
+  const AREA={speed:'speed',rpm:'revs',shift:'revs',temps:'temps',fuel:'fuel',road:'road'};
+  const bg=name=>cr.layers.get(e.refs.deck.quads[AREA[name]]).uniforms['0:u_'+name].v.split(' ').map(Number);
   try {
     cr.emit('ready'); sweep(); run();
     assert(bg('speed')[0]>0,'a provider that never answered is not a dropout');
@@ -2715,6 +2719,36 @@ runTest('A provider that drops out blanks its Crystal Deck readouts, and one nev
     subs.forEach(s=>{s.available=true;}); sweep(); run(); assert(e.lastText.speed.includes('--'));
     v.store.set('reading.speed',true,now); v.store.set('reading.rpm',true,now); run(); run(); assert(bg('speed')[0]>0 && !e.lastText.speed.includes('--'));
   } finally { e.stop(); if(v.stop) v.stop(); }
+});
+
+// The instrument cluster compiles each shader inside its render loop. Its
+// watchdog restarts the cluster and the HUD when that takes 1.2 seconds. The
+// first Crystal Deck did so: its cube traced 4 samples through 5 bounces, 6,383
+// instructions once unrolled. Counted in source, so this runs without a GPU.
+runTest('Crystal Deck shaders stay short and free of loops, and few enough to load at once', () => {
+  const GL=require(path.join(appDir,'crystal_deck_gl')), CrystalDeck=require(path.join(appDir,'crystal_deck'));
+  const frags=Object.keys(GL).filter(k=>k!=='DECK_LABEL_VS');
+  for (const key of frags) {
+    const code=GL[key].replace(/\/\/[^\n]*/g,'');
+    assert(!/\b(for|while|do)\b/.test(code),key+' has a loop');
+    // Count what each function does times how often main reaches it.
+    const fns={}; let rest=code;
+    for (let m; (m=/\b(?:void|float|vec[234]|mat3)\s+(\w+)\s*\(([^)]*)\)\s*\{/.exec(rest));) {
+      let depth=1, i=m.index+m[0].length; const start=i;
+      while(depth) { const c=rest[i++]; depth+=c==='{'?1:c==='}'?-1:0; }
+      fns[m[1]]=rest.slice(start,i-1); rest=rest.slice(0,m.index)+rest.slice(i);
+    }
+    const cost=(name,what)=>(fns[name].match(what)||[]).length+Object.keys(fns).filter(f=>f!==name)
+      .reduce((sum,f)=>{const n=(fns[name].match(new RegExp('\\b'+f+'\\s*\\(','g'))||[]).length; return n ? sum+n*cost(f,what) : sum;},0);
+    const reads=cost('main',/texture2D\s*\(/g), ops=cost('main',/[-+*\/](?!=)|\b(?:pow|exp|smoothstep|mix|clamp|normalize|refract|reflect|dot|max|min|step|fract|cos|sin|sqrt|length)\s*\(/g);
+    if (process.env.SHOW_COST) console.log(key,reads,ops);
+    assert(reads<=2,key+' reads '+reads+' textures'); assert(ops<=330,key+' has about '+ops+' operations');
+  }
+  // The renderer passes on 16 new shaders at once. The text and strip shaders come on top.
+  assert(frags.length+2<=16);
+  const drawn=Object.keys(CrystalDeck.areas).map(k=>CrystalDeck.areas[k]);
+  assert(drawn.reduce((sum,a)=>sum+a.w*a.h,0)<1920*646*.5,'the gauge shaders cover less than half of the panel');
+  for (const a of drawn.concat(Object.keys(CrystalDeck.tiles).map(k=>CrystalDeck.tiles[k]))) assert(a.x>=0&&a.y>=0&&a.x+a.w<=1920&&a.y+a.h<=646);
 });
 
 runTest('Road sign decoders accept Road Sight payload shapes and reject everything else', () => {

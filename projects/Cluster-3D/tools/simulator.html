@@ -576,9 +576,9 @@ async function refreshIdrive() {
   const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : pacific ? ASSETS.geoPacific : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
   const fm = ASSETS.fontClassicMetrics, plates = classic ? 1920*720 : 0;
   const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
-    (alpine ? 512*512*4 : deck ? CrystalDeck.BASE_W*CrystalDeck.BASE_H*1.5 + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
+    (alpine ? 512*512*4 : deck ? CrystalDeck.PLATE_W*CrystalDeck.PLATE_H/2 + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + CrystalDeck.TILES_W*CrystalDeck.TILES_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.17.0',
+    version: '0.17.1',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -600,7 +600,7 @@ async function refreshIdrive() {
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : deck ? 4 + Object.keys(CrystalDeck.layout).length : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : deck ? 4 + ['areas', 'tiles', 'layout'].reduce((n, k) => n + Object.keys(CrystalDeck[k]).length, 0) : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes + plates,
         rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2 + plates, maxRendererBytes: 16 * 1024 * 1024,
@@ -763,20 +763,23 @@ function initWebGL() {
     PROGS['alpine_'+key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
   });
   // Crystal Deck: the same plates, light atlas and shaders as the head unit.
-  PROGS.deckBg    = prog(QUAD_VS, ASSETS.shaders.DECK_BG);
-  PROGS.deckCube  = prog(QUAD_VS, ASSETS.shaders.DECK_CUBE);
+  ['DECK_BG', 'DECK_ROAD', 'DECK_SPEED', 'DECK_REVS', 'DECK_TEMPS', 'DECK_FUEL', 'DECK_TILE', 'DECK_CUBE'].forEach(k => { PROGS[k] = prog(QUAD_VS, ASSETS.shaders[k]); });
   PROGS.deckLabel = prog(ASSETS.shaders.DECK_LABEL_VS, ASSETS.shaders.DECK_LABEL_FS);
   const ct = ASSETS.deckType, cb = ASSETS.deckB64;
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-  const atlas = bytes(cb.lights);
-  CrystalDeck.emblem(atlas, bytes(ASSETS.visionEmblemB64), {x: 670, y: 380, size: 98});
-  let packed = '';
-  for (let i = 0; i < atlas.length; i += 32768) packed += String.fromCharCode.apply(null, atlas.subarray(i, i + 32768));
+  const marks = bytes(cb.tiles);
+  CrystalDeck.emblem(marks, bytes(ASSETS.visionEmblemB64));
+  const base64 = a => {
+    let s = '';
+    for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode.apply(null, a.subarray(i, i + 32768));
+    return btoa(s);
+  };
+  const scene = ETC2.levels(bytes(cb.plate), CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, false, false)[0].data;
   DECK_TEX = {
     type: mkFontTex(cb.type, ct.cols * ct.cellW, ct.rows * ct.cellH),
-    base: mkFontTex(cb.base, CrystalDeck.BASE_W, CrystalDeck.BASE_H),
-    chroma: mkFontTex(cb.chroma, CrystalDeck.BASE_W / 2, CrystalDeck.BASE_H),
-    lights: mkRgbaTex(btoa(packed), CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, gl.CLAMP_TO_EDGE),
+    plate: mkRgbaTex(base64(scene), CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, gl.CLAMP_TO_EDGE),
+    lights: mkRgbaTex(cb.lights, CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, gl.CLAMP_TO_EDGE),
+    tiles: mkRgbaTex(base64(marks), CrystalDeck.TILES_W, CrystalDeck.TILES_H, gl.CLAMP_TO_EDGE),
   };
   PROGS.pacificBg = prog(QUAD_VS, ASSETS.shaders.PACIFIC_BG);
   Pacific.parts.forEach(([key, vs, fs]) => {
@@ -885,10 +888,23 @@ function drawDeck(theme, km, fit, ts, dt, mps) {
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, 'u_' + name), unit);
   };
   const T = DECK_TEX;
-  drawQuad(PROGS.deckBg, 0, 0, W, H, p => {
-    tex(p, 'base', T.base, 0); tex(p, 'chroma', T.chroma, 1); tex(p, 'lights', T.lights, 2);
-    set(p, 'size', [W, H]); set(p, 'fit', [fit.y, fit.scale]);
-    CrystalDeck.backdrop.forEach(name => set(p, name, f.backdrop[name]));
+  drawQuad(PROGS.DECK_BG, 0, 0, W, H, p => {
+    tex(p, 'plate', T.plate, 0); set(p, 'rect', [0, 0, W, H]); set(p, 'fit', [fit.y, fit.scale]);
+  });
+  Object.keys(CrystalDeck.areas).forEach(key => {
+    const o = CrystalDeck.areas[key], b = fit.box(o);
+    drawQuad(PROGS[o.fs], b.x, b.y, b.w, b.h, p => {
+      tex(p, 'plate', T.plate, 0); if (o.lights) tex(p, 'lights', T.lights, 1);
+      set(p, 'rect', [b.x, b.y, b.w, b.h]); set(p, 'fit', [fit.y, fit.scale]);
+      Object.keys(f.lights[key]).forEach(name => set(p, name, f.lights[key][name]));
+    });
+  });
+  Object.keys(CrystalDeck.tiles).forEach(key => {
+    if (!f.tiles[key]) return;
+    const o = CrystalDeck.tiles[key], b = fit.box(o);
+    drawQuad(PROGS.DECK_TILE, key === 'limit' ? f.limitX : b.x, b.y, b.w, b.h, p => {
+      tex(p, 'tiles', T.tiles, 0); set(p, 'tile', CrystalDeck.tileRect(o));
+    });
   });
   const text = key => {
     const o = CrystalDeck.layout[key], b = fit.box(o), m = o.font === 'type' ? type : ASSETS.fontMetrics;
@@ -906,11 +922,11 @@ function drawDeck(theme, km, fit, ts, dt, mps) {
   keys.filter(k => CrystalDeck.layout[k].z < 8).forEach(text);
   if (f.cube.pose[3] > 0.002) {
     const c = CrystalDeck.CUBE, b = fit.box(c), word = CrystalDeck.word('M/S', type);
-    drawQuad(PROGS.deckCube, b.x, b.y, b.w, b.h, p => {
-      tex(p, 'base', T.base, 0); tex(p, 'chroma', T.chroma, 1); tex(p, 'type', T.type, 2);
+    drawQuad(PROGS.DECK_CUBE, b.x, b.y, b.w, b.h, p => {
+      tex(p, 'plate', T.plate, 0); tex(p, 'type', T.type, 1);
       set(p, 'size', [c.w, c.h]); set(p, 'type_cells', [type.cols, type.cellW / type.cellH, type.rows]);
-      set(p, 'word', word.codes); set(p, 'wordx', word.centres); set(p, 'pose', f.cube.pose); set(p, 'road', f.cube.road);
-      set(p, 'faces', [type.chars.indexOf(String(f.cube.gear).slice(0, 1)), -1, 0, 0]);
+      set(p, 'word', word.codes); set(p, 'wordx', word.centres); set(p, 'pose', f.cube.pose);
+      set(p, 'turn', f.cube.turn); set(p, 'digit', [type.chars.indexOf(String(f.cube.gear).slice(0, 1))]);
     });
   }
   const geo = GEO_SETS[km ? 'deckKmh' : 'deckMph'], hh = 646 * fit.scale, mvp = m4Ident();

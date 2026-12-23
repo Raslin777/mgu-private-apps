@@ -188,22 +188,21 @@ const CrystalDeck = (function () {
     const dist = (v) => (v == null ? '--' : String(Math.round(km ? v : v * 0.621371)));
     const unit = km ? 'km' : 'mi';
     return {
-      backdrop: {
-        speed: [speed == null ? 0 : clamp(speed / (km ? 30 : 20), 0, 10)],
-        rpm: [clamp(rpm / 1000, 0, 8)],
-        shift: [red],
-        temps: [heat(car.coolant), Math.max(state.load, over(car.coolant, 114)),
-          heat(car.oil == null ? null : car.oil - 6), Math.max(state.load, over(car.oil, 128))],
-        fuel: low ? [0.95, 0.27, 0.035, 1.15] : [0.40, 0.655, 0.92, 0.42 + 0.72 * level],
-        road: [(state.metres / 100) % 10, 1],
-        plate: [plateX, 152.5, showLimit],
-        signs: [road, near],
-        art: [art],
-        cube: [pose[3]],
+      // Uniforms of each area in areas.
+      lights: {
+        road: { road: [(state.metres / 100) % 10, 0], cube: [pose[3]] },
+        speed: { speed: [speed == null ? 0 : clamp(speed / (km ? 30 : 20), 0, 10)] },
+        revs: { rpm: [clamp(rpm / 1000, 0, 8)], shift: [red] },
+        temps: {
+          temps: [heat(car.coolant), Math.max(state.load, over(car.coolant, 114)),
+            heat(car.oil == null ? null : car.oil - 6), Math.max(state.load, over(car.oil, 128))],
+        },
+        fuel: { fuel: low ? [0.95, 0.27, 0.035, 1.15] : [0.40, 0.655, 0.92, 0.42 + 0.72 * level] },
       },
+      tiles: { emblem: true, chips: true, art: !!art, signRoad: !!road, signExit: !!near, limit: !!showLimit },
       cube: {
         pose: pose,
-        road: [(state.metres / 100) % 10, 1],
+        turn: [Math.cos(pose[0]), Math.sin(pose[0]), Math.cos(pose[1]), Math.sin(pose[1])],
         gear: state.gear,
       },
       text: {
@@ -232,6 +231,7 @@ const CrystalDeck = (function () {
         roadName: [part(road ? String(nav.road).slice(0, 9) : '')],
         roadDist: [part(road ? String(nav.roadDist || '') : '')],
       },
+      limitX: Math.round(plateX) - 50,
       x: { limitWord: plateX - 32, limit: plateX - 32, cardTop: art ? 1304 : 1222, cardMain: art ? 1304 : 1222, cardLow: art ? 1304 : 1222 },
       ink: function (key, second) {
         if (key === 'limitWord' || key === 'limit') return [0.07, 0.085, 0.1, 1];
@@ -254,7 +254,25 @@ const CrystalDeck = (function () {
     const m = /^(.*?)\s*(AM|PM)$/.exec(String(label || '--:--'));
     return m ? [part(m[1]), part(m[2], true)] : [part(String(label || '--:--'))];
   }
-  const backdrop = ['speed', 'rpm', 'shift', 'temps', 'fuel', 'road', 'plate', 'signs', 'art', 'cube'];
+  // Each gauge lights only its own area: depth, place on the scene, shader.
+  const areas = {
+    road: { z: 1, x: 876, y: 338, w: 168, h: 266, fs: 'DECK_ROAD' },
+    speed: { z: 1, x: 124, y: 60, w: 612, h: 252, fs: 'DECK_SPEED', lights: true },
+    revs: { z: 1, x: 1150, y: 40, w: 760, h: 276, fs: 'DECK_REVS', lights: true },
+    temps: { z: 1, x: 1560, y: 400, w: 344, h: 232, fs: 'DECK_TEMPS', lights: true },
+    fuel: { z: 1, x: 80, y: 440, w: 290, h: 200, fs: 'DECK_FUEL', lights: true },
+  };
+  // Marks drawn pixel for pixel from the tile atlas, at u, v.
+  const tiles = {
+    emblem: { z: 2, x: 911, y: 157, w: 98, h: 98, u: 0, v: 0 },
+    chips: { z: 2, x: 821, y: 184, w: 30, h: 18, u: 187, v: 44 },
+    art: { z: 2, x: 1208, y: 472, w: 85, h: 86, u: 100, v: 0 },
+    signRoad: { z: 2, x: 759, y: 309, w: 66, h: 42, u: 187, v: 0 },
+    signExit: { z: 2, x: 1013, y: 341, w: 142, h: 70, u: 0, v: 100 },
+    limit: { z: 2, x: 538, y: 98, w: 100, h: 109, u: 144, v: 100 },
+  };
+  const TILES_W = 256, TILES_H = 210;
+  function tileRect(t) { return [t.u / TILES_W, t.v / TILES_H, t.w / TILES_W, t.h / TILES_H]; }
   // Codes and centres of the gate word on the cube, in glyph heights.
   function word(text, metrics) {
     const codes = text.split('').map((c) => metrics.chars.indexOf(c)).slice(0, 3);
@@ -265,19 +283,30 @@ const CrystalDeck = (function () {
     return { codes: codes, centres: centres };
   }
   // The bridge badge comes from the app's own emblem atlas (left half),
-  // averaged down once so it stays clean at 80 pixels.
-  function emblem(atlas, source, at) {
-    const step = 256 / at.size;
-    for (let y = 0; y < at.size; y++) for (let x = 0; x < at.size; x++) {
-      const y0 = Math.floor(y * step), y1 = Math.max(y0 + 1, Math.ceil((y + 1) * step));
-      const x0 = Math.floor(x * step), x1 = Math.max(x0 + 1, Math.ceil((x + 1) * step));
+  // averaged down to its 80 pixels, lit from above and set in a soft shadow.
+  function emblem(atlas, source) {
+    const at = tiles.emblem, dark = 0.12;
+    const curve = (v) => Math.pow(v, 1 / 2.2), light = (v) => Math.pow(v / 255, 2.2);
+    for (let y = 0; y < at.h; y++) for (let x = 0; x < at.w; x++) {
+      const mx = (at.x + x + 0.5 - 960) / 40, my = (at.y + y + 0.5 - 206) / 40, m = Math.sqrt(mx * mx + my * my);
+      const sx = 128 + mx * 114, sy = 128 + my * 114;
       let r = 0, g = 0, b = 0, a = 0, n = 0;
-      for (let j = y0; j < y1 && j < 256; j++) for (let i = x0; i < x1 && i < 256; i++) {
+      for (let j = Math.round(sy - 1.4); j < sy + 1.4; j++) for (let i = Math.round(sx - 1.4); i < sx + 1.4; i++) {
+        n++;
+        if (i < 0 || j < 0 || i > 255 || j > 255) continue;
         const k = (j * 512 + i) * 4, w = source[k + 3];
-        r += source[k] * w; g += source[k + 1] * w; b += source[k + 2] * w; a += w; n++;
+        r += source[k] * w; g += source[k + 1] * w; b += source[k + 2] * w; a += w;
       }
-      const o = ((at.y + y) * 768 + at.x + x) * 4;
-      atlas[o] = a ? r / a : 0; atlas[o + 1] = a ? g / a : 0; atlas[o + 2] = a ? b / a : 0; atlas[o + 3] = a / n;
+      const cover = a / n / 255, o = ((at.v + y) * TILES_W + at.u + x) * 4;
+      const shade = 0.65 * Math.exp(-Math.max(m - 1, 0) * 9) * (1 - ease(1.04, 1.21, m));
+      const keep = curve((1 - shade * (1 - cover)) * (1 - cover)), alpha = 1 - keep;
+      const lit = 0.80 + 0.26 * (1 - ease(-0.9, 0.9, my + mx * 0.35));
+      [r, g, b].forEach((v, c) => {
+        const badge = a ? light(v / a) * lit * cover : 0;
+        const want = curve(Math.pow(dark, 2.2) * Math.pow(keep, 2.2) + badge);
+        atlas[o + c] = alpha > 0.004 ? clamp((want - dark * keep) / alpha, 0, 1) * 255 : 0;
+      });
+      atlas[o + 3] = Math.round(alpha * 255);
     }
   }
   // A limit as signed, shown in the driver's units.
@@ -291,8 +320,8 @@ const CrystalDeck = (function () {
     return v && (v.name || v.dist) ? v : {};
   }
   return {
-    layout: layout, labels: labels, emblem: emblem, limitFor: limitFor, navFor: navFor, frame: frame, advance: advance, turn: turn, word: word, backdrop: backdrop,
-    CUBE: { x: 810, y: 320, w: 300, h: 300 }, PULSE_MS: PULSE_MS, BASE_W: 1920, BASE_H: 646, LIGHT_W: 768, LIGHT_H: 494,
+    layout: layout, labels: labels, emblem: emblem, limitFor: limitFor, navFor: navFor, frame: frame, advance: advance, turn: turn, word: word, areas: areas, tiles: tiles, tileRect: tileRect,
+    CUBE: { x: 810, y: 320, w: 300, h: 300 }, PULSE_MS: PULSE_MS, PLATE_W: 1920, PLATE_H: 648, LIGHT_W: 768, LIGHT_H: 494, TILES_W: TILES_W, TILES_H: TILES_H,
   };
 })();
 if (typeof module !== 'undefined') module.exports = CrystalDeck;
