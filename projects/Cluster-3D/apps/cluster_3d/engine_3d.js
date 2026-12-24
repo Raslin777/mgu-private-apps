@@ -405,6 +405,9 @@ class Cluster3DEngine {
       }
     });
     this.cr.on('refused', (op, ref, reason) => {
+      // The live map renews its roads while driving. One refusal there must not
+      // take the gauges away with it.
+      if (op === 'mesh' && navNative.refused(this, ref, reason)) return;
       if (['layer', 'part', 'mesh', 'asset'].includes(op)) this._reject(op, ref, reason);
       else this.log.warn('Cluster 3D: renderer refused ' + op + ' ref ' + ref + ': ' + reason);
     });
