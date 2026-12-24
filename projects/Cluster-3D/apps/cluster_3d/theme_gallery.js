@@ -24,6 +24,20 @@ function previewKey(t, online, tester) {
   return t.id;
 }
 
+// A preview as RGBA. Stored as RGB, each value less its Paeth neighbour
+// (tools/pack_preview.js), which is a fifth smaller than plain pixels.
+function unpack(raw, w, h) {
+  const d = zlib.inflateSync(raw);
+  if (d.length !== w * h * 3) throw new Error('not a preview');
+  const p = Buffer.alloc(w * h * 4, 255), row = w * 4;
+  for (let y = 0, at = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) for (let k = i; k < i + 3; k++, at++) {
+    const a = x ? p[k - 4] : 0, b = y ? p[k - row] : 0, c = x && y ? p[k - row - 4] : 0;
+    const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+    p[k] = d[at] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+  }
+  return p;
+}
+
 // Three reusable thumbnail slots plus a single expanded image. The recorder
 // uses image versions to avoid re-uploading on every iDrive refresh.
 const slots = [];
@@ -34,8 +48,7 @@ function picture(surface, key, slot, x, y, w, h) {
   if (slots[slot] !== key) {
     try {
       const raw = fs.readFileSync(path.join(__dirname, 'previews', key + '-' + width + '.wad'));
-      const pixels = zlib.inflateSync(raw);
-      if (pixels.length !== width * height * 4) return false;
+      const pixels = unpack(raw, width, height);
       require('./kit/record').setImage(id, width, height, pixels);
       slots[slot] = key;
     } catch (e) { return false; }
@@ -44,4 +57,4 @@ function picture(surface, key, slot, x, y, w, h) {
   return true;
 }
 
-module.exports = { previewKey, picture };
+module.exports = { previewKey, picture, unpack };

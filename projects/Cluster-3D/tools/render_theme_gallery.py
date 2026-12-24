@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 import threading
 import time
-import zlib
 
 import pc_tester as pc
 
@@ -95,7 +94,7 @@ def main():
         def do_GET(self):
             if self.path.startswith('/?'):
                 return self._send(200, 'text/html; charset=utf-8', html.encode())
-            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/pacific.js','/classic.js','/etc2.js','/etc2_mips.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/panel_layout.js','/performance.js') or \
+            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/pacific.js','/classic.js','/etc2.js','/etc2_mips.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/crystal_nav.js','/panel_layout.js','/performance.js') or \
                     self.path.startswith('/api/crystal/'):
                 return super().do_GET()
             self._send(404, 'text/plain', b'')
@@ -153,7 +152,7 @@ def main():
             data = results[name]
             if len(data) != w*h*4 or len(set(data)) < 64:
                 raise ValueError('Invalid render ' + name)
-            (dest / (name + '.wad')).write_bytes(zlib.compress(data,9))
+            subprocess.run(['node',str(pc.ROOT/'tools'/'pack_preview.js'),str(w),str(h),str(dest/(name+'.wad'))],input=data,check=True)
         print(key, len(png))
     (dest / 'index.json').write_bytes((json.dumps(index,indent=2)+'\n').encode())
 

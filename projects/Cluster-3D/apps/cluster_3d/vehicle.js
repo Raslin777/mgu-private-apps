@@ -234,9 +234,12 @@ function startVehicle(ctx, opts) {
     });
   }
   // Crystal Deck's signs. The parts arrive in separate fields.
-  const next = { guiding: false, junction: null, turn: null, road: '' };
+  const next = { guiding: false, junction: null, turn: null, road: '', phone: false };
   function route(change) {
     Object.assign(next, change);
+    // Crystal Deck Nav draws BMW's own route only. A phone's is not sent to the car.
+    store.set('navigation.guided', next.guiding && !next.phone, Date.now());
+    store.set('navigation.street', next.road, Date.now());
     if (!next.guiding || !next.junction) return store.invalidate('navigation.next');
     store.set('navigation.next', {
       name: next.junction.name, dist: next.junction.dist, turn: next.turn || 'straight', road: next.road, roadDist: '',
@@ -245,6 +248,7 @@ function startVehicle(ctx, opts) {
   const GUIDANCE = 'de.bmw.infotainment.navigation.guiding.Guidance';
   const guidance = {
     guidanceState: (v) => route({ guiding: road.guidingOf(v) }),
+    guidingProvider: (v) => route({ phone: road.phoneGuides(v) }),
     nextIntersection: (v) => route({ junction: road.junctionOf(v) }),
     currentLaneGuiding: (v) => route({ turn: road.turnOf(v) }),
     currentRoad: (v) => route({ road: road.wording(v).slice(0, 24) }),
@@ -387,7 +391,7 @@ function startVehicle(ctx, opts) {
     'de.bmw.infrastructure.EnvironmentalInformation': ['environment.outside.temp'],
     'de.bmw.infotainment.KombiIF': ['fuel.avg_consumption'],
     'de.bmw.environmentalmodel.SignRecognitionFrontCamera': ['road.limit'],
-    [GUIDANCE]: ['navigation.next'],
+    [GUIDANCE]: ['navigation.next', 'navigation.guided', 'navigation.street'],
     'de.bmw.body.DoorsWindowsRoofMirrors': contacts.map((entry) => 'panel.' + entry[1]),
     'de.bmw.body.Light': [
       'light.indicators',

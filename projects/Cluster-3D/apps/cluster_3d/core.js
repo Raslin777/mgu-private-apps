@@ -16,6 +16,8 @@ const { ThemeStore } = require('./themes');
 const { RepoManager } = require('./repos');
 const checkControl = require('./check_control');
 const tz = require('./tz');
+const net = require('./net');
+const { NavMap } = require('./nav_map');
 
 const APP_ID = 'cluster_3d';
 const MODE_FAMILY = {
@@ -151,6 +153,13 @@ function makeCore(ctx, deps) {
     return tz.offsetMinutes(zone, ms == null ? Date.now() : ms, 0);
   };
 
+  // Crystal Deck Nav's live map. It subscribes to nothing before that theme shows.
+  const navMap = d.navMap || new NavMap({
+    dataDir: ctx.dataDir || null, values: vehicle.store, signals: ctx.signals, log: log, version: version,
+    mode: () => settings.get('navMap') || 'saved',
+    readLease: d.readLease || (() => net.readLease(dataDir)), get: d.get, now: d.now,
+  });
+
   const client = d.client || new ClusterRender(APP_ID);
   let restoring = false;
   const engine = new Cluster3DEngine({
@@ -160,6 +169,7 @@ function makeCore(ctx, deps) {
     panelContend: settings.get('panelContend') !== 'off',
     panelDiagnostics: settings.get('panelDiagnostics') === 'on',
     signals: vehicle.store,
+    navMap: navMap,
     enabled: () => !stopAll && settings.get('show') === 'on' && modeAllowed(),
     alpineSensitivity: alpineSensitivity,
     live: () => vehicle.live(),
@@ -235,6 +245,7 @@ function makeCore(ctx, deps) {
     stopped = true;
     clearTimeout(refreshTimer);
     engine.stop();
+    navMap.stop();
     vehicle.stop();
   };
   if (ctx.app && ctx.app.on) ctx.app.on('shutdown', stop);

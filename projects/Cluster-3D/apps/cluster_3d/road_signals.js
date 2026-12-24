@@ -80,4 +80,10 @@ function guidingOf(value) {
   return v === 2 || v === 'ACTIVE';
 }
 
-module.exports = { limitOf, limitEnds, junctionOf, turnOf, guidingOf, wording };
+// CarPlay, Android Auto or another phone guides, not BMW (0: none of them).
+function phoneGuides(value) {
+  const v = value && typeof value === 'object' && value.value !== undefined ? value.value : value;
+  return typeof v === 'number' ? v > 0 : typeof v === 'string' ? v !== 'NONE' && v !== '' : false;
+}
+
+module.exports = { phoneGuides, limitOf, limitEnds, junctionOf, turnOf, guidingOf, wording };

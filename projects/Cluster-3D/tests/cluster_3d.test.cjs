@@ -123,7 +123,9 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
   try {
     for (theme of BUNDLED_THEMES.filter(t => t.features.style !== 'crystal')) {
       const roadScene = ['alpine-gt','pacific-gt'].includes(theme.features.style);
-      const deck = theme.features.style === 'crystal-deck';
+      // Crystal Deck Nav has a second mesh with a camera of its own: the roads.
+      const nav = theme.features.style === 'crystal-deck-nav';
+      const deck = theme.features.style === 'crystal-deck' || nav;
       const classic = theme.features.style === 'classic-analog';
       const hyperion = theme.features.style === 'bmw-hyperion';
       for (camera of ['theme', 'cockpit', 'theme']) {
@@ -136,7 +138,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
         const meshes = layers.filter(l => l.kind === 'mesh');
         const mem = e.memoryStats();
         assert.strictEqual(layers.filter(l => l.kind !== 'asset').length, mem.layers);
-        assert.strictEqual(meshes.length, classic ? 0 : roadScene || deck ? 1 : 2);
+        assert.strictEqual(meshes.length, classic ? 0 : roadScene || (deck && !nav) ? 1 : 2);
         assert.strictEqual(meshes.length, mem.meshLayers);
         const ids = new Set();
         meshes.forEach(l => {
@@ -147,7 +149,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
           });
           Object.values(l.uniforms).forEach(u => assert(l.parts.has(u.part), theme.id + ' misplaced ' + u.name));
           Object.values(l.binds).forEach(b => assert(l.parts.has(b.msg.part) && cr.layers.has(b.asset)));
-          for (const key of ['x','y','w','h','fov','cx','cy','cz','crx','cry','crz']) {
+          for (const key of ['x','y','w','h','fov','cx','cy','cz','crx','cry','crz'].slice(0, nav ? 4 : 11)) {
             assert.strictEqual(l.opts[key], meshes[0].opts[key], theme.id + ' camera ' + key);
           }
         });
@@ -199,7 +201,7 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
         if (strip==='car') assert.deepStrictEqual(rect(e.refs.band),[0,646,1920,16]);
         const mesh = cr.layers.get(e.refs.mesh);
         const isAlpine = theme.features.style==='alpine-gt', isPacific = theme.features.style==='pacific-gt';
-        const isDeck = theme.features.style==='crystal-deck';
+        const isDeck = theme.features.style.startsWith('crystal-deck');
         const isClassic = theme.features.style==='classic-analog';
         for (const [id,l] of cr.layers) {
           if (l.kind==='asset' || id===e.refs.band || id===e.refs.backdrop) continue;
@@ -316,7 +318,7 @@ runTest('Fitted gauges and Hyperion ribbon clear the estimated G12 mask at every
     assert(clearance>=0,[theme.id,profile,camera,name,clearance].join(' '));
   }
   try {
-    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','pacific-gt','crystal','crystal-deck','classic-analog'].includes(t.features.style)))
+    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','pacific-gt','crystal','crystal-deck','crystal-deck-nav','classic-analog'].includes(t.features.style)))
       for(profile of ['protected','extra']) for(camera of ['theme',...Object.keys(CAMERAS)])
         for(const [gx,gy] of [[0,0],[1.2,-1.2],[-1.2,1.2],[1.2,1.2],[-1.2,-1.2]]) {
           signals.set('chassis.g.lateral',gx); signals.set('chassis.g.longitudinal',gy);
@@ -2532,7 +2534,7 @@ runTest('Release starts with the packaged Car and draws Cockpit and Themes witho
   }
 });
 
-runTest('Current SDK-free package includes all fifteen themes, meshes, shaders and font assets', () => {
+runTest('Current SDK-free package includes all sixteen themes, meshes, shaders and font assets', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
   assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
@@ -2560,14 +2562,22 @@ runTest('Current SDK-free package includes all fifteen themes, meshes, shaders a
   assert(listing.indexOf('package/javascript/vision_emblem.wad') >= 0, 'Missing vision_emblem.wad in package');
   for (const name of ['plate','tiles','lights','type']) assert(listing.indexOf('package/javascript/crystal_deck_' + name + '.wad') >= 0, 'Missing crystal_deck_' + name);
   assert.strictEqual(manifest.proxies['de.bmw.infotainment.navigation.guiding.Guidance'].attributes.nextIntersection,'s');
+  // Crystal Deck Nav listens for the position and asks the map one question. It can set nothing.
+  const nav = require(path.join(appDir,'nav_map'));
+  nav.SERVICES.concat([['MapData', nav.MAP_DATA, 'Main_Instance', ['mpp']]]).forEach(([, iface, instance, fields]) => {
+    assert.strictEqual(spec.signals[iface]._instances, instance);
+    fields.forEach(f => assert.strictEqual(manifest.proxies[iface].attributes[f],'s', iface + '.' + f));
+  });
+  assert.deepStrictEqual(spec.signals[nav.MAP_DATA]._methods, ['getDataAttributesForLinks']);
+  assert.strictEqual(spec.settings.find(s => s.key === 'navMap').default, 'saved');
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
-  assert.strictEqual(ids.length, 15);
+  assert.strictEqual(ids.length, 16);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
-  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
+  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2592,7 +2602,7 @@ runTest('Current SDK-free package includes all fifteen themes, meshes, shaders a
   assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
 });
 
-runTest('Previewing all fifteen online themes preserves selection and requires explicit install', () => {
+runTest('Previewing all sixteen online themes preserves selection and requires explicit install', () => {
   const index = require(path.join(appDir,'previews/index.json'));
   const repo = 'Raslin777/Cluster-3D-Themes';
   const remoteThemes = BUNDLED_THEMES.map(t => Object.assign({repo}, t, index[t.id]));
@@ -2601,12 +2611,12 @@ runTest('Previewing all fifteen online themes preserves selection and requires e
   const images = [];
   const cv = {clear(){},rrect(){},text(){},picture(key, slot){images.push([key,slot]);return true;}};
   const seen = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     st.themePage = i;
     const hits = page.drawPage(cv, st).hits;
     const cards = hits.filter(h => h.action === 'previewTheme' && h.w === 456);
-    assert.strictEqual(cards.length, 3);
-    assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 4);
+    assert.strictEqual(cards.length, i < 5 ? 3 : 1);
+    assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 5);
     cards.forEach(card => {
       st.expanded = card.payload;
       const detail = page.drawPage(cv,st).hits;
@@ -2779,7 +2789,7 @@ runTest('Unknown, stale and unrelated repo cards never reuse an official image b
 });
 
 runTest('Release includes one copy of each compressed preview and matches the published images', () => {
-  const zlib = require('zlib');
+  const {unpack} = require(path.join(appDir,'theme_gallery'));
   const spec = require(path.join(appDir,'app.json'));
   const index = require(path.join(appDir,'previews/index.json'));
   const repo = path.resolve(appDir, '../../../Cluster-3D-Themes');
@@ -2787,7 +2797,7 @@ runTest('Release includes one copy of each compressed preview and matches the pu
   const files = execFileSync('tar',['-tzf',packageFile],{encoding:'utf8'}).split(/\r?\n/);
   assert(!files.includes('package/javascript/previews.pack'));
   const keys = new Set(Object.keys(index));
-  assert.strictEqual(keys.size,15);
+  assert.strictEqual(keys.size,16);
   for (const id of Object.keys(index)) {
     keys.add(index[id].builtin);
     const file = path.join(repo,'previews',id+'.png');
@@ -2796,7 +2806,7 @@ runTest('Release includes one copy of each compressed preview and matches the pu
   for (const key of keys) for (const [w,h] of [[456,153],[960,323]]) {
     const name = key+'-'+w+'.wad';
     assert(files.includes('package/javascript/previews/'+name));
-    const data = zlib.inflateSync(fs.readFileSync(path.join(appDir,'previews',name)));
+    const data = unpack(fs.readFileSync(path.join(appDir,'previews',name)),w,h);
     assert.strictEqual(data.length,w*h*4);
   }
 });

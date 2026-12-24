@@ -1,6 +1,40 @@
-# Cluster 3D (`cluster_3d` v0.17.1)
+# Cluster 3D (`cluster_3d` v0.18.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Crystal Deck Nav in 0.18.0
+
+![Crystal Deck Nav on the highway in the simulator](previews/crystal_deck_nav.jpg)
+
+[In town](previews/crystal_deck_nav_town.jpg) · [Before any roads are saved](previews/crystal_deck_nav_empty.jpg)
+
+**Crystal Deck Nav** is Crystal Deck with a live map behind the glass in place of the painted valley. Select **Themes → Crystal Deck Nav → Apply**. Crystal Deck 3D itself is unchanged.
+
+- **Map.** The real roads round the car turn and move with it, seen from above at an angle. The faster you drive, the further it looks ahead. The street you are on is named below the car.
+- **Route.** While BMW's own navigation guides, the road ahead is drawn in blue and the sign names the next exit. A route on the phone (CarPlay, Android Auto) is not sent to the car, so there is no blue line for it.
+- **Gauges.** Speed, revs, gear, fuel, temperatures, the BC card and the speed limit plate are Crystal Deck's. The large glass cube that turns through the picture at a gear change is left out, because it would cover the car on the map.
+
+**Getting the roads.** The map needs roads from OpenStreetMap. Choose **Settings → Nav map (Crystal Deck Nav)**:
+
+| Setting | What it does |
+|---|---|
+| Saved roads only (default) | Uses roads already on the head unit. Never goes online. |
+| Download roads near the car | Fetches the squares round the car and the one ahead, each about 5.5 by 4 km, when they are missing. |
+| Off | Does not read the position at all. |
+
+A square is fetched once and kept. The densest one tried, central Chicago, took 1.2 MB to fetch and 87 KB to keep. The map may use 20 MB; after that the squares furthest from the car go first. The public servers are shared and sometimes busy. The cluster then says so and the app tries again by itself.
+
+**What leaves the car.** Only while downloading is on, and only the edges of the square that is needed, to `overpass-api.de` or, if that fails, `overpass.private.coffee`. The position itself is never sent, shown or logged. The saved squares on the head unit do show which areas the car has been in.
+
+**What it reads.** `Positioning`, `PositioningCAN` and `GPSData` for the position, `Guidance` for the street, exit and whether BMW guides, and `MapData` for the road ahead. All are read-only. The one call the app makes, `getDataAttributesForLinks`, asks the navigation's map for the shape of the road.
+
+**If something goes wrong.** The map is kept apart from the gauges. An error in it takes away only the map, for a minute. New roads are prepared a little at a time, so the needles do not wait for them. Where the head unit gives the app less storage than it asks for, the map shrinks and leaves 1.5 MB for settings and themes. Packed or oversized replies from a server are refused.
+
+**For orientation only.** The roads can be out of date and the blue line is not confirmed yet. Follow the road, its signs and BMW's own directions.
+
+**Not confirmed on a car yet.** The formats of the position services were read in the head unit's software. The road ahead has been seen arriving on a car, but not its shape, nor that it follows a guided route. If one of them does not come, the map says what is missing or shows no blue line. **Cockpit → Live Map** names the state. The map has roads only: no water, parks, buildings or street names except your own.
+
+**How it is drawn.** `crystal_nav_glass.wad` holds the light of the glass alone and `crystal_nav_clear.wad` how much shows through it. [make_glass.js](tools/crystal_deck_nav/make_glass.js) splits both from Crystal Deck's traced picture. The old valley is taken out as an estimate, so tracing the glass again without it would be more exact. The roads are flat ribbons in a mesh. A short vertex shader gives them their width on the panel, so their edges stay smooth. New roads are sent only when the car nears the edge of what is drawn. The theme uses 42 of 64 layers and 7 to 8 MiB of the renderer's 16. Its shaders are as short as those of Crystal Deck 0.17.1.
 
 ## Pacific GT in 0.17.0
 
@@ -21,7 +55,7 @@ Alpine GT's own functions drive it, so both themes respond to the car alike: ste
 - **Start.** The LEDs sweep once when the theme appears in Park. The digits always show the measured engine speed.
 - **Cost.** One mesh with 16 parts, 86,465 vertices, 16 shader programs and about 11.5 MB of the 16 MB texture and geometry budget. In the same software renderer a daylight frame took as long as Alpine GT's, within 2 percent. Dusk and night took about 8 percent longer and rain about 13 percent. The frame rate has not been measured on a car.
 - **Other cluster apps.** All of them share the renderer's 16 MB. A map, a camera or a HUD picture fits beside this scene, but a full map and a full HUD video together do not. If others hold the memory first, the scene uses lighter road, rock and plant textures instead of failing, and **Cockpit** says so. If the scene is up first, the renderer refuses the picture that no longer fits.
-- **Storage.** The scenes and fonts are stored packed, without loss, so the installed app takes about 20.4 MB. A head unit gives an app 21 MB by default. The package now asks for 50 MB, as My Cluster does, which leaves room for downloaded themes.
+- **Storage.** The scenes and fonts are stored packed, without loss, so the installed app takes about 20.3 MB. Since 0.18.0 the theme previews are packed as PNG does it, which made room for Crystal Deck Nav. A head unit gives an app 21 MB by default. The package now asks for 50 MB, as My Cluster does, which leaves room for downloaded themes.
 
 Pacific GT has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display, not yet on a car. Select it while parked. If the panel flickers or the scene does not appear, turn **Show on the cluster** off and check **Cockpit** for the reason. This release needs Cluster renderer 0.9.0 or later, for every theme. From that version on the renderer paces new shaders and takes an app off the cluster after two display restarts in ten minutes. Sources and licenses are in [NOTICE.md](NOTICE.md).
 
@@ -162,9 +196,9 @@ A Cockpit loss of `waiting / none / slot locked` indicates a display lock. Panel
 
 While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enlarge it. **Back to themes** leaves your cluster unchanged. **INSTALL** downloads and applies the selected theme. Under **In car**, preview built-in and installed themes or use **APPLY** to switch. To remove a download, select another theme first, then tap **DEL**.
 
-[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 15 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
+[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 16 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
 
-The app includes compressed previews for the fifteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
+The app includes compressed previews for the sixteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
 
@@ -199,7 +233,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.17.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.17.1).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.18.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.18.0).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
@@ -326,5 +360,6 @@ python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.10.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
 CLUSTER_RENDER_HOST=<host_service> node tests/renderer_service.cjs    # Asks the real Cluster renderer service
+node tests/crystal_nav.test.cjs   # Map, download and route of Crystal Deck Nav, also under Node 8
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test
 ```
