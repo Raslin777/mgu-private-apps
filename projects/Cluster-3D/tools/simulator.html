@@ -224,6 +224,7 @@
 <script src="/crystal.js"></script>
 <script src="/crystal_web.js"></script>
 <script src="/crystal_deck.js"></script>
+<script src="/crystal_nav.js"></script>
 <script src="/classic.js"></script>
 <script src="/pacific.js"></script>
 <script src="/etc2.js"></script>
@@ -561,7 +562,7 @@ async function refreshIdrive() {
   const cam = activeCamera(th);
   const style = th.features.style;
   const road = isRoad(th), pacific = style === 'pacific-gt';
-  const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion', deck = style === 'crystal-deck';
+  const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion', nav = style === 'crystal-deck-nav', deck = style === 'crystal-deck' || nav;
   const classic = style === 'classic-analog';
   const m5 = style === 'm5-horseshoe';
   const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
@@ -576,9 +577,9 @@ async function refreshIdrive() {
   const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : pacific ? ASSETS.geoPacific : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
   const fm = ASSETS.fontClassicMetrics, plates = classic ? 1920*720 : 0;
   const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
-    (alpine ? 512*512*4 : deck ? CrystalDeck.PLATE_W*CrystalDeck.PLATE_H/2 + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + CrystalDeck.TILES_W*CrystalDeck.TILES_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
+    (alpine ? 512*512*4 : deck ? CrystalDeck.PLATE_W*CrystalDeck.PLATE_H/(nav ? 1 : 2) + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + CrystalDeck.TILES_W*CrystalDeck.TILES_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.17.1',
+    version: '0.18.0',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -596,11 +597,12 @@ async function refreshIdrive() {
       connected: true, shown: STATE.showing, targetShown: STATE.showing, failed: false, held: false,
       monitoring: !!monitor,
       alpineSensitivity: road ? STATE.sensitivity : null,
+      nav: nav ? {text: STATE.navNote ? 'Simulated: ' + STATE.navNote : 'Demo roads'} : null,
       performance: monitor && STATE.tab === 3 ? Object.assign({browser:true}, monitor.snapshot(performance.now())) : null,
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : deck ? 4 + ['areas', 'tiles', 'layout'].reduce((n, k) => n + Object.keys(CrystalDeck[k]).length, 0) : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || deck ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : nav ? ASSETS.navLayers + 1 : deck ? 4 + ['areas', 'tiles', 'layout'].reduce((n, k) => n + Object.keys(CrystalDeck[k]).length, 0) : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || (deck && !nav) ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes + plates,
         rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2 + plates, maxRendererBytes: 16 * 1024 * 1024,
@@ -764,6 +766,10 @@ function initWebGL() {
   });
   // Crystal Deck: the same plates, light atlas and shaders as the head unit.
   ['DECK_BG', 'DECK_ROAD', 'DECK_SPEED', 'DECK_REVS', 'DECK_TEMPS', 'DECK_FUEL', 'DECK_TILE', 'DECK_CUBE'].forEach(k => { PROGS[k] = prog(QUAD_VS, ASSETS.shaders[k]); });
+  // Crystal Deck Nav: the gauges again, open where the glass is, and the live map.
+  ['NAV_BG', 'NAV_GLASS', 'NAV_SPEED', 'NAV_REVS', 'NAV_TEMPS', 'NAV_FUEL', 'NAV_ARROW', 'NAV_PILL'].forEach(k => { PROGS[k] = prog(QUAD_VS, ASSETS.shaders[k]); });
+  PROGS.navStreet = prog(ASSETS.shaders.NAV_STREET_VS, ASSETS.shaders.NAV_STREET_FS);
+  PROGS.navRoute = prog(ASSETS.shaders.NAV_ROUTE_VS, ASSETS.shaders.NAV_ROUTE_FS);
   PROGS.deckLabel = prog(ASSETS.shaders.DECK_LABEL_VS, ASSETS.shaders.DECK_LABEL_FS);
   const ct = ASSETS.deckType, cb = ASSETS.deckB64;
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -775,7 +781,9 @@ function initWebGL() {
     return btoa(s);
   };
   const scene = ETC2.levels(bytes(cb.plate), CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, false, false)[0].data;
+  const picture = b => mkRgbaTex(base64(ETC2.levels(bytes(b), CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, false, false)[0].data), CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, gl.CLAMP_TO_EDGE);
   DECK_TEX = {
+    navGlass: picture(ASSETS.navB64.glass), navClear: picture(ASSETS.navB64.clear),
     type: mkFontTex(cb.type, ct.cols * ct.cellW, ct.rows * ct.cellH),
     plate: mkRgbaTex(base64(scene), CrystalDeck.PLATE_W, CrystalDeck.PLATE_H, gl.CLAMP_TO_EDGE),
     lights: mkRgbaTex(cb.lights, CrystalDeck.LIGHT_W, CrystalDeck.LIGHT_H, gl.CLAMP_TO_EDGE),
@@ -874,12 +882,40 @@ function sceneClock(now, km) {
   const hour = Number(clock.slice(0,2));
   return km ? clock : (hour % 12 || 12) + clock.slice(2,5) + (hour < 12 ? ' AM' : ' PM');
 }
+// The live map, from the shared module and the demo drive's roads.
+function navFrame(ts, dt, mps) {
+  const n = STATE.navState = STATE.navState || { demo: new CrystalNav.Demo(ASSETS.navDemo), height: null, roads: null, flow: 0 };
+  if (STATE.navAt != null) { n.demo.s = STATE.navAt; STATE.navAt = null; }
+  const want = CrystalNav.heightFor(mps * 3.6);
+  n.height = n.height == null || STATE.singleCapture ? want : n.height + (want - n.height) * (1 - Math.exp(-dt / 2600));
+  n.car = n.demo.step(STATE.singleCapture ? 0 : dt, mps);
+  n.flow = (n.flow + mps * 1.4 * 0.0349 * dt / 1000) % 6.28319;
+  const reach = CrystalNav.reach(n.height), up = g => ({
+    pos: buf(g.positions), nrm: buf(g.normals), uv: buf(g.texcoords), col: buf(g.colors), idx: buf(g.indices, true), count: g.indices.length });
+  if (!n.roads || Math.hypot(n.car[0] - n.roads.at[0], n.car[1] - n.roads.at[1]) + reach > n.roads.reach) {
+    const wide = reach * 1.35 + 150, parts = CrystalNav.roads(n.demo.ways, n.car, wide);
+    n.roads = { at: n.car.slice(0, 2), reach: wide, small: up(parts.small), streets: up(parts.streets), casing: up(parts.casing), bed: up(parts.bed) };
+    n.line = n.line || up(CrystalNav.route(n.demo.line));
+  }
+  return n;
+}
+function buf(data, index) {
+  const b = gl.createBuffer(), kind = index ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+  gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); return b;
+}
 function drawDeck(theme, km, fit, ts, dt, mps) {
+  const nav = theme.features.style === 'crystal-deck-nav' ? navFrame(ts, dt, mps) : null, dark = nav && STATE.navNote;
   const car = STATE.car, type = ASSETS.deckType;
   const input = Object.assign({}, car, {
     kmh: mps * 3.6, rpm: car.rpm, limit: STATE.limit, media: STATE.media, nav: STATE.nav, low: car.fuel < 10,
     clockLabel: sceneClock(new Date(), km), tripKm: car.tripKm,
   });
+  if (nav) {
+    // The demo drive leaves the expressway at exit 50B, 1788 m along.
+    const left = Math.max(0, 1788 - nav.demo.s) / (km ? 1000 : 1609.344);
+    input.media = null;
+    input.nav = dark || nav.demo.s > 1788 ? {} : { name: 'Exit 50B', dist: left.toFixed(1) + (km ? ' km' : ' mi'), turn: 'right' };
+  }
   STATE.deck = CrystalDeck.advance(STATE.deck, input, ts, dt);
   if (STATE.shiftHold != null) STATE.deck.shiftAt = ts - STATE.shiftHold;
   const f = CrystalDeck.frame(input, km, STATE.bcIdx, STATE.deck, ts, theme);
@@ -888,19 +924,44 @@ function drawDeck(theme, km, fit, ts, dt, mps) {
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, 'u_' + name), unit);
   };
   const T = DECK_TEX;
-  drawQuad(PROGS.DECK_BG, 0, 0, W, H, p => {
-    tex(p, 'plate', T.plate, 0); set(p, 'rect', [0, 0, W, H]); set(p, 'fit', [fit.y, fit.scale]);
+  drawQuad(nav ? PROGS.NAV_BG : PROGS.DECK_BG, 0, 0, W, H, p => {
+    if (!nav) tex(p, 'plate', T.plate, 0);
+    set(p, 'rect', [0, 0, W, H]); set(p, 'fit', [fit.y, fit.scale]);
   });
-  Object.keys(CrystalDeck.areas).forEach(key => {
+  const areas = nav ? Object.keys(ASSETS.navParts) : Object.keys(CrystalDeck.areas);
+  if (nav && !dark) {
+    const look = CrystalNav.view(nav.height), minor = 1 - 0.55 * CrystalNav.ease(430, 640, nav.height);
+    const hh = Math.round(646 * fit.scale), eye = m4Persp(CrystalNav.FOV, W / hh, 0.05, 100);
+    gl.viewport(0, H - fit.y - hh, W, hh); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    [['small', PROGS.navStreet, nav.roads.small], ['streets', PROGS.navStreet, nav.roads.streets], ['casing', PROGS.navStreet, nav.roads.casing], ['bed', PROGS.navStreet, nav.roads.bed], ['line', PROGS.navRoute, nav.line]].forEach(([k, p, g]) => {
+      gl.useProgram(p); gl.uniformMatrix4fv(gl.getUniformLocation(p, 'u_mvp'), false, eye);
+      set(p, 'car', nav.car); set(p, 'view', look); set(p, 'look', [k === 'line' ? 20 : 1, minor]);
+      if (k === 'line') set(p, 'flow', [nav.flow]);
+      bindAttr(p, 'a_position', g.pos, 3); bindAttr(p, 'a_normal', g.nrm, 3); bindAttr(p, 'a_texcoord', g.uv, 2); bindAttr(p, 'a_color', g.col, 4);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0); unbindAll(p);
+    });
+    gl.viewport(0, 0, W, H);
+  }
+  if (nav) {
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (!dark) drawQuad(PROGS.NAV_ARROW, 922, Math.round(fit.y + CrystalNav.CAR_Y * fit.scale) - 38, 76, 76, p => set(p, 'size', [76, 76]));
+    drawQuad(PROGS.NAV_GLASS, 0, 0, W, H, p => {
+      tex(p, 'plate', T.navGlass, 0); tex(p, 'clear', T.navClear, 1); set(p, 'rect', [0, 0, W, H]); set(p, 'fit', [fit.y, fit.scale]);
+      areas.forEach((key, i) => { const b = fit.box(CrystalDeck.areas[key]); set(p, 'hole' + i, [b.x, b.y, b.w, b.h]); });
+    });
+  }
+  areas.forEach(key => {
     const o = CrystalDeck.areas[key], b = fit.box(o);
-    drawQuad(PROGS[o.fs], b.x, b.y, b.w, b.h, p => {
-      tex(p, 'plate', T.plate, 0); if (o.lights) tex(p, 'lights', T.lights, 1);
+    drawQuad(PROGS[nav ? ASSETS.navParts[key] : o.fs], b.x, b.y, b.w, b.h, p => {
+      tex(p, 'plate', nav ? T.navGlass : T.plate, 0); if (o.lights) tex(p, 'lights', T.lights, 1);
+      if (nav) tex(p, 'clear', T.navClear, 2);
       set(p, 'rect', [b.x, b.y, b.w, b.h]); set(p, 'fit', [fit.y, fit.scale]);
       Object.keys(f.lights[key]).forEach(name => set(p, name, f.lights[key][name]));
     });
   });
+  if (nav) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   Object.keys(CrystalDeck.tiles).forEach(key => {
-    if (!f.tiles[key]) return;
+    if (!f.tiles[key] || (nav && key === 'signRoad')) return;
     const o = CrystalDeck.tiles[key], b = fit.box(o);
     drawQuad(PROGS.DECK_TILE, key === 'limit' ? f.limitX : b.x, b.y, b.w, b.h, p => {
       tex(p, 'tiles', T.tiles, 0); set(p, 'tile', CrystalDeck.tileRect(o));
@@ -918,9 +979,27 @@ function drawDeck(theme, km, fit, ts, dt, mps) {
       set(p, 'color', f.ink(key, false)); set(p, 'color2', f.ink(key, true)); set(p, 'glow', [0, 0, 0, 0]); set(p, 'scale2', [o.scale2]);
     });
   };
-  const keys = Object.keys(CrystalDeck.layout);
+  if (nav) {
+    const sans = ASSETS.fontMetrics, note = CrystalNav.NOTES[STATE.navNote] || ['', ''];
+    const say = { street: dark ? '' : nav.demo.s < 2300 ? 'Kennedy Expressway' : 'West Ohio Street', note: note[0], hint: note[1], credit: dark ? '' : '(c) OpenStreetMap' };
+    Object.keys(say).filter(k => say[k]).forEach(k => {
+      const o = CrystalNav.layout[k], h = Math.round(o.cap * 64 / 42), b = fit.box({ x: Math.round(o.x - o.w / 2), y: Math.round(o.y - h * 30 / 64), w: o.w, h });
+      const lay = layoutLine([{ text: say[k] }], sans, o.w / h, 0.5, k === 'street' ? 0.01 : 0.03, 0.8, true);
+      if (k === 'street') {
+        const seen = Array.from(lay.centres).filter((v, i) => lay.codes[i] >= 0);
+        drawQuad(PROGS.NAV_PILL, 760, Math.round(fit.y + o.y * fit.scale) - 17, 400, 34, p => { set(p, 'size', [400, 34]); set(p, 'half', [Math.min(196, (seen[seen.length - 1] - seen[0]) * h / 2 + 24)]); });
+      }
+      drawQuad(PROGS.text, b.x, b.y, b.w, b.h, p => {
+        tex(p, 'font', fontTexSans, 0);
+        set(p, 'size', [o.w, h]); set(p, 'keep', [1]); set(p, 'font_cells', [sans.cols, sans.cellW / sans.cellH, sans.rows]);
+        gl.uniform4fv(gl.getUniformLocation(p, 'u_text'), lay.codes); gl.uniform4fv(gl.getUniformLocation(p, 'u_x'), lay.centres);
+        set(p, 'color', k === 'credit' ? [0.55, 0.62, 0.69, 0.8] : k === 'hint' ? [0.7, 0.745, 0.79, 1] : [0.93, 0.95, 0.97, 1]); set(p, 'color2', [1, 1, 1, 1]); set(p, 'glow', [0, 0, 0, 0]); set(p, 'scale2', [0.8]);
+      });
+    });
+  }
+  const keys = Object.keys(CrystalDeck.layout).filter(k => !(nav && /^road/.test(k)));
   keys.filter(k => CrystalDeck.layout[k].z < 8).forEach(text);
-  if (f.cube.pose[3] > 0.002) {
+  if (f.cube.pose[3] > 0.002 && !nav) {
     const c = CrystalDeck.CUBE, b = fit.box(c), word = CrystalDeck.word('M/S', type);
     drawQuad(PROGS.DECK_CUBE, b.x, b.y, b.w, b.h, p => {
       tex(p, 'plate', T.plate, 0); tex(p, 'type', T.type, 1);
@@ -1301,7 +1380,7 @@ function drawFrame(ts) {
     if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
     return;
   }
-  if (feat.style === 'crystal-deck') {
+  if (feat.style === 'crystal-deck' || feat.style === 'crystal-deck-nav') {
     drawDeck(th, isKmh, layout.deck, ts, dt, mps);
     STATE.captureFrames = (STATE.captureFrames || 0) + 1;
     if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
@@ -2147,6 +2226,8 @@ function wireControls() {
     document.getElementById('selBrake').value = STATE.car.brake ? 'on' : 'off';
   }
   if (['ice','mode','cabin'].includes(qs.get('crystal'))) document.getElementById('crystalColor').value = STATE.crystalColor = qs.get('crystal');
+  if (qs.has('navAt')) STATE.navAt = Number(qs.get('navAt')) || 0;
+  if (qs.has('navNote')) STATE.navNote = qs.get('navNote');
   if (qs.has('metres')) STATE.car.sceneryMetres = Number(qs.get('metres'));
   if (qs.has('speed')) STATE.car.speed = Number(qs.get('speed'));
   if (qs.has('rpm')) STATE.car.rpm = Number(qs.get('rpm'));

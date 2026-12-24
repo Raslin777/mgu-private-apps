@@ -17,6 +17,7 @@ const { buildAlpine } = require('./alpine_mesh');
 const CrystalDeck = require('./crystal_deck');
 const deckNative = require('./crystal_deck_native');
 const deckType = require('./crystal_deck_type');
+const navNative = require('./crystal_nav_native');
 const Classic = require('./classic');
 const classicNative = require('./classic_native');
 const Pacific = require('./pacific');
@@ -280,6 +281,7 @@ class Cluster3DEngine {
     this.onReject = opts.onReject;
     this.targetShown = false;
     this.panelContend = opts.panelContend !== false;
+    this.navMap = opts.navMap || null; // the live map of Crystal Deck Nav
     this.panelState = 'waiting';
     this.panelHolder = '';
     this.setPanelDiagnostics(opts.panelDiagnostics);
@@ -552,7 +554,7 @@ class Cluster3DEngine {
       this.geoBundle = classicNative.EMPTY;
     } else if (ROAD_SCENES[f.style]) {
       this.geoBundle = ROAD_SCENES[f.style].build(fontObj.metrics);
-    } else if (f.style === 'crystal-deck') {
+    } else if (f.style === 'crystal-deck' || f.style === 'crystal-deck-nav') {
       this.geoBundle = CrystalDeck.labels(fontObj.metrics, deckType, speedMax === 300);
     } else if (f.style === 'bmw-hyperion') {
       this.geoBundle = buildHyperionGeometries(fontObj.metrics, this.panelFit() !== 'original');
@@ -597,28 +599,31 @@ class Cluster3DEngine {
     const isAlpine = f.style === 'alpine-gt';
     const compact = !!road && this.compactFor === theme.id;
     const compressed = road ? sceneAssetBytes(road.scene, compact) : 0;
-    const isDeck = f.style === 'crystal-deck';
+    const isNav = f.style === 'crystal-deck-nav';
+    const isDeck = f.style === 'crystal-deck' || isNav;
     const extraAssetBytes = isDeck ? deckNative.BYTES : (isVision || isHyperion || isAlpine)
       ? ((this.visionMatPixels ? this.visionMatPixels.length : 0) + (!isAlpine && this.visionEmblemPixels ? this.visionEmblemPixels.length : 0))
       : 0;
     // The service keeps uncompressed assets twice and compressed ones once.
-    const plateBytes = isClassic ? classicNative.plateBytes : isDeck ? deckNative.PLATE_BYTES : 0;
-    const rendererBytes = g.stats.totalBytes + (fontBytes + extraAssetBytes) * 2 + plateBytes + compressed;
+    const plateBytes = isClassic ? classicNative.plateBytes : isNav ? navNative.PLATE_BYTES : isDeck ? deckNative.PLATE_BYTES : 0;
+    // The live roads change as the car moves on. They count like any geometry.
+    const roadBytes = isNav && this.navMap ? this.navMap.bytes() : 0;
+    const rendererBytes = g.stats.totalBytes + roadBytes + (fontBytes + extraAssetBytes) * 2 + plateBytes + compressed;
     const textCount = road ? Object.keys(road.scene.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
-    const meshLayers = isClassic ? 0 : road || isDeck ? 1 : 2;
+    const meshLayers = isClassic ? 0 : road || (isDeck && !isNav) ? 1 : 2;
     const baseEffectLayers = (isVision || isHyperion) ? 3 : 1;
-    const layerCount = (isClassic ? classicNative.layerCount : isDeck ? deckNative.LAYERS : meshLayers + baseEffectLayers + textCount) +
+    const layerCount = (isClassic ? classicNative.layerCount : isNav ? navNative.LAYERS : isDeck ? deckNative.LAYERS : meshLayers + baseEffectLayers + textCount) +
       (this.bottomStrip() === 'car' ? 1 : 0);
     return {
       layers: layerCount,
       maxLayers: 64,
       meshLayers,
-      meshParts: g.stats.partCount,
+      meshParts: g.stats.partCount + (isNav ? navNative.PARTS : 0),
       vertices: g.stats.totalVertices,
       triangles: g.stats.totalTriangles,
       indices: g.stats.totalIndices,
       maxIndicesPerMesh: 393216,
-      geometryBytes: g.stats.totalBytes,
+      geometryBytes: g.stats.totalBytes + roadBytes,
       fontAssetBytes: fontBytes + extraAssetBytes + plateBytes + compressed,
       rendererBytes: rendererBytes,
       maxRendererBytes: 16 * 1024 * 1024,
@@ -670,6 +675,7 @@ class Cluster3DEngine {
       themeId: th.id,
       themeName: th.name,
       alpineSensitivity: ROAD_SCENES[th.features.style] ? this.alpineSensitivity() : null,
+      nav: th.features.style === 'crystal-deck-nav' && this.navMap ? this.navMap.status() : null,
       palette: th.name,
       camera: cam.name,
       bcPage: th.features.style === 'crystal' ? Crystal.headings[this.bcPageIndex() % 4]
@@ -773,9 +779,10 @@ class Cluster3DEngine {
     // Status polling can populate the geometry cache before the renderer
     // has swapped layers. Track what is actually mounted separately.
     this.mountedGeoSig = this.builtGeoSig;
-    if (ROAD_SCENES[feat.style] || feat.style === 'crystal' || feat.style === 'crystal-deck' || feat.style === 'classic-analog') {
+    if (ROAD_SCENES[feat.style] || feat.style === 'crystal' || feat.style === 'crystal-deck' || feat.style === 'crystal-deck-nav' || feat.style === 'classic-analog') {
       if (feat.style === 'crystal') crystalNative.build(this, H, this.units() === 'kmh');
       else if (feat.style === 'crystal-deck') deckNative.build(this, bundle, H);
+      else if (feat.style === 'crystal-deck-nav') navNative.build(this, bundle, H);
       else if (feat.style === 'classic-analog') classicNative.build(this, H);
       else alpineNative.build(this, bundle, H, ROAD_SCENES[feat.style].scene);
       if (this.bottomStrip() === 'car') {
@@ -1654,6 +1661,7 @@ class Cluster3DEngine {
       if (this.refs.visionMatAsset) cr.drop(this.refs.visionMatAsset);
       if (this.refs.cube) cr.drop(this.refs.cube);
       deckNative.drop(this);
+      navNative.drop(this);
       if (this.refs.sceneAssets) this.refs.sceneAssets.forEach((ref) => cr.drop(ref));
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
     }
@@ -1693,7 +1701,7 @@ class Cluster3DEngine {
   }
 
   _applyTheme(theme) {
-    if (ROAD_SCENES[theme.features.style] || ['bmw-hyperion', 'crystal', 'crystal-deck', 'classic-analog'].indexOf(theme.features.style) !== -1) return;
+    if (ROAD_SCENES[theme.features.style] || ['bmw-hyperion', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog'].indexOf(theme.features.style) !== -1) return;
     const cr = this.cr;
     if (!this.shown || !this.refs.mesh) return;
     const m = this.refs.mesh;
@@ -1896,9 +1904,9 @@ class Cluster3DEngine {
       crystalNative.tick(this, theme, t, isKmh, ((this.bcPageIndex() % 4) + 4) % 4);
       return;
     }
-    if (feat.style === 'crystal-deck') {
+    if (feat.style === 'crystal-deck' || feat.style === 'crystal-deck-nav') {
       const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
-      deckNative.tick(this, theme, t, isKmh, page, dt);
+      (feat.style === 'crystal-deck' ? deckNative : navNative).tick(this, theme, t, isKmh, page, dt);
       return;
     }
     if (isHyperion) {

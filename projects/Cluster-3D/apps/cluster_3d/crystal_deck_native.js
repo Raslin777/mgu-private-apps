@@ -130,11 +130,12 @@ function tick(engine, theme, t, km, page, dt) {
   sm.deck = CrystalDeck.advance(sm.deck, car, t, dt);
   const f = CrystalDeck.frame(car, km, page, sm.deck, t, theme);
   const deck = refs.deck;
-  Object.keys(f.lights).forEach((key) => {
+  // Crystal Deck Nav leaves out the painted road, the shift cube and the road's sign.
+  Object.keys(f.lights).filter((key) => deck.quads[key]).forEach((key) => {
     Object.keys(f.lights[key]).forEach((name) => engine._setUniform(deck.quads[key], 'u_' + name, f.lights[key][name]));
   });
   Object.keys(f.tiles).forEach((key) => {
-    if (deck.shown[key] === f.tiles[key]) return;
+    if (deck.shown[key] === f.tiles[key] || !deck.quads[key]) return;
     deck.shown[key] = f.tiles[key];
     engine.cr.set(deck.quads[key], { visible: f.tiles[key] });
   });
@@ -143,16 +144,16 @@ function tick(engine, theme, t, km, page, dt) {
     engine.cr.set(deck.quads.limit, { x: f.limitX });
   }
   const showing = f.cube.pose[3] > 0.002;
-  if (showing) {
+  if (showing && refs.cube) {
     engine._setUniform(refs.cube, 'u_pose', f.cube.pose);
     engine._setUniform(refs.cube, 'u_turn', f.cube.turn);
     engine._setUniform(refs.cube, 'u_digit', [typeMetrics.chars.indexOf(String(f.cube.gear).slice(0, 1))]);
   }
-  if (engine.lastSent.cube !== showing) {
+  if (refs.cube && engine.lastSent.cube !== showing) {
     engine.lastSent.cube = showing;
     engine.cr.set(refs.cube, { visible: showing });
   }
-  Object.keys(refs.texts).forEach((key) => {
+  Object.keys(CrystalDeck.layout).filter((key) => refs.texts[key]).forEach((key) => {
     const slot = refs.texts[key];
     engine._setUniform(slot.ref, 'u_color', f.ink(key, false));
     engine._setUniform(slot.ref, 'u_color2', f.ink(key, true));

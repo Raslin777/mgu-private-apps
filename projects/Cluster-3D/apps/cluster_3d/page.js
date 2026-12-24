@@ -104,7 +104,7 @@ function drawCockpitTab(cv, st) {
   const rows1 = [
     ['Cluster Output', output],
     ['Active 3D Theme', st.engine.themeName || st.engine.palette],
-    ['3D Camera',      st.engine.camera],
+    st.engine.nav ? ['Live Map', st.engine.nav.text] : ['3D Camera', st.engine.camera],
     ['BC Page', st.engine.bcPage],
     ['Car Source',     st.vehicle.demo ? 'Demo Drive' : 'Live BMW SOME/IP'],
   ];

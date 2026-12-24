@@ -36,7 +36,7 @@ def export_engine_assets():
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'crystal_nav_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')));
 const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
 const deckType = require(path.join(appDir, 'crystal_deck_type'));
 const b64 = (name) => require(path.join(appDir, 'packed'))(name).toString('base64');
@@ -113,6 +113,10 @@ process.stdout.write(JSON.stringify({
   geoDeckMph: pack(CrystalDeck.labels(fontMetrics, deckType, false)),
   geoDeckKmh: pack(CrystalDeck.labels(fontMetrics, deckType, true)),
   deckType: deckType,
+  navB64: {glass: b64('crystal_nav_glass.wad'), clear: b64('crystal_nav_clear.wad')},
+  navDemo: JSON.parse(require(path.join(appDir, 'packed'))('crystal_nav_demo.wad').toString('utf8')),
+  navParts: require(path.join(appDir, 'crystal_nav_native')).AREAS,
+  navLayers: require(path.join(appDir, 'crystal_nav_native')).LAYERS,
   deckB64: {type: b64('crystal_deck_type.wad'), plate: b64('crystal_deck_plate.wad'), lights: b64('crystal_deck_lights.wad'), tiles: b64('crystal_deck_tiles.wad')},
   canopy: pack({parts: {canopyFrame, canopyRpm, canopyLabels}}).parts,
 }));
@@ -366,7 +370,7 @@ def make_handler(assets_json: bytes, state_box: dict):
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
                 self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
-            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/classic.js', '/performance.js', '/panel_layout.js'):
+            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p in ('/etc2.js', '/etc2_mips.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / p[1:]).read_bytes())
@@ -376,7 +380,9 @@ def make_handler(assets_json: bytes, state_box: dict):
                 file = APP_DIR / 'previews' / (p.rsplit('/', 1)[1] + '.wad')
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing preview')
-                self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
+                large = p.endswith('960')
+                show = "process.stdout.write(require(process.argv[1]).unpack(require('fs').readFileSync(process.argv[2]),+process.argv[3],+process.argv[4]))"
+                self._send(200, 'application/octet-stream', subprocess.check_output(['node', '-e', show, str(APP_DIR / 'theme_gallery'), str(file)] + (['960', '323'] if large else ['456', '153'])))
             elif p == '/api/local-repo':
                 self._send_json(200, load_local_repo(state_box['local_repo']))
             else:

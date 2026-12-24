@@ -26,6 +26,12 @@ retain their respective notices and licenses.
   [ambientCG](https://docs.ambientcg.com/license/), all
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The far hills
   come from an erosion simulation written for this project.
+- **Road Sight** (`nav_position.js`, and parts of `nav_osm.js`, `nav_store.js`, `nav_route.js`):
+  MIT License, Copyright (c) 2026 Raslin777.
+- **Map data** (`crystal_nav_demo.wad`, and the roads Crystal Deck Nav downloads):
+  (c) OpenStreetMap contributors, available under the
+  [Open Database Licence 1.0](https://www.openstreetmap.org/copyright). The file in this
+  app is a small part of Chicago for the simulated drive.
 - **idv7lol network helpers** (`net.js`, `certs.js`): GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
 
 Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).

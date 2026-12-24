@@ -3,7 +3,7 @@
  * themes.js - Built-in + installed 3D theme validator & local storage for Cluster 3D.
  *
  * Schema: cluster3d-theme-v1 (pure declarative JSON: palette, 3D camera, materials, features).
- * Includes round, horseshoe, Vision, Hyperion, Alpine GT, Crystal, Crystal Deck and Classic Black layouts.
+ * Includes round, horseshoe, Vision, Hyperion, Alpine GT, Crystal, Crystal Deck, Crystal Deck Nav and Classic Black layouts.
  * Node 8.16.2 compatible.
  */
 const fs = require('fs');
@@ -129,6 +129,18 @@ const BUNDLED_THEMES = [
     "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
     "materials": {"bezelMetallic": 0.9, "bezelColor": [0.8, 0.88, 0.96, 1], "bowlColor": [0.01, 0.016, 0.024, 1], "needleColor": [1, 0.42, 0.06, 1], "redlineRpm": 6500, "maxRpm": 8000, "shiftStartRpm": 5500},
     "features": {"style": "crystal-deck", "font": "sans", "needleStyle": "floating-laser", "drivelogic": "none", "road": true, "roadStyle": "cyber-curving", "roadSpeedRed": false, "podDynamicG": false, "rpmGaugeShiftFlash": true, "shiftBar": false, "miniPods": false, "miniNeedles": false, "centerBridge": false, "mEmblem": true, "bottomConsole": true, "gforceAlways": false, "activeNumeralHalo": false, "adaptiveModes": false}
+  },
+  {
+    "schema": "cluster3d-theme-v1",
+    "id": "crystal-deck-nav",
+    "name": "Crystal Deck Nav",
+    "author": "Raslin777",
+    "version": "1.0.0",
+    "description": "Crystal Deck's glass over a live map. Real roads round the car, BMW's route ahead in blue, the street you are on and the next exit. Use Cluster 3D 0.18.0 or later.",
+    "palette": {"accent": [0.42, 0.72, 1, 1], "accent2": [1, 0.42, 0.1, 1], "arcLo": [0.62, 0.03, 0.05, 1], "arcHi": [1, 0.5, 0.05, 1], "arcRed": [1, 0.1, 0.08, 1], "textHi": [0.93, 0.95, 0.97, 1], "textSub": [0.7, 0.745, 0.79, 1], "bgBase": [0.002, 0.004, 0.007, 1]},
+    "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
+    "materials": {"bezelMetallic": 0.9, "bezelColor": [0.8, 0.88, 0.96, 1], "bowlColor": [0.01, 0.016, 0.024, 1], "needleColor": [1, 0.42, 0.06, 1], "redlineRpm": 6500, "maxRpm": 8000, "shiftStartRpm": 5500},
+    "features": {"style": "crystal-deck-nav", "font": "sans", "needleStyle": "floating-laser", "drivelogic": "none", "road": true, "roadStyle": "cyber-curving", "roadSpeedRed": false, "podDynamicG": false, "rpmGaugeShiftFlash": true, "shiftBar": false, "miniPods": false, "miniNeedles": false, "centerBridge": false, "mEmblem": true, "bottomConsole": true, "gforceAlways": false, "activeNumeralHalo": false, "adaptiveModes": false}
   },
   {
     "schema": "cluster3d-theme-v1",
@@ -563,10 +575,10 @@ function sanitizeTheme(raw) {
   const m = raw.materials || {};
   const dm = DEFAULT_THEME.materials;
   const f = raw.features || {};
-  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'classic-analog'], 'round');
+  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog'], 'round');
   const isM5 = style === 'm5-horseshoe';
   const isRoad = style === 'alpine-gt' || style === 'pacific-gt';
-  const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || isRoad || style === 'crystal-deck';
+  const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || isRoad || style === 'crystal-deck' || style === 'crystal-deck-nav';
   // These read the cabin lighting and bring a font of their own.
   const lit = isRoad || style === 'crystal';
 
@@ -615,7 +627,7 @@ function sanitizeTheme(raw) {
     } : {}, style === 'pacific-gt' ? paintColors(m) : {}),
     features: {
       style:              style,
-      font:               lit || style === 'crystal-deck' || style === 'classic-analog' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
+      font:               lit || style === 'crystal-deck' || style === 'crystal-deck-nav' || style === 'classic-analog' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
       needleStyle:        choice(f.needleStyle, ['floating-laser', 'm5-hub'], 'floating-laser'),
       drivelogic:         choice(f.drivelogic, ['none', 'right', 'symmetric'], (isM5 || isVision) ? 'right' : 'none'),
       road:               f.road !== false,

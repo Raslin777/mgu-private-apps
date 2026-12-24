@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "requires": {
     "cluster-render": "0.9.0",
     "mgu-deploy": "0.8.27"
@@ -77,7 +77,32 @@
       "currentLaneGuiding": "s",
       "currentRoad": "s",
       "guidanceState": "s",
+      "guidingProvider": "s",
       "nextIntersection": "s"
+    },
+    "de.bmw.infotainment.navigation.mapdata.MapData": {
+      "_instances": "Main_Instance",
+      "_optional": "Crystal Deck Nav: the road ahead from the navigation's map",
+      "mpp": "s",
+      "_methods": ["getDataAttributesForLinks"]
+    },
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "_instances": "Main_Instance",
+      "_optional": "Crystal Deck Nav: the car's position, first choice",
+      "currentLocation": "s",
+      "rawPositionData": "s"
+    },
+    "de.bmw.infotainment.navigation.PositioningCAN": {
+      "_instances": "1",
+      "_optional": "Crystal Deck Nav: the car's position, head unit receiver",
+      "statusGpsPosition": "s",
+      "statusGpsPositionExtension": "s"
+    },
+    "de.bmw.infotainment.GPSData": {
+      "_instances": "1",
+      "_optional": "Crystal Deck Nav: the car's position on the car's network",
+      "GPSPositionCAN": "s",
+      "GPSPositionExtendedCAN": "s"
     },
     "de.bmw.chassis.SteeringAngle": {
       "_optional": "Alpine GT steering wheel angle",
@@ -167,6 +192,7 @@
         ["crystal-3d", "Crystal 3D (Cut Crystal + Path-Traced Light)"],
         ["alpine-gt-3d", "Alpine GT 3D (Chronograph + Alpine Pass)"],
         ["crystal-deck-3d", "Crystal Deck 3D (Path-traced Glass)"],
+        ["crystal-deck-nav", "Crystal Deck Nav (Glass + Live Map)"],
         ["classic-black-3d", "Classic Black 3D (Photorealistic Analog Dials)"],
         ["bmw-hyperion-3d", "BMW Monolith Hyperion 3D (Panoramic + 3D BMW Car)"],
         ["bmw-vision-3d", "BMW Vision Neue-M 3D (Adaptive Eco/Comfort/Sport)"],
@@ -377,6 +403,17 @@
         ["68", "68 L (G12 / G30 / F90 default)"],
         ["78", "78 L"],
         ["83", "83 L"]
+      ]
+    },
+    {
+      "key": "navMap",
+      "label": "Nav map (Crystal Deck Nav)",
+      "type": "choice",
+      "default": "saved",
+      "options": [
+        ["saved", "Saved roads only (default, no internet)"],
+        ["download", "Download roads near the car (OpenStreetMap)"],
+        ["off", "Off (position not used)"]
       ]
     },
     {
