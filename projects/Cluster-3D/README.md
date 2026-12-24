@@ -1,4 +1,4 @@
-# Cluster 3D (`cluster_3d` v0.18.1)
+# Cluster 3D (`cluster_3d` v0.18.2)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
 
@@ -23,6 +23,8 @@ Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on
 | Off | Does not read the position at all. |
 
 A square is fetched once and kept. The densest one tried, central Chicago, took 1.2 MB to fetch and 87 KB to keep. The map may use 20 MB; after that the squares furthest from the car go first. The public servers are shared and sometimes busy. The cluster then says so and the app tries again by itself.
+
+**Fixed in 0.18.2.** In 0.18.0 and 0.18.1 the theme went back to the one before it about a second after it was applied. The renderer takes new geometry for a part of a mesh once a second at most. The theme sent stand-ins for the roads when it started and renewed them on its first picture, the renderer refused that, and the app took the refusal for a scene that does not work. The roads are now paced. If the renderer still refuses them, they are sent again and the gauges stay on the panel.
 
 **What leaves the car.** Only while downloading is on, and only the edges of the square that is needed, to `overpass-api.de` or, if that fails, `overpass.private.coffee`. The position itself is never sent, shown or logged. The saved squares on the head unit do show which areas the car has been in.
 
@@ -233,7 +235,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.18.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.18.1).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.18.2](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.18.2).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

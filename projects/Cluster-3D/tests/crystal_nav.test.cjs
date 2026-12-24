@@ -429,8 +429,15 @@ test('Few squares are held in memory, and none once the theme is gone', async ()
 function engine(more) {
   const cr = new ClusterRender('cluster_3d'), s = new SignalStore(), o = { cr, s, now: 50000, units: 'mph', fit: 'protected', strip: 'car', refused: [] };
   const nav = o.nav = new NavMap({ values: s, now: () => o.now, dataDir: null, mode: () => 'saved' });
-  const geometry = cr.geometry.bind(cr);
-  cr.geometry = (ref, part, g) => { const ok = geometry(ref, part, g); if (!ok) o.refused.push(part); return ok; };
+  // As the renderer has it: new geometry for a part no sooner than a second after its last.
+  const geometry = cr.geometry.bind(cr), last = {};
+  o.sent = [];
+  cr.geometry = (ref, part, g) => {
+    const key = ref + ':' + part, ok = geometry(ref, part, g) && !(o.now - last[key] < 1000);
+    if (ok) last[key] = o.now; else o.refused.push(part);
+    o.sent.push({ at: o.now, ref, part, g });
+    return ok;
+  };
   o.e = new Cluster3DEngine(Object.assign({ client: cr, signals: s, navMap: nav, now: () => o.now, enabled: () => true, live: () => true, settleMs: 0, log: quiet,
     themeProvider: () => BUNDLED_THEMES.find((t) => t.id === (o.theme || 'crystal-deck-nav')), units: () => o.units, panelFit: () => o.fit, bottomStrip: () => o.strip }, more));
   cr.emit('ready');
@@ -464,7 +471,7 @@ test('The theme draws within the renderer\'s limits and moves the map with the c
     o.s.set('transmission.gear', '5', o.now); o.run(400);
     // Another theme lets go of the map, and this one takes it up again.
     o.theme = 'crystal-deck-3d'; o.run(100); assert.strictEqual(o.nav.used, false); assert(o.e.refs.cube);
-    o.theme = 'crystal-deck-nav'; o.run(100); assert.strictEqual(o.nav.used, true);
+    o.theme = 'crystal-deck-nav'; o.run(1500); assert.strictEqual(o.nav.used, true);
     assert(o.cr.layers.get(o.e.refs.deck.quads.roads).parts.get(5).geometry.length > 1000, 'the roads are sent again');
     // Off the demo there is no car on the map, and the reason is on the panel.
     o.s.set('source.demo', false, o.now); o.run(100);
@@ -472,6 +479,73 @@ test('The theme draws within the renderer\'s limits and moves the map with the c
     assert(!o.cr.layers.get(quads.car).opts.visible && !o.cr.layers.get(quads.roads).opts.visible && !o.cr.layers.get(quads.pill).opts.visible);
     assert(o.e.lastText.nav_note.indexOf('WAITING') > 0);
   } finally { o.e.stop(); assert.strictEqual(o.cr.layers.size, 0); }
+});
+
+const TOO_SOON = "a part's geometry is replaced at most once a second";
+const onMap = (o) => o.sent.filter((s) => s.ref === o.e.refs.deck.quads.roads);
+
+// 0.18.0 sent the stand-ins and the first roads within the same second. The
+// renderer refused them and the app went back to the theme before.
+test('No part of the map is renewed within a second, whatever the map has to show', () => {
+  for (const demo of [false, true]) {
+    const o = engine();
+    try {
+      o.s.set('source.demo', demo, o.now); o.s.set('vehicle.speed', 130, o.now); o.run(20000);
+      assert.deepStrictEqual(o.refused, []);
+      const parts = {};
+      onMap(o).forEach((s) => { (parts[s.part] = parts[s.part] || []).push(s); });
+      assert.strictEqual(Object.keys(parts).length, 5);
+      Object.keys(parts).forEach((p) => {
+        parts[p].slice(1).forEach((s, i) => assert(s.at - parts[p][i].at >= 1100, 'part ' + p));
+        assert(demo ? parts[p].length > 1 && parts[p][1].at - parts[p][0].at < 2000 : parts[p].length === 1, 'part ' + p + ' sent ' + parts[p].length);
+      });
+    } finally { o.e.stop(); }
+  }
+});
+
+test('A renderer that refuses roads for coming too soon gets them again, and the theme stays', () => {
+  const back = [], o = engine({ onReject: (prior) => back.push(prior.id) });
+  try {
+    o.s.set('source.demo', true, o.now); o.s.set('vehicle.speed', 0, o.now); o.run(3000);
+    const ref = o.e.refs.deck.quads.roads, shown = {};
+    onMap(o).forEach((s) => { shown[s.part] = s.g; });
+    const before = o.sent.length;
+    o.cr.emit('refused', 'mesh', ref, TOO_SOON); o.cr.emit('refused', 'mesh', ref, TOO_SOON);
+    o.run(1100); assert.strictEqual(o.sent.length, before, 'not at once');
+    o.run(400);
+    const again = o.sent.slice(before);
+    assert.deepStrictEqual(again.map((s) => s.part), [3, 4, 5, 6, 7]);
+    again.forEach((s) => assert.strictEqual(s.g, shown[s.part]));
+    o.run(5000); assert.strictEqual(o.sent.length, before + 5, 'once is enough');
+    assert(o.e.shown && !o.e.failed && !o.e.renderError && !back.length && o.e.mountedTheme.id === 'crystal-deck-nav');
+  } finally { o.e.stop(); }
+});
+
+test('Roads the renderer has no room for take away the map only', () => {
+  const said = [], back = [], o = engine({ onReject: (prior) => back.push(prior.id), log: { info() {}, warn: (m) => said.push(m) } });
+  try {
+    o.s.set('source.demo', true, o.now); o.s.set('vehicle.speed', 60, o.now); o.run(3000);
+    const ref = o.e.refs.deck.quads.roads, car = () => Boolean(o.cr.layers.get(o.e.refs.deck.quads.car).opts.visible);
+    assert(car());
+    for (let i = 0; i < 4; i++) o.cr.emit('refused', 'mesh', ref, "the service's pixel memory is full");
+    o.run(1500);
+    assert(!car() && o.e.shown && !o.e.failed && !back.length && o.e.lastText.nav_note.indexOf('PROBLEM') > 0);
+    assert(said.length === 1 && /memory is full/.test(said[0]), said.join());
+    o.run(62000);
+    assert(car() && onMap(o).slice(-5).some((s) => s.g.positions.length > 1000), 'back after a minute, with its roads');
+    // The gauges' own mesh is another matter: without it the theme is not whole.
+    o.cr.emit('refused', 'mesh', o.e.refs.mesh, 'an index past the vertices');
+    assert(o.e.failed && /Crystal Deck Nav \/ mesh/.test(o.e.renderError));
+  } finally { o.e.stop(); }
+});
+
+test('A clock set back while driving does not hold the roads up', () => {
+  const o = engine();
+  try {
+    o.s.set('source.demo', true, o.now); o.s.set('vehicle.speed', 0, o.now); o.run(200);
+    o.now -= 40000; const from = o.sent.length; o.run(400);
+    assert(o.sent.slice(from).length === 5, 'sent ' + o.sent.slice(from).length);
+  } finally { o.e.stop(); }
 });
 
 test('Every fit, unit and strip setting builds, and the words fit their lines', () => {

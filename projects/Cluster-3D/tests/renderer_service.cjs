@@ -22,6 +22,7 @@ const { ClusterRender } = require(path.join(app, 'cluster_render_client'));
 const { Cluster3DEngine } = require(path.join(app, 'engine_3d'));
 const { SignalStore } = require(path.join(app, 'signals'));
 const { BUNDLED_THEMES } = require(path.join(app, 'themes'));
+const { NavMap } = require(path.join(app, 'nav_map'));
 
 const PACIFIC = 'pacific-gt-3d';
 // Pictures as the map, camera and HUD programs ask for them.
@@ -48,8 +49,10 @@ async function session(work) {
     return cr;
   };
   const s = { theme: byId(PACIFIC), refused, warnings };
+  // Without it Crystal Deck Nav sends no roads, and nothing about them is tested.
+  s.map = new NavMap({ values: signals, dataDir: null });
   s.engine = new Cluster3DEngine({
-    client: connect('cluster_3d'), signals, themeProvider: () => s.theme, enabled: () => true, live: () => true, settleMs: 0,
+    client: connect('cluster_3d'), signals, navMap: s.map, themeProvider: () => s.theme, enabled: () => true, live: () => true, settleMs: 0,
     log: { info() {}, warn: (m) => warnings.push(m) },
   });
   s.shown = async (limit) => {
@@ -77,12 +80,15 @@ async function session(work) {
     signals.set('transmission.gear', '4', now);
     signals.set('engine.rpm', 3000 + 500 * Math.sin(now / 900), now);
     signals.set('chassis.steering.degrees', 40 * Math.sin(now / 1500), now);
+    signals.set('source.demo', !!s.demo, now);
   }, 50);
   try {
+    s.service = service;
     await work(s);
   } finally {
     clearInterval(feed);
     s.engine.stop();
+    s.map.stop();
     clients.forEach((cr) => cr.close());
     service.kill();
   }
@@ -103,6 +109,34 @@ const cases = {
     assert.deepStrictEqual(s.refused, []);
     assert.deepStrictEqual(s.warnings, []);
   },
+};
+[['without a position', false], ['with roads and a route', true]].forEach(([name, demo]) => {
+  cases['Crystal Deck Nav stays on the panel ' + name] = async (s) => {
+    s.demo = demo;
+    s.engine.start();
+    await s.shown();
+    s.theme = byId('crystal-deck-nav');
+    await sleep(60);
+    await s.shown();
+    await sleep(9000);
+    assert(!s.engine.failed && s.engine.mountedTheme.id === 'crystal-deck-nav', s.engine.renderError);
+    assert(!demo || s.map.roads.parts.vertices > 1000);
+    assert.deepStrictEqual(s.refused, []);
+  };
+});
+cases['Crystal Deck Nav gets over a renderer that stalls while it loads'] = async (s) => {
+  s.demo = true;
+  s.theme = byId('crystal-deck-nav');
+  s.engine.start();
+  for (const until = Date.now() + 5000; !s.engine.refs.deck && Date.now() < until;) await sleep(5);
+  s.service.kill('SIGSTOP');
+  await sleep(2500);
+  s.service.kill('SIGCONT');
+  await s.shown();
+  await sleep(3000);
+  // Both lots of roads arrived at once. The second was refused and sent again.
+  assert(s.refused.length === 5 && s.refused.every((r) => /once a second/.test(r)), s.refused.join('\n'));
+  assert(!s.engine.failed && s.engine.refs.deck.want.every((w) => !w) && s.engine.refs.deck.sent.every((p) => p.shape));
 };
 ['map', 'hud'].forEach((name) => {
   cases['a ' + name + ' video fits beside the full scene, whichever comes first'] = async (s) => {

@@ -21,6 +21,9 @@ const PLATE_BYTES = CrystalDeck.PLATE_W * CrystalDeck.PLATE_H * 2;
 const PARTS = Nav.PARTS.map((key) => [key, 'NAV_STREET_VS', 'NAV_STREET_FS']).concat([['line', 'NAV_ROUTE_VS', 'NAV_ROUTE_FS']]);
 const LINE = PARTS.length - 1;
 const REST_MS = 60000; // how long the map stays off after an error in it
+// The renderer refuses a part's new geometry within a second of its last. A little
+// over that, because it counts from when it gets round to each message.
+const PACE_MS = 1250;
 const SANS = { cap: 42 / 64, mid: 30 / 64 };
 const ARROW = 76;
 const PILL = 34;
@@ -63,7 +66,10 @@ function build(engine, bundle, height) {
     cr.geometry(roads, i + 3, Nav.EMPTY);
   });
   deck.roads = deck.line = -1;
-  deck.send = [];
+  // The stand-ins above count as each part's first geometry.
+  const now = engine.now();
+  deck.sent = PARTS.map(() => ({ at: now, shape: Nav.EMPTY }));
+  deck.want = PARTS.map(() => null);
 
   deck.quads.car = cr.effect({
     target: target, klass: 'content', z: 2, x: 960 - ARROW / 2, y: Math.round(fit.y + Nav.CAR_Y * fit.scale) - ARROW / 2, w: ARROW, h: ARROW,
@@ -157,11 +163,53 @@ function frameOf(engine, t, dt, kmh) {
   if (!map) return none('off');
   if (deck.rest && t >= deck.rest.from && t < deck.rest.until) return none('fault');
   try { return map.frame(t, dt, kmh); } catch (e) {
-    deck.rest = { from: t, until: t + REST_MS };
-    engine.log.warn('Cluster 3D: the live map rests after an error (' + String((e && e.name) || 'Error').replace(/[^A-Za-z]/g, '').slice(0, 24) + ')');
-    try { map.reset(); } catch (again) { /* the next try starts afresh anyway */ }
+    rest(engine, t, 'an error (' + String((e && e.name) || 'Error').replace(/[^A-Za-z]/g, '').slice(0, 24) + ')');
     return none('fault');
   }
+}
+
+function rest(engine, t, why) {
+  const deck = engine.refs.deck;
+  deck.rest = { from: t, until: t + REST_MS };
+  deck.want = PARTS.map(() => null);
+  engine.log.warn('Cluster 3D: the live map rests after ' + why);
+  try { engine.navMap.reset(); } catch (again) { /* the next try starts afresh anyway */ }
+}
+
+// One part a picture: packing all of them at once would hold the gauges up.
+// The clock can be set back while driving, so only the distance in time counts.
+function send(engine, t) {
+  const deck = engine.refs.deck;
+  for (let i = 0; i < PARTS.length; i++) {
+    const last = deck.sent[i], shape = deck.want[i];
+    if (!shape) continue;
+    if (shape === last.shape) { deck.want[i] = null; continue; }
+    if (Math.abs(t - last.at) < PACE_MS) continue;
+    deck.want[i] = null;
+    deck.sent[i] = { at: t, shape: shape };
+    engine.cr.geometry(deck.quads.roads, i + 3, shape);
+    return;
+  }
+}
+
+// The renderer turned down geometry of the map. True if this was the map's and is
+// dealt with here: the gauges stay on the panel either way.
+function refused(engine, ref, reason) {
+  const deck = engine.refs.deck;
+  if (!deck || !deck.sent || deck.quads.roads !== ref) return false;
+  const t = engine.now();
+  if (/once a second/.test(reason || '')) {
+    // A busy renderer took two messages closer together than they were sent. It
+    // does not say which part it was, so all of them go once more.
+    deck.sent = deck.sent.map((last, i) => {
+      if (!deck.want[i]) deck.want[i] = last.shape;
+      return { at: t, shape: null };
+    });
+    return true;
+  }
+  if (!deck.rest || t < deck.rest.from || t >= deck.rest.until) rest(engine, t, 'the renderer refused its roads: ' + String(reason || 'no reason given').replace(/\s+/g, ' ').slice(0, 120));
+  deck.sent = deck.sent.map((last) => ({ at: last.at, shape: null }));
+  return true;
 }
 
 function tick(engine, theme, t, km, page, dt) {
@@ -172,17 +220,13 @@ function tick(engine, theme, t, km, page, dt) {
   const m = frameOf(engine, t, dt, kmh);
   if (m.roads && m.roads.version !== deck.roads) {
     deck.roads = m.roads.version;
-    deck.send = Nav.PARTS.map((key, i) => [i + 3, m.roads.parts[key]]);
-  }
-  // One part a picture: packing all of them at once would hold the gauges up.
-  if (deck.send.length) {
-    const next = deck.send.shift();
-    engine.cr.geometry(roads, next[0], next[1]);
+    Nav.PARTS.forEach((key, i) => { deck.want[i] = m.roads.parts[key]; });
   }
   if (m.line && m.line.version !== deck.line) {
     deck.line = m.line.version;
-    engine.cr.geometry(roads, LINE + 3, m.line.part);
+    deck.want[LINE] = m.line.part;
   }
+  send(engine, t);
   if (m.car) {
     const look = Nav.view(m.height), minor = 1 - 0.55 * Nav.ease(430, 640, m.height);
     PARTS.forEach((it, i) => {
@@ -214,4 +258,4 @@ function drop(engine) {
 }
 
 const LAYERS = 1 + 1 + 1 + 1 + Object.keys(AREAS).length + kept(CrystalDeck.tiles).length + 1 + 1 + kept(CrystalDeck.layout).length + Object.keys(Nav.layout).length;
-module.exports = { build: build, tick: tick, drop: drop, BYTES: deckNative.BYTES, PLATE_BYTES: PLATE_BYTES, LAYERS: LAYERS, PARTS: PARTS.length, AREAS: AREAS, box: box, kept: kept };
+module.exports = { build: build, tick: tick, drop: drop, refused: refused, PACE_MS: PACE_MS, BYTES: deckNative.BYTES, PLATE_BYTES: PLATE_BYTES, LAYERS: LAYERS, PARTS: PARTS.length, AREAS: AREAS, box: box, kept: kept };
