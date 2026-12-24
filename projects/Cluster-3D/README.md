@@ -1,4 +1,4 @@
-# Cluster 3D (`cluster_3d` v0.18.0)
+# Cluster 3D (`cluster_3d` v0.18.1)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
 
@@ -55,7 +55,7 @@ Alpine GT's own functions drive it, so both themes respond to the car alike: ste
 - **Start.** The LEDs sweep once when the theme appears in Park. The digits always show the measured engine speed.
 - **Cost.** One mesh with 16 parts, 86,465 vertices, 16 shader programs and about 11.5 MB of the 16 MB texture and geometry budget. In the same software renderer a daylight frame took as long as Alpine GT's, within 2 percent. Dusk and night took about 8 percent longer and rain about 13 percent. The frame rate has not been measured on a car.
 - **Other cluster apps.** All of them share the renderer's 16 MB. A map, a camera or a HUD picture fits beside this scene, but a full map and a full HUD video together do not. If others hold the memory first, the scene uses lighter road, rock and plant textures instead of failing, and **Cockpit** says so. If the scene is up first, the renderer refuses the picture that no longer fits.
-- **Storage.** The scenes and fonts are stored packed, without loss, so the installed app takes about 20.3 MB. Since 0.18.0 the theme previews are packed as PNG does it, which made room for Crystal Deck Nav. A head unit gives an app 21 MB by default. The package now asks for 50 MB, as My Cluster does, which leaves room for downloaded themes.
+- **Storage.** The installed app takes about 16.7 MB. Scenes and fonts are stored packed. Since 0.18.0 the theme previews are packed as PNG does it, which made room for Crystal Deck Nav. In 0.18.1 the previews and 12 of the scene pictures (Crystal 3D, both Crystal Decks and Pacific GT) were simplified where it hardly shows, which took off 3.6 MB: a preview color is off by at most 2 of 255, and a scene picture repeats a 4 by 4 pixel block when a near-identical one came shortly before. Their size and resolution are as before. A head unit gives an app 21 MB by default. The package now asks for 50 MB, as My Cluster does, which leaves room for downloaded themes.
 
 Pacific GT has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display, not yet on a car. Select it while parked. If the panel flickers or the scene does not appear, turn **Show on the cluster** off and check **Cockpit** for the reason. This release needs Cluster renderer 0.9.0 or later, for every theme. From that version on the renderer paces new shaders and takes an app off the cluster after two display restarts in ten minutes. Sources and licenses are in [NOTICE.md](NOTICE.md).
 
@@ -233,7 +233,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.18.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.18.0).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.18.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.18.1).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
