@@ -33,7 +33,7 @@ function build(engine, bundle, height, files) {
 
   refs.backdrop = cr.effect({
     target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
-    exclusive: true, contend: engine.panelContend, fs: S.TOURING_BG,
+    exclusive: true, contend: engine.panelContend, blend: 'none', fs: S.TOURING_BG,
   });
   cr.bind(refs.backdrop, 'u_dial', refs.dialAsset);
   cr.uniform(refs.backdrop, 'u_view', fixed.view);

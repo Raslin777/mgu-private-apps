@@ -1,6 +1,16 @@
-# Cluster 3D (`cluster_3d` v0.19.0)
+# Cluster 3D (`cluster_3d` v0.19.1)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Smoother needles in 0.19.1
+
+The app always sent about 60 updates a second, but the needles did not move that often. The car sends speed about 10 times a second and engine speed 10 to 20 times. A needle hurried to each reading and then waited for the next one.
+
+- **Even motion.** Speed and engine speed now move at an even pace from one reading to the next, in every theme. In a simulated acceleration with 10 readings a second, 4 percent of the updates hardly moved the speed needle, down from 35. The needles follow the car about 15 ms later than before. While readings keep climbing or falling, a needle aims slightly past the newest one to make up for its age, by at most 0.6 of the last step, and it settles on the reading itself. The shift cues of the photorealistic themes still go by the reading itself.
+- **Whole updates.** One update could reach the renderer in several pieces, up to 115 a second in Pacific GT. Each now goes out in one write. The timer keeps a steady 60 a second, and after a stall it does not catch up with a burst.
+- **Less drawing, same picture.** Text looks only at the letters around each pixel. Backgrounds that cover everything are no longer blended with what is under them. Vision and Hyperion draw their glass reflection only in the quarter of the panel where it can be seen. Glows use a multiplication in place of `pow()`, which GLSL leaves undefined for negative numbers. All 17 themes were compared with 0.19.0 in five scenes each, and every pixel was the same. In a software renderer Vision, Hyperion and Grand Touring took 12 to 15 percent less time per frame. Classic Black, Alpine GT and Pacific GT gained little or nothing.
+
+These numbers come from a PC. The panel does not report how many frames it shows, so **the effect on a car has not been measured**. No newer cluster-render is needed.
 
 ## Downloadable themes and Grand Touring in 0.19.0
 
@@ -255,7 +265,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.0).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.1).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

@@ -2579,7 +2579,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -3523,4 +3523,150 @@ runTest('The PC tester decodes every ETC2 block mode like the panel', () => {
   assert.deepStrictEqual(rgb(out,2,1),[144,144,144]);
   out = Etc2.decode(hex('88888800ffff0000'),4,4);
   assert.deepStrictEqual(rgb(out,1,2),[134,134,134]);
+});
+
+// The car sends speed 10 times a second and engine speed 10 to 20 times. Drives the engine at 60 updates
+// a second with such readings and returns what the needles show.
+function needles(drive, seconds, hz) {
+  let now = 1e6, next = 0, seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore(), start = now, out = [];
+  const theme = BUNDLED_THEMES.find(x => x.id === 'classic-black-3d');
+  const e = new Cluster3DEngine({ client: cr, signals, themeProvider: () => theme, enabled: () => true, live: () => true, settleMs: 0, now: () => now, units: () => 'kmh', log: { info() {}, warn() {} } });
+  cr.emit('ready');
+  for (let i = 0; i < seconds * 60; i++) {
+    now += 1000 / 60;
+    const t = (now - start) / 1000, car = drive(t);
+    if (now >= next) {
+      signals.set('vehicle.speed', car.speed, now); signals.set('engine.rpm', car.rpm, now);
+      next = now + 1000 / hz * (0.85 + 0.3 * random());
+    }
+    e.tick();
+    out.push({ t, car, speed: e.smooth.speed, rpm: e.smooth.rpm, text: e.lastText.speed });
+  }
+  e.stop();
+  return out;
+}
+
+runTest('Needles move evenly between the readings of the car and keep up with it', () => {
+  for (const hz of [10, 15, 20]) {
+    const run = needles(t => ({ speed: 30 + t * 9, rpm: 1500 + t * 700 }), 6, hz).filter(x => x.t > 1.5);
+    for (const [key, rate] of [['speed', 9], ['rpm', 700]]) {
+      const steps = run.slice(1).map((x, i) => x[key] - run[i][key]), mean = steps.reduce((a, b) => a + b) / steps.length;
+      const uneven = Math.sqrt(steps.reduce((a, d) => a + (d - mean) * (d - mean), 0) / steps.length) / mean;
+      const still = steps.filter(d => d < mean * 0.35).length / steps.length;
+      const late = run.map(x => (x.car[key] - x[key]) / rate * 1000).sort((a, b) => a - b)[run.length >> 1];
+      assert(uneven < 0.5, `${key} at ${hz} readings a second: uneven by ${uneven}`);
+      assert(still < 0.08, `${key} at ${hz} readings a second: ${still} of the frames hardly move`);
+      assert(late < 100, `${key} at ${hz} readings a second: ${late} ms late`);
+    }
+  }
+});
+
+runTest('A needle settles on the reading, never far past it and never below zero', () => {
+  const stop = needles(t => ({ speed: Math.max(0, 40 - t * 25), rpm: 3000 }), 4, 10);
+  stop.forEach(x => { assert(x.speed >= 0, 'below zero: ' + x.speed); assert(!/:-\d/.test(x.text), x.text); });
+  assert(stop[stop.length - 1].speed < 0.01);
+  // A hard climb that ends at once, as when a gear is changed.
+  const pull = needles(t => ({ speed: 50, rpm: Math.min(6000, 2000 + t * 3000) }), 3, 10);
+  assert(Math.max(...pull.map(x => x.rpm)) < 6000 + 0.6 * 3000 * 0.115 + 1);
+  assert(Math.abs(pull[pull.length - 1].rpm - 6000) < 1);
+  pull.slice(30).forEach(x => assert(Math.abs(x.speed - 50) < 0.01));
+});
+
+runTest('A clock set back while driving does not move the needles', () => {
+  const { Glide } = require(path.join(appDir, 'glide'));
+  let now = 5e6, rpm = 1000;
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  const e = new Cluster3DEngine({ client: cr, signals, themeProvider: () => BUNDLED_THEMES[0], enabled: () => true, live: () => true, settleMs: 0, now: () => now, log: { info() {}, warn() {} } });
+  cr.emit('ready');
+  for (let i = 0; i < 120; i++) { now += 17; if (i % 6 === 0) signals.set('engine.rpm', rpm += 100, now); e.tick(); }
+  const last = rpm;
+  for (let i = 0; i < 30; i++) { now += 17; e.tick(); }
+  assert(Math.abs(e.smooth.rpm - last) < 2);
+  now -= 3600000;
+  for (let i = 0; i < 30; i++) { now += 17; e.tick(); assert(Math.abs(e.smooth.rpm - last) < 2, String(e.smooth.rpm)); }
+  e.stop();
+  assert.strictEqual(new Glide(0).step(88, 16), 88, 'the first reading shows at once');
+});
+
+runTest('Updates keep a steady 60 a second and each goes out in one write', () => {
+  const realTimeout = global.setTimeout, realClear = global.clearTimeout;
+  let clock = 1000, timer = null, work = 0, writes = 0, held = 0, ticks = 0;
+  const log = [];
+  global.setTimeout = (fn, ms) => (timer = { fn, at: clock + ms });
+  global.clearTimeout = t => { if (t === timer) timer = null; };
+  const cr = new ClusterRender('cluster_3d');
+  cr.connect = () => {}; cr.close = () => {};
+  const e = new Cluster3DEngine({ client: cr, signals: new SignalStore(), themeProvider: () => BUNDLED_THEMES[0], enabled: () => false, live: () => false, monotonicMs: () => clock, log: { info() {}, warn() {} } });
+  // Counts what reaches the renderer: a write alone, or all writes held back together.
+  let waiting = 0;
+  cr.sock = { write() { if (held) waiting++; else writes++; return true; }, cork() { held++; }, uncork() { if (!--held && waiting) { writes++; waiting = 0; } } };
+  e.tick = () => { ticks++; for (let i = 0; i < 34; i++) cr.sock.write('x'); clock += work; };
+  const fire = late => { const t = timer; clock = Math.max(clock, t.at) + (late || 0); log.push(clock); t.fn(); };
+  try {
+    e.start();
+    for (let i = 0; i < 600; i++) { work = i % 7; fire(i % 3); }
+    const second = (log[599] - log[0]) / 599;
+    assert(Math.abs(second - 1000 / 60) < 0.02, 'an update every ' + second + ' ms');
+    assert.strictEqual(ticks, 600); assert.strictEqual(writes, 600); assert.strictEqual(held, 0);
+
+    // A stall is not made up for with a burst.
+    const before = clock; fire(400); work = 0;
+    for (let i = 0; i < 6; i++) fire();
+    assert(clock - before >= 400 + 5 * 15, 'a burst after a stall');
+
+    // A failing update still sends what it had and does not end the beat.
+    e.tick = () => { cr.sock.write('x'); throw new Error('one bad update'); };
+    assert.throws(() => fire(), /one bad update/); assert.strictEqual(held, 0); assert(timer);
+    // Stopping inside an update ends it.
+    e.tick = () => e.stop(); fire(); assert.strictEqual(timer, null); assert.strictEqual(e.timer, null);
+    // A client without a connection still gets its update.
+    cr.sock = null; let ran = 0; e.tick = () => { ran++; }; e.start(); fire(); assert.strictEqual(ran, 1); e.stop();
+  } finally { e.stop(); global.setTimeout = realTimeout; global.clearTimeout = realClear; }
+});
+
+runTest('Backgrounds that cover everything are not blended, and glow shaders never raise a negative number', () => {
+  for (const theme of BUNDLED_THEMES) {
+    const cr = new ClusterRender('cluster_3d');
+    const e = new Cluster3DEngine({ client: cr, signals: new SignalStore(), themeProvider: () => theme, enabled: () => true, live: () => true, settleMs: 0, log: { info() {}, warn() {} } });
+    cr.emit('ready'); e.tick();
+    const back = cr.layers.get(e.refs.backdrop);
+    assert.strictEqual(back.opts.blend, 'none', theme.id);
+    const ends = back.opts.fs.match(/gl_FragColor\s*=[^;]*;/g);
+    assert(ends && ends.every(x => /,\s*1\.0?\s*\);$/.test(x)), theme.id + ' has a background that is not opaque');
+    e.stop();
+  }
+  for (const file of ['shaders_3d', 'alpine_gl', 'pacific_gl', 'classic_gl', 'touring_gl', 'crystal_gl', 'crystal_deck_gl', 'crystal_nav_gl']) {
+    const gl = require(path.join(appDir, file));
+    Object.keys(gl).filter(k => typeof gl[k] === 'string').forEach(k => assert(!/,\s*2\.0?\s*\)/.test((gl[k].match(/\bpow\([^;]*?,\s*2\.0?\s*\)/g) || []).join('')), k));
+  }
+});
+
+runTest('The glass reflection is cut only where it rounds to nothing', () => {
+  const { GLASS_PART, VISION_GLASS_FS } = require(path.join(appDir, 'shaders_3d'));
+  for (const n of ['0.08 + cx * cx * 0.06', '(y - curve) * 18.0', '(1.0 - cx * cx * 0.65) * 0.042', '(y - 0.012) * 140.0', '* 0.12;', 'v_uv.y * u_part']) assert(VISION_GLASS_FS.includes(n), n);
+  for (let cx = -1; cx <= 1; cx += 0.01) {
+    for (let y = GLASS_PART; y <= 1; y += 0.002) {
+      const alpha = Math.exp(-Math.pow((y - 0.08 - cx * cx * 0.06) * 18, 2)) * (1 - cx * cx * 0.65) * 0.042 + Math.exp(-Math.pow((y - 0.012) * 140, 2)) * 0.12;
+      assert(alpha * 255 < 0.1, `${cx} ${y}: ${alpha * 255} of a step`);
+    }
+  }
+});
+
+runTest('Text draws only the letters around a pixel, and none of them reaches further', () => {
+  const { layoutLine } = require(path.join(appDir, 'text'));
+  const { TEXT_FS } = require(path.join(appDir, 'shaders_3d')), { CRYSTAL_TEXT } = require(path.join(appDir, 'crystal_gl'));
+  for (const fs of [TEXT_FS, CRYSTAL_TEXT]) assert(/g\.x < u_x\[i\]\.x - 0\.6\) break;/.test(fs) && /g\.x > u_x\[i\]\.w \+ 0\.6\) continue;/.test(fs));
+  for (const font of ['font_sans', 'font_m5', 'font_classic', 'font_crystal', 'font_jost', 'crystal_deck_type']) {
+    const m = require(path.join(appDir, font)), metrics = m.metrics || m;
+    if (!metrics.adv) continue;
+    assert(metrics.cellW / metrics.cellH / 2 <= 0.6, font);
+    for (const text of ['iiii||..11 1,1', '88:88   |  -40°F  |  1888 mi', 'WWWMMM 0123456789 WWWMMM 0123456789']) for (const tracking of [0, 0.01, 0.04]) for (const align of [0, 0.5, 1]) for (const wide of [3, 9, 28]) {
+      const lay = layoutLine([{ text: text.slice(0, 9), secondary: false }, { text: text.slice(9), secondary: true }], metrics, wide, align, tracking, 0.6, true);
+      const seen = Array.from(lay.centres).filter((v, i) => lay.codes[i] >= 0);
+      seen.slice(1).forEach((v, i) => assert(v > seen[i], `${font}: ${text}`));
+      assert(lay.codes.slice(0, seen.length).every(c => c >= 0), 'glyphs are not packed');
+    }
+  }
 });

@@ -19,7 +19,9 @@ const PREC =
   'precision highp float;\n' +
   '#else\n' +
   'precision mediump float;\n' +
-  '#endif\n';
+  '#endif\n' +
+  // pow() is undefined for a negative base, and slower.
+  'float sq(float x) { return x * x; }\n';
 
 /* ---------- 1. True OLED Black Backdrop Shader (2D fullscreen quad, z=0) ---------- */
 const BACKDROP_FS =
@@ -38,7 +40,7 @@ const BACKDROP_FS =
   '  vec2 uv = v_uv + (v_uv - vec2(0.5,1.0)) * u_panelFit;\n' +
   '  vec2 rp = vec2((uv.x - 0.715) * 2.97, uv.y - 0.50);\n' +
   '  float dr = length(rp);\n' +
-  '  float ringAura = exp(-pow((dr - 0.42) * 7.5, 2.0));\n' +
+  '  float ringAura = exp(-sq((dr - 0.42) * 7.5));\n' +
   '  float shiftPulse = max(0.0, u_shift_flash);\n' +
   '  vec3 sCol = u_shift_col.a > 0.01 ? u_shift_col.rgb : u_accent.rgb;\n' +
   '  col += mix(u_accent.rgb, sCol, step(0.02, shiftPulse)) * ringAura * (u_rpm_glow * 0.16 + shiftPulse * 0.48);\n' +
@@ -221,8 +223,8 @@ const ARC_FS =
   '  if (u_shift_mode > 0.5 && u_shift_flash > 0.02) {\n' +
   '    vec3 sCol = u_shift_col.a > 0.01 ? u_shift_col.rgb : vec3(1.0, 0.04, 0.06);\n' +
   '    float flashBody = smoothstep(0.04, 0.88, r) * edgeSoft * ribs;\n' +
-  '    float ridgeLaser = exp(-pow((r - 0.88) * 17.0, 2.0));\n' +
-  '    float innerLaser = exp(-pow((r - 0.10) * 20.0, 2.0)) * 0.70;\n' +
+  '    float ridgeLaser = exp(-sq((r - 0.88) * 17.0));\n' +
+  '    float innerLaser = exp(-sq((r - 0.10) * 20.0)) * 0.70;\n' +
   '    vec3 flashCol = sCol * (0.88 + 0.45 * pow(r, 1.35)) + mix(sCol, vec3(1.0, 0.98, 0.90), 0.58) * (ridgeLaser * 0.92 + innerLaser * 0.45);\n' +
   '    float fa = clamp((flashBody * 0.84 + ridgeLaser * 0.98 + innerLaser * 0.65) * u_shift_flash, 0.0, 1.0);\n' +
   '    gl_FragColor = vec4(clamp(flashCol, 0.0, 1.0), fa);\n' +
@@ -242,8 +244,8 @@ const ARC_FS =
   '    }\n' +
   '    vec3 baseCol = mix(deepRuby, brightTrail * 1.15, 0.35 + 0.65 * cometWake);\n' +
   '    float slopeGlow = smoothstep(0.06, 0.86, r) * pow(r, 1.55) * edgeSoft * ribs;\n' +
-  '    float ridgeTube = exp(-pow((r - 0.88) * 19.0, 2.0));\n' +
-  '    float innerRim = exp(-pow((r - 0.12) * 22.0, 2.0)) * 0.42 * (0.35 + 0.65 * cometWake);\n' +
+  '    float ridgeTube = exp(-sq((r - 0.88) * 19.0));\n' +
+  '    float innerRim = exp(-sq((r - 0.12) * 22.0)) * 0.42 * (0.35 + 0.65 * cometWake);\n' +
   '    vec3 lit = baseCol * (0.80 + 0.56 * cometWake) + mix(baseCol, vec3(1.0, 0.78, 0.68), 0.55) * (ridgeTube * (0.48 + 0.52 * cometWake) + hotLeading * r * 0.75);\n' +
   '    if (u_warn_pulse > 0.01) lit = mix(lit, vec3(1.0, 0.35, 0.05), u_warn_pulse);\n' +
   '    float alpha = clamp((slopeGlow * (0.48 + 0.44 * cometWake) + ridgeTube * (0.58 + 0.40 * cometWake) + innerRim + hotLeading * 0.38 * r) * arcCoverage, 0.0, 1.0);\n' +
@@ -302,10 +304,10 @@ const ROAD_FS =
   '    // Iconic chrome outer rail + vivid glowing crimson inner undercut strip\n' +
   '    float chromeRail = smoothstep(0.022, 0.004, abs(ax - 0.79));\n' +
   '    float redStrip   = smoothstep(0.030, 0.006, abs(ax - 0.755));\n' +
-  '    float redBloom   = exp(-pow((ax - 0.76) * 14.0, 2.0));\n' +
+  '    float redBloom   = exp(-sq((ax - 0.76) * 14.0));\n' +
   '    // Iconic glowing horizontal crimson horizon slot light directly beneath the center gear\n' +
-  '    float horBar = exp(-pow((y - 0.78) * 32.0, 2.0)) * smoothstep(0.76, 0.15, ax);\n' +
-  '    float horGlow = exp(-pow((y - 0.76) * 9.0, 2.0)) * exp(-x * x * 3.2);\n' +
+  '    float horBar = exp(-sq((y - 0.78) * 32.0)) * smoothstep(0.76, 0.15, ax);\n' +
+  '    float horGlow = exp(-sq((y - 0.76) * 9.0)) * exp(-x * x * 3.2);\n' +
   '    vec3 c = deckCol;\n' +
   '    c += vec3(0.88, 0.91, 0.96) * chromeRail * 0.92;\n' +
   '    c += mix(vec3(0.95, 0.12, 0.12), hotRed, spdHeat) * (redStrip * (0.85 + 0.35 * spdHeat) + redBloom * (0.28 + 0.45 * spdHeat));\n' +
@@ -346,7 +348,7 @@ const ROAD_FS =
   '  float rib = smoothstep(0.82, 0.96, fract(zCoord * ribFreq)) * smoothstep(0.79, 0.68, ax);\n' +
   '  col += roadCol * rib * (0.18 + 0.42 * spdHeat + isTrack * 0.20);\n' +
   '  // Subtle molten horizon line for Track style\n' +
-  '  float trackHor = isTrack * exp(-pow((y - 0.82) * 16.0, 2.0)) * exp(-x * x * 1.4);\n' +
+  '  float trackHor = isTrack * exp(-sq((y - 0.82) * 16.0)) * exp(-x * x * 1.4);\n' +
   '  col += hotRed * trackHor * (0.45 + 0.40 * spdHeat);\n' +
   '  float alpha = clamp((railCore + rail2 + railHalo * 0.82 + centerLine * 0.92 + centerBloom * 0.65 + rib * 0.72 + centerGlow * 0.62) * mask + trackHor * 0.65, 0.0, 1.0);\n' +
   '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha * v_roadFade);\n' +
@@ -530,7 +532,10 @@ const TEXT_FS =
   // layoutLine packs visible glyphs contiguously, then pads with -1.
   // A block with no first glyph also ends the line for every pixel.
   '  for (int i = 0; i < 8; i++) {\n' +
-  '    if (u_text[i].x < 0.0) break;\n' +
+  // The centers rise along the line and no glyph reaches 0.6 from its own, so a
+  // pixel only looks at the blocks around it. The picture is the same without this.
+  '    if (u_text[i].x < 0.0 || g.x < u_x[i].x - 0.6) break;\n' +
+  '    if (u_text[i].w >= 0.0 && g.x > u_x[i].w + 0.6) continue;\n' +
   '    for (int l = 0; l < 4; l++) {\n' +
   '      float code = lane(u_text[i], float(l));\n' +
   '      if (code < 0.0) continue;\n' +
@@ -590,8 +595,8 @@ const VISION_BG_FS =
   '  float cx = abs(x - 0.5) * 2.0;\n' +
   '  // Iconic BMW iDrive 8 / Neue Klasse upper sculpted ambient dash light blade\n' +
   '  float archY = 0.042 + pow(cx, 2.2) * 0.055;\n' +
-  '  float topBlade = exp(-pow((y - archY) * 95.0, 2.0)) * smoothstep(0.96, 0.25, cx);\n' +
-  '  float topHalo  = exp(-pow((y - archY) * 16.0, 2.0)) * smoothstep(0.98, 0.18, cx);\n' +
+  '  float topBlade = exp(-sq((y - archY) * 95.0)) * smoothstep(0.96, 0.25, cx);\n' +
+  '  float topHalo  = exp(-sq((y - archY) * 16.0)) * smoothstep(0.98, 0.18, cx);\n' +
   '  // In Sport (mode_id >= 1.5), weave subtle BMW M tri-color shimmer into outer ambient brow\n' +
   '  vec3 browCol = u_mode_col.rgb;\n' +
   '  if (u_mode_id > 1.5) {\n' +
@@ -603,12 +608,12 @@ const VISION_BG_FS =
   '  col += mix(browCol, vec3(1.0), 0.35) * topBlade * 0.55;\n' +
   '  col += browCol * topHalo * 0.14;\n' +
   '  // Subtle lower cockpit floor ambient reflection beneath center console\n' +
-  '  float botGlow = exp(-pow((y - 0.94) * 12.0, 2.0)) * exp(-pow((x - 0.5) * 3.4, 2.0));\n' +
+  '  float botGlow = exp(-sq((y - 0.94) * 12.0)) * exp(-sq((x - 0.5) * 3.4));\n' +
   '  col += u_mode_col2.rgb * botGlow * 0.16;\n' +
   '  // Localized RPM shift-flash aura tightly hugging right tachometer wing\n' +
   '  vec2 rp = vec2((x - 0.715) * 2.97, y - 0.50);\n' +
   '  float dr = length(rp);\n' +
-  '  float ringAura = exp(-pow((dr - 0.42) * 7.2, 2.0));\n' +
+  '  float ringAura = exp(-sq((dr - 0.42) * 7.2));\n' +
   '  float sp = max(0.0, u_shift_flash);\n' +
   '  vec3 sCol = u_shift_col.a > 0.01 ? u_shift_col.rgb : u_mode_col.rgb;\n' +
   '  col += mix(u_mode_col.rgb, sCol, step(0.02, sp)) * ringAura * (u_rpm_glow * 0.18 + sp * 0.46);\n' +
@@ -633,10 +638,10 @@ const VISION_HALO_FS =
   '  vec2 rp = vec2((x - 0.715) * 2.97, y - 0.50);\n' +
   '  float dl = length(lp);\n' +
   '  float dr = length(rp);\n' +
-  '  float haloL = exp(-pow((dl - 0.40) * 6.5, 2.0)) * (0.14 + 0.18 * u_speed_norm);\n' +
-  '  float haloR = exp(-pow((dr - 0.40) * 6.5, 2.0)) * (0.14 + 0.20 * u_rpm_norm + u_shift_flash * 0.28);\n' +
+  '  float haloL = exp(-sq((dl - 0.40) * 6.5)) * (0.14 + 0.18 * u_speed_norm);\n' +
+  '  float haloR = exp(-sq((dr - 0.40) * 6.5)) * (0.14 + 0.20 * u_rpm_norm + u_shift_flash * 0.28);\n' +
   '  // Subtle center horizon volumetric mist above highway vanishing point\n' +
-  '  float horMist = exp(-pow((x - 0.5) * 5.2, 2.0)) * exp(-pow((y - 0.58) * 7.0, 2.0)) * (0.16 + 0.22 * u_speed_norm);\n' +
+  '  float horMist = exp(-sq((x - 0.5) * 5.2)) * exp(-sq((y - 0.58) * 7.0)) * (0.16 + 0.22 * u_speed_norm);\n' +
   '  vec3 rCol = u_shift_flash > 0.02 ? u_shift_col.rgb : u_mode_col.rgb;\n' +
   '  vec3 col = u_mode_col.rgb * haloL + rCol * haloR + mix(u_mode_col2.rgb, u_mode_col.rgb, 0.5) * horMist;\n' +
   '  float a = clamp(haloL + haloR + horMist, 0.0, 0.75);\n' +
@@ -644,19 +649,22 @@ const VISION_HALO_FS =
   '}\n';
 
 /* ---------- 14. Vision Curved Sapphire Instrument-Glass Specular Overlay (z=18) ---------- */
+// Drawn in the top GLASS_PART of the panel. Further down it rounds to nothing.
+const GLASS_PART = 0.25;
 const VISION_GLASS_FS =
   PREC +
   'varying vec2 v_uv;\n' +
   'uniform vec4 u_mode_col;\n' +
+  'uniform float u_part; // of the panel, from its top\n' +
   'void main() {\n' +
   '  float x = v_uv.x;\n' +
-  '  float y = v_uv.y;\n' +
+  '  float y = v_uv.y * u_part;\n' +
   '  float cx = (x - 0.5) * 2.0;\n' +
   '  // Ultra-refined subtle curved sapphire-glass top reflection arc (physical cockpit feel)\n' +
   '  float curve = 0.08 + cx * cx * 0.06;\n' +
-  '  float sheen = exp(-pow((y - curve) * 18.0, 2.0)) * (1.0 - cx * cx * 0.65) * 0.042;\n' +
+  '  float sheen = exp(-sq((y - curve) * 18.0)) * (1.0 - cx * cx * 0.65) * 0.042;\n' +
   '  // Razor-thin hairline top bezel specular reflection\n' +
-  '  float hairline = exp(-pow((y - 0.012) * 140.0, 2.0)) * smoothstep(0.95, 0.15, abs(cx)) * 0.12;\n' +
+  '  float hairline = exp(-sq((y - 0.012) * 140.0)) * smoothstep(0.95, 0.15, abs(cx)) * 0.12;\n' +
   '  vec3 col = mix(vec3(0.90, 0.94, 1.0), u_mode_col.rgb, 0.15);\n' +
   '  float a = clamp(sheen + hairline, 0.0, 0.18);\n' +
   '  gl_FragColor = vec4(col, a);\n' +
@@ -884,9 +892,9 @@ const VISION_ROAD_FS =
   '  // MODE 0: ECO PRO — BMW Electric Glacier-Blue Flowing EfficientDynamics Energy Highway\n' +
   '  if (u_mode_id < 0.5) {\n' +
   '    float rail = smoothstep(0.024, 0.004, abs(ax - 0.78));\n' +
-  '    float railGlow = exp(-pow((ax - 0.78) * 14.0, 2.0));\n' +
+  '    float railGlow = exp(-sq((ax - 0.78) * 14.0));\n' +
   '    // Smooth undulating sine energy waves gliding forward cleanly\n' +
-  '    float wave = exp(-pow((fract(zCoord * 0.45) - 0.5) * 10.0, 2.0)) * smoothstep(0.78, 0.12, ax);\n' +
+  '    float wave = exp(-sq((fract(zCoord * 0.45) - 0.5) * 10.0)) * smoothstep(0.78, 0.12, ax);\n' +
   '    float centerMist = exp(-x * x * 3.5) * smoothstep(0.15, 0.75, y);\n' +
   '    vec3 blue1 = vec3(0.04, 0.74, 1.0);\n' +
   '    vec3 cyan2 = vec3(0.45, 0.94, 1.0);\n' +
@@ -902,9 +910,9 @@ const VISION_ROAD_FS =
   '    float inside = smoothstep(0.82, 0.72, ax);\n' +
   '    float chromeRail = smoothstep(0.020, 0.004, abs(ax - 0.79));\n' +
   '    float amberStrip = smoothstep(0.028, 0.006, abs(ax - 0.755));\n' +
-  '    float amberHalo  = exp(-pow((ax - 0.76) * 14.0, 2.0));\n' +
-  '    float horBar = exp(-pow((y - 0.78) * 32.0, 2.0)) * smoothstep(0.75, 0.12, ax);\n' +
-  '    float horGlow = exp(-pow((y - 0.76) * 9.0, 2.0)) * exp(-x * x * 3.0);\n' +
+  '    float amberHalo  = exp(-sq((ax - 0.76) * 14.0));\n' +
+  '    float horBar = exp(-sq((y - 0.78) * 32.0)) * smoothstep(0.75, 0.12, ax);\n' +
+  '    float horGlow = exp(-sq((y - 0.76) * 9.0)) * exp(-x * x * 3.0);\n' +
   '    float dash = smoothstep(0.32, 0.38, fract(zCoord * 0.6)) * smoothstep(0.76, 0.70, fract(zCoord * 0.6));\n' +
   '    float midLine = smoothstep(0.015, 0.004, ax) * dash * 0.45;\n' +
   '    vec3 amber = vec3(1.0, 0.54, 0.12);\n' +
@@ -919,13 +927,13 @@ const VISION_ROAD_FS =
   '  // MODE 2: SPORT / SPORT+ / M TRACK — Molten BMW M Performance Track Highway (Crimson + Speed Ribs!)\n' +
   '  float rail1 = smoothstep(0.024, 0.004, abs(ax - 0.79));\n' +
   '  float rail2 = smoothstep(0.016, 0.004, abs(ax - 0.85)) * 0.72;\n' +
-  '  float railHalo = exp(-pow((ax - 0.80) * 14.0, 2.0));\n' +
+  '  float railHalo = exp(-sq((ax - 0.80) * 14.0));\n' +
   '  float fz = fract(zCoord * 1.15);\n' +
   '  float dash = smoothstep(0.24, 0.30, fz) * smoothstep(0.84, 0.78, fz);\n' +
   '  float centerLine = smoothstep(0.022, 0.004, ax) * mix(dash, 0.92, 0.55);\n' +
   '  float centerBloom = exp(-ax * ax * 160.0);\n' +
   '  float rib = smoothstep(0.82, 0.96, fract(zCoord * 1.4)) * smoothstep(0.78, 0.66, ax);\n' +
-  '  float trackHor = exp(-pow((y - 0.82) * 16.0, 2.0)) * exp(-x * x * 1.5);\n' +
+  '  float trackHor = exp(-sq((y - 0.82) * 16.0)) * exp(-x * x * 1.5);\n' +
   '  vec3 hotRed = vec3(1.0, 0.07, 0.09);\n' +
   '  vec3 col = mix(vec3(0.92, 0.92, 0.96), vec3(1.0, 0.72, 0.68), spdHeat) * (rail1 * 0.92 + rail2);\n' +
   '  col += hotRed * (railHalo * (0.55 + 0.85 * spdHeat) + rib * (0.28 + 0.52 * spdHeat) + centerBloom * 0.48 + trackHor * 0.72);\n' +
@@ -968,7 +976,7 @@ const HYPERION_BG_FS =
   '  col += u_mode_col.rgb * rays * (0.045 + 0.055 * u_speed_norm);\n' +
   '  // Panoramic overhead canopy ambient aura following top hyper-arc\n' +
   '  float arcY = 0.095 + acx * acx * 0.14;\n' +
-  '  float canopyAura = exp(-pow((y - arcY) * 10.5, 2.0)) * smoothstep(0.98, 0.18, acx);\n' +
+  '  float canopyAura = exp(-sq((y - arcY) * 10.5)) * smoothstep(0.98, 0.18, acx);\n' +
   '  vec3 topCol = u_mode_col.rgb;\n' +
   '  if (u_mode_id > 1.5) {\n' +
   '    vec3 mBlue = vec3(0.14, 0.58, 1.0);\n' +
@@ -978,7 +986,7 @@ const HYPERION_BG_FS =
   '  vec3 sCol = u_shift_col.a > 0.01 ? u_shift_col.rgb : u_mode_col.rgb;\n' +
   '  col += mix(topCol, sCol, step(0.02, sp)) * canopyAura * (0.14 + 0.18 * u_rpm_glow + sp * 0.55);\n' +
   '  // Subtle lower stage horizon glow behind the 3D BMW car silhouette\n' +
-  '  float stageGlow = exp(-pow(cx * 2.4, 2.0)) * exp(-pow((y - 0.70) * 5.2, 2.0));\n' +
+  '  float stageGlow = exp(-sq(cx * 2.4)) * exp(-sq((y - 0.70) * 5.2));\n' +
   '  col += mix(u_mode_col2.rgb, u_mode_col.rgb, 0.55) * stageGlow * (0.16 + 0.18 * u_speed_norm);\n' +
   '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n' +
   '}\n';
@@ -998,12 +1006,12 @@ const HYPERION_HALO_FS =
   '  float cx = (x - 0.5) * 2.0;\n' +
   '  float acx = abs(cx);\n' +
   '  // Soft optical bloom behind left & right canted 3D HUD glass wings\n' +
-  '  float wingL = exp(-pow((x - 0.17) * 5.6, 2.0)) * exp(-pow((y - 0.56) * 4.2, 2.0));\n' +
-  '  float wingR = exp(-pow((x - 0.83) * 5.6, 2.0)) * exp(-pow((y - 0.56) * 4.2, 2.0));\n' +
+  '  float wingL = exp(-sq((x - 0.17) * 5.6)) * exp(-sq((y - 0.56) * 4.2));\n' +
+  '  float wingR = exp(-sq((x - 0.83) * 5.6)) * exp(-sq((y - 0.56) * 4.2));\n' +
   '  // Active trailing bloom along panoramic overhead RPM canopy up to current RPM!\n' +
   '  float arcY = 0.12 + acx * acx * 0.15;\n' +
   '  float filled = 1.0 - smoothstep(u_rpm_norm - 0.04, u_rpm_norm + 0.03, clamp((x - 0.08) / 0.84, 0.0, 1.0));\n' +
-  '  float rpmBloom = exp(-pow((y - arcY) * 14.0, 2.0)) * smoothstep(0.94, 0.78, acx) * (filled * 0.24 + u_shift_flash * 0.36);\n' +
+  '  float rpmBloom = exp(-sq((y - arcY) * 14.0)) * smoothstep(0.94, 0.78, acx) * (filled * 0.24 + u_shift_flash * 0.36);\n' +
   '  vec3 rCol = u_shift_flash > 0.02 ? u_shift_col.rgb : u_mode_col.rgb;\n' +
   '  vec3 col = u_mode_col2.rgb * (wingL + wingR) * 0.16 + rCol * rpmBloom;\n' +
   '  float a = clamp((wingL + wingR) * 0.18 + rpmBloom, 0.0, 0.70);\n' +
@@ -1042,7 +1050,7 @@ const HYPERION_RPM_FS =
   '  // Full-panoramic 2-stage shift-light strobe (Yellow PREP -> Blazing Red SHIFT!)\n' +
   '  if (u_shift_flash > 0.02) {\n' +
   '    vec3 sCol = u_shift_col.a > 0.01 ? u_shift_col.rgb : vec3(1.0, 0.04, 0.06);\n' +
-  '    float ridge = exp(-pow((r - 0.78) * 10.0, 2.0));\n' +
+  '    float ridge = exp(-sq((r - 0.78) * 10.0));\n' +
   '    vec3 fc = sCol * (0.90 + 0.40 * r) + vec3(1.0, 0.96, 0.88) * ridge * 0.55;\n' +
   '    float fa = clamp((cell * edgeY * 0.95 + ridge * 0.85) * u_shift_flash, 0.0, 1.0);\n' +
   '    gl_FragColor = vec4(clamp(fc, 0.0, 1.0), fa);\n' +
@@ -1063,7 +1071,7 @@ const HYPERION_RPM_FS =
   '      baseC = mix(u_color_lo.rgb, u_color_hi.rgb, clamp(s / max(u_red_from, 0.1), 0.0, 1.0));\n' +
   '    }\n' +
   '    if (s >= u_red_from) baseC = mix(baseC, u_color_red.rgb, smoothstep(u_red_from, min(1.0, u_red_from + 0.06), s));\n' +
-  '    float ridge = exp(-pow((r - 0.78) * 11.0, 2.0));\n' +
+  '    float ridge = exp(-sq((r - 0.78) * 11.0));\n' +
   '    vec3 lit = baseC * (0.85 + 0.48 * comet) + vec3(1.0, 0.94, 0.90) * (ridge * (0.30 + 0.48 * comet) + leadHot * 0.85);\n' +
   '    float a = clamp((cell * edgeY * (0.78 + 0.22 * comet) + ridge * 0.55 + leadHot * 0.45) * arcCoverage, 0.0, 1.0);\n' +
   '    col = vec4(mix(col.rgb, lit, a), max(col.a, a));\n' +
@@ -1108,7 +1116,7 @@ const HYPERION_CAR_FS =
   '  vec3 R = reflect(-V, N);\n' +
   '  float studioBand = smoothstep(0.22, 0.38, R.y) * smoothstep(0.62, 0.40, R.y);\n' +
   '  // Sleek dark obsidian-gunmetal luxury paint with crisp overhead studio highlight + tight holographic edge fire!\n' +
-  '  float scan = exp(-pow((fract(v_local.z * 1.2 + u_scroll * 0.30) - 0.5) * 20.0, 2.0));\n' +
+  '  float scan = exp(-sq((fract(v_local.z * 1.2 + u_scroll * 0.30) - 0.5) * 20.0));\n' +
   '  vec3 paintBase = u_mode_id < 0.5 ? vec3(0.030, 0.055, 0.088) : u_mode_id < 1.5 ? vec3(0.075, 0.068, 0.062) : vec3(0.042, 0.040, 0.050);\n' +
   '  vec3 lit = v_col.rgb * paintBase * (0.28 + 1.45 * diff);\n' +
   '  lit += vec3(0.94, 0.97, 1.0) * (spec * 1.25 + studioBand * 0.42 * v_col.r);\n' +
@@ -1139,12 +1147,12 @@ const HYPERION_FLOOR_FS =
   '  float gridZ = smoothstep(0.90, 0.99, fract(zc));\n' +
   '  float gridX = smoothstep(0.93, 0.99, fract(abs(x * 5.0)));\n' +
   '  float rail  = smoothstep(0.025, 0.005, abs(ax - 0.76));\n' +
-  '  float railGlow = exp(-pow((ax - 0.76) * 14.0, 2.0));\n' +
+  '  float railGlow = exp(-sq((ax - 0.76) * 14.0));\n' +
   '  // Dynamic G-force traction/airflow aura directly beneath the 3D BMW coupe (centered at x=0, y=0.38)\n' +
   '  vec2 carP = vec2(x * 1.35 - u_g.x * 0.22, (y - 0.38) * 2.2 + u_g.y * 0.18);\n' +
   '  float dCar = length(carP);\n' +
-  '  float ring1 = exp(-pow((dCar - 0.42) * 16.0, 2.0));\n' +
-  '  float ring2 = exp(-pow((dCar - 0.66) * 14.0, 2.0)) * 0.65;\n' +
+  '  float ring1 = exp(-sq((dCar - 0.42) * 16.0));\n' +
+  '  float ring2 = exp(-sq((dCar - 0.66) * 14.0)) * 0.65;\n' +
   '  float underGlow = exp(-dCar * dCar * 4.5) * (0.35 + 0.35 * u_speed_norm);\n' +
   '  // Aerodynamic speed streamlines sweeping past the car\n' +
   '  float stream = smoothstep(0.018, 0.004, abs(ax - 0.38)) * smoothstep(0.25, 0.75, fract(zc * 0.5)) * (0.25 + 0.60 * u_speed_norm);\n' +
@@ -1172,7 +1180,7 @@ const HYPERION_PANEL_FS =
   '  float border = smoothstep(-0.045, -0.005, d);\n' +
   '  float innerLine = smoothstep(0.014, 0.003, abs(d + 0.075)) * 0.35;\n' +
   '  float scan = 0.92 + 0.08 * sin(v_uv.y * 120.0);\n' +
-  '  float diagGlow = exp(-pow((v_uv.x + v_uv.y - 1.12) * 3.8, 2.0)) * 0.14;\n' +
+  '  float diagGlow = exp(-sq((v_uv.x + v_uv.y - 1.12) * 3.8)) * 0.14;\n' +
   '  vec3 glass = vec3(0.012, 0.016, 0.024) * scan + u_mode_col2.rgb * diagGlow;\n' +
   '  vec3 edgeCol = mix(u_mode_col.rgb, vec3(0.92, 0.96, 1.0), 0.32);\n' +
   '  vec3 col = mix(glass, edgeCol, clamp(border * 0.88 + innerLine, 0.0, 1.0));\n' +
@@ -1241,6 +1249,7 @@ module.exports = {
   VISION_BG_FS,
   VISION_HALO_FS,
   VISION_GLASS_FS,
+  GLASS_PART,
   VISION_LIT_VS,
   VISION_LIT_FS,
   VISION_EMBLEM_FS,

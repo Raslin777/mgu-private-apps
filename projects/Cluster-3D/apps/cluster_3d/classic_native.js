@@ -39,7 +39,7 @@ function build(engine, height) {
 
   refs.backdrop = cr.effect({
     target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
-    exclusive: true, contend: engine.panelContend, fs: S.CLASSIC_PLATE,
+    exclusive: true, contend: engine.panelContend, blend: 'none', fs: S.CLASSIC_PLATE,
   });
   cr.bind(refs.backdrop, 'u_day_tex', plate('dayAsset', 'day'));
   cr.bind(refs.backdrop, 'u_lit_tex', plate('litAsset', 'lit'));

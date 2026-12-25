@@ -582,7 +582,7 @@ async function refreshIdrive() {
   const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (touring ? ASSETS.fontJostMetrics.cols*ASSETS.fontJostMetrics.cellW*ASSETS.fontJostMetrics.rows*ASSETS.fontJostMetrics.cellH : th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : deck ? CrystalDeck.PLATE_W*CrystalDeck.PLATE_H/(nav ? 1 : 2) + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + CrystalDeck.TILES_W*CrystalDeck.TILES_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.19.0',
+    version: '0.19.1',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -853,6 +853,14 @@ function m4IT(m){const o=m4Ident(); o[0]=m[0];o[1]=m[1];o[2]=m[2]; o[4]=m[4];o[5
 function bindAttr(p, n, b, s) { const l = gl.getAttribLocation(p, n); if (l < 0 || !b) return; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, s, gl.FLOAT, false, 0, 0); }
 function unbindAll(p) { ['a_position','a_normal','a_texcoord','a_color','a_pos'].forEach(n => { const l = gl.getAttribLocation(p, n); if (l >= 0) gl.disableVertexAttribArray(l); }); }
 function drawQuad(p, x, y, w, h, fn) { gl.useProgram(p); gl.uniform4f(gl.getUniformLocation(p, 'u_rect'), x, y, w, h); fn(p); bindAttr(p, 'a_pos', quadBuf, 2); gl.drawArrays(gl.TRIANGLES, 0, 6); unbindAll(p); }
+// As the engine's _glass(): only the part of the panel it can be seen in.
+function drawGlass(modeCol) {
+  const h = Math.ceil(H * ASSETS.shaders.GLASS_PART);
+  drawQuad(PROGS.visionGlass, 0, 0, W, h, p => {
+    gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), modeCol);
+    gl.uniform1f(gl.getUniformLocation(p, 'u_part'), h / H);
+  });
+}
 
 function meshDrawer(cam, GEOS) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1605,7 +1613,7 @@ function drawFrame(ts) {
     });
 
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(true);
-    drawQuad(PROGS.visionGlass, 0, 0, W, H, p => { gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol); });
+    drawGlass(vm.modeCol);
 
     const cellsH = [fm.cols, fm.cellW / fm.cellH, fm.rows];
     const modeStrH = STATE.car.mode.replace('_PLUS', '+').replace(/_/g, ' ');
@@ -1975,9 +1983,7 @@ function drawFrame(ts) {
   // Curved Sapphire Instrument-Glass Specular Overlay (z=18, Vision only!)
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(true);
   if (isVision) {
-    drawQuad(PROGS.visionGlass, 0, 0, W, H, p => {
-      gl.uniform4fv(gl.getUniformLocation(p, 'u_mode_col'), vm.modeCol);
-    });
+    drawGlass(vm.modeCol);
   }
 
   // 2D SDF Text HUD Pass

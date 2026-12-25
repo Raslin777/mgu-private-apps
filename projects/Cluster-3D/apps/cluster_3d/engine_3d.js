@@ -10,6 +10,7 @@ const FrameMonitor = require('./performance');
 const SHADERS = require('./shaders_3d');
 const Alpine = require('./alpine');
 const Touring = require('./touring');
+const { Glide } = require('./glide');
 const panelLayout = require('./panel_layout');
 const { panelMode } = require('./signals');
 const alpineNative = require('./alpine_native');
@@ -36,6 +37,7 @@ const STRIP_Y = 646;
 const BAND = { h: 16, notchFrom: 1196, notchTo: 1424, notchH: 12 };
 const RATE_MS = 1000 / 60;
 const TAU_MS = 32;
+const CORNER_MS = 14;
 const SETTLE_MS = 1200;
 // A locked slot can alternate more slowly than the general flap guard.
 // Never challenge the lock. Two observed losses in one mode yield the scene.
@@ -335,6 +337,7 @@ class Cluster3DEngine {
       roadScroll: 0,
       sceneryMetres: 0,
     };
+    this.glide = { speed: new Glide(0), rpm: new Glide(0) };
     this.lastTickAt = 0;
     this.lastSent = {};
     this.lastText = {};
@@ -481,14 +484,39 @@ class Cluster3DEngine {
     if (this.cr && this.cr.connect) this.cr.connect();
     if (!this.timer) {
       this.lastTickAt = this.now();
-      this.timer = setInterval(() => this.tick(), RATE_MS);
+      this.nextAt = this.monotonicMs() + RATE_MS;
+      this.timer = setTimeout(() => this._beat(), RATE_MS);
+    }
+  }
+
+  // One update, and the timer for the next. Every update is due a whole number
+  // of beats after the first, so rounding to milliseconds does not add up and a
+  // late one does not move the rest. Beats missed are left out, not made up for:
+  // the display would show only the last of them.
+  _beat() {
+    const now = this.monotonicMs();
+    this.nextAt += RATE_MS * (1 + Math.max(0, Math.round((now - this.nextAt) / RATE_MS)));
+    this.timer = setTimeout(() => this._beat(), Math.max(1, Math.round(this.nextAt - now)));
+    this._whole(() => this.tick());
+  }
+
+  // Sends all of an update in one write. The renderer passes on what it has
+  // read, so an update in several writes can reach the display in parts.
+  _whole(update) {
+    const sock = this.cr && this.cr.sock;
+    if (!sock || !sock.cork || !sock.uncork) return update();
+    sock.cork();
+    try {
+      return update();
+    } finally {
+      sock.uncork();
     }
   }
 
   stop() {
     this.monitor = null;
     if (this.timer) {
-      clearInterval(this.timer);
+      clearTimeout(this.timer);
       this.timer = null;
     }
     this._dropAll();
@@ -770,6 +798,16 @@ class Cluster3DEngine {
     return ref;
   }
 
+  // The reflection fades out within the top fifth of the panel. Below a quarter
+  // of it the layer would only cost drawing time.
+  _glass(height) {
+    const box = this.layout.place({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: height, fs: SHADERS.VISION_GLASS_FS });
+    const h = Math.ceil(box.h * SHADERS.GLASS_PART);
+    const ref = this.cr.effect(Object.assign({}, box, { h: h }));
+    this.cr.uniform(ref, 'u_part', [h / box.h]);
+    return ref;
+  }
+
   _moveText(key, coords) {
     this.cr.set(this.refs.texts[key].ref, this.layout.text(key, coords));
   }
@@ -878,6 +916,7 @@ class Cluster3DEngine {
       h: H,
       exclusive: true,
       contend: this.panelContend,
+      blend: 'none',
       fs: isVision ? SHADERS.VISION_BG_FS : SHADERS.BACKDROP_FS,
     });
     cr.uniform(bg, 'u_size', [PANEL_W, H]);
@@ -906,7 +945,7 @@ class Cluster3DEngine {
       cr.uniform(halo, 'u_shift_col', [1, 0.78, 0.02, 1]);
       this.refs.halo = halo;
 
-      const glass = this._effect({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_GLASS_FS });
+      const glass = this._glass(H);
       cr.uniform(glass, 'u_mode_col', vm0.modeCol);
       this.refs.glass = glass;
     }
@@ -1312,7 +1351,7 @@ class Cluster3DEngine {
     }
 
     // 2. Multi-Layer Optical Stack: Cockpit Tunnel Backdrop (z=0), Volumetric Bloom (z=5), Glass Reflection (z=18)
-    const bg = this._effect({ target: this.target, klass: 'content', z: 0, x: 0, y: 0, w: PANEL_W, h: H, exclusive: true, contend: this.panelContend, fs: SHADERS.HYPERION_BG_FS });
+    const bg = this._effect({ target: this.target, klass: 'content', z: 0, x: 0, y: 0, w: PANEL_W, h: H, exclusive: true, contend: this.panelContend, blend: 'none', fs: SHADERS.HYPERION_BG_FS });
     cr.uniform(bg, 'u_size', [PANEL_W, H]);
     cr.uniform(bg, 'u_mode_col', vm0.modeCol);
     cr.uniform(bg, 'u_mode_col2', vm0.modeCol2);
@@ -1331,7 +1370,7 @@ class Cluster3DEngine {
     cr.uniform(halo, 'u_shift_col', [1, 0.78, 0.02, 1]);
     this.refs.halo = halo;
 
-    const glass = this._effect({ target: this.target, klass: 'content', z: 18, x: 0, y: 0, w: PANEL_W, h: H, fs: SHADERS.VISION_GLASS_FS });
+    const glass = this._glass(H);
     cr.uniform(glass, 'u_mode_col', vm0.modeCol);
     this.refs.glass = glass;
 
@@ -1910,8 +1949,11 @@ class Cluster3DEngine {
     const targetGy = clamp(s.number('chassis.g.longitudinal') || 0, -1.2, 1.2);
 
     const alpha = 1 - Math.exp(-dt / TAU_MS);
-    this.smooth.speed += (targetSpeed - this.smooth.speed) * alpha;
-    this.smooth.rpm += (targetRpm - this.smooth.rpm) * alpha;
+    // The car sends these two 10 to 20 times a second. Move evenly between the
+    // readings, then take only the corners off.
+    const soft = 1 - Math.exp(-dt / CORNER_MS);
+    this.smooth.speed += (this.glide.speed.step(targetSpeed, dt) - this.smooth.speed) * soft;
+    this.smooth.rpm += (this.glide.rpm.step(targetRpm, dt) - this.smooth.rpm) * soft;
     this.smooth.fuel += (targetFuel - this.smooth.fuel) * alpha;
     this.smooth.oil += (targetOil - this.smooth.oil) * alpha;
     this.smooth.gx += (targetGx - this.smooth.gx) * alpha;

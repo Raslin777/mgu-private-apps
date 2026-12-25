@@ -19,6 +19,7 @@ precision highp float;
 precision mediump float;
 #endif
 float sat(float x) { return clamp(x,0.,1.); }
+float sq(float x) { return x*x; }
 float band(float d,float w) { return 1.-smoothstep(w-.6,w+.6,abs(d)); }
 float grain(vec2 p) { return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))))-.5; }
 `;
@@ -350,7 +351,7 @@ void main() {
       vec3 amber=vec3(1.,.36,.02)*(q.x<0.?u_tail.z:u_tail.w);
       lin+=(red+amber)*streak*(.10+.95*film*(.35+1.3*g));
     }
-    float sill=exp(-pow((abs(q.x)-1.55)*1.25,2.)-pow((q.y+.10)*.95,2.));
+    float sill=exp(-sq((abs(q.x)-1.55)*1.25)-sq((q.y+.10)*.95));
     lin+=(u_cabin*.55+vec3(.22,.25,.29))*sill*(q.x<0.?u_puddle.x:u_puddle.y)*.40*sat(1.12-3.*u_amb.g);
   }
   gl_FragColor=vec4(show(haze(lin,v_air)),1.-smoothstep(360.,440.,z));

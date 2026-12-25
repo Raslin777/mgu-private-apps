@@ -44,6 +44,7 @@ function build(engine, bundle, height, scene) {
     h: height,
     exclusive: true,
     contend: engine.panelContend,
+    blend: 'none',
     fs: S.ALPINE_BG,
   });
   cr.uniform(refs.backdrop, 'u_inset', [inset]);
@@ -149,7 +150,7 @@ function buildScene(engine, bundle, height, scene) {
   });
   refs.backdrop = cr.effect({
     target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
-    exclusive: true, contend: engine.panelContend, fs: S[scene.background],
+    exclusive: true, contend: engine.panelContend, blend: 'none', fs: S[scene.background],
   });
   cr.uniform(refs.backdrop, 'u_inset', [inset]);
   scene.bgAssets.forEach((name) => cr.bind(refs.backdrop, 'u_' + name, textures[name]));

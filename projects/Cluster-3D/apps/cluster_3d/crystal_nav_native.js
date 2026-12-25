@@ -51,7 +51,7 @@ function build(engine, bundle, height) {
 
   refs.backdrop = cr.effect({
     target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
-    exclusive: true, contend: engine.panelContend, fs: GL.NAV_BG,
+    exclusive: true, contend: engine.panelContend, blend: 'none', fs: GL.NAV_BG,
   });
   cr.uniform(refs.backdrop, 'u_rect', [0, 0, 1920, height]);
   cr.uniform(refs.backdrop, 'u_fit', [fit.y, fit.scale]);

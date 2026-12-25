@@ -37,7 +37,7 @@ function build(engine, bundle, height) {
 
   refs.backdrop = cr.effect({
     target: target, klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: height,
-    exclusive: true, contend: engine.panelContend, fs: GL.DECK_BG,
+    exclusive: true, contend: engine.panelContend, blend: 'none', fs: GL.DECK_BG,
   });
   cr.bind(refs.backdrop, 'u_plate', plate);
   cr.uniform(refs.backdrop, 'u_rect', [0, 0, 1920, height]);

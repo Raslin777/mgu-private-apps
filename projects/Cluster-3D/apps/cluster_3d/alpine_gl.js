@@ -9,6 +9,7 @@ precision mediump float;
 varying vec2 v_uv;
 uniform vec4 u_accent;
 float sat(float x) { return clamp(x,0.,1.); }
+float sq(float x) { return x*x; }
 // In screen space the far end of the bend meets the displaced valley.
 // The rear axle stays at dy=198. Each tree uses the depth of its roots.
 float pathX(float dy, float steer) {
@@ -533,7 +534,7 @@ void main() {
   float axle=v_uv.x-352.-18.*u_drive.y;
   float shadow=exp(-axle*axle*.000053-under*under);
   float footprint=axle-u_drive.y*clamp((196.-dy)*.41,0.,17.);
-  float body=exp(-pow(abs(footprint)*.007,4.)-pow(abs(dy-179.)*.039,2.));
+  float body=exp(-pow(abs(footprint)*.007,4.)-sq(abs(dy-179.)*.039));
   col*=1.-.985*max(shadow,.84*body);
   float lamp=axle<0.?u_lamps.x:u_lamps.y;
   float trail=abs(abs(axle+film*(18.*ripple+7.*wet))-84.);
@@ -850,7 +851,7 @@ void main(){
   float edge=0.,seal=0.,etched=0.;
   if(roof){
     if(v_col.x<20.5 && u_roofMirrors.x>.99)discard;
-    float z=v_col.z+3.*pow(abs(v_uv.x)/64.,2.);
+    float z=v_col.z+3.*sq(abs(v_uv.x)/64.);
     float d=min(64.-abs(v_uv.x),31.5-abs(z+(v_col.x<20.5?312.5:250.5)));
     seal=1.-smoothstep(1.6,3.,d);
     edge=band(d-.5,.32);

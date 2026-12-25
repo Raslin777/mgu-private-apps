@@ -338,7 +338,9 @@ void main() {
   vec2 g = vec2(v_uv.x * u_size.x / u_size.y, v_uv.y);
   float best = 0.0, second = 0.0;
   for (int i = 0; i < 8; i++) {
-    if (u_text[i].x < 0.0) break;
+    // Only the blocks around the pixel: the centers rise and no glyph reaches 0.6 from its own.
+    if (u_text[i].x < 0.0 || g.x < u_x[i].x - 0.6) break;
+    if (u_text[i].w >= 0.0 && g.x > u_x[i].w + 0.6) continue;
     for (int l = 0; l < 4; l++) {
       float code = lane(u_text[i], l);
       if (code < 0.0) continue;

@@ -61,6 +61,7 @@ function build(engine, height, km) {
     };
     if (full) {
       opts.exclusive = true;
+      opts.blend = 'none';
       opts.contend = engine.panelContend;
     } else if (!q[2]) opts.visible = false;
     const ref = cr.effect(opts);
