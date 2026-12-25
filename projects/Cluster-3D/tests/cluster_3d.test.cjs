@@ -2579,7 +2579,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2733,6 +2733,31 @@ runTest('A provider that drops out blanks its Crystal Deck readouts, and one nev
   } finally { e.stop(); if(v.stop) v.stop(); }
 });
 
+// Texture reads and operations of a shader with every loop unrolled and every
+// function written out where it is called, as a compiler for the cluster may do.
+function shaderCost(source) {
+  let rest = source.replace(/\/\/[^\n]*/g, '');
+  const block = (text, from) => { let depth = 1, i = from; while (depth) { const c = text[i++]; depth += c === '{' ? 1 : c === '}' ? -1 : 0; } return i; };
+  const unroll = (text) => {
+    for (let m; (m = /\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*(\d+)\s*;\s*\1\+\+\s*\)\s*\{/.exec(text));) {
+      const from = m.index + m[0].length, to = block(text, from);
+      text = text.slice(0, m.index) + unroll(text.slice(from, to - 1)).repeat(Number(m[2])) + text.slice(to);
+    }
+    return text;
+  };
+  const fns = {};
+  for (let m; (m = /\b(?:void|float|vec[234]|mat[234]|bool|int)\s+(\w+)\s*\(([^)]*)\)\s*\{/.exec(rest));) {
+    const from = m.index + m[0].length, to = block(rest, from);
+    fns[m[1]] = (fns[m[1]] || '') + unroll(rest.slice(from, to - 1));
+    rest = rest.slice(0, m.index) + rest.slice(to);
+  }
+  Object.keys(fns).forEach((f) => assert(!/\b(for|while|do)\b/.test(fns[f]), 'a loop of unknown length in ' + f));
+  const cost = (name, what) => (fns[name].match(what) || []).length + Object.keys(fns).filter((f) => f !== name)
+    .reduce((sum, f) => { const n = (fns[name].match(new RegExp('\\b' + f + '\\s*\\(', 'g')) || []).length; return n ? sum + n * cost(f, what) : sum; }, 0);
+  return { reads: cost('main', /texture2D\s*\(/g),
+    ops: cost('main', /[-+*\/](?!=)|\b(?:pow|exp|smoothstep|mix|clamp|normalize|refract|reflect|dot|max|min|step|fract|cos|sin|sqrt|length)\s*\(/g) };
+}
+
 // The instrument cluster compiles each shader inside its render loop. Its
 // watchdog restarts the cluster and the HUD when that takes 1.2 seconds. The
 // first Crystal Deck did so: its cube traced 4 samples through 5 bounces, 6,383
@@ -2743,16 +2768,7 @@ runTest('Crystal Deck shaders stay short and free of loops, and few enough to lo
   for (const key of frags) {
     const code=GL[key].replace(/\/\/[^\n]*/g,'');
     assert(!/\b(for|while|do)\b/.test(code),key+' has a loop');
-    // Count what each function does times how often main reaches it.
-    const fns={}; let rest=code;
-    for (let m; (m=/\b(?:void|float|vec[234]|mat3)\s+(\w+)\s*\(([^)]*)\)\s*\{/.exec(rest));) {
-      let depth=1, i=m.index+m[0].length; const start=i;
-      while(depth) { const c=rest[i++]; depth+=c==='{'?1:c==='}'?-1:0; }
-      fns[m[1]]=rest.slice(start,i-1); rest=rest.slice(0,m.index)+rest.slice(i);
-    }
-    const cost=(name,what)=>(fns[name].match(what)||[]).length+Object.keys(fns).filter(f=>f!==name)
-      .reduce((sum,f)=>{const n=(fns[name].match(new RegExp('\\b'+f+'\\s*\\(','g'))||[]).length; return n ? sum+n*cost(f,what) : sum;},0);
-    const reads=cost('main',/texture2D\s*\(/g), ops=cost('main',/[-+*\/](?!=)|\b(?:pow|exp|smoothstep|mix|clamp|normalize|refract|reflect|dot|max|min|step|fract|cos|sin|sqrt|length)\s*\(/g);
+    const { reads, ops } = shaderCost(code);
     if (process.env.SHOW_COST) console.log(key,reads,ops);
     assert(reads<=2,key+' reads '+reads+' textures'); assert(ops<=330,key+' has about '+ops+' operations');
   }
@@ -3654,10 +3670,84 @@ runTest('The glass reflection is cut only where it rounds to nothing', () => {
   }
 });
 
-runTest('Text draws only the letters around a pixel, and none of them reaches further', () => {
+// Every program a theme sends to the cluster: { name: source of its fragment shader }.
+function programsOf(theme) {
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  const e = new Cluster3DEngine({ client: cr, signals, navMap: new (require(path.join(appDir, 'nav_map')).NavMap)({ values: signals, dataDir: null }), themeProvider: () => theme, enabled: () => true, live: () => true, settleMs: 0, log: { info() {}, warn() {} } });
+  const out = new Set();
+  try {
+    cr.emit('ready'); e.tick();
+    cr.layers.forEach((l) => { if (l.opts.fs) out.add(l.opts.fs); l.parts.forEach((p) => { if (p.msg.fs) out.add(p.msg.fs); }); });
+  } finally { e.stop(); }
+  return out;
+}
+
+// 0.19.1 restarted the cluster in many themes. Its text shader looped over 32
+// letters, left the loop per pixel and read the letter picture inside it.
+runTest('No theme sends the cluster a shader that is costly to compile', () => {
+  const texts = { TEXT_FS: require(path.join(appDir, 'shaders_3d')).TEXT_FS, CRYSTAL_TEXT: require(path.join(appDir, 'crystal_gl')).CRYSTAL_TEXT,
+    CLASSIC_TEXT: require(path.join(appDir, 'classic_gl')).CLASSIC_TEXT, TOURING_TEXT: require(path.join(appDir, 'touring_gl')).TOURING_TEXT };
+  for (const key of Object.keys(texts)) {
+    assert(!/\b(for|while|do|break|continue|discard)\b/.test(texts[key].replace(/\/\/[^\n]*/g, '')), key + ' has a loop');
+    const { reads, ops } = shaderCost(texts[key]);
+    if (process.env.SHOW_COST) console.log(key, reads, ops);
+    assert.strictEqual(reads, 2, key); assert(ops <= 330, key + ' has about ' + ops + ' operations');
+  }
+  // The counter sees through loops: this is the shape of the shader that did it.
+  assert.strictEqual(shaderCost('float at(float c) { return texture2D(u_font, vec2(c)).r; }\nvoid main() { for (int i = 0; i < 8; i++) { if (x) break; for (int l = 0; l < 4; l++) { s = at(c); } } }').reads, 32);
+  for (const theme of BUNDLED_THEMES) {
+    const all = Array.from(programsOf(theme), shaderCost);
+    const reads = Math.max(...all.map((c) => c.reads)), ops = Math.max(...all.map((c) => c.ops)), sum = all.reduce((n, c) => n + c.ops, 0);
+    if (process.env.SHOW_COST) console.log(theme.id, all.length, reads, ops, sum);
+    assert(all.length >= 4, theme.id); assert(reads <= 12, theme.id + ' reads ' + reads + ' textures in one shader');
+    // Alpine GT's sedan is the longest, the same since 0.13.17.
+    assert(ops <= (theme.id === 'alpine-gt-3d' ? 1200 : 450), theme.id + ' has a shader of about ' + ops + ' operations');
+  }
+});
+
+runTest('The letter before a pixel and the one after are all that can show there', () => {
+  const { layoutLine } = require(path.join(appDir, 'text')), packed = require(path.join(appDir, 'packed'));
+  for (const font of ['font_sans', 'font_m5', 'font_classic']) {
+    const m = require(path.join(appDir, font)), pixels = packed(font + '.wad'), W = m.cols * m.cellW, aspect = m.cellW / m.cellH;
+    assert.strictEqual(pixels.length, W * m.rows * m.cellH);
+    const field = (code, x, y) => {
+      if (Math.abs(x) > Math.min(0.6, aspect / 2) || y < 0 || y >= 1) return 0;
+      const col = code % m.cols, row = Math.floor(code / m.cols);
+      return pixels[(row * m.cellH + Math.floor(y * m.cellH)) * W + col * m.cellW + Math.min(m.cellW - 1, Math.floor((x / aspect + 0.5) * m.cellW))] / 255;
+    };
+    for (const [big, small] of [['iiii||..', '11 1,1'], ['88:88   ', '-40\u00b0F 1888 mi'], ['WWWMMM 01234', 'WWWMMM 01234'], ['WiWl1.1', 'WiWl']]) for (const scale of [0.4, 0.6, 1]) {
+      const lay = layoutLine([{ text: big, secondary: false }, { text: small, secondary: true }], m, 14, 0, 0, scale, true);
+      const letters = lay.centres.map((cx, i) => ({ cx, code: lay.codes[i] % 1000, sc: lay.codes[i] >= 1000 ? scale : 1 })).filter((l, i) => lay.codes[i] >= 0);
+      for (let x = 0; x < lay.width; x += 0.03) {
+        const after = letters.findIndex((l) => l.cx > x), at = after < 0 ? letters.length : after;
+        for (let y = 0.05; y < 1; y += 0.1) {
+          const value = letters.map((l) => field(l.code, (x - l.cx) / l.sc, 1 - (1 - y) / l.sc));
+          const all = Math.max(...value), two = Math.max(value[at - 1] || 0, value[at] || 0);
+          // An edge starts at 0.5 less the blur of a small line.
+          if (all !== two) assert(all < 0.44, `${font} ${big}|${small} ${x}: ${all} but ${two}`);
+        }
+      }
+    }
+  }
+});
+
+runTest('A new scene goes out piece by piece, the updates after it in one write each', () => {
+  for (const theme of [BUNDLED_THEMES[0], BUNDLED_THEMES.find((t) => t.id === 'm-motorsport-3d')]) {
+    const cr = new ClusterRender('cluster_3d'), signals = new SignalStore(); let held = 0, waiting = 0, writes = 0, now = 1.75e12;
+    cr.connect = () => {}; cr.close = () => {};
+    const e = new Cluster3DEngine({ client: cr, signals, themeProvider: () => theme, enabled: () => true, live: () => true, settleMs: 0, now: () => now, log: { info() {}, warn() {} } });
+    cr.emit('ready'); cr.connected = true;
+    cr.sock = { write() { if (held) waiting++; else writes++; return true; }, cork() { held++; }, uncork() { assert(held-- > 0); if (!held && waiting) { writes++; waiting = 0; } }, end() {}, destroy() {} };
+    try {
+      e._whole(() => e.tick());
+      assert(e.shown, theme.id); assert(writes > 20, theme.id + ' sent its scene in ' + writes + ' writes'); assert.strictEqual(held, 0); assert.strictEqual(waiting, 0);
+      for (let i = 0; i < 20; i++) { signals.set('vehicle.speed', 10 + i * 3, now); signals.set('engine.rpm', 1000 + i * 150, now); now += 17; writes = 0; e._whole(() => e.tick()); assert(writes <= 1, writes + ' writes'); assert.strictEqual(held, 0); }
+    } finally { cr.sock = null; e.stop(); }
+  }
+});
+
+runTest('Letters are packed with rising centers, as the text shaders need them', () => {
   const { layoutLine } = require(path.join(appDir, 'text'));
-  const { TEXT_FS } = require(path.join(appDir, 'shaders_3d')), { CRYSTAL_TEXT } = require(path.join(appDir, 'crystal_gl'));
-  for (const fs of [TEXT_FS, CRYSTAL_TEXT]) assert(/g\.x < u_x\[i\]\.x - 0\.6\) break;/.test(fs) && /g\.x > u_x\[i\]\.w \+ 0\.6\) continue;/.test(fs));
   for (const font of ['font_sans', 'font_m5', 'font_classic', 'font_crystal', 'font_jost', 'crystal_deck_type']) {
     const m = require(path.join(appDir, font)), metrics = m.metrics || m;
     if (!metrics.adv) continue;

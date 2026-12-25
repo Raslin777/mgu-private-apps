@@ -500,17 +500,25 @@ class Cluster3DEngine {
     this._whole(() => this.tick());
   }
 
-  // Sends all of an update in one write. The renderer passes on what it has
-  // read, so an update in several writes can reach the display in parts.
+  // Sends all of an update in one write, except a new scene (_buildAll). The
+  // renderer passes on what it has read, so an update in several writes can
+  // reach the display in parts.
   _whole(update) {
     const sock = this.cr && this.cr.sock;
     if (!sock || !sock.cork || !sock.uncork) return update();
     sock.cork();
+    this.heldSock = sock;
     try {
       return update();
     } finally {
-      sock.uncork();
+      this._letGo();
     }
+  }
+
+  _letGo() {
+    const sock = this.heldSock;
+    this.heldSock = null;
+    if (sock) sock.uncork();
   }
 
   stop() {
@@ -815,6 +823,9 @@ class Cluster3DEngine {
   _buildAll() {
     const cr = this.cr;
     if (!cr) return;
+    // A new scene goes out piece by piece. In one write all of its shaders would
+    // reach the display together, to be compiled in a single pass.
+    this._letGo();
     this._dropAll();
 
     const H = this._layerHeight();

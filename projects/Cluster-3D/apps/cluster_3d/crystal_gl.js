@@ -7,6 +7,8 @@
 //
 // Everything is GLSL ES 1.00. The layers are registered 1:1 to the panel.
 
+const { LETTERS } = require('./text_gl');
+
 const PREC = `#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -328,34 +330,26 @@ const CRYSTAL_TEXT =
   `uniform sampler2D u_font;
 uniform vec2 u_size;
 uniform vec4 u_font_cells;  // columns, cell aspect, rows, edge pixels per unit of distance
-uniform vec4 u_text[8];
-uniform vec4 u_x[8];
-uniform vec4 u_color;
+${LETTERS}uniform vec4 u_color;
 uniform vec4 u_color2;
 uniform vec2 u_scale2;      // size of the second style, line both styles share
-float lane(vec4 v, int l) { return l == 0 ? v.x : l == 1 ? v.y : l == 2 ? v.z : v.w; }
+// How much of the pixel a letter covers.
+float cover(float code, float cx, float sec, vec2 g) {
+  code -= sec * 1000.0;
+  float sc = mix(1.0, u_scale2.x, sec);
+  vec2 q = vec2((g.x - cx) / (sc * u_font_cells.y) + 0.5, u_scale2.y + (g.y - u_scale2.y) / sc);
+  vec2 inside = step(vec2(0.0), q) * step(q, vec2(1.0));
+  float row = floor((code + 0.5) / u_font_cells.x);
+  vec2 cell = vec2(code - row * u_font_cells.x, row);
+  float d = texture2D(u_font, (cell + q) / u_font_cells.xz).r - 0.5;
+  return sat(d * u_font_cells.w * sc + 0.5) * inside.x * inside.y * step(0.0, code);
+}
 void main() {
   vec2 g = vec2(v_uv.x * u_size.x / u_size.y, v_uv.y);
-  float best = 0.0, second = 0.0;
-  for (int i = 0; i < 8; i++) {
-    // Only the blocks around the pixel: the centers rise and no glyph reaches 0.6 from its own.
-    if (u_text[i].x < 0.0 || g.x < u_x[i].x - 0.6) break;
-    if (u_text[i].w >= 0.0 && g.x > u_x[i].w + 0.6) continue;
-    for (int l = 0; l < 4; l++) {
-      float code = lane(u_text[i], l);
-      if (code < 0.0) continue;
-      float sec = step(1000.0, code);
-      code -= sec * 1000.0;
-      float sc = mix(1.0, u_scale2.x, sec);
-      vec2 q = vec2((g.x - lane(u_x[i], l)) / (sc * u_font_cells.y) + 0.5, u_scale2.y + (g.y - u_scale2.y) / sc);
-      if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0) continue;
-      float row = floor((code + 0.5) / u_font_cells.x);
-      vec2 cell = vec2(code - row * u_font_cells.x, row);
-      float d = texture2D(u_font, (cell + q) / u_font_cells.xz).r - 0.5;
-      float cov = sat(d * u_font_cells.w * sc + 0.5);
-      if (cov > best) { best = cov; second = sec; }
-    }
-  }
+  vec4 at = lettersAt(g.x);
+  vec2 sec = step(1000.0, at.xz);
+  float before = cover(at.x, at.y, sec.x, g), after = cover(at.z, at.w, sec.y, g);
+  float best = max(before, after), second = after > before ? sec.y : sec.x;
   vec4 c = mix(u_color, u_color2, second);
   gl_FragColor = vec4(c.rgb, c.a * best);
 }

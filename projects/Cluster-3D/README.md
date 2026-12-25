@@ -1,6 +1,31 @@
-# Cluster 3D (`cluster_3d` v0.19.1)
+# Cluster 3D (`cluster_3d` v0.19.2)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Cluster restarts fixed in 0.19.2
+
+**If you have 0.19.1, please update.** With that version, and not before it, many themes made the instrument cluster restart on a car. The most likely cause is the text shader, which every theme uses and 0.19.1 changed.
+
+The cluster compiles each shader inside its render loop, and a watchdog restarts the cluster and the HUD when one pass takes 1.2 seconds. The text shader looped over 32 letters. 0.19.1 let each pixel leave that loop early. That saves drawing time on a PC, but a compiler that writes loops out in full has to keep track of every way out.
+
+- **Text.** The shader now works out which letter stands before a pixel and which after it, and looks at those two only. It has no loop, and 2 texture reads where there were 32 once written out. All 627 lines of text the 17 themes show in five scenes are the same to the pixel.
+- **Starting a theme.** 0.19.1 sent a new scene in one write, which hands its shaders to the display together. A new scene goes out piece by piece again. Updates after that still take one write each, and the needles move as in 0.19.1.
+- **Tests.** Every shader of every included theme is now counted with its loops written out. A shader like the one in 0.19.1 fails the test.
+
+Compile time on a PC with loops written out and branches flattened, all fragment shaders of a theme together. Only the ratio carries over to the cluster:
+
+| Theme | 0.13.17 | 0.19.0 | 0.19.1 | 0.19.2 |
+|---|---|---|---|---|
+| Round and M5 themes | 2.7 s | 2.8 s | 6.1 s | 0.2 s |
+| Vision, Hyperion | 2.7 to 2.8 s | 2.8 s | 6.1 to 6.2 s | 0.2 to 0.3 s |
+| Alpine GT | 4.3 s | 4.7 s | 8.1 s | 2.1 s |
+| Pacific GT | | 3.1 s | 6.5 s | 0.6 s |
+| Crystal | | 2.0 s | 4.2 s | 0.2 s |
+| Crystal Deck, Crystal Deck Nav, Classic Black | | 2.7 to 2.8 s | 6.1 to 6.2 s | 0.2 to 0.3 s |
+
+For comparison, the first Crystal Deck in 0.15.0, which also restarted the cluster, comes to 15.3 s.
+
+**Not verified on a car yet.** Start in Park and watch the cluster and HUD for a minute after choosing a theme. If either goes dark, turn **Show on the cluster** off. After two restarts within ten minutes the renderer keeps the app off the cluster until the next ignition cycle.
 
 ## Smoother needles in 0.19.1
 
@@ -265,7 +290,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.1).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.2](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.2).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

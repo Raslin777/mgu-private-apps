@@ -13,6 +13,8 @@
  *  - Motion-streaked 3D BMW M Drivelogic shift bars
  */
 
+const { LETTERS } = require('./text_gl');
+
 const PREC =
   '#version 100\n' +
   '#ifdef GL_FRAGMENT_PRECISION_HIGH\n' +
@@ -510,45 +512,31 @@ const TEXT_FS =
   'vec4 over(vec4 dst, vec4 src) { float a = src.a + dst.a * (1.0 - src.a); return vec4((src.rgb * src.a + dst.rgb * dst.a * (1.0 - src.a)) / max(a, 1e-5), a); }\n' +
   'uniform sampler2D u_font;\n' +
   'uniform vec3 u_font_cells;\n' +
+  // The distance field of a letter, 0 outside its cell.
   'float sdfAt(float code, vec2 g) {\n' +
-  '  if (abs(g.x) > 0.5 * u_font_cells.y || g.y < 0.0 || g.y > 1.0) return 0.0;\n' +
   '  float row = floor(code / u_font_cells.x);\n' +
   '  float col = code - row * u_font_cells.x;\n' +
   '  vec2 uv = vec2((col + 0.5 + g.x / u_font_cells.y) / u_font_cells.x, (row + g.y) / u_font_cells.z);\n' +
-  '  return texture2D(u_font, uv).r;\n' +
+  '  float inside = step(0.0, code) * step(abs(g.x), min(0.6, 0.5 * u_font_cells.y)) * step(0.0, g.y) * step(g.y, 1.0);\n' +
+  '  return texture2D(u_font, uv).r * inside;\n' +
   '}\n' +
   'float glyphCov(float s, float h) { float w = 2.0 / max(h, 1.0); return smoothstep(0.5 - w, 0.5 + w, s); }\n' +
-  'uniform vec4 u_text[8];\n' +
-  'uniform vec4 u_x[8];\n' +
+  LETTERS +
   'uniform vec4 u_color;\n' +
   'uniform vec4 u_color2;\n' +
   'uniform vec4 u_glow;\n' +
   'uniform float u_scale2;\n' +
-  'float lane(vec4 v, float l) { return l < 0.5 ? v.x : l < 1.5 ? v.y : l < 2.5 ? v.z : v.w; }\n' +
+  'float letter(float code, float cx, float sec, vec2 g) {\n' +
+  '  float sc = mix(1.0, u_scale2, sec);\n' +
+  '  return sdfAt(code - sec * 1000.0, vec2((g.x - cx) / sc, 1.0 - (1.0 - g.y) / sc));\n' +
+  '}\n' +
   'void main() {\n' +
   '  float h = u_size.y;\n' +
   '  vec2 g = px() / h;\n' +
-  '  float best = 0.0; float bestSec = 0.0;\n' +
-  // layoutLine packs visible glyphs contiguously, then pads with -1.
-  // A block with no first glyph also ends the line for every pixel.
-  '  for (int i = 0; i < 8; i++) {\n' +
-  // The centers rise along the line and no glyph reaches 0.6 from its own, so a
-  // pixel only looks at the blocks around it. The picture is the same without this.
-  '    if (u_text[i].x < 0.0 || g.x < u_x[i].x - 0.6) break;\n' +
-  '    if (u_text[i].w >= 0.0 && g.x > u_x[i].w + 0.6) continue;\n' +
-  '    for (int l = 0; l < 4; l++) {\n' +
-  '      float code = lane(u_text[i], float(l));\n' +
-  '      if (code < 0.0) continue;\n' +
-  '      float sec = code >= 1000.0 ? 1.0 : 0.0;\n' +
-  '      float c = code - sec * 1000.0;\n' +
-  '      float cx = lane(u_x[i], float(l));\n' +
-  '      float sc = sec > 0.5 ? u_scale2 : 1.0;\n' +
-  '      vec2 q = vec2((g.x - cx) / sc, 1.0 - (1.0 - g.y) / sc);\n' +
-  '      if (abs(q.x) > 0.6 || q.y < -0.05 || q.y > 1.05) continue;\n' +
-  '      float s = sdfAt(c, q);\n' +
-  '      if (s > best) { best = s; bestSec = sec; }\n' +
-  '    }\n' +
-  '  }\n' +
+  '  vec4 at = lettersAt(g.x);\n' +
+  '  vec2 sec = step(1000.0, at.xz);\n' +
+  '  float before = letter(at.x, at.y, sec.x, g), after = letter(at.z, at.w, sec.y, g);\n' +
+  '  float best = max(before, after), bestSec = after > before ? sec.y : sec.x;\n' +
   '  float a = glyphCov(best, h);\n' +
   '  vec4 c = bestSec > 0.5 ? u_color2 : u_color;\n' +
   '  vec4 col = vec4(c.rgb, c.a * a);\n' +
