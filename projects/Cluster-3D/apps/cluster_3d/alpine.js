@@ -580,6 +580,7 @@ const Alpine = (function () {
     cabinState: cabinState,
     braking: braking,
     effects: effects,
+    lighting: lighting,
     headings: headings,
     tracking: tracking,
     parts: parts,

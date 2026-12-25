@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.18.2",
+  "version": "0.19.0",
   "requires": {
     "cluster-render": "0.9.0",
     "mgu-deploy": "0.8.27"
@@ -12,7 +12,7 @@
   "loggingId": "CL3D",
   "iconGlyph": "3D",
   "autostart": true,
-  "maxDiskUsage": 52428800,
+  "maxDiskUsage": 104857600,
   "mguInternet": true,
   "screens": [
     {
@@ -429,7 +429,7 @@
     },
     {
       "key": "alpineDaylight",
-      "label": "Alpine, Crystal and Classic Black daylight",
+      "label": "Alpine, Crystal, Classic Black and Grand Touring daylight",
       "type": "choice",
       "default": "north",
       "options": [

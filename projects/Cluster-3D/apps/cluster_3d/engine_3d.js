@@ -1,18 +1,21 @@
 'use strict';
 // Perspective meshes use a common camera and shared SDF text layers.
 // Alpine's scene bindings are shared with the WebGL tester in alpine.js.
-// The native adapter owns resource setup and signal conversion.
+// The native adapters own resource setup and signal conversion.
+// Grand Touring draws live pointers and displays over one baked picture.
 const fs = require('fs');
 const path = require('path');
 const packed = require('./packed');
 const FrameMonitor = require('./performance');
 const SHADERS = require('./shaders_3d');
 const Alpine = require('./alpine');
+const Touring = require('./touring');
 const panelLayout = require('./panel_layout');
 const { panelMode } = require('./signals');
 const alpineNative = require('./alpine_native');
 const crystalNative = require('./crystal_native');
 const Crystal = require('./crystal');
+const touringNative = require('./touring_native');
 const { buildAlpine } = require('./alpine_mesh');
 const CrystalDeck = require('./crystal_deck');
 const deckNative = require('./crystal_deck_native');
@@ -249,7 +252,7 @@ class Cluster3DEngine {
     this.monitor = null;
     this.ccWindow = opts.ccWindow || null;
 
-    // Load BOTH bundled SDF font atlases once (Barlow Sans + BMW F90 M5 Eurostile Extended)
+    // Load the bundled SDF font atlases once (Barlow Sans, F90 M5 Eurostile Extended)
     this.fonts = {
       sans: {
         metrics: require('./font_sans'),
@@ -258,6 +261,10 @@ class Cluster3DEngine {
       m5: {
         metrics: require('./font_m5'),
         pixels: packed('font_m5.wad'),
+      },
+      jost: {
+        metrics: require('./font_jost'),
+        pixels: null, // comes with the theme
       },
     };
     this.fontMetrics = this.fonts.sans.metrics;
@@ -305,6 +312,7 @@ class Cluster3DEngine {
       visionEmblemAsset: 0,
       dayAsset: 0,
       litAsset: 0,
+      dialAsset: 0,
       backdrop: 0,
       halo: 0,
       glass: 0,
@@ -442,7 +450,12 @@ class Cluster3DEngine {
       this.wantSince = null;
       return;
     }
-    this.renderError = theme.name + ' / ' + name + ' (' + op + '): ' +
+    this._fail(theme, name + ' (' + op + ')', reason);
+  }
+
+  // Gives the scene up, says why, and goes back to the theme before.
+  _fail(theme, what, reason) {
+    this.renderError = theme.name + ' / ' + what + ': ' +
       String(reason || 'renderer refused the scene').replace(/\s+/g, ' ').slice(0, 180);
     this.log.warn('Cluster 3D: ' + this.renderError);
     this.failed = true;
@@ -534,7 +547,7 @@ class Cluster3DEngine {
     const style = f.style || 'round';
     // Crystal has no meshes. Its scale art depends on the speed unit alone.
     if (style === 'crystal') return 'crystal:' + speedMax;
-    const fontKey = f.font === 'm5' ? 'm5' : 'sans';
+    const fontKey = this.fonts[f.font] ? f.font : 'sans';
     const hasHub = f.needleStyle === 'm5-hub' ? 1 : 0;
     const sym = f.drivelogic === 'symmetric' ? 1 : 0;
     const gfa = f.gforceAlways ? 1 : 0;
@@ -546,7 +559,7 @@ class Cluster3DEngine {
     const f = theme.features || {};
     const sig = this._geoSigFor(theme, speedMax);
     if (this.geoBundle && this.builtGeoSig === sig) return this.geoBundle;
-    const fontKey = f.font === 'm5' ? 'm5' : 'sans';
+    const fontKey = this.fonts[f.font] ? f.font : 'sans';
     const fontObj = this.fonts[fontKey] || this.fonts.sans;
     this.activeFontKey = fontKey;
     this.fontMetrics = fontObj.metrics;
@@ -559,6 +572,8 @@ class Cluster3DEngine {
       this.geoBundle = ROAD_SCENES[f.style].build(fontObj.metrics);
     } else if (f.style === 'crystal-deck' || f.style === 'crystal-deck-nav') {
       this.geoBundle = CrystalDeck.labels(fontObj.metrics, deckType, speedMax === 300);
+    } else if (f.style === 'grand-touring') {
+      this.geoBundle = Touring.buildMesh();
     } else if (f.style === 'bmw-hyperion') {
       this.geoBundle = buildHyperionGeometries(fontObj.metrics, this.panelFit() !== 'original');
     } else if (f.style === 'bmw-vision') {
@@ -595,7 +610,7 @@ class Cluster3DEngine {
       });
     }
     const isClassic = f.style === 'classic-analog';
-    const fontBytes = isClassic ? classicNative.fontBytes : this.fontPixels.length;
+    const fontBytes = isClassic ? classicNative.fontBytes : f.style === 'grand-touring' ? touringNative.fontBytes : this.fontPixels.length;
     const isVision = f.style === 'bmw-vision';
     const isHyperion = f.style === 'bmw-hyperion';
     const road = ROAD_SCENES[f.style];
@@ -608,13 +623,14 @@ class Cluster3DEngine {
       ? ((this.visionMatPixels ? this.visionMatPixels.length : 0) + (!isAlpine && this.visionEmblemPixels ? this.visionEmblemPixels.length : 0))
       : 0;
     // The service keeps uncompressed assets twice and compressed ones once.
-    const plateBytes = isClassic ? classicNative.plateBytes : isNav ? navNative.PLATE_BYTES : isDeck ? deckNative.PLATE_BYTES : 0;
+    const isTouring = f.style === 'grand-touring';
+    const plateBytes = isTouring ? touringNative.imageBytes : isClassic ? classicNative.plateBytes : isNav ? navNative.PLATE_BYTES : isDeck ? deckNative.PLATE_BYTES : 0;
     // The live roads change as the car moves on. They count like any geometry.
     const roadBytes = isNav && this.navMap ? this.navMap.bytes() : 0;
     const rendererBytes = g.stats.totalBytes + roadBytes + (fontBytes + extraAssetBytes) * 2 + plateBytes + compressed;
-    const textCount = road ? Object.keys(road.scene.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
-    const meshLayers = isClassic ? 0 : road || (isDeck && !isNav) ? 1 : 2;
-    const baseEffectLayers = (isVision || isHyperion) ? 3 : 1;
+    const textCount = isTouring ? Object.keys(Touring.layout).length : road ? Object.keys(road.scene.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
+    const meshLayers = isClassic ? 0 : road || (isDeck && !isNav) || isTouring ? 1 : 2;
+    const baseEffectLayers = (isVision || isHyperion) ? 3 : isTouring ? 2 : 1;
     const layerCount = (isClassic ? classicNative.layerCount : isNav ? navNative.LAYERS : isDeck ? deckNative.LAYERS : meshLayers + baseEffectLayers + textCount) +
       (this.bottomStrip() === 'car' ? 1 : 0);
     return {
@@ -682,7 +698,7 @@ class Cluster3DEngine {
       palette: th.name,
       camera: cam.name,
       bcPage: th.features.style === 'crystal' ? Crystal.headings[this.bcPageIndex() % 4]
-        : ROAD_SCENES[th.features.style] ? Alpine.headings[this.bcPageIndex() % 4]
+        : ROAD_SCENES[th.features.style] || th.features.style === 'grand-touring' ? Alpine.headings[this.bcPageIndex() % 4]
         : th.features.style === 'classic-analog' ? Classic.headings[this.bcPageIndex() % 4]
         : BC_PAGES[this.bcPageIndex() % BC_PAGES.length].label,
       memory: this.memoryStats(),
@@ -782,11 +798,21 @@ class Cluster3DEngine {
     // Status polling can populate the geometry cache before the renderer
     // has swapped layers. Track what is actually mounted separately.
     this.mountedGeoSig = this.builtGeoSig;
-    if (ROAD_SCENES[feat.style] || feat.style === 'crystal' || feat.style === 'crystal-deck' || feat.style === 'crystal-deck-nav' || feat.style === 'classic-analog') {
+    if (ROAD_SCENES[feat.style] || feat.style === 'crystal' || feat.style === 'crystal-deck' || feat.style === 'crystal-deck-nav' || feat.style === 'classic-analog' || feat.style === 'grand-touring') {
       if (feat.style === 'crystal') crystalNative.build(this, H, this.units() === 'kmh');
       else if (feat.style === 'crystal-deck') deckNative.build(this, bundle, H);
       else if (feat.style === 'crystal-deck-nav') navNative.build(this, bundle, H);
       else if (feat.style === 'classic-analog') classicNative.build(this, H);
+      else if (feat.style === 'grand-touring') {
+        let files = null;
+        try { files = touringNative.load(theme, this.units() === 'kmh'); } catch (e) {
+          // Counts as tried, so it waits for another choice instead of trying again and again.
+          this.lastThemeSig = theme.id + '@' + theme.version;
+          this._fail(theme, 'pictures', (e && e.message) || e);
+          return;
+        }
+        touringNative.build(this, bundle, H, files);
+      }
       else alpineNative.build(this, bundle, H, ROAD_SCENES[feat.style].scene);
       if (this.bottomStrip() === 'car') {
         const band = this._effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
@@ -1666,9 +1692,10 @@ class Cluster3DEngine {
       deckNative.drop(this);
       navNative.drop(this);
       if (this.refs.sceneAssets) this.refs.sceneAssets.forEach((ref) => cr.drop(ref));
+      if (this.refs.dialAsset) cr.drop(this.refs.dialAsset);
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
     }
-    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, dayAsset: 0, litAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, crystal: null, deck: null, texts: {} };
+    this.refs = { fontAsset: 0, visionMatAsset: 0, visionEmblemAsset: 0, dayAsset: 0, litAsset: 0, dialAsset: 0, backdrop: 0, halo: 0, glass: 0, mesh: 0, extraMesh: 0, band: 0, crystal: null, deck: null, texts: {} };
     this.shown = false;
     this.lastSent = {};
     this.lastText = {};
@@ -1704,7 +1731,7 @@ class Cluster3DEngine {
   }
 
   _applyTheme(theme) {
-    if (ROAD_SCENES[theme.features.style] || ['bmw-hyperion', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog'].indexOf(theme.features.style) !== -1) return;
+    if (ROAD_SCENES[theme.features.style] || ['bmw-hyperion', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog', 'grand-touring'].indexOf(theme.features.style) !== -1) return;
     const cr = this.cr;
     if (!this.shown || !this.refs.mesh) return;
     const m = this.refs.mesh;
@@ -1751,10 +1778,10 @@ class Cluster3DEngine {
   }
 
   _applyCamera(cam) {
-    // The road scenes keep one camera and Crystal Deck is traced from one fixed
+    // The road scenes and Grand Touring keep one camera and Crystal Deck is traced from one fixed
     // eye. Presets must not tilt their parts.
     const fixed = this.geoBundle && this.geoBundle.parts;
-    if (fixed && (fixed.dial || fixed.gauge || fixed.figures)) return;
+    if (fixed && (fixed.dial || fixed.gauge || fixed.figures || fixed.speedHand)) return;
     if (!this.shown || !this.refs.mesh) return;
     cam = this.layout.camera(cam);
     delete this.lastSent.dynPod;
@@ -1819,6 +1846,7 @@ class Cluster3DEngine {
       if (this.wantSince === null) this.wantSince = t;
       if (t - this.wantSince < this.settleMs) return;
       this._buildAll();
+      if (this.failed) return;
     }
 
     // Rebuild if bottomStrip, speed unit, OR structural geometry signature (round vs M5 hub/floating/font) changed
@@ -1837,6 +1865,7 @@ class Cluster3DEngine {
         return;
       }
       this._buildAll();
+      if (this.failed) return;
     }
 
     // Hot-swap colors/materials/camera live with zero rebuild when geometry matches!
@@ -1895,6 +1924,11 @@ class Cluster3DEngine {
     if (feat.style === 'classic-analog') {
       const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
       classicNative.tick(this, theme, t, isKmh, page);
+      return;
+    }
+    if (feat.style === 'grand-touring') {
+      const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
+      touringNative.tick(this, theme, t, isKmh, page, dt);
       return;
     }
     if (ROAD_SCENES[feat.style]) {

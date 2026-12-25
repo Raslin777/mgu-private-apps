@@ -9,6 +9,7 @@
     --text: #eef3ff; --sub: #8b9bb8; --blue: #2f92ff; --red: #eb2b2f; --green: #22d068; --amber: #f5a623;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; padding: 14px; background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -229,11 +230,12 @@
 <script src="/pacific.js"></script>
 <script src="/etc2.js"></script>
 <script src="/etc2_mips.js"></script>
+<script src="/touring.js"></script>
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
 let ASSETS = null;
-let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, visionMatTex = null, visionEmblemTex = null, DECK_TEX = null, quadBuf = null, GEO_SETS = {};
+let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, fontTexJost = null, touringTex = {}, visionMatTex = null, visionEmblemTex = null, DECK_TEX = null, quadBuf = null, GEO_SETS = {};
 const classicTex = {};
 
 const STATE = {
@@ -315,7 +317,7 @@ function activeTheme() {
 }
 
 function bcLabel(theme) {
-  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : isRoad(theme) ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
+  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : isRoad(theme) || theme.features.style === 'grand-touring' ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
 }
 
 function activeCamera(theme) {
@@ -443,6 +445,7 @@ function upsertRepo(repoData, replaceLocal, catalogOnly) {
       if (ti >= 0) STATE.installedThemes[ti] = th; else STATE.installedThemes.push(th);
     });
   }
+  if (repoData.repo.startsWith('local/') && gl && ASSETS) loadTouring();
   rebuildRemoteThemes();
   renderRepoList();
   syncEditor();
@@ -563,23 +566,23 @@ async function refreshIdrive() {
   const style = th.features.style;
   const road = isRoad(th), pacific = style === 'pacific-gt';
   const crystal = style === 'crystal', alpine = style === 'alpine-gt', vision = style === 'bmw-vision', hyperion = style === 'bmw-hyperion', nav = style === 'crystal-deck-nav', deck = style === 'crystal-deck' || nav;
-  const classic = style === 'classic-analog';
+  const classic = style === 'classic-analog', touring = style === 'grand-touring';
   const m5 = style === 'm5-horseshoe';
   const suffix = STATE.units === 'kmh' ? 'Kmh' : 'Mph';
   const prefix = vision ? 'geoVision' : !m5 ? 'geo' : th.features.needleStyle === 'm5-hub' ? 'geoM5Hub' :
     th.features.drivelogic === 'symmetric' ? 'geoM5FloatSym' : 'geoM5FloatRight';
-  document.getElementById('alpineControls').hidden = !road && !crystal && !classic;
-  // Classic Black shares the clock, lamps, doors and cabin color. It has no road or car.
+  document.getElementById('alpineControls').hidden = !road && !crystal && !classic && !touring;
+  // Classic Black shares the clock, lamps, doors and cabin color. Grand Touring uses the clock and lamps. They have no road or car.
   ['sSteer','sSensitivity','selWipers','selBrake','selFog','orbitAngle','parkView','resumeOrbit','foldLock','glass-fl','glass-fr','glass-rl','glass-rr','glass-slide','glass-tilt'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) (el.closest('.ctrl') || el).style.display = classic ? 'none' : '';
+    if (el) (el.closest('.ctrl') || el).style.display = classic || touring ? 'none' : '';
   });
-  const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : pacific ? ASSETS.geoPacific : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
-  const fm = ASSETS.fontClassicMetrics, plates = classic ? 1920*720 : 0;
-  const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
+  const gStats = (crystal || classic ? {stats:{partCount:0,totalVertices:0,totalTriangles:0,totalIndices:0,totalBytes:0}} : touring ? ASSETS.geoTouring : pacific ? ASSETS.geoPacific : alpine ? ASSETS.geoAlpine : deck ? ASSETS['geoDeck' + suffix] : hyperion ? ASSETS.geoHyperion : ASSETS[prefix + suffix]).stats;
+  const fm = ASSETS.fontClassicMetrics, plates = classic ? 1920*720 : touring ? Touring.texture.w*Touring.texture.h : 0;
+  const fontBytes = crystal ? ASSETS.crystalStats.assetBytes : classic ? fm.cols*fm.cellW*fm.rows*fm.cellH : (touring ? ASSETS.fontJostMetrics.cols*ASSETS.fontJostMetrics.cellW*ASSETS.fontJostMetrics.rows*ASSETS.fontJostMetrics.cellH : th.features.font === 'm5' ? ASSETS.fontM5W * ASSETS.fontM5H : ASSETS.fontW * ASSETS.fontH) +
     (alpine ? 512*512*4 : deck ? CrystalDeck.PLATE_W*CrystalDeck.PLATE_H/(nav ? 1 : 2) + CrystalDeck.LIGHT_W*CrystalDeck.LIGHT_H*4 + CrystalDeck.TILES_W*CrystalDeck.TILES_H*4 + ASSETS.deckType.cellW*ASSETS.deckType.cellH*ASSETS.deckType.cols*ASSETS.deckType.rows : vision || hyperion ? 512*768*4 : 0);
   const payload = {
-    version: '0.18.2',
+    version: '0.19.0',
     preview: true,
     tab: STATE.tab,
     themePage: STATE.themePage,
@@ -602,7 +605,7 @@ async function refreshIdrive() {
       themeId: th.id, themeName: th.name, palette: th.name, camera: cam.name || ('Theme (' + th.camera.podTilt + '°)'),
       bcPage: bcLabel(th),
       memory: {
-        layers: classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : nav ? ASSETS.navLayers + 1 : deck ? 4 + ['areas', 'tiles', 'layout'].reduce((n, k) => n + Object.keys(CrystalDeck[k]).length, 0) : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || (deck && !nav) ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
+        layers: touring ? 4 + Object.keys(Touring.layout).length : classic ? 3 + Object.keys(Classic.layout).length : crystal ? ASSETS.crystalStats.layers + 1 : road ? 3 + Object.keys((pacific ? Pacific : Alpine).layout).length : nav ? ASSETS.navLayers + 1 : deck ? 4 + ['areas', 'tiles', 'layout'].reduce((n, k) => n + Object.keys(CrystalDeck[k]).length, 0) : hyperion ? 18 : vision ? 17 : m5 ? 14 : 13, maxLayers: 64, meshLayers: crystal || classic ? 0 : road || (deck && !nav) ? 1 : 2, meshParts: gStats.partCount, vertices: gStats.totalVertices,
         triangles: gStats.totalTriangles, indices: gStats.totalIndices, maxIndicesPerMesh: 393216,
         geometryBytes: gStats.totalBytes, fontAssetBytes: fontBytes + plates,
         rendererBytes: crystal ? ASSETS.crystalStats.rendererBytes : gStats.totalBytes + fontBytes * 2 + plates, maxRendererBytes: 16 * 1024 * 1024,
@@ -793,6 +796,10 @@ function initWebGL() {
   Pacific.parts.forEach(([key, vs, fs]) => {
     PROGS['pacific_' + key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
   });
+  PROGS.touringBg = prog(QUAD_VS, ASSETS.shaders.TOURING_BG);
+  PROGS.touringText = prog(QUAD_VS, ASSETS.shaders.TOURING_TEXT);
+  PROGS.touringScreen = prog(QUAD_VS, ASSETS.shaders.TOURING_SCREEN);
+  PROGS.touringHand = prog(ASSETS.shaders.TOURING_HAND_VS, ASSETS.shaders.TOURING_HAND);
   fontTexSans     = mkFontTex(ASSETS.fontB64, ASSETS.fontW, ASSETS.fontH);
   fontTexM5       = mkFontTex(ASSETS.fontM5B64, ASSETS.fontM5W, ASSETS.fontM5H);
   visionMatTex    = mkRgbaTex(ASSETS.visionMatB64, 512, 512, gl.REPEAT);
@@ -829,6 +836,7 @@ function initWebGL() {
     hyperion:      up(ASSETS.geoHyperion.parts),
     deckMph:    up(ASSETS.geoDeckMph.parts),
     deckKmh:    up(ASSETS.geoDeckKmh.parts),
+    touring:       up(ASSETS.geoTouring.parts),
   };
   GEO_SETS.fittedHyperion = Object.assign({}, GEO_SETS.hyperion, up(ASSETS.canopy));
 }
@@ -1234,6 +1242,75 @@ function drawClassic(theme, km, ts) {
   });
   gl.activeTexture(gl.TEXTURE0);
 }
+// Grand Touring's pictures live in the theme repo. Decode the same compressed
+// ones the cluster receives. Without them the theme cannot be shown.
+async function loadTouring() {
+  const get = name => fetch('/api/pack/grand-touring-3d/' + name).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Uint8Array(b));
+  const [font, mph, kmh] = await Promise.all(['font_jost', 'touring_mph', 'touring_kmh'].map(get));
+  if (!font || !mph || !kmh) return;
+  const fm = ASSETS.fontJostMetrics;
+  fontTexJost = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, fontTexJost);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, fm.cols * fm.cellW, fm.rows * fm.cellH, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, font);
+  for (const [k, v] of [['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']])
+    gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
+  await Promise.all([['mph', mph], ['kmh', kmh]].map(async ([unit, data]) => {
+    const {w, h} = Touring.texture;
+    const tex = touringTex[unit] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, ETC2.decode(data, w, h, false));
+    for (const [k, v] of [['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']])
+      gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]);
+  }));
+}
+function drawTouring(theme, km, ts, elapsed) {
+  const now = new Date();
+  const clock = STATE.sceneTime || now.toTimeString().slice(0,5);
+  const car = STATE.car, fm = ASSETS.fontJostMetrics;
+  car.localDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), Number(clock.slice(0,2)), Number(clock.slice(3,5))));
+  car.clockLabel = sceneClock(now, km);
+  const aim = Touring.targets(car, km);
+  const next = {fuel:aim[2], coolant:aim[3], day:Touring.daylight(car, clock)};
+  car.settled = Touring.settle(STATE.singleCapture ? null : car.settled, next, elapsed);
+  const frame = Touring.frame(theme, car, km, STATE.bcIdx, clock, STATE.forceFlashOn ? 0 : ts);
+  const view = Touring.fit(document.getElementById('clusterFit').value, H);
+  const fixed = Touring.constants(view, H);
+  const set = (p, values) => Object.keys(values).forEach(name => {
+    const v = values[name];
+    gl['uniform' + v.length + 'fv'](gl.getUniformLocation(p, 'u_' + name), v);
+  });
+  const sample = (p, name, tex) => {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(gl.getUniformLocation(p, name), 0);
+  };
+  drawQuad(PROGS.touringBg, 0, 0, W, H, p => {
+    sample(p, 'u_dial', touringTex[km ? 'kmh' : 'mph']);
+    set(p, frame.background);
+    set(p, {view:fixed.view, red:theme.palette.arcRed});
+  });
+  const draw = meshDrawer(Touring.camera, GEO_SETS.touring);
+  Touring.hands.forEach((hand, i) => draw(hand.key, PROGS.touringHand, Touring.pose(i, frame.angles[i], view, 0), {cull:'none', depth:false}, p => {
+    set(p, {shape:hand.shape, scale:[view.scale], hub:Touring.hub(i, frame.angles[i]), upper:frame.facets[i][0], lower:frame.facets[i][1]});
+  }));
+  gl.depthMask(true);
+  drawQuad(PROGS.touringScreen, ...Touring.box(view, Touring.screen), p => set(p, Object.assign({scale:[view.scale]}, frame.screen)));
+  Object.keys(Touring.layout).forEach(key => {
+    const slot = Touring.layout[key], line = frame.text[key];
+    if (!line.some(part => part.text)) return;
+    const [x,y,w,h] = Touring.box(view, slot.box);
+    const lay = layoutLine(line, fm, w/h, slot.align, slot.tracking, slot.scale, true);
+    drawQuad(PROGS.touringText, x, y, w, h, p => {
+      sample(p, 'u_font', fontTexJost);
+      set(p, {size:[w,h], keep:[1], font_cells:[fm.cols, fm.cellW/fm.cellH, fm.rows], scale2:[slot.scale],
+        color:frame.ink(key,false), color2:frame.ink(key,true), glow:frame.glow(key)});
+      gl.uniform4fv(gl.getUniformLocation(p,'u_text'), lay.codes);
+      gl.uniform4fv(gl.getUniformLocation(p,'u_x'), lay.centres);
+    });
+  });
+}
 
 let lastFrameTs = performance.now(), fpsFrames = 0, fpsSince = performance.now();
 
@@ -1342,6 +1419,15 @@ function drawFrame(ts) {
   const allowShift = (isVision || isHyperion) ? vm.shiftFlash : !!feat.rpmGaugeShiftFlash;
   const rpmShiftVal = allowShift ? shiftPulse : 0.0;
 
+  if (feat.style === 'grand-touring') {
+    STATE.car.lowLeft = STATE.car.lowRight = STATE.headlights === 'auto' ? null : STATE.headlights !== 'off';
+    STATE.car.highBeam = STATE.headlights === 'high';
+    STATE.car.effects = Alpine.effects(STATE.car.effects, STATE.turn, 0, ts);
+    drawTouring(th, isKmh, ts, elapsed);
+    STATE.captureFrames = (STATE.captureFrames || 0) + 1;
+    if (!STATE.singleCapture || STATE.captureFrames < 3) requestAnimationFrame(renderFrame);
+    return;
+  }
   if (feat.style === 'crystal') {
     drawCrystal(th, isKmh, ts);
     if (STATE.singleCapture) STATE.captureFrames = (STATE.captureFrames || 0) + 1;
@@ -2200,10 +2286,15 @@ function wireControls() {
   STATE.installedThemes = ASSETS.bundledThemes.map(t => Object.assign({}, t, { _bundled: true, _source: 'bundled' }));
   initWebGL();
   await loadCrystal();
+  await loadTouring();
   wireControls();
   await reloadLocalRepo(true);
   if (qs.has('gallery')) { STATE.tab = 1; STATE.online = qs.get('gallery') === 'online'; STATE.note = ''; }
-  if (qs.has('theme')) STATE.activeThemeId = qs.get('theme');
+  if (qs.has('theme')) {
+    const wanted = STATE.installedThemes.some(t => t.id === qs.get('theme')) ? null : STATE.remoteThemes.find(t => t.id === qs.get('theme'));
+    if (wanted) STATE.installedThemes.push(Object.assign({}, wanted._themeObj, { _bundled: false, _source: wanted.repo }));
+    STATE.activeThemeId = qs.get('theme');
+  }
   if (qs.get('auto') === '0') { STATE.autoDrive = false; }
   if (qs.get('monitor') === '1') setMonitor(true);
   if (qs.get('units') === 'kmh') STATE.units = 'kmh';
@@ -2233,6 +2324,11 @@ function wireControls() {
   if (qs.has('rpm')) STATE.car.rpm = Number(qs.get('rpm'));
   if (qs.has('fuel')) STATE.car.fuel = Number(qs.get('fuel'));
   if (qs.has('oil')) STATE.car.oil = Number(qs.get('oil'));
+  if (qs.has('coolant')) STATE.car.coolant = Number(qs.get('coolant'));
+  if (qs.has('odoKm')) STATE.car.odoKm = Number(qs.get('odoKm'));
+  if (qs.has('boost')) STATE.car.boost = Number(qs.get('boost'));
+  if (qs.has('torque')) STATE.car.torque = Number(qs.get('torque'));
+  if (['protected','extra','original'].includes(qs.get('fit'))) document.getElementById('clusterFit').value = qs.get('fit');
   if (qs.has('gx')) STATE.car.gx = Number(qs.get('gx'));
   if (qs.has('gy')) STATE.car.gy = Number(qs.get('gy'));
   if (qs.has('gear')) STATE.car.gear = qs.get('gear');

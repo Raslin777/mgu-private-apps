@@ -94,6 +94,8 @@ async function session(work) {
   }
 }
 
+// A theme that is a download, when its repository is beside this one.
+const repo = require('./theme_repo.cjs');
 const cases = {
   'every theme is accepted, and switching to Pacific GT and back too': async (s) => {
     s.engine.start();
@@ -110,6 +112,27 @@ const cases = {
     assert.deepStrictEqual(s.warnings, []);
   },
 };
+if (repo.folder) {
+  cases['Grand Touring, installed from the theme repository, is accepted in both units and leaves cleanly'] = async (s) => {
+    const theme = await repo.install(app, 'grand-touring-3d');
+    s.engine.start();
+    await s.shown();
+    for (const units of ['mph', 'kmh']) {
+      s.engine.units = () => units;
+      s.theme = theme;
+      await sleep(1500);
+      await s.shown();
+      await sleep(1500);
+      assert(!s.engine.failed && s.engine.mountedTheme.id === theme.id && s.engine.refs.dialAsset, s.engine.renderError);
+    }
+    await sleep(3000);
+    s.theme = byId(PACIFIC);
+    await sleep(1500);
+    await s.shown();
+    assert.deepStrictEqual(s.refused, []);
+    assert.deepStrictEqual(s.warnings, []);
+  };
+}
 [['without a position', false], ['with roads and a route', true]].forEach(([name, demo]) => {
   cases['Crystal Deck Nav stays on the panel ' + name] = async (s) => {
     s.demo = demo;

@@ -94,8 +94,8 @@ def main():
         def do_GET(self):
             if self.path.startswith('/?'):
                 return self._send(200, 'text/html; charset=utf-8', html.encode())
-            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/pacific.js','/classic.js','/etc2.js','/etc2_mips.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/crystal_nav.js','/panel_layout.js','/performance.js') or \
-                    self.path.startswith('/api/crystal/'):
+            if self.path in ('/api/assets','/api/local-repo','/alpine.js','/pacific.js','/classic.js','/touring.js','/etc2.js','/etc2_mips.js','/crystal.js','/crystal_web.js','/crystal_deck.js','/crystal_nav.js','/panel_layout.js','/performance.js') or \
+                    self.path.startswith(('/api/crystal/','/api/pack/')):
                 return super().do_GET()
             self._send(404, 'text/plain', b'')
 

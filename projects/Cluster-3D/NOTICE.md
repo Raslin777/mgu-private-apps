@@ -33,6 +33,7 @@ retain their respective notices and licenses.
   [Open Database Licence 1.0](https://www.openstreetmap.org/copyright). The file in this
   app is a small part of Chicago for the simulated drive.
 - **idv7lol network helpers** (`net.js`, `certs.js`): GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
+- **Jost** — `font_jost.js` holds the letter widths of Jost Medium by Owen Earl (indestructible type\*), SIL Open Font License 1.1. The lettering itself comes with the Grand Touring theme from Cluster-3D-Themes, which carries the license.
 
 Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).
 

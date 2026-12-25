@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 
+const packs = require('./theme_packs');
 const MAX_THEME_BYTES = 256 * 1024;
 
 function num(v, def, lo, hi) {
@@ -575,14 +576,16 @@ function sanitizeTheme(raw) {
   const m = raw.materials || {};
   const dm = DEFAULT_THEME.materials;
   const f = raw.features || {};
-  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog'], 'round');
+  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog', 'grand-touring'], 'round');
+  // A picture theme without its pictures cannot be drawn. Refuse it here.
+  const pack = packs.known(style) ? { assets: packs.clean(raw.assets, style) } : {};
   const isM5 = style === 'm5-horseshoe';
   const isRoad = style === 'alpine-gt' || style === 'pacific-gt';
   const isVision = style === 'bmw-vision' || style === 'bmw-hyperion' || isRoad || style === 'crystal-deck' || style === 'crystal-deck-nav';
   // These read the cabin lighting and bring a font of their own.
   const lit = isRoad || style === 'crystal';
 
-  return {
+  return Object.assign({
     schema: 'cluster3d-theme-v1',
     id: id,
     name: name,
@@ -627,7 +630,7 @@ function sanitizeTheme(raw) {
     } : {}, style === 'pacific-gt' ? paintColors(m) : {}),
     features: {
       style:              style,
-      font:               lit || style === 'crystal-deck' || style === 'crystal-deck-nav' || style === 'classic-analog' ? 'sans' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
+      font:               lit || style === 'crystal-deck' || style === 'crystal-deck-nav' || style === 'classic-analog' ? 'sans' : style === 'grand-touring' ? 'jost' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
       needleStyle:        choice(f.needleStyle, ['floating-laser', 'm5-hub'], 'floating-laser'),
       drivelogic:         choice(f.drivelogic, ['none', 'right', 'symmetric'], (isM5 || isVision) ? 'right' : 'none'),
       road:               f.road !== false,
@@ -645,13 +648,16 @@ function sanitizeTheme(raw) {
       activeNumeralHalo:  f.activeNumeralHalo !== undefined ? !!f.activeNumeralHalo : (isM5 || isVision),
       adaptiveModes:      f.adaptiveModes !== undefined ? !!f.adaptiveModes : isVision,
     },
-  };
+  }, pack);
 }
 
 class ThemeStore {
   constructor(dataDir, log) {
     this.dir = path.join(dataDir || process.cwd(), 'themes');
     this.log = log || console;
+    this.pictures = path.join(this.dir, 'pictures');
+    this.keep = [];        // pictures of the online list
+    this.holding = false;  // a download is running
     this.installed = new Map();
     this._loadInstalled();
   }
@@ -671,6 +677,10 @@ class ThemeStore {
         const raw = fs.readFileSync(path.join(this.dir, f), 'utf8');
         const parsed = JSON.parse(raw);
         const theme = sanitizeTheme(parsed);
+        if (theme.assets) {
+          if (!theme.assets.every((a) => packs.has(this.pictures, a))) throw new Error('pictures missing, install it again');
+          theme._files = this.pictures;
+        }
         theme._source = parsed._source || 'installed';
         theme._catalogHash = parsed._catalogHash;
         theme._bundled = false;
@@ -703,6 +713,7 @@ class ThemeStore {
 
   install(rawJson, sourceLabel, catalogHash) {
     const clean = sanitizeTheme(rawJson);
+    if (clean.assets && !clean.assets.every((a) => packs.has(this.pictures, a))) throw new Error('pictures missing');
     const toSave = Object.assign({}, clean, { _source: sourceLabel || 'repo' });
     if (catalogHash) toSave._catalogHash = catalogHash;
     const text = JSON.stringify(toSave, null, 2);
@@ -712,6 +723,7 @@ class ThemeStore {
     fs.writeFileSync(target + '.tmp', text, 'utf8');
     fs.renameSync(target + '.tmp', target);
     toSave._bundled = false;
+    if (clean.assets) toSave._files = this.pictures;
     this.installed.set(clean.id, toSave);
     return toSave;
   }
@@ -721,7 +733,35 @@ class ThemeStore {
     const target = path.join(this.dir, id + '.json');
     try { fs.unlinkSync(target); } catch (e) { /* already gone */ }
     this.installed.delete(id);
+    this.prune();
     return true;
+  }
+
+  savePicture(item, buf) {
+    this._ensureDir();
+    if (!fs.existsSync(this.pictures)) fs.mkdirSync(this.pictures);
+    const target = packs.place(this.pictures, item);
+    try {
+      fs.writeFileSync(target + '.tmp', buf);
+      fs.renameSync(target + '.tmp', target);
+    } catch (e) {
+      try { fs.unlinkSync(target + '.tmp'); } catch (_e) { /* never written */ }
+      if (e && (e.code === 'ENOSPC' || e.code === 'EDQUOT' || e.errno === -122)) throw new Error('no storage left, delete a downloaded theme');
+      throw e;
+    }
+  }
+
+  // Removes pictures that no installed theme and no online card uses.
+  prune() {
+    if (this.holding) return;
+    const used = {};
+    this.installed.forEach((t) => (t.assets || []).forEach((a) => { used[a.sha256 + '.wad'] = true; }));
+    this.keep.forEach((a) => { used[a.sha256 + '.wad'] = true; });
+    let files = [];
+    try { files = fs.readdirSync(this.pictures); } catch (e) { return; }
+    files.filter((f) => !used[f]).forEach((f) => {
+      try { fs.unlinkSync(path.join(this.pictures, f)); } catch (e) { /* next time */ }
+    });
   }
 }
 

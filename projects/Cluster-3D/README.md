@@ -1,6 +1,26 @@
-# Cluster 3D (`cluster_3d` v0.18.2)
+# Cluster 3D (`cluster_3d` v0.19.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Downloadable themes and Grand Touring in 0.19.0
+
+![Grand Touring 3D by day](https://raw.githubusercontent.com/Raslin777/Cluster-3D-Themes/main/previews/grand-touring-3d.png)
+
+**Grand Touring 3D** is a download from [Cluster-3D-Themes](https://github.com/Raslin777/Cluster-3D-Themes) and not part of this app. Park, open **Themes → Online**, and tap **INSTALL** on its card. Three round dials in brushed metal and stitched leather show speed, revs, fuel and coolant, with the four BC pages in the right one. Once installed it works offline. **DEL** removes it with its pictures.
+
+**What the app adds.** Until now a downloaded theme could only bring colors and options. It can now bring pictures too, so a photographic theme no longer makes the app bigger. The app still holds the code that draws each style. It runs no code from a repository.
+
+- **List.** Such themes stand in a second list, `packs`, in a repository's `catalog.json`. Apps before 0.19.0 do not read it and so never install one they cannot draw. An app also leaves out a theme that needs a newer version or a style it does not know.
+- **Download.** A refresh fetches two previews per theme once, about 0.65 MB for Grand Touring. **INSTALL** fetches the pictures, 0.8 MB. Nothing is installed by itself.
+- **Checks.** The catalog holds the SHA-256 of the theme file, which holds the size and SHA-256 of every picture. A picture is saved only if both match and it unpacks to exactly the size its style needs. Unpacking stops as soon as it grows past that. Files are saved under their hash, never under a name from the repository.
+- **Room.** The app now asks the head unit for 100 MB instead of 50. It takes 16.7 MB itself and the map of Crystal Deck Nav up to 20, which leaves about 60 MB for downloads. Grand Touring takes 1.4 MB. If the head unit gives less, an install that does not fit says so and changes nothing.
+- **If something goes wrong.** A download that fails installs nothing. A picture that storage lost or damaged brings the previous theme back, and **Cockpit** says to install the theme again.
+
+**Lost readings.** BMW's kit repeats its last value after a data provider drops out. Speed, gear, engine speed, oil, coolant and torque then change to dashes, the pointers rest at zero and the shift cue stays off until a new reading arrives. The demo drive shows **DEMO** in amber in place of the drive mode.
+
+**Load.** The cluster compiles each shader inside its render loop, and a watchdog restarts the cluster and the HUD if that loop stalls for 1.2 seconds. Grand Touring's full-panel shader has one texture read, no loops, no trigonometry and about 230 operations. That is inside the limits set after Crystal Deck in 0.17.1: 2 reads, 330 operations. The text shader is the one the other layouts use. The red zone flashes 2.6 times a second, below the photosensitive limit of three.
+
+Grand Touring has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display. **It has not been verified on a car**, and neither has downloading a theme with pictures. Apply it for the first time in Park and watch the cluster and HUD for a minute. If either goes dark, turn **Show on the cluster** off.
 
 ## Crystal Deck Nav in 0.18.0
 
@@ -57,7 +77,7 @@ Alpine GT's own functions drive it, so both themes respond to the car alike: ste
 - **Start.** The LEDs sweep once when the theme appears in Park. The digits always show the measured engine speed.
 - **Cost.** One mesh with 16 parts, 86,465 vertices, 16 shader programs and about 11.5 MB of the 16 MB texture and geometry budget. In the same software renderer a daylight frame took as long as Alpine GT's, within 2 percent. Dusk and night took about 8 percent longer and rain about 13 percent. The frame rate has not been measured on a car.
 - **Other cluster apps.** All of them share the renderer's 16 MB. A map, a camera or a HUD picture fits beside this scene, but a full map and a full HUD video together do not. If others hold the memory first, the scene uses lighter road, rock and plant textures instead of failing, and **Cockpit** says so. If the scene is up first, the renderer refuses the picture that no longer fits.
-- **Storage.** The installed app takes about 16.7 MB. Scenes and fonts are stored packed. Since 0.18.0 the theme previews are packed as PNG does it, which made room for Crystal Deck Nav. In 0.18.1 the previews and 12 of the scene pictures (Crystal 3D, both Crystal Decks and Pacific GT) were simplified where it hardly shows, which took off 3.6 MB: a preview color is off by at most 2 of 255, and a scene picture repeats a 4 by 4 pixel block when a near-identical one came shortly before. Their size and resolution are as before. A head unit gives an app 21 MB by default. The package now asks for 50 MB, as My Cluster does, which leaves room for downloaded themes.
+- **Storage.** The installed app takes about 16.7 MB. Scenes and fonts are stored packed. Since 0.18.0 the theme previews are packed as PNG does it, which made room for Crystal Deck Nav. In 0.18.1 the previews and 12 of the scene pictures (Crystal 3D, both Crystal Decks and Pacific GT) were simplified where it hardly shows, which took off 3.6 MB: a preview color is off by at most 2 of 255, and a scene picture repeats a 4 by 4 pixel block when a near-identical one came shortly before. Their size and resolution are as before. A head unit gives an app 21 MB by default. The package asks for 100 MB, which leaves room for downloaded themes.
 
 Pacific GT has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display, not yet on a car. Select it while parked. If the panel flickers or the scene does not appear, turn **Show on the cluster** off and check **Cockpit** for the reason. This release needs Cluster renderer 0.9.0 or later, for every theme. From that version on the renderer paces new shaders and takes an app off the cluster after two display restarts in ten minutes. Sources and licenses are in [NOTICE.md](NOTICE.md).
 
@@ -73,7 +93,7 @@ A photorealistic analog cluster with the features of Alpine GT and no road or ca
 
 **Shift lights.** Eight lamps in the tachometer fill from 4,800 rpm. PREP appears at 5,300. At 6,000 they flash red with SHIFT, 2.5 times a second. That is below the photosensitive limit of three. `materials.shiftStartRpm` and `materials.redlineRpm` move these cues but not the printed red zone.
 
-**Light.** The room light on the metal and leather follows the clock and the **Alpine, Crystal and Classic Black daylight** setting. The print stays backlit at night. After dark the leather picks up the reported cabin color. With no reading there is no tint.
+**Light.** The room light on the metal and leather follows the clock and the **Alpine, Crystal, Classic Black and Grand Touring daylight** setting. The print stays backlit at night. After dark the leather picks up the reported cabin color. With no reading there is no tint.
 
 **Lamps.** Dipped and main beam symbols and turn signals follow the same BMW readings as Alpine GT. The clock never lights a lamp symbol.
 
@@ -117,7 +137,7 @@ Select **Themes → Crystal 3D → Apply**. The theme is built in and needs no d
 
 **Shift cue.** The RPM stones warm from 4,800. The whole ring pulses amber with PREP at 5,300 and red with SHIFT at 6,000, never more than three times a second. Change `materials.shiftStartRpm` and `materials.redlineRpm` in the theme to move them.
 
-**Moving light.** Four studio lights slide across the metal and stones with lateral G. They are neutral by day, warmer at dusk and dimmer at night, following **Settings → Alpine, Crystal and Classic Black daylight**.
+**Moving light.** Four studio lights slide across the metal and stones with lateral G. They are neutral by day, warmer at dusk and dimmer at night, following **Settings → Alpine, Crystal, Classic Black and Grand Touring daylight**.
 
 **Start-up sweep.** Both hands sweep once when the cluster appears with the car stationary. There is no sweep while moving or without a valid speed reading, and any movement ends it.
 
@@ -235,7 +255,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.18.2](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.18.2).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.0).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
@@ -362,6 +382,7 @@ python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.10.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
 CLUSTER_RENDER_HOST=<host_service> node tests/renderer_service.cjs    # Asks the real Cluster renderer service
+node tests/theme_packs.test.cjs   # Themes with pictures and Grand Touring, also under Node 8. Needs Cluster-3D-Themes beside this repository
 node tests/crystal_nav.test.cjs   # Map, download and route of Crystal Deck Nav, also under Node 8
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test
 ```

@@ -137,7 +137,9 @@ test('Squares are saved, read back, and the furthest go first when room is short
 
 test('Downloads ask only for squares, only when allowed, one at a time, and back off', async () => {
   let now = 1e6, allowed = false, lease = null, reply = null;
-  const asked = [], store = new NavStore(temp());
+  // The look at the free room takes a while on the head unit. Here it could be over before it is seen.
+  const slow = Object.assign({}, fs, { open: (file, flags, cb) => setTimeout(() => fs.open(file, flags, cb), 50) });
+  const asked = [], store = new NavStore(temp(), { fs: slow });
   const f = new NavFetch(store, { allowed: () => allowed, readLease: () => lease, now: () => now, version: 'T', get: (url, o, cb) => { asked.push({ url, o }); reply = cb; return { abort() {} }; } });
   f.tick(['200_-601']); assert.strictEqual(asked.length, 0, 'not allowed');
   allowed = true; f.tick(['200_-601']); assert(asked.length === 0 && f.state === 'offline');

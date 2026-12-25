@@ -2570,6 +2570,8 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   });
   assert.deepStrictEqual(spec.signals[nav.MAP_DATA]._methods, ['getDataAttributesForLinks']);
   assert.strictEqual(spec.settings.find(s => s.key === 'navMap').default, 'saved');
+  // Grand Touring's pictures and lettering are a download.
+  assert(!/touring[^\n]*\.wad|font_jost\.wad|grand-touring/.test(listing));
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
   assert.strictEqual(ids.length, 16);
@@ -2577,7 +2579,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2586,7 +2588,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   // is 20 MB, so the installed files must fit it.
   const installed = execFileSync('tar', ['-tvzf',tgz]).toString().split('\n').reduce((sum, line) => sum + (/^-/.test(line) ? Number(line.trim().split(/\s+/)[2]) : 0), 0);
   assert(installed > 5e6 && installed < 20.6e6, 'installed ' + installed);
-  assert.strictEqual(JSON.parse(execFileSync('tar', ['-xOzf',tgz,'package/package.json'])).oapAppSettings.maxDiskUsage, 52428800);
+  assert.strictEqual(JSON.parse(execFileSync('tar', ['-xOzf',tgz,'package/package.json'])).oapAppSettings.maxDiskUsage, 104857600);
   const wads = Object.values(require(path.join(appDir,'pacific')).assets).map(a => a.file).concat('pacific_car.wad','pacific_scene.wad');
   assert.strictEqual(wads.length, 16);
   wads.forEach(file => {

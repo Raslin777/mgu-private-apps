@@ -51,6 +51,7 @@ function makeCore(ctx, deps) {
   const repos = new RepoManager({
     dataDir: dataDir,
     themeStore: themeStore,
+    version: version,
     log: log,
     get: d.get,
     readLease: d.readLease,

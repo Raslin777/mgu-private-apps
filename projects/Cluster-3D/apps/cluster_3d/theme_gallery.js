@@ -7,8 +7,19 @@ const path = require('path');
 const zlib = require('zlib');
 const index = require('./previews/index.json');
 const { DEFAULT_REPO } = require('./repos');
+const packs = require('./theme_packs');
+
+// A picture theme brings its previews. They are looked up by their SHA-256.
+function packKey(t, tester) {
+  const files = ['preview_456', 'preview_960'].map((name) => t.assets.find((a) => a.name === name));
+  if (!files.every(Boolean)) return null;
+  if (tester) return 'pack-' + t.id;
+  if (!t._files || !files.every((a) => packs.has(t._files, a))) return null;
+  return 'pack:' + files.map((a) => packs.place(t._files, a)).join('|');
+}
 
 function previewKey(t, online, tester) {
+  if (Array.isArray(t.assets)) return packKey(t, tester);
   if (!Object.prototype.hasOwnProperty.call(index, t.id)) return null;
   const asset = index[t.id];
   if (!online && t._bundled) return asset.version === t.version ? asset.builtin : null;
@@ -47,7 +58,8 @@ function picture(surface, key, slot, x, y, w, h) {
   const id = 100 + slot;
   if (slots[slot] !== key) {
     try {
-      const raw = fs.readFileSync(path.join(__dirname, 'previews', key + '-' + width + '.wad'));
+      const raw = fs.readFileSync(key.indexOf('pack:') === 0 ? key.slice(5).split('|')[large ? 1 : 0]
+        : path.join(__dirname, 'previews', key + '-' + width + '.wad'));
       const pixels = unpack(raw, width, height);
       require('./kit/record').setImage(id, width, height, pixels);
       slots[slot] = key;

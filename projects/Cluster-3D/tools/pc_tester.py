@@ -36,7 +36,7 @@ def export_engine_assets():
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'crystal_nav_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'crystal_nav_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')), require(path.join(appDir, 'touring_gl')));
 const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
 const deckType = require(path.join(appDir, 'crystal_deck_type'));
 const b64 = (name) => require(path.join(appDir, 'packed'))(name).toString('base64');
@@ -94,6 +94,8 @@ process.stdout.write(JSON.stringify({
   geoM5FloatSymKmh: pack(buildM5Geometries(fontM5Metrics, { speedMax: 300, hasHub: false, symmetricBars: true })),
   geoVisionMph: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 200 })),
   geoVisionKmh: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 300 })),
+  fontJostMetrics: require(path.join(appDir, 'font_jost')),
+  geoTouring: pack(require(path.join(appDir, 'touring')).buildMesh()),
   fontClassicMetrics: require(path.join(appDir, 'font_classic')),
   fontClassicB64: classic('font_classic'),
   classicPlates: {
@@ -123,6 +125,20 @@ process.stdout.write(JSON.stringify({
 """
     raw = subprocess.check_output(['node', '-e', js, str(APP_DIR)], text=True)
     return json.loads(raw)
+
+
+def read_pack(repo_dir: Path, theme_id: str, name: str):
+    """One picture of a downloadable theme in the local repo, as stored. None if it is not there."""
+    try:
+        theme = json.loads((repo_dir / 'packs' / (theme_id + '.json')).read_text(encoding='utf-8'))
+        asset = next(a for a in theme['assets'] if a['name'] == name)
+        file = (repo_dir / asset['file']).resolve()
+        if not file.is_relative_to((repo_dir / 'packs').resolve()):
+            return None
+        data = file.read_bytes()
+        return data if hashlib.sha256(data).hexdigest() == asset['sha256'] else None
+    except (OSError, ValueError, KeyError, StopIteration, TypeError):
+        return None
 
 
 def render_idrive_ops(state_payload):
@@ -166,7 +182,7 @@ def load_local_repo(repo_dir: Path):
         try:
             cat = json.loads(cat_file.read_text(encoding='utf-8'))
             repo_title = cat.get('name', repo_dir.name)
-            for entry in cat.get('themes', []):
+            for entry in cat.get('themes', []) + cat.get('packs', []):
                 tf = repo_dir / entry['file']
                 if tf.exists():
                     data = json.loads(tf.read_text(encoding='utf-8'))
@@ -319,7 +335,7 @@ def fetch_github_repo(slug: str):
         if cat.get('schema') != 'cluster3d-catalog-v1' or not isinstance(cat.get('themes'), list):
             return {'repo': slug, 'state': 'error', 'error': 'Not a cluster3d-catalog-v1 repo', 'themes': []}
         loaded = []
-        for entry in cat['themes']:
+        for entry in cat['themes'] + (cat.get('packs') or []):
             rel = str(entry.get('file', '')).lstrip('/')
             if '..' in rel or not rel:
                 continue
@@ -370,19 +386,31 @@ def make_handler(assets_json: bytes, state_box: dict):
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
                 self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
-            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/performance.js', '/panel_layout.js'):
+            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/touring.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p in ('/etc2.js', '/etc2_mips.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / p[1:]).read_bytes())
             elif p == '/api/assets':
                 self._send(200, 'application/json', assets_json)
+            elif re.fullmatch(r'/api/pack/[a-zA-Z0-9_-]+/[a-z_]+', p):
+                _, _, _, theme_id, name = p.split('/')
+                data = read_pack(state_box['local_repo'], theme_id, name)
+                if data is None:
+                    return self._send(404, 'text/plain', b'Not in the local theme repo')
+                data = zlib.decompress(data)
+                if name == 'touring_kmh':  # stored as the difference from mph
+                    whole = zlib.decompress(read_pack(state_box['local_repo'], theme_id, 'touring_mph'))
+                    data = (int.from_bytes(data, 'big') ^ int.from_bytes(whole, 'big')).to_bytes(len(data), 'big')
+                self._send(200, 'application/octet-stream', data)
             elif re.fullmatch(r'/api/preview/[a-zA-Z0-9_-]+-(456|960)', p):
-                file = APP_DIR / 'previews' / (p.rsplit('/', 1)[1] + '.wad')
-                if not file.is_file():
+                key, width = p.rsplit('/', 1)[1].rsplit('-', 1)
+                file = APP_DIR / 'previews' / (key + '-' + width + '.wad')
+                packed = file.read_bytes() if file.is_file() else read_pack(state_box['local_repo'], key[5:], 'preview_' + width) if key.startswith('pack-') else None
+                if packed is None:
                     return self._send(404, 'text/plain', b'Missing preview')
                 large = p.endswith('960')
-                show = "process.stdout.write(require(process.argv[1]).unpack(require('fs').readFileSync(process.argv[2]),+process.argv[3],+process.argv[4]))"
-                self._send(200, 'application/octet-stream', subprocess.check_output(['node', '-e', show, str(APP_DIR / 'theme_gallery'), str(file)] + (['960', '323'] if large else ['456', '153'])))
+                show = "process.stdout.write(require(process.argv[1]).unpack(require('fs').readFileSync(0),+process.argv[2],+process.argv[3]))"
+                self._send(200, 'application/octet-stream', subprocess.check_output(['node', '-e', show, str(APP_DIR / 'theme_gallery')] + (['960', '323'] if large else ['456', '153']), input=packed))
             elif p == '/api/local-repo':
                 self._send_json(200, load_local_repo(state_box['local_repo']))
             else:
