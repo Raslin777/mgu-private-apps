@@ -1,0 +1,14 @@
+{
+  "name": "mgu-live-gps",
+  "version": "0.1.1",
+  "private": true,
+  "description": "A live map with Waze's reports for iDrive 7 head units, about one request a minute",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check:node8": "node tools/check-node8.cjs",
+    "build": "python tools/build.py",
+    "preview": "node tools/preview.cjs",
+    "try": "node tools/try.cjs"
+  }
+}

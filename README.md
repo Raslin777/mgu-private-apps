@@ -26,6 +26,7 @@ What we learned about the car's firmware along the way is written up under
 | DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
 | External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
 | HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
+| Live GPS | 0.1.1 | A live map of the roads around the car (OpenStreetMap, saved on the head unit) with Waze's reports on it: police, accidents, hazards, closed roads and traffic, about one request a minute, also a route to a place you search for. Reports for the other side of the road are marked as such. Needs your own [OpenWeb Ninja](https://www.openwebninja.com/api/waze) API key, typed in the app, and internet through the Store's uplink. Not an app by Waze. **Not car-tested.** | [Guide and source](projects/Live-GPS/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.1.1) |
 | My Cluster | 0.2.6 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), since 0.2.2 a theme of its own or Off for each mode, theme options and readout slots, and BMW's Check Control pop-ups left free, since 0.2.3 animated pictures stepped by the app itself (they stood still on the car), since 0.2.4 a Theme list with every theme in the car, so a downloaded theme stays picked after a restart, since 0.2.5 Delete for each sent or downloaded theme in the Themes tab, since 0.2.6 themes kept packed (an install failed when the room the head unit gives the app was used up) and the free space shown, with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. 0.1.1 ran on one car; 0.2.6 is not car-tested. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.6) |
 | Road Sight (KAFAS viewer) | 0.9.8 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone, and another fetches it for 100 miles round the car, within a set room on the head unit. In a car park of that map, its ground and aisles are drawn. Distances to road users are checked against the car's own speed. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.8) |
 
@@ -155,6 +156,9 @@ app's About text or the file you took is enough.
 - My Cluster is different: it is a changed copy of idv7lol's car app and is
   under the GPL-3.0-or-later as a whole. A project that takes code from it has
   to be under that licence too, and keep the notices in its `NOTICE` file.
+- Live GPS uses network and certificate code of the idv7lol contributors, so as
+  a whole it is under the GPL-3.0-or-later. The files written for it are also
+  available under MIT. See its [notices](projects/Live-GPS/NOTICE.md).
 - Adaptive Check, Road Sight and HUD Blindspot carry an MIT licence file. Keeping its
   copyright line in your copy is that licence's one condition, and it is the
   credit asked for here.
@@ -266,6 +270,23 @@ light beside the left one. Size, opacity, height and independent
 left/right positions are saved. Data status and raw replies stay on the
 centre screen. Physical mirror-LED agreement and signal timing remain
 unverified. See [source and validation](projects/HUD-Blindspot/README.md).
+
+### Live GPS
+
+Version **0.1.1** (December 25, 2026) is the first one published. A live map on the
+centre screen: roads from OpenStreetMap, and on them what Waze's drivers report,
+through the OpenWeb Ninja API with your own key. You type the key in the app; it
+is saved on the head unit, not encrypted. At most one request goes out by itself
+in the time you set, one minute by default, and the app stops at a monthly limit
+you choose. It draws a route's line, but gives no turn-by-turn directions.
+
+Roads are fetched the first time you drive somewhere, stay on the head unit, and
+are checked for changes after a start. The package asks for 100 MB of room for
+that. Whether the head unit accepts this is not known. **It has not run on a
+car.** On a PC it was tried with a real key and real reports. A simulated drive
+in the settings shows it without a key. See the
+[guide](projects/Live-GPS/README.md), which also says what is sent where, and the
+[validation notes](projects/Live-GPS/VALIDATION.md).
 
 ### My Cluster
 
@@ -484,7 +505,7 @@ the [guide, service list and validation](projects/Road-Sight/README.md).
   owner-requested RSA packaging option.
 - [Adaptive Check](projects/Adaptive-Check), [Better Lighting](projects/BettetLighting), [Camera Cluster](projects/Camera-Cluster),
   [External Lights](projects/external_lights), [HUD Blindspot](projects/HUD-Blindspot),
-  [My Cluster](projects/My-Cluster) and [Road Sight](projects/Road-Sight): each has its own app, tests, documentation
+  [Live GPS](projects/Live-GPS), [My Cluster](projects/My-Cluster) and [Road Sight](projects/Road-Sight): each has its own app, tests, documentation
   and build tools. Run python tools/build.py from the chosen project folder,
   following its README for prerequisites.
 
