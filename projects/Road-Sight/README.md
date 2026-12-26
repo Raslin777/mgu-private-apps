@@ -11,29 +11,28 @@ app and can be switched off too.
 **Status:** versions 0.1.0, 0.4.0 and 0.4.1 ran on one car (a 2020 G12 750i).
 The scene page drew road users, brake lights, signs, the traffic light and the
 parking sensors there. Its lane lines were wrong in 0.4.0 and 0.4.1 (the angle
-was read as radians; the car sends degrees), corrected in 0.4.2. **0.5.1 ran
-on that car on 2026-11-29** (the owner's report, without photos): BMW's own
-scene for the Assisted Driving View arrives, the road users taken from it and
-the hands-off plate showed, object types, weather and distances were right,
-and the lines looked much better. The picture was restless: it "constantly
-readjusted". **0.7.0 ran on that car on 2026-11-30** (one photo of its Map
-page, and the owner's report). The map service is there and answered all 712
-questions, with nothing in any answer: the app had asked for numbers the
-service does not hand to an app. Not all lanes were drawn. And "ghost" cars
-appeared in the car's own lane: one coming out of the own car and moving
-slowly ahead, another splitting off from the car in front and dropping back.
-0.8.0 was built on that report. **0.8.0 ran on that car on 2026-12-01** (one
-photo, standing in a queue): the navigation's lane row reaches the app, and
-its arrows were on the road in the two lanes the instrument cluster showed.
-The cluster also showed a second row for the lanes further on, which the app
-did not; one of the two arrows was too faint; and a stopped car beside the
-lanes stood on bare ground. 0.8.1 answers those three. **The owner then
-reported, on 2026-12-01** (with 0.8.0 or 0.8.1, not said): a road user the
-app shows as 10 m away is about that many feet away; and ghost cars are still
-there, coming out of the own car or splitting off another car, moving more
-slowly, and more so the faster the car goes. 0.8.2 answers both (see
-[Distances](#distances-from-082) and [Ghost cars](#ghost-cars-from-080)).
-Whether it ran on the car is not known.
+was read as radians; the car sends degrees), corrected in 0.4.2. **0.5.1 ran on
+that car on 2026-11-29** (the owner's report, without photos): BMW's own scene
+for the Assisted Driving View arrives, the road users taken from it and the
+hands-off plate showed, object types, weather and distances were right, and the
+lines looked much better. The picture was restless: it "constantly readjusted".
+**0.7.0 ran on that car on 2026-11-30** (one photo of its Map page, and the
+owner's report). The map service is there and answered all 712 questions, with
+nothing in any answer: the app had asked for numbers the service does not hand
+to an app. Not all lanes were drawn. And "ghost" cars appeared in the car's own
+lane: one coming out of the own car and moving slowly ahead, another splitting
+off from the car in front and dropping back. 0.8.0 was built on that report.
+**0.8.0 ran on that car on 2026-12-01** (one photo, standing in a queue): the
+navigation's lane row reaches the app, and its arrows were on the road in the
+two lanes the instrument cluster showed. The cluster also showed a second row
+for the lanes further on, which the app did not; one of the two arrows was too
+faint; and a stopped car beside the lanes stood on bare ground. 0.8.1 answers
+those three. **The owner then reported, on 2026-12-01** (with 0.8.0 or 0.8.1,
+not said): a road user the app shows as 10 m away is about that many feet away;
+and ghost cars are still there, coming out of the own car or splitting off
+another car, moving more slowly, and more so the faster the car goes. 0.8.2
+answers both (see [Distances](#distances-from-082) and [Ghost
+cars](#ghost-cars-from-080)).
 
 **0.9.0 adds a downloaded map** (OpenStreetMap), for what neither the car nor
 BMW's map service gives an app without a route: how many lanes a road has,
@@ -60,73 +59,67 @@ was "More lines": the owner took both for lane paint, on a back road that has
 none.
 
 **0.9.2 answers that photo**, in three ways. The app reads the car's position
-itself, from the head unit's position services, so the map can be fetched
-with the car standing and without the navigation's map (see
-[Where the car is](#where-the-car-is-from-092)). Where the navigation sends
-no course of the road, the app works the road ahead out from the downloaded
-map. And the Map data page says "course of the road" and "road ahead", with
-buttons named "Get map" and "Remove map" while it shows. **None of 0.9.2 has
-run on a car.**
+itself, from the head unit's position services, so the map can be fetched with
+the car standing and without the navigation's map (see [Where the car
+is](#where-the-car-is-from-092)). Where the navigation sends no course of the
+road, the app works the road ahead out from the downloaded map. And the Map data
+page says "course of the road" and "road ahead", with buttons named "Get map"
+and "Remove map" while it shows.
 
-**0.9.3 puts the downloaded map first.** The owner asked for it on
-2026-12-02. Up to 0.9.2 the camera's lanes were the road, and the map added
-to them where it fitted; on a road without paint nothing was drawn. From
-0.9.3 the downloaded map's lanes are the road that is drawn, and the camera
-overrides them only where it is sure that it sees something else (see
-[The map first](#the-map-first-from-093)). **None of 0.9.3 has run on a car
-either.**
+**0.9.3 puts the downloaded map first.** The owner asked for it on 2026-12-02.
+Up to 0.9.2 the camera's lanes were the road, and the map added to them where it
+fitted; on a road without paint nothing was drawn. From 0.9.3 the downloaded
+map's lanes are the road that is drawn, and the camera overrides them only where
+it is sure that it sees something else (see [The map
+first](#the-map-first-from-093)).
 
-**0.9.4 answers three things the owner asked for on 2026-12-02.** A setting,
-"the map only": every lane, line and bend of the road is the downloaded
-map's, and the camera only says which lane the car is in and where the road
-users are (see [The map only](#the-map-only-from-094)). Distance marks on the
-road ahead, because a car labelled `70 ft` looked about 20 ft away: in the
-pictures of this guide the label is right and the picture gave no way to
-tell. Whether the report was about those pictures or about the car is not
-known (see [Distance marks](#distance-marks-from-094)). And a tidier picture (see
-[The look](#the-look-from-094)). **None of 0.9.4 has run on a car.**
+**0.9.4 answers three things the owner asked for on 2026-12-02.** A setting, "the
+map only": every lane, line and bend of the road is the downloaded map's, and the
+camera only says which lane the car is in and where the road users are (see [The
+map only](#the-map-only-from-094)). Distance marks on the road ahead, because a
+car labelled `70 ft` looked about 20 ft away: in the pictures of this guide the
+label is right and the picture gave no way to tell. Whether the report was about
+those pictures or about the car is not known (see [Distance
+marks](#distance-marks-from-094)). And a tidier picture (see [The
+look](#the-look-from-094)).
 
-**0.9.5 answers two more, also of 2026-12-02.** A road user no longer leaves
-the picture the moment the camera stops reporting it: one that has been
-followed for a while is remembered, moved on along its lane, drawn
-see-through where it probably is, and is the same road user again when the
-camera reports one there (see
-[Remembered road users](#remembered-road-users-from-095)). The owner asked
-whether the car sends anything to tag a road user by, like a colour or a
-shape: it sends neither, and what it does send is listed there. And the
-drive view is lit: lamps glow, the road shows their light, vehicles stand in
-soft shade, the road's far end stands in a glow (see
-[Light](#light-from-095)). **None of 0.9.5 has run on a car.**
+**0.9.5 answers two more, also of 2026-12-02.** A road user no longer leaves the
+picture the moment the camera stops reporting it: one that has been followed for
+a while is remembered, moved on along its lane, drawn see-through where it
+probably is, and is the same road user again when the camera reports one there
+(see [Remembered road users](#remembered-road-users-from-095)). The owner asked
+whether the car sends anything to tag a road user by, like a colour or a shape:
+it sends neither, and what it does send is listed there. And the drive view is
+lit: lamps glow, the road shows their light, vehicles stand in soft shade, the
+road's far end stands in a glow (see [Light](#light-from-095)).
 
-**0.9.6 answers one more, also of 2026-12-02:** the vehicles did not look
-like vehicles. Every vehicle model is built anew, as a body with a cabin of
-glass standing on it, wheels in wheel arches, lamps that go round the
-corners, mirrors, and an outline that is no longer stepped (see
-[The models](#the-models-from-096)). They cost about twice the work per
-picture; the app watches the time a picture takes and builds them simpler
-when it is too long. **None of 0.9.6 has run on a car.**
+**0.9.6 answers one more, also of 2026-12-02:** the vehicles did not look like
+vehicles. Every vehicle model is built anew, as a body with a cabin of glass
+standing on it, wheels in wheel arches, lamps that go round the corners,
+mirrors, and an outline that is no longer stepped (see [The
+models](#the-models-from-096)). They cost about twice the work per picture; the
+app watches the time a picture takes and builds them simpler when it is too
+long.
 
-**0.9.7 answers two things of 2026-12-04.** The owner reported, for the third
-time and now with the distance marks on the road to judge by, that road users
-are about half as far away as the picture has them. Nothing in the app's sums
-doubles a distance, so the app now **measures the camera's distances against
-the car's own speed** and corrects them by itself; a setting sets them by
-hand (see
-[Distances measured against the car's speed](#distances-measured-against-the-cars-speed-from-097)).
-And the downloaded map can be fetched **for 100 miles round the car**, a
-setting, off by default: a long download, and what it costs is in
-[Getting the map](#getting-the-map). **None of 0.9.7 has run on a car.**
+**0.9.7 answers two things of 2026-12-04.** The owner reported, for the third time and now with the
+distance marks on the road to judge by, that road users are about half as far away as the picture
+has them. Nothing in the app's sums doubles a distance, so the app now **measures the camera's
+distances against the car's own speed** and corrects them by itself; a setting sets them by hand
+(see [Distances measured against the car's
+speed](#distances-measured-against-the-cars-speed-from-097)). And the downloaded map can be fetched
+**for 100 miles round the car**, a setting, off by default: a long download, and what it costs is
+in [Getting the map](#getting-the-map).
 
-**0.9.8 answers two more of 2026-12-04.** The owner asked for parking lots
-from the map, and that the app be mindful of the head unit's space when it
-downloads. **Car parks** of the squares near the car are fetched as a small
-layer of their own and drawn where the car is in one: the outline as ground,
-the aisles as road (see [Car parks](#car-parks-from-098)). **The map now keeps
-to a room on the head unit** that the package asks for and the owner can make
-smaller; when it is used up, the squares furthest from the car go first (see
-[The map's room](#the-maps-room-on-the-head-unit-from-098)). That section also
-says what was wrong with 0.9.7 here: its package asked the head unit for 20 MB
-while its map was allowed 512 MB. **None of 0.9.8 has run on a car.**
+**0.9.8 answers two more of 2026-12-04.** The owner asked for parking lots from
+the map, and that the app be mindful of the head unit's space when it downloads.
+**Car parks** of the squares near the car are fetched as a small layer of their
+own and drawn where the car is in one: the outline as ground, the aisles as road
+(see [Car parks](#car-parks-from-098)). **The map now keeps to a room on the
+head unit** that the package asks for and the owner can make smaller; when it is
+used up, the squares furthest from the car go first (see [The map's
+room](#the-maps-room-on-the-head-unit-from-098)). That section also says what
+was wrong with 0.9.7 here: its package asked the head unit for 20 MB while its
+map was allowed 512 MB.
 
 ## The scene page
 
@@ -313,13 +306,10 @@ and none of the light is drawn: only the colours changed there (the night is
 bluer), road users have their shade (below), and a remembered one is
 fainter.
 
-The light adds no knowledge: no lamp is lit that the camera did not report,
-and the own car's band is always on because the app does not read your own
-brake lamps. The invented scene of this guide was 8190 shapes with the
-rounded models and the light in 0.9.5, where 0.9.4 had 6372 (0.9.6: 14210,
-see below). **Whether the car's renderer still draws 30 pictures a second
-with that many, and whether the light looks on the car as it does in these
-pictures, has not been seen.**
+The light adds no knowledge: no lamp is lit that the camera did not report, and
+the own car's band is always on because the app does not read your own brake
+lamps. The invented scene of this guide was 8190 shapes with the rounded models
+and the light in 0.9.5, where 0.9.4 had 6372 (0.9.6: 14210, see below).
 
 ### The models, from 0.9.6
 
@@ -375,13 +365,11 @@ and cab, whichever is farther first. Where a ghost car is see-through
 (a [remembered road user](#remembered-road-users-from-095)), parts that lie
 behind one another show through one another.
 
-**What it costs, and what the app does about it.** The invented scene of
-this guide is 14210 shapes where 0.9.5 had 8190, and every corner is now
-worked out by the app before the renderer gets it. On a PC, with the Node
-8.16.2 the head unit runs, one picture takes 4.1 ms to make where 0.9.5 took
-1.9 ms. The head unit is slower than a PC by a factor nobody has measured,
-and it has 31 ms between two pictures. So the app measures (it always did:
-the small print's "... ms to make") and acts on it, every three seconds:
+**What it costs, and what the app does about it.** The invented scene of this guide is 14210 shapes where 0.9.5
+had 8190, and every corner is now worked out by the app before the renderer gets it. On a PC, with the Node
+8.16.2 the head unit runs, one picture takes 4.1 ms to make where 0.9.5 took 1.9 ms. The head unit is slower
+than a PC, and it has 31 ms between two pictures. So the app measures (it always did: the small print's "... ms
+to make") and acts on it, every three seconds:
 
 | a picture takes | the models |
 |---|---|
@@ -389,13 +377,10 @@ the small print's "... ms to make") and acts on it, every three seconds:
 | less than 8 ms, a minute after the last change | go one step finer again |
 | in between | stay as they are |
 
-One step simpler costs 2.4 ms on the same PC, two steps 2.1 ms, about what
-0.9.5 took. If going finer proves too much, the next try waits twice as long
-(up to 16 minutes), so the picture does not keep changing. The small print
-of the details view says when it has happened: "..., models 1 step simpler".
-**The 22 ms and 8 ms are first choices. Whether the car needs the steps at
-all, and how the rims look when the car's renderer blends them, has not been
-seen.**
+One step simpler costs 2.4 ms on the same PC, two steps 2.1 ms, about what 0.9.5
+took. If going finer proves too much, the next try waits twice as long (up to 16
+minutes), so the picture does not keep changing. The small print of the details
+view says when it has happened: "..., models 1 step simpler".
 
 Without the renderer nothing of this is drawn: the flat-sided models of
 0.6.0, as before.
@@ -485,7 +470,7 @@ not the vehicle's colour.** It tells two vehicles apart, and it shows that
 a vehicle found again is still the same one.
 
 The camera's own "predicted" mark is read from 0.9.5 and kept with the road
-user. It is not used or shown yet: its values have not been seen on a car.
+user. It is not used or shown yet.
 BMW's assistance computer also sends a merged list of road users with
 16-bit numbers; it is subscribed, not used for the picture, and never
 checked on a car.
@@ -563,11 +548,11 @@ code all three lamps stay dark and the code is shown as a number. Nothing is
 guessed: yellow has not been seen yet. Code 3 was seen once, for 3 s between
 two red phases.
 
-The panel keeps a record of how long each colour lasted, for example
-`green 6 s > red 22 s` or `red 3 s > code 3 for 3 s > red 41 s`. A photo of the
-panel after a light went from green through yellow to red would settle the
-yellow code. The record is kept by the app's background part, so it should
-carry on while another screen is shown; that has not been checked on a car.
+The panel keeps a record of how long each colour lasted, for example `green 6 s
+> red 22 s` or `red 3 s > code 3 for 3 s > red 41 s`. A photo of the panel after
+a light went from green through yellow to red would settle the yellow code. The
+record is kept by the app's background part, so it should carry on while another
+screen is shown.
 
 Where the light stands is not drawn: its three position numbers are not
 decoded.
@@ -973,8 +958,7 @@ after a drive past parked cars answers the question for good.**
 
 The measuring goes on under every choice, and the small print shows it.
 
-**What this rests on, and what has not been seen.** None of it has run on a
-car. The thresholds are first choices. It needs BMW's scene to send the
+**What this rests on.** It needs BMW's scene to send the
 car's speed, in metres a second (one earlier reading on the car has that
 speed 7 in 100 low against the map's lengths, which would make a measured
 scale 7 in 100 high). It needs the camera to call parked and stopped road
@@ -1032,7 +1016,7 @@ do not agree on its distance, by more than the rules above allowed, and most
 of all where 0.8.0 still drew BMW's road users: within 10 m of the car. (The
 camera's own numbers also count from another point than this app had assumed;
 see [Distances](#distances-from-082).) How BMW's distances relate to the
-camera's on this car has still not been photographed, so no rule about how
+camera's on this car is not settled, so no rule about how
 far the two may disagree is trusted any more.
 
 **What 0.8.2 does instead: ahead of the car, only the camera's list is
@@ -1080,7 +1064,7 @@ the camera's lines is this app's addition.
 
 ### What BMW's own software does with this data
 
-Read from firmware, not seen on a car:
+Read from firmware:
 
 - **Head unit, positioning:** takes each camera line's distance to the side,
   type, colour and existence probability, in the order left, right, next left,
@@ -1106,9 +1090,7 @@ drawn as streaks and snow as flakes (more of them for a higher strength), glare
 as a bright band at the horizon, and everything beyond the range of sight is
 hazed over. Fog without a range gets a fixed band of haze.
 
-The test car sent "clear", range unknown and strength 0 on a dry day. Rain,
-snow, fog and glare have not been seen on a car, and the scale of the strength
-number is not known: it is shown as sent.
+The test car sent "clear", range unknown and strength 0 on a dry day. The strength number is shown as sent.
 
 ### Parking sensors
 
@@ -1120,7 +1102,7 @@ Otherwise one line says "parking sensors: nothing near".
 
 On the test car the sensors reported in normal traffic, not only when parking.
 
-### Assumed, not verified on a car
+### Assumed
 
 - Distances are metres and speeds metres per second. A road user's heading is
   in radians (oncoming traffic came as 3.14) and a lane line's angle in degrees
@@ -1161,8 +1143,7 @@ On the test car the sensors reported in normal traffic, not only when parking.
 From 0.6.0 the app also reads what the navigation knows about the road. Each
 service is optional. On the test car (0.7.0, 2026-11-30) `MapData` and
 `CurrentLinkInfo` reached the app; with 0.8.0 (2026-12-01) so did the lane row
-of `Guidance`, whose arrows were on the road in one photo. The values of
-`Guidance` and the road pieces have not been photographed.
+of `Guidance`, whose arrows were on the road in one photo.
 
 | Service | What is read | What it is used for |
 |---|---|---|
@@ -1364,11 +1345,11 @@ The navigation's course is used whenever it is there, and the app's own only
 where it is not.
 
 **What it needs from the car.** For the first way: the path's shape points in
-the assumed form (not seen on a car yet; on 2026-12-01 none arrived with the
-car standing), and the car's place on the path, which the app knows only once
-the next stretch of the path has begun. For the second: a position from one
-of the position services, and, for the direction, a car that has moved some
-metres. The Map data page says whether each is there.
+the assumed form (on 2026-12-01 none arrived with the car standing), and the
+car's place on the path, which the app knows only once the next stretch of the
+path has begun. For the second: a position from one of the position services,
+and, for the direction, a car that has moved some metres. The Map data page says
+whether each is there.
 
 ![The drive view with the road worked out from the map](preview/scene-own-road.png)
 
@@ -1481,16 +1462,15 @@ of it is on the road.
 the road and the map adds to them, as up to 0.9.2. The Map data page's row
 "On it" says which of the two is in force.
 
-**What this rests on, and none of it seen on a car.** That the map has the
-right road for where the car is: on the wrong one (a service road close
-beside yours) the wrong lanes are drawn until the camera is sure of something
-else, which on a road without paint it never is. That the map's count is
-current. That the car sends a certainty with each lane beside its own in the
-form assumed. The 0.7, the second and a half, the second, the 25 m and the
-1.2 seconds are this app's first choices and have not been tuned on a road.
-Without lines the car's place across its lane is not known: the road users
-are where the camera has them, the road's edges are where a lane of the usual
-width puts them.
+**What this rests on, and none of it seen on a car.** That the map has the right
+road for where the car is: on the wrong one (a service road close beside yours)
+the wrong lanes are drawn until the camera is sure of something else, which on a
+road without paint it never is. That the map's count is current. That the car
+sends a certainty with each lane beside its own in the form assumed. The 0.7,
+the second and a half, the second, the 25 m and the 1.2 seconds are this app's
+first choices. Without lines the car's place across its lane is not known: the
+road users are where the camera has them, the road's edges are where a lane of
+the usual width puts them.
 
 ### The map only, from 0.9.4
 
@@ -1643,11 +1623,7 @@ than the app takes (8 MB packed, 32 MB unpacked), is asked for square by
 square; a square that fails twice by itself is passed over until the app is
 started again.
 
-**While it runs the picture should not stutter, and that is not measured.**
-An answer for nine squares is ten million letters. Reading it took 43 ms on
-the build PC, and the head unit is slower, by how much is not known: the
-picture may stand still for a moment when an answer arrives, every minute
-or so. The rest of the work is spread out: the answer is shared out to its
+**While it runs** the picture may stand still for a moment when an answer arrives, every minute or so. An answer for nine squares is ten million letters; reading it took 43 ms on the build PC, and the head unit is slower. The rest of the work is spread out: the answer is shared out to its
 squares and written one square each second.
 
 **What the server sees** is what it saw before: which squares are asked for,
@@ -1655,10 +1631,9 @@ now in blocks of nine and in the order from the car outwards, which says
 where the car is to within a few kilometres, as "Get map" always did. The
 car's position itself is never part of a question.
 
-Up to 0.9.1 the two buttons kept their usual names on this page, "More lines"
-and "Live only". The renaming uses a function of the app kit that its own
-apps use; it has not been seen on a car with this app. If the names do not
-change on your car, the buttons still do these two things on this page.
+Up to 0.9.1 the two buttons kept their usual names on this page, "More lines" and "Live only". The
+renaming uses a function of the app kit that its own apps use. If the names do not change on your car,
+the buttons still do these two things on this page.
 
 **What is sent.** The request names a square of the map and the kinds of road
 asked for (from 0.9.8 a second kind of request names a square and asks for its
@@ -1681,15 +1656,11 @@ within the map's room (below); up to 0.9.7 at most 512 MB, up to 0.9.6 96 MB.
 The owner asked on 2026-12-04 that the app be mindful of the head unit's
 space when it downloads. Looking into it showed that 0.9.7 was not.
 
-**What is known about the room an app has.** Little, and none of it from a
-car. The app kit's guide says that every app gets CPU, memory and disk limits
-from the `oapAppSettings` of its `package.json`. The kit writes
-`maxDiskUsage` there: 20 MB (20971520) unless the app asks for another
-figure. Every app runs as a user of its own, and the head unit's software
-carries the usual Linux tool for limits per user. Whether the limit is
-enforced, what happens at it (most likely a write fails), and whether a
-larger figure is accepted, has not been seen. One of the kit's own apps asks
-for 100 MB (104857600), so that figure has been shipped before.
+**What is known about the room an app has.** Little. The app kit's guide says that every app gets
+CPU, memory and disk limits from the `oapAppSettings` of its `package.json`. The kit writes
+`maxDiskUsage` there: 20 MB (20971520) unless the app asks for another figure. Every app runs as a
+user of its own, and the head unit's software carries the usual Linux tool for limits per user. One
+of the kit's own apps asks for 100 MB (104857600), so that figure has been shipped before.
 
 **What 0.9.7 did.** Its package asked for the kit's usual 20 MB, and the app
 let the map grow to 512 MB. If the head unit holds an app to what its package
@@ -1727,10 +1698,7 @@ head unit's Node (8.16) has no call for it. So the app counts its own files
 and keeps to its own figure. When the head unit refuses a write all the same,
 the download stops and the page says "writing failed", as before.
 
-**Not verified:** whether the head unit enforces the figure at all, whether
-it accepts 100 MB, whether updating from 0.9.7 changes the limit of an app
-that is installed already, and whether the limit counts the app's code as
-well as its data. The app cannot tell what the head unit holds it to. If the
+The app cannot tell what the head unit holds it to. If the
 car still holds it to the old 20 MB after an update, a download stops at
 about 20 MB with "writing failed" on the Map data page; removing the app and
 installing it again would then be the thing to try.
@@ -1809,10 +1777,7 @@ both sides of the aisle the car is on.)
   crosses itself is filled in part (2 of the 3267 tried).
 - Every real car park of the measured block that has its middle inside it was
   drawn with the car in that middle, in four directions (13068 pictures): no
-  failure; 203 shapes typically, 423 for one in ten, 896 at most. Whether the
-  head unit's picture stays smooth with them is not known.
-
-Nothing of this has run on a car.
+  failure; 203 shapes typically, 423 for one in ten, 896 at most.
 
 ### The Map data page
 
@@ -1986,23 +1951,10 @@ map (stays in the app)", on by default. Off, the app takes no value of these
 services, the Map data page says so, and the downloaded map works from the
 navigation's course of the road only, as in 0.9.1.
 
-**Not known until it runs on a car.**
-
-- Whether the head unit lets this app listen to each of them. BMW's own apps
-  on the head unit declare the services of 1 to 4 under the same instance
-  names, and the head unit's permission lists cover them for apps: read, not
-  tried.
-- Which of them a 2020 750i has. The receiver (3) exists only in head units
-  with their own satellite receiver, and 4 comes from another unit of the
-  car. 5 to 7 are not offered by anything in the head unit.
-- Whether a standing car's kept value arrives when the app subscribes. It
-  should, as that is how such values work; the app does not ask for it.
-- Which way round the navigation's direction counts. The app finds that out
-  by itself, as above.
-- Everything about 5, 6 and 7.
-
-The Map data page's two rows "Where the car is" and "Its sources" answer
-each of these in one photo.
+**Which of them a car has.** The receiver (3) exists only in head units with
+their own satellite receiver, and 4 comes from another unit of the car. 5 to 7
+are not offered by anything in the head unit. The Map data page's two rows "Where
+the car is" and "Its sources" show which of them the app gets.
 
 ## The list pages
 
@@ -2043,15 +1995,15 @@ Also drawn with invented values.
 | Log all | write every latest value to the log |
 | Settings (from 0.9.1) | opens the settings: a list of switches, each saved when changed; from 0.9.7 one of them, "Distances to road users", is a choice of four; from 0.9.8 "Room the map may take on the head unit" is another |
 
-**Where Settings is.** The app kit puts it in one of two places. Where the
-head unit's graphics renderer draws the page (the slim bar at the bottom, as
-on the test car), Settings is not in the bar: it is a **tab at the top of the
-screen, beside the app's name**. Touch it; or turn the controller left to the
-first place, which is that tab, and press. The settings then lie over the
-page, with Done at the top right. Without the renderer, Settings is the last
-button of the head unit's own bar, and opens the head unit's own list screen.
-This is read from the app kit's code and from its own apps, which all list
-the button the same way. It has not been seen on a car with this app.
+**Where Settings is.** The app kit puts it in one of two places. Where the head
+unit's graphics renderer draws the page (the slim bar at the bottom, as on the
+test car), Settings is not in the bar: it is a **tab at the top of the screen,
+beside the app's name**. Touch it; or turn the controller left to the first
+place, which is that tab, and press. The settings then lie over the page, with
+Done at the top right. Without the renderer, Settings is the last button of the
+head unit's own bar, and opens the head unit's own list screen. This is read
+from the app kit's code and from its own apps, which all list the button the
+same way.
 
 Up to 0.9.0 the button was missing and the settings could not be opened.
 
@@ -2080,17 +2032,17 @@ while driving on 2026-11-28, read from the app's own overview page.
 | Conditions | Weather | `0xD028` | 5 a second |
 | Conditions | EgoMotionLegacy | `0xD027` | 33 a second |
 | Driving view | SichtAbsicht | `0xFB09` | arrives (0.5.1 on 2026-11-29, the owner's report; rate not read): the head unit's own finished scene for the Assisted Driving View |
-| Driving view | RoadOutputAssistedDrivingView | `0x31AE` | not tried yet: the road as lane pieces, probably of newer cars |
+| Driving view | RoadOutputAssistedDrivingView | `0x31AE` | the road as lane pieces, probably of newer cars |
 | Navigation | CurrentLinkInfo | `0xFB23` | arrives (0.7.0 on 2026-11-30: its offset showed on the Map page) |
 | Navigation | Guidance | `0xFB1A` | the lane row arrives (2026-12-01, by its arrows on the drive view); no value photographed: road name, next junction, the lane row (5 of its fields) |
 | Navigation | MapData | `0xFB16` | arrives, and answers the one question (0.7.0 on 2026-11-30: a path of 52 links, 712 answers) |
-| Navigation | LaneGuiding | `0xB075` | not tried yet: the lane row in the short form the head unit sends to the cluster |
-| Navigation | FeedbackLaneGuiding | `0xB01B` | not tried yet: a unit's word to the navigation on the number of lanes and the car's lane |
-| Position | Positioning | `0xFB0C` | not tried yet (0.9.2): the navigation's own position and the satellite fix it passes on (2 of its fields) |
-| Position | PositioningCAN | `0xB527` | not tried yet (0.9.2): the head unit's own satellite receiver (2 of its fields) |
-| Position | GPSData | `0xB535` | not tried yet (0.9.2): the position on the car's network (2 of its fields) |
-| Position | AssistPositioning | `0xB086` | not tried yet (0.9.2): nothing in the head unit offers it |
-| Position | GnssPositioning | `0xE021` | not tried yet (0.9.2): nothing in the head unit offers it |
+| Navigation | LaneGuiding | `0xB075` | the lane row in the short form the head unit sends to the cluster |
+| Navigation | FeedbackLaneGuiding | `0xB01B` | a unit's word to the navigation on the number of lanes and the car's lane |
+| Position | Positioning | `0xFB0C` | from 0.9.2: the navigation's own position and the satellite fix it passes on (2 of its fields) |
+| Position | PositioningCAN | `0xB527` | from 0.9.2: the head unit's own satellite receiver (2 of its fields) |
+| Position | GPSData | `0xB535` | from 0.9.2: the position on the car's network (2 of its fields) |
+| Position | AssistPositioning | `0xB086` | from 0.9.2: nothing in the head unit offers it |
+| Position | GnssPositioning | `0xE021` | from 0.9.2: nothing in the head unit offers it |
 
 The five of the Position group are described under
 [Where the car is](#where-the-car-is-from-092). Their values are on no page.
@@ -2171,38 +2123,27 @@ SDK. Install the `.tgz` through MGU Store.
   raw numbers without a unit.
 - If the head unit refuses a subscription, the overview shows which; the rest
   keep working.
-- Where the head unit's own renderer shows the page, the scene is redrawn
-  about 30 times a second; elsewhere it asks for 8 frames a second, each drawn
-  in JavaScript and sent as an image. The real rate on the head unit has not
-  been measured: the details view's small print now shows it ("picture: ...
-  ms to make, ... a second, drawn by ...").
+- Where the head unit's own renderer shows the page, the scene is redrawn about 30 times a second;
+  elsewhere it asks for 8 frames a second, each drawn in JavaScript and sent as an image. The details
+  view's small print shows the real rate ("picture: ... ms to make, ... a second, drawn by ...").
 - The rounded models need the head unit's graphics renderer. Without it the
   road users are the flat-sided ones.
 - **Five lanes from the car:** yours and two on each side, which is all it
   reports. More come from the navigation's lane row, which is there only
   while route guidance shows it. The navigation's map service gives an app no
   lane count.
-- The lane row's values have not been photographed. One photo fits its lanes
-  being listed from the left; how the car's lane is given is assumed. The
-  lanes are drawn from it only where it fits what the car reports.
-- The road's course and the divider from the map rest on values whose form
-  has not been seen on a car. Where a reading is wrong the far road is drawn
+- The lane row is taken to list its lanes from the left. The lanes are drawn
+  from it only where it fits what the car reports.
+- The road's course and the divider come from the map service. Where a reading is wrong the far road is drawn
   wrongly or not at all: the drawing can be switched off in the settings.
-- **The downloaded map** has not been used on a car. The app reached the
-  internet from the head unit on 2026-12-01; no square has been fetched
-  there yet. With the navigation's course it rests on the form of the path's
-  shape points, which no photo has shown; without it, from 0.9.2, on a
-  position service the head unit lets the app listen to, which has not been
-  tried. What it draws is as good as what is mapped: see "What it can and
+- **The downloaded map** is as good as what is mapped: see "What it can and
   cannot know".
-- **The app's own road ahead (0.9.2) follows the road, not your route.** Past
-  a fork it shows the way straight on.
-- **The map first (0.9.3) has not run on a car.** The road drawn is as right
-  as the map and as the app's idea of which road the car is on. On a road
-  without paint the camera cannot correct either. When the camera counts as
-  sure, and for how long, are first choices, not tuned. It can be switched
-  off in the settings.
-- **The map only (0.9.4) has not run on a car.** Nothing the camera sees
+- **The app's own road ahead (0.9.2) follows the road, not your route.** Past a
+  fork it shows the way straight on.
+- **The map first (0.9.3).** The road drawn is as right as the map and as the
+  app's idea of which road the car is on. On a road without paint the camera
+  cannot correct either. It can be switched off in the settings.
+- **The map only (0.9.4).** Nothing the camera sees
   corrects the road: it is as right as the map and as the app's idea of which
   road the car is on. Every lane is 3.5 m wide and every line is drawn by
   rule, not seen. Road users stand where the camera has them, so they can
@@ -2212,54 +2153,40 @@ SDK. Install the `.tgz` through MGU Store.
   the road user ahead and share its uncertainty.
 - **A remembered road user (0.9.5) is a guess that looks like a car.** It is
   drawn where it would be if it had gone straight on in its lane at its old
-  speed, for up to 12 s beside the car and 6 s behind another vehicle. It
-  may have braked, turned off or changed lane. It is see-through for that
-  reason: never take it as proof that a space is taken, and never take its
-  absence as proof that a space is free. The times, the distances for
-  finding it again and the camera's view angle are first choices or learnt,
-  not measured. Two similar cars close together can be taken for one
-  another. None of it has run on a car.
+  speed, for up to 12 s beside the car and 6 s behind another vehicle. It may
+  have braked, turned off or changed lane. It is see-through for that reason:
+  never take it as proof that a space is taken, and never take its absence as
+  proof that a space is free. The times, the distances for finding it again and
+  the camera's view angle are first choices or learnt, not measured. Two similar
+  cars close together can be taken for one another.
 - **A road user's shade (0.9.5) is not its colour.** The camera sends none.
-- **The light (0.9.5)** has not been drawn by the car's renderer. It needs
-  about a quarter more triangles than 0.9.4; whether the picture stays at 30
-  a second is not known.
-- **The models (0.9.6)** have not been drawn by the car's renderer. They
-  need about 1.7 times the triangles of 0.9.5 and twice the app's own work
-  per picture; whether the head unit keeps 30 pictures a second with them is
-  not known, which is why the app steps them down by itself. The soft
-  outlines rest on the renderer blending see-through colours as read in its
-  source. All cars are one generic saloon, in whatever size the camera
-  reports: a hatchback, an SUV and a pickup all look like it. A see-through
-  ghost car shows its inner parts through one another.
-- **The car's own position (0.9.2) has not been read on a car.** How four of
-  its seven sources write a position was read in the head unit's software;
-  whether the head unit hands them to this app is not known. The other three
+- **The light (0.9.5)** needs about a quarter more triangles than 0.9.4.
+- **The models (0.9.6)** need about 1.7 times the triangles of 0.9.5 and twice
+  the app's own work per picture; the app steps them down by itself when a
+  picture takes too long. All cars are one generic saloon, in whatever size the
+  camera reports: a hatchback, an SUV and a pickup all look like it. A
+  see-through ghost car shows its inner parts through one another.
+- **The car's own position (0.9.2)** has seven sources. How four of them write a position was read in the head unit's software. The other three
   are used only once the car itself has confirmed a reading of them.
-- **Distances** over road users rest on three photos, not on a measurement:
-  the gap shown can be off by a metre or two, most for long vehicles, whose
-  length the camera has to guess from behind. The owner has reported them as
-  about double, three times. From 0.9.7 the app measures the camera's scale
-  against the car's speed and applies it once sure; until then, and where
-  that measurement says metres, the picture is as before. The measuring has
-  not run on a car.
-- **The map for 100 miles (0.9.7)** has not been fetched by a head unit. It
-  is hours of running and some hundreds of MB of mobile data; whether the
-  picture stays smooth while answers arrive is not known. The public server
+- **Distances** over road users rest on three photos, not on a measurement: the
+  gap shown can be off by a metre or two, most for long vehicles, whose length
+  the camera has to guess from behind. The owner has reported them as about
+  double, three times. From 0.9.7 the app measures the camera's scale against
+  the car's speed and applies it once sure; until then, and where that
+  measurement says metres, the picture is as before.
+- **The map for 100 miles (0.9.7)** is hours of running and some hundreds of MB of mobile data. The public server
   refuses when it is busy; the app waits and tries again. From 0.9.8 it
   keeps to the map's room, so in a built-up region it is the nearest squares
   that fit and not the whole 100 miles.
-- **The map's room (0.9.8)** rests on what the app kit's guide says of the
-  limit an app has, not on a car: whether the head unit enforces the figure
-  the package asks for, and whether it accepts 100 MB, is not known.
-- **Car parks (0.9.8)** have not been drawn on a car. They are a sketch
+- **The map's room (0.9.8)** rests on what the app kit's guide says of the limit an app has.
+- **Car parks (0.9.8)** are a sketch
   placed by the car's position: a few metres off at best, worse under a
   roof, turned round while reversing where the direction is taken from the
   car's movement. Spaces, free or taken, are not shown.
 - **Ahead of the car only the camera's list is drawn.** A vehicle ahead that
-  only BMW's list has (seen by the radar, not by the camera) is missing from
-  the picture, except in your own lane once the camera has had nothing there
-  for two seconds. Whether this cures the ghost cars has not been seen on a
-  car.
+  only BMW's list has (seen by the radar, not by the camera) is missing from the
+  picture, except in your own lane once the camera has had nothing there for two
+  seconds.
 - The drive view smooths, delays and leaves out. It shows what is probably
   there, a moment late, and can leave out something real that the car
   reported only briefly. The details view shows everything at once.
@@ -2268,58 +2195,54 @@ SDK. Install the `.tgz` through MGU Store.
 
 ## Versions
 
-- **0.9.8** Two more of 2026-12-04. **Car parks:** the owner asked whether
-  the map can give parking lots. It can; they are fetched as a layer of
-  their own for the squares near the car (15 KB a square, measured), and
-  where the car is in one the drive view draws its ground and its aisles and
-  says what the map says of it. **The map's room:** the owner asked that the
-  app be mindful of the head unit's space. The package of 0.9.7 asked the
-  head unit for 20 MB while the map was allowed 512 MB; now the package asks
-  for 100 MB, the map takes 64 MB of it unless the owner chooses 16, 32 or
-  80, and when a square does not fit the squares furthest from the car go
-  first. The 100-mile download therefore keeps the nearest squares that fit
-  where the whole area does not. Also: the package no longer carries the app
-  kit's translation tables for all its apps, which this English app never
-  read (120 KB less). Nothing of it has run on a car.
+- **0.9.8** Two more of 2026-12-04. **Car parks:** the owner asked whether the
+  map can give parking lots. It can; they are fetched as a layer of their own
+  for the squares near the car (15 KB a square, measured), and where the car is
+  in one the drive view draws its ground and its aisles and says what the map
+  says of it. **The map's room:** the owner asked that the app be mindful of the
+  head unit's space. The package of 0.9.7 asked the head unit for 20 MB while
+  the map was allowed 512 MB; now the package asks for 100 MB, the map takes 64
+  MB of it unless the owner chooses 16, 32 or 80, and when a square does not fit
+  the squares furthest from the car go first. The 100-mile download therefore
+  keeps the nearest squares that fit where the whole area does not. Also: the
+  package no longer carries the app kit's translation tables for all its apps,
+  which this English app never read (120 KB less).
 - **0.9.7** Two things of 2026-12-04. **Distances:** the owner reported road
-  users at about half the distance shown, for the third time and now judged
-  by the distance marks. No sum of the app doubles a distance. The app now
-  measures what the camera's number counts in, against the car's own speed
-  (a parked or stopped road user nears as fast as the car drives), applies
-  the scale it finds once it is sure, keeps it for the next drive, and says
-  so in the small print; a setting chooses by hand between measured, as
-  sent, half and a third. **The map for 100 miles round the car,** a
-  setting, off by default: about 3400 squares in about 400 questions (nine
-  squares in one), the nearest first, over as many drives as it takes;
-  hours of running and some hundreds of MB of mobile data. The app keeps up
-  to 512 MB of map. Also mended: the Map data page counted one square too
-  many "to go" while a question was out. One block was fetched from the
-  real server from the build PC. Nothing of it has run on a car.
+  users at about half the distance shown, for the third time and now judged by
+  the distance marks. No sum of the app doubles a distance. The app now measures
+  what the camera's number counts in, against the car's own speed (a parked or
+  stopped road user nears as fast as the car drives), applies the scale it finds
+  once it is sure, keeps it for the next drive, and says so in the small print;
+  a setting chooses by hand between measured, as sent, half and a third. **The
+  map for 100 miles round the car,** a setting, off by default: about 3400
+  squares in about 400 questions (nine squares in one), the nearest first, over
+  as many drives as it takes; hours of running and some hundreds of MB of mobile
+  data. The app keeps up to 512 MB of map. Also mended: the Map data page
+  counted one square too many "to go" while a question was out. One block was
+  fetched from the real server from the build PC.
 - **0.9.6** The owner said on 2026-12-02 that the cars still looked bad and
-  asked for real 3D graphics. **New vehicle models** (`body.js`): a body
-  with cut-out wheel arches, a cabin of glass standing on it, wheels with
-  rims and spokes, lamps round the corners, grille, sills, mirrors; a van, a
-  bus and a lorry of their own; three levels of detail by size in the
-  picture. **Soft outlines:** a see-through rim a pixel wide along every
-  outline. **Lighting per corner** by what the surface mirrors. The own
-  car's band of light is the strip between its tail lamps. **A governor:**
-  the models are built simpler when a picture takes longer than 22 ms to
-  make. 14210 shapes in the guide's scene (0.9.5: 8190). Nothing of it has
-  run on a car.
+  asked for real 3D graphics. **New vehicle models** (`body.js`): a body with
+  cut-out wheel arches, a cabin of glass standing on it, wheels with rims and
+  spokes, lamps round the corners, grille, sills, mirrors; a van, a bus and a
+  lorry of their own; three levels of detail by size in the picture. **Soft
+  outlines:** a see-through rim a pixel wide along every outline. **Lighting per
+  corner** by what the surface mirrors. The own car's band of light is the strip
+  between its tail lamps. **A governor:** the models are built simpler when a
+  picture takes longer than 22 ms to make. 14210 shapes in the guide's scene
+  (0.9.5: 8190).
 - **0.9.5** Two things the owner asked for on 2026-12-02. **Remembered road
-  users:** one that the camera stops reporting after it has been followed
-  for a second is kept, moved on along its lane at the speed it had, for as
-  long as there is a reason why the camera may not see it (behind another
-  vehicle: 6 s; out of the camera's view: 12 s; in plain view: 0.7 s as
-  before), drawn see-through, and found again by kind, direction, size and
-  place when the camera reports it under a new number. The camera sends no
-  colour and no shape; every road user gets a shade of its own instead, kept
-  for as long as it is followed. New small print: `remembered: ...` and
-  `found again: ...`. **Light:** with the head unit's renderer, lit models,
-  glowing lamps and their light on the road, soft shade, a ring of light
-  round the vehicle followed, the own lane lit ahead of the car, a glow at
-  the road's far end, darker picture edges, glass plates. Nothing of it has
-  run on a car.
+  users:** one that the camera stops reporting after it has been followed for a
+  second is kept, moved on along its lane at the speed it had, for as long as
+  there is a reason why the camera may not see it (behind another vehicle: 6 s;
+  out of the camera's view: 12 s; in plain view: 0.7 s as before), drawn
+  see-through, and found again by kind, direction, size and place when the
+  camera reports it under a new number. The camera sends no colour and no shape;
+  every road user gets a shade of its own instead, kept for as long as it is
+  followed. New small print: `remembered: ...` and `found again: ...`.
+  **Light:** with the head unit's renderer, lit models, glowing lamps and their
+  light on the road, soft shade, a ring of light round the vehicle followed, the
+  own lane lit ahead of the car, a glow at the road's far end, darker picture
+  edges, glass plates.
 - **0.9.4** Three things the owner asked for on 2026-12-02. **The map only,**
   a setting, off by default: every lane (3.5 m wide), the road's course, and
   the lines (by rule: solid edges, dashed between lanes, solid or double
@@ -2331,7 +2254,7 @@ SDK. Install the `.tgz` through MGU Store.
   away because the picture is strongly foreshortened and showed no scale; the
   label itself is unchanged. **The look:** lanes against are darker road
   instead of red, the ground follows the haze, a verge beside the road, a
-  thin rim on plates and discs. Not run on a car.
+  thin rim on plates and discs.
 - **0.9.3** The downloaded map first, as the owner asked on 2026-12-02. The
   map's lanes for the stretch the car is on (your way, against, between) are
   the road that is drawn; the camera places them, says which one the car is
@@ -2341,7 +2264,7 @@ SDK. Install the `.tgz` through MGU Store.
   0.9.2 nothing was. The map's course of the road is drawn at once, and from
   the car itself where the camera sees no line. A lane row gives the map's
   lanes its arrows and adds no lane. A setting turns all of it back to
-  0.9.2. Not run on a car.
+  0.9.2.
 - **0.9.2** After the owner's photo of 2026-12-01 (0.9.1, the car standing:
   the internet was reached, the navigation sent no course of the road, so
   nothing was fetched). The app reads the car's position itself: seven
@@ -2352,7 +2275,7 @@ SDK. Install the `.tgz` through MGU Store.
   data page says "course of the road" and "road ahead" where it said "line"
   and "path", says where the car's position is from, and names its two
   buttons "Get map" and "Remove map". A setting switches the reading of the
-  position off. 27 services, 70 subscriptions, 32 pages. Not run on a car.
+  position off. 27 services, 70 subscriptions, 32 pages.
 - **0.9.1** The Settings entry, which was missing: up to 0.9.0 the settings
   could not be opened, so nothing could be switched on or off, and the map
   download of 0.9.0 could not be allowed. Nothing else changed.

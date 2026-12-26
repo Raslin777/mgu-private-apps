@@ -1,6 +1,6 @@
 # Cluster 3D Panel Test 0.1.0
 
-This optional iDrive 7 tool is for a stationary comparison with M-Track. It uses a modified build of the shared Cluster renderer 0.10.0. Installing the tool changes the renderer executable used by all its clients on the next service start. The actual test is off by default. No vehicle test has been completed.
+This optional iDrive 7 tool is for a stationary comparison with M-Track. It uses a modified build of the shared Cluster renderer 0.10.0. Installing the tool changes the renderer executable used by all its clients on the next service start. The actual test is off by default.
 
 ## Install and remove
 

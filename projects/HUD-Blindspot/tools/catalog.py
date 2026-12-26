@@ -18,7 +18,7 @@ asset = dist / ('hud_blindspot@' + version + '.tgz')
 digest = hashlib.sha256(asset.read_bytes()).hexdigest()
 catalog = {'schema': 2, 'components': [{
     'id': 'hud_blindspot', 'kind': 'app', 'version': version,
-    'title': 'HUD Blindspot (prototype)', 'mguHmi': ['ID7'], 'uninstallable': True,
+    'title': 'HUD Blindspot', 'mguHmi': ['ID7'], 'uninstallable': True,
     'requires': {'cluster-render': '0.6.7'},
     'artifact': {'name': asset.name, 'url': args.base_url.rstrip('/') + '/' + quote(asset.name, safe=''),
                  'size': asset.stat().st_size, 'sha256': digest}

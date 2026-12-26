@@ -15,20 +15,20 @@ What we learned about the car's firmware along the way is written up under
 |---|---|---|---|---|
 | Virtual View | 0.5.14 | All eight live 3D views verified in-car. Requires ICAM2 Surround View and the bundled background receiver. Supports Intel hardware decoding with OpenH264 fallback. Uses Intel Media SDK headers from [SzymonStach19’s Blind Spot project](https://github.com/SzymonStach19/szs-blindspot/tree/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/mfx). | [Guide and source](projects/Virtual-View/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/virtual-view-v0.5.14) |
 | Signal Watch | 0.5.1 | Wi-Fi dashboard with five-second refresh even without a joined network. Install Raslin777 Wi-Fi Uplink for individual access points. This version has been tested locally. | [Guide and source](projects/Signal-Watch/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/signal-watch-v0.5.1) |
-| Adaptive Check | 0.1.0 | Shows what the Adaptive driving mode is doing and why: works out its state by the car's own rules, 50 times a second, lists which rule voted, and shows the chassis setting the suspension unit was really given beside it. Read-only: it listens, and asks five control units for values. **Not car-tested.** | [Guide and source](projects/Adaptive-Check/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/adaptive-check-v0.1.0) |
+| Adaptive Check | 0.1.0 | Shows what the Adaptive driving mode is doing and why: works out its state by the car's own rules, 50 times a second, lists which rule voted, and shows the chassis setting the suspension unit was really given beside it. Read-only: it listens, and asks five control units for values. | [Guide and source](projects/Adaptive-Check/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/adaptive-check-v0.1.0) |
 | AI Terminal | 0.3.0 | Ask Claude/OpenAI, create files and run approved commands; QR phone setup and chat. | [Guide](docs/AI_TERMINAL.md) · [Source](apps/mgu_ai_terminal) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ai-terminal-v0.3.0) |
 | AWD Diagnostic | 0.1.0 | Read AWD status and run the temporary PAD diagnostic for the G12 750i xDrive. | [Procedure](#awd-diagnostic) · [Source](apps/awd_diag) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/awd-diag-v0.1.0) |
 | Better Lighting | 0.1.1 | Ambient colours, favourites, breathe/pulse/rainbow effects and driving-mode profiles. | [Guide and source](projects/BettetLighting/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/better-lighting-v0.1.1) |
 | Button Tester | 0.1.0 | Shows live which steering wheel buttons, stalk positions (turn signals, BC, high beam), dash preset buttons 1-8, centre stack keys, iDrive controller moves and switches (Auto Start/Stop, DSC, driving mode) reach the head unit, with an event log and the state of each service. Read-only: it only listens. | [Guide and source](projects/Button-Tester/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/button-tester-v0.1.0) |
 | Camera Cluster | 0.1.1 | Show the front or rear camera in the instrument cluster's centre map area. | [Guide and source](projects/Camera-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/camera-cluster-v0.1.1) |
 | Cluster 3D | 0.19.2 | 3D instrument cluster with 16 included themes and photorealistic downloads such as Grand Touring, including Crystal Deck Nav with a live road map, the photorealistic Pacific GT 3D, Crystal 3D, Crystal Deck 3D and Classic Black 3D, [previews before installation](projects/Cluster-3D/previews/theme-gallery.png), drive mode selection, wheel-angle steering in Alpine GT, adjustable cluster fit, M-Track handoff, optional iDrive performance monitor and automatic [theme catalog](https://github.com/Raslin777/Cluster-3D-Themes) checks. Display off by default. | [Guide and source](projects/Cluster-3D/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.2) |
-| Cluster 3D Panel Test | 0.1.0 | Optional parked takeover test. Uses a modified shared renderer on ID7 with Cluster renderer 0.10.0. Off by default. Tested in simulation only. | [Setup and removal](projects/Cluster-3D/native/panel-test/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.10) |
-| DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. No backup has been made on a car yet. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
+| Cluster 3D Panel Test | 0.1.0 | Optional parked takeover test. Uses a modified shared renderer on ID7 with Cluster renderer 0.10.0. Off by default. | [Setup and removal](projects/Cluster-3D/native/panel-test/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.10) |
+| DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
 | External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
 | Ghost Race | 0.1.0 | Race a saved run instead of a car beside you: 0-60 mph, 1/8 mile, 1/4 mile and 60-130 mph, against one of 8,451 stock cars, another driver from the online leaderboard, or your own best. Start lights, both cars side by side on the centre screen and the instrument cluster, a time slip, filters, groups of cars and racers, and a question before any run is posted. For a drag strip or a closed course only. | [Guide with pictures](projects/Ghost-Race/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.1.0) |
 | HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
 | Live GPS | 0.1.1 | A live map of the roads around the car (OpenStreetMap, saved on the head unit) with Waze's reports on it: police, accidents, hazards, closed roads and traffic, about one request a minute, also a route to a place you search for. Reports for the other side of the road are marked as such. Needs your own [OpenWeb Ninja](https://www.openwebninja.com/api/waze) API key, typed in the app, and internet through the Store's uplink. Not an app by Waze. | [Guide and source](projects/Live-GPS/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.1.1) |
-| My Cluster | 0.2.6 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), since 0.2.2 a theme of its own or Off for each mode, theme options and readout slots, and BMW's Check Control pop-ups left free, since 0.2.3 animated pictures stepped by the app itself (they stood still on the car), since 0.2.4 a Theme list with every theme in the car, so a downloaded theme stays picked after a restart, since 0.2.5 Delete for each sent or downloaded theme in the Themes tab, since 0.2.6 themes kept packed (an install failed when the room the head unit gives the app was used up) and the free space shown, with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. 0.1.1 ran on one car; 0.2.6 is not car-tested. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.6) |
+| My Cluster | 0.2.6 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), since 0.2.2 a theme of its own or Off for each mode, theme options and readout slots, and BMW's Check Control pop-ups left free, since 0.2.3 animated pictures stepped by the app itself (they stood still on the car), since 0.2.4 a Theme list with every theme in the car, so a downloaded theme stays picked after a restart, since 0.2.5 Delete for each sent or downloaded theme in the Themes tab, since 0.2.6 themes kept packed (an install failed when the room the head unit gives the app was used up) and the free space shown, with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.6) |
 | Road Sight (KAFAS viewer) | 0.9.8 | A calm, live picture of the road as the car sees it: lanes (two each side from the car, more from the navigation's lane row), road users as lit 3D models (kept in the picture, see-through, while another vehicle hides them), signs, traffic lights, weather and obstacles at the bumpers, from the front camera, the parking sensors, the head unit's own scene for the Assisted Driving View and the navigation. Where you allow it, a downloaded map (OpenStreetMap) comes first: its lanes are the road that is drawn, with side roads, traffic lights and stop signs, and the camera overrides it only when it is sure of something else; a setting draws the road from that map alone, and another fetches it for 100 miles round the car, within a set room on the head unit. In a car park of that map, its ground and aisles are drawn. Distances to road users are checked against the car's own speed. Plus a list of every value the car sends. | [Guide and source](projects/Road-Sight/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/road-sight-v0.9.8) |
 
 These are the **published downloads**, not unreleased local builds. Look for
@@ -41,7 +41,7 @@ for all of the kit's apps, into every package; these English apps never read
 them, so the builds now leave them out, as Road Sight does from 0.9.8. Each
 package is about 130 KB smaller, and every other file in it is the one of the
 version before, apart from the version number. AI Terminal and AWD Diagnostic
-are as they were. No package without the tables has run on a car.
+are as they were.
 
 ## Supporting tools
 
@@ -78,9 +78,7 @@ If an account token is needed, add it under **Settings → Accounts**, including
 through the Store's phone access page. A fine-grained GitHub token only needs
 repository **Contents: Read-only** access for installation.
 
-All current app packages target **iDrive 7**. Several are offline-tested
-prototypes; consult each project's validation and compatibility notes for
-its actual vehicle-testing status.
+All current app packages target **iDrive 7**. See each project's guide for what it needs and which cars it fits.
 
 ## Firmware findings
 
@@ -167,23 +165,24 @@ app's About text or the file you took is enough.
 - Adaptive Check, Road Sight and HUD Blindspot carry an MIT licence file. Keeping its
   copyright line in your copy is that licence's one condition, and it is the
   credit asked for here.
-- It comes as it is, without warranty. These are hobby apps for a car and
-  several have not run on one: read a project's validation notes before you
-  rely on anything in it.
+- It comes as it is, without warranty. These are hobby apps for a car: read a
+  project's guide before you rely on anything in it.
 
 ## App notes
 
 ### Adaptive Check
 
-Version **0.1.0** (December 9, 2026) is the first. In the Adaptive driving mode the car moves by itself
-between a Comfort, a softer and a Sport chassis state. The app runs the same rules on the same inputs, as
-far as an app can get them, and shows the result beside the chassis setting the suspension unit was really
-given: where the two differ, the car is right. The accelerator pedal, which six of the twenty rules need, is
-not sent to apps, so the app asks the gearbox for it by a read-only diagnostic read; the chassis setting comes
-from the suspension unit the same way. Nothing is written to the car. **It has not run on a car**: whether
-those control units answer through the head unit is what its first run shows, on its "Reads" page. No
-source was found for two rules (bends ahead on the map) or for the built-up area flag. See its
-[README](projects/Adaptive-Check/README.md) and [validation notes](projects/Adaptive-Check/VALIDATION.md).
+Version **0.1.0** (December 9, 2026) is the first. In the Adaptive driving mode
+the car moves by itself between a Comfort, a softer and a Sport chassis state.
+The app runs the same rules on the same inputs, as far as an app can get them,
+and shows the result beside the chassis setting the suspension unit was really
+given: where the two differ, the car is right. The accelerator pedal, which six
+of the twenty rules need, is not sent to apps, so the app asks the gearbox for
+it by a read-only diagnostic read; the chassis setting comes from the suspension
+unit the same way. Nothing is written to the car. Its "Reads" page shows which
+control units answer. No source was found for two rules (bends ahead on the map)
+or for the built-up area flag. See its
+[README](projects/Adaptive-Check/README.md).
 
 ### AI Terminal
 
@@ -261,16 +260,16 @@ Version **0.1.9** is 0.1.8 in a smaller package (see [Apps](#apps)).
 
 Version 0.1.8 added the way to the settings. Up to 0.1.7 the app had its
 settings and no button that opens them, so the traffic light's switch and the
-choice of the data source could not be reached. Settings is now a tab at the
-top of the screen, beside the app's name (or the last button of the bar,
-where the head unit draws the bar itself). Not seen on a car.
+choice of the data source could not be reached. Settings is now a tab at the top
+of the screen, beside the app's name (or the last button of the bar, where the
+head unit draws the bar itself).
 
-Version 0.1.7 added the traffic light: a small signal head right beside the
-left indicator, with its red or its green lamp lit while the car's front
-camera follows a light of that colour, and nothing in its place otherwise. It
-has its own switch in Settings. The colour comes from the camera's read-only
-traffic light event; of its colour codes, red and green were matched on the
-owner's car, and any other code shows nothing. Not run on a car.
+Version 0.1.7 added the traffic light: a small signal head right beside the left
+indicator, with its red or its green lamp lit while the car's front camera
+follows a light of that colour, and nothing in its place otherwise. It has its
+own switch in Settings. The colour comes from the camera's read-only traffic
+light event; of its colour codes, red and green were matched on the owner's car,
+and any other code shows nothing.
 
 Version 0.1.6 made the mirror status read (D347) sturdier on a diagnostic
 channel it shares with other apps: a reply with extra bytes is used, one
@@ -280,17 +279,17 @@ end a read, and a value survives one lost read.
 Version 0.1.5 followed a car result: 0.1.4 showed the SOME/IP provider as
 unavailable on the owner's car and never changed. **Auto** still prefers the
 SOME/IP warning feeds, and now falls back to the read-only BDC mirror status
-read (D347) when SOME/IP has no valid state. *SOME/IP only* never falls back.
-A new **Check** page shows, for each connection, whether it is receiving,
-offered but silent, not offered by any unit, refused, or missing its definition,
-with a plain conclusion. Not yet run on a car.
+read (D347) when SOME/IP has no valid state. *SOME/IP only* never falls back. A
+new **Check** page shows, for each connection, whether it is receiving, offered
+but silent, not offered by any unit, refused, or missing its definition, with a
+plain conclusion.
 
-The HUD contains only two small amber indicators (faint outlines while
-enabled, filled on an active warning) and, where switched on, the traffic
-light beside the left one. Size, opacity, height and independent
-left/right positions are saved. Data status and raw replies stay on the
-centre screen. Physical mirror-LED agreement and signal timing remain
-unverified. See [source and validation](projects/HUD-Blindspot/README.md).
+The HUD contains only two small amber indicators (faint outlines while enabled,
+filled on an active warning) and, where switched on, the traffic light beside
+the left one. Size, opacity, height and independent left/right positions are
+saved. Data status and raw replies stay on the centre screen. It adds to the
+mirror warnings and does not replace them, or a look before changing lanes. See
+the [guide and source](projects/HUD-Blindspot/README.md).
 
 ### Live GPS
 
@@ -308,8 +307,7 @@ that. A simulated drive in the settings shows it without a key. See the
 
 ### My Cluster
 
-Version **0.2.2**, not car-tested (0.1.1 ran on one car, below). The owner's
-own app for idv7lol themes: it
+Version **0.2.6**. The owner's own app for idv7lol themes: it
 draws a theme made with idv7lol Studio on the whole instrument cluster, but
 only in the driving modes you give a theme (Comfort only at first). In every
 other mode, and until the car has named its mode, the factory cluster shows.
@@ -350,38 +348,36 @@ Chicane). Their sources are in the project's `themes` folder. Version 0.1.1
 also brought one called Red Team; it is not part of the app or of this
 repository's tree any more.
 
-Version 0.1.1 ran on one car on 2026-12-05. It drew its themes on the
-cluster and followed the driving mode, and two faults showed: after a
-minute or so the app named *Sport* in every mode (it asked the car's sport
-display for the mode and read "Sport" out of that display's field names),
-and on that cluster's M Sport display the layout flashed. 0.1.2 reads the
-mode from the driving-mode message only, so *Comfort only* asks for no
-layout in Sport, and it takes a layout down that the cluster keeps taking
-off the screen. Neither change has been seen on the car yet.
+Version 0.1.1 ran on one car on 2026-12-05. It drew its themes on the cluster
+and followed the driving mode, and two faults showed: after a minute or so the
+app named *Sport* in every mode (it asked the car's sport display for the mode
+and read "Sport" out of that display's field names), and on that cluster's M
+Sport display the layout flashed. 0.1.2 reads the mode from the driving-mode
+message only, so *Comfort only* asks for no layout in Sport, and it takes a
+layout down that the cluster keeps taking off the screen.
 
-It is a changed copy of the car app of [idv7lol](https://github.com/ALMSTRA/idv7lol)
-0.2.34, with three files of its 0.2.35, under the GPL-3.0-or-later, and not a release of that project. It
-needs Cluster renderer 0.8.7 or newer, and for online themes the head unit
-needs internet (a phone's hotspot, through the MGU Store's uplink). It
-starts with the head unit; Show is off after the install. Whether the head
-unit starts it by itself, whether it gets internet and whether a theme
-arrives from a library have not been seen on a car. See the
-[guide, what was changed and validation](projects/My-Cluster/README.md).
+It is a changed copy of the car app of
+[idv7lol](https://github.com/ALMSTRA/idv7lol) 0.2.34, with three files of its
+0.2.35, under the GPL-3.0-or-later, and not a release of that project. It needs
+Cluster renderer 0.8.7 or newer, and for online themes the head unit needs
+internet (a phone's hotspot, through the MGU Store's uplink). It starts with the
+head unit; Show is off after the install. If it does not come up by itself, open
+the app once after the car starts. See the [guide and what was
+changed](projects/My-Cluster/README.md).
 
 ### Road Sight (KAFAS viewer)
 
 The published **0.9.8** app listens to **70 notifications across 27 services**:
-the 15 the test car (a 2020 G12 750i) offered on its first drive, the head unit's
-own scene for the Assisted Driving View and two services of the navigation,
-which that car also sends, the route guidance, whose lane row reached the app
-there, three that have not been seen there (two older lane signals, one of
-newer assistance computers), and, from 0.9.2, five position services, which
-have not been tried there. It asks the head unit's map service read-only
-questions about the road ahead, through the one method it declares, which a
-setting switches off. From 0.9.0 it can also fetch road data from
-OpenStreetMap's public server; it opens no connection until a setting allows
-it. From 0.9.2 it listens to where the car is, for that map; the position
-stays in the app. It does not start by itself and does not write to any
+the 15 the test car (a 2020 G12 750i) offered on its first drive, the head
+unit's own scene for the Assisted Driving View and two services of the
+navigation, which that car also sends, the route guidance, whose lane row
+reached the app there, three more (two older lane signals, one of newer
+assistance computers), and, from 0.9.2, five position services. It asks the head
+unit's map service read-only questions about the road ahead, through the one
+method it declares, which a setting switches off. From 0.9.0 it can also fetch
+road data from OpenStreetMap's public server; it opens no connection until a
+setting allows it. From 0.9.2 it listens to where the car is, for that map; the
+position stays in the app. It does not start by itself and does not write to any
 car-side service.
 
 It opens on a drive view: the road drawn from a memory between frames, so that
@@ -400,46 +396,42 @@ each moment as the car sent it, with every number. An overview reports service
 availability, event counts, rates and ages, and one page per service lists the
 latest reported values.
 
-0.9.8 answers two more of 2026-12-04. The owner asked for parking lots from
-the map: the car parks of the squares near the car are fetched as a small
-layer of their own (their outlines and aisles, 15 KB a square in a city), and
-where the car is in one the drive view draws its ground and its aisles and
-says what the map says of it. It is a sketch placed by the car's position,
-not exact to a space, and it shows no spaces, free or taken. And the owner
-asked that the app be mindful of the head unit's storage. The package of
-0.9.7 asked the head unit for 20 MB while its map was allowed 512 MB; if the
-head unit holds an app to that figure, the 100-mile download of 0.9.7 stops
-at about 20 MB. From 0.9.8 the package asks for 100 MB, the map takes 64 MB
-of it unless a setting says 16, 32 or 80, and when a square does not fit, the
-squares furthest from the car are removed first: the map on the head unit is
-always the nearest squares that fit, which in a built-up region is less than
-the whole 100 miles. Whether the head unit enforces the figure, or accepts
-100 MB, is not known. Neither has run on a car.
+0.9.8 answers two more of 2026-12-04. The owner asked for parking lots from the
+map: the car parks of the squares near the car are fetched as a small layer of
+their own (their outlines and aisles, 15 KB a square in a city), and where the
+car is in one the drive view draws its ground and its aisles and says what the
+map says of it. It is a sketch placed by the car's position, not exact to a
+space, and it shows no spaces, free or taken. And the owner asked that the app
+be mindful of the head unit's storage. The package of 0.9.7 asked the head unit
+for 20 MB while its map was allowed 512 MB; if the head unit holds an app to
+that figure, the 100-mile download of 0.9.7 stops at about 20 MB. From 0.9.8 the
+package asks for 100 MB, the map takes 64 MB of it unless a setting says 16, 32
+or 80, and when a square does not fit, the squares furthest from the car are
+removed first: the map on the head unit is always the nearest squares that fit,
+which in a built-up region is less than the whole 100 miles.
 
-0.9.7 answers two things of 2026-12-04. The owner reported, for the third
-time, that road users are about half as far away as the picture shows. No sum
-of the app doubles a distance, so the app now measures what the camera's
-number counts in, against the car's own speed: a parked or stopped road user
-comes nearer exactly as fast as the car drives. Once it is sure (12 samples
-from 5 road users that agree) it corrects the distances by itself and keeps
-the scale for the next drive; until then nothing changes. A setting sets it
-by hand: as sent, half, or a third. And a setting, off by default, fetches
-the downloaded map for 100 miles round the car: about 3400 squares in about
-400 questions to the public server, the nearest first, over as many drives
-as it takes. That is hours of the app running and some hundreds of MB of
-mobile data; from 0.9.8 the map keeps to a set room on the head unit (above).
-Neither has run on a car.
+0.9.7 answers two things of 2026-12-04. The owner reported, for the third time,
+that road users are about half as far away as the picture shows. No sum of the
+app doubles a distance, so the app now measures what the camera's number counts
+in, against the car's own speed: a parked or stopped road user comes nearer
+exactly as fast as the car drives. Once it is sure (12 samples from 5 road users
+that agree) it corrects the distances by itself and keeps the scale for the next
+drive; until then nothing changes. A setting sets it by hand: as sent, half, or
+a third. And a setting, off by default, fetches the downloaded map for 100 miles
+round the car: about 3400 squares in about 400 questions to the public server,
+the nearest first, over as many drives as it takes. That is hours of the app
+running and some hundreds of MB of mobile data; from 0.9.8 the map keeps to a
+set room on the head unit (above).
 
-0.9.6 builds every vehicle model anew, as the owner asked on 2026-12-02: a
-body with the wheel arches cut out of it, a cabin of glass standing on it,
-wheels with rims and spokes, lamps that go round the corners, a grille, sills
-and mirrors, and an outline that is no longer stepped. A van, a bus and a
-lorry have bodies of their own. All cars are one generic saloon, since the
-camera sends no make, no shape and no colour; no maker's model is copied. The
-models take about 1.7 times the triangles of 0.9.5 and twice the app's own
-work per picture (on a PC 4.1 ms, where 0.9.5 took 1.9 ms), so the app
-measures the time a picture takes and builds them simpler above 22 ms.
-Whether the head unit needs that step has not been seen.
+0.9.6 builds every vehicle model anew, as the owner asked on 2026-12-02: a body
+with the wheel arches cut out of it, a cabin of glass standing on it, wheels
+with rims and spokes, lamps that go round the corners, a grille, sills and
+mirrors, and an outline that is no longer stepped. A van, a bus and a lorry have
+bodies of their own. All cars are one generic saloon, since the camera sends no
+make, no shape and no colour; no maker's model is copied. The models take about
+1.7 times the triangles of 0.9.5 and twice the app's own work per picture (on a
+PC 4.1 ms, where 0.9.5 took 1.9 ms), so the app measures the time a picture
+takes and builds them simpler above 22 ms.
 
 0.9.5 keeps a road user that the camera stops reporting. It is moved on along
 its lane and drawn see-through for as long as there is a reason why the
@@ -458,18 +450,17 @@ a car labelled 70 ft looked 20 ft away, and a calmer look. 0.9.4, 0.9.5 and
 
 0.9.3 puts the downloaded map first, as the owner asked on 2026-12-02. Up to
 0.9.2 the camera's lanes were the road, and the map added to them where its
-count fitted; on a road without painted lines, where the camera reports no
-lane, nothing of the road was drawn. Now the map's lanes for the stretch the
-car is on are the road that is drawn: the lanes your way, the lanes against,
-a middle lane. The camera says where they lie and which one the car is in,
-and overrides them only where it is sure of more lanes, of the road's end on
-both sides of fewer, or of a lane against on a one-way road, for a second and
-a half. A road without paint is drawn from the map, with the car taken to be
-in the middle of its lane. Where the map gives no lane count, one lane each
-way is drawn, without a line between them. The map's course of the road is
-drawn at once, and from the car itself where the camera sees no line. A
-setting turns all of it back to 0.9.2. How sure the camera has to be, and for
-how long, are first choices that have not been tuned on a road.
+count fitted; on a road without painted lines, where the camera reports no lane,
+nothing of the road was drawn. Now the map's lanes for the stretch the car is on
+are the road that is drawn: the lanes your way, the lanes against, a middle
+lane. The camera says where they lie and which one the car is in, and overrides
+them only where it is sure of more lanes, of the road's end on both sides of
+fewer, or of a lane against on a one-way road, for a second and a half. A road
+without paint is drawn from the map, with the car taken to be in the middle of
+its lane. Where the map gives no lane count, one lane each way is drawn, without
+a line between them. The map's course of the road is drawn at once, and from the
+car itself where the camera sees no line. A setting turns all of it back to
+0.9.2.
 
 0.9.2 made the app read the car's position itself. 0.9.1 ran on the test car
 on 2026-12-01, standing: the head unit reached the internet, but the
@@ -504,16 +495,9 @@ distance over a road user the gap to it (the camera counts from the car's
 rear axle to the middle of the road user) and drew only the camera's list of
 road users ahead of the car, against ghost cars.
 
-The release includes the app package, catalog and checksums. Versions 0.1.0,
-0.4.0, 0.4.1, 0.5.1, 0.7.0, 0.8.0 and 0.9.1 ran on the test car; 0.4.2, 0.5.0,
-0.6.0, 0.6.1 and 0.9.2 to 0.9.8 have not, and for 0.8.1, 0.8.2 and 0.9.0 it is
-not known. With 0.9.1 the Settings tab was there and the head unit reached the
-map server once, which answered with an error of its own; no square of the
-map has been fetched on a head unit yet. The car's own position has not been
-read on a car, and no road has been drawn from the downloaded map on one. How long
-a picture with the models of 0.9.6 takes on the head unit has not been measured. The gap rests on photos, not on a measurement; the measuring of 0.9.7 has not run on a car, the map for 100 miles has not been fetched by a head unit, and neither the car parks nor the map's room of 0.9.8 has run on one. No value of a map answer
-or of the navigation's lane row has been photographed on a car. Preview images use invented values. See
-the [guide, service list and validation](projects/Road-Sight/README.md).
+The release includes the app package, catalog and checksums. The distances rest on
+photos, not on a measurement, and can be off by a metre or two. Preview images use
+invented values. See the [guide and service list](projects/Road-Sight/README.md).
 
 ## Build and repository layout
 

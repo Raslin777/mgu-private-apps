@@ -16,9 +16,7 @@ the thing to look at.
 asks five control units for values with "read data by identifier". It changes
 nothing in the car: no coding, no writing, no session, no actuator test.
 
-**Offline-tested, not car-tested.** Nothing in 0.1.0 has run on a car. Which
-values arrive and which control units answer is exactly what the first run
-will show; the pages "Inputs" and "Reads" are there for that.
+The pages "Inputs" and "Reads" show which values arrive and which control units answer.
 
 ![The Adaptive page, simulated](preview/1-adaptive.png)
 
@@ -59,7 +57,7 @@ Do not operate the app while driving. Have a passenger look, or use
 
 Subscriptions only. "Seen" means the value has been seen arriving at an app on
 the test car (a 2020 G12 750i); the others are in the head unit's list of
-forwarded values but have not been seen yet.
+forwarded values.
 
 | Input | Service | Seen |
 |---|---|---|

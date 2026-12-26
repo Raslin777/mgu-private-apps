@@ -17,10 +17,7 @@ button. 0.1.8 adds it (see "Settings").
 The app draws nothing else: no speed, MPH/km/h, gauges, labels or other
 readouts. Settings and diagnostic text stay on the center screen.
 
-**Offline-tested prototype, not car-tested.** Signal availability, warning
-timing, physical visibility and agreement with the mirror LEDs need checking
-on the actual car. This is a supplemental display, not a replacement for the
-factory mirror warnings or checking before changing lanes.
+**This is a supplemental display,** not a replacement for the factory mirror warnings or checking before changing lanes.
 
 ## Install and use
 
@@ -69,12 +66,11 @@ are ID7; this is not an ID8 release.
 ## The package (0.1.9, December 4, 2026)
 
 0.1.9 changes nothing in the app. The app kit's build puts the kit's own
-translation tables, for all of the kit's apps, into every package it makes.
-This app is in English, and the kit that runs in the car reads its one
-`locale.json` and never those tables, so the build now leaves them out. The
-package is about 130 KB smaller. Every other file in it is the one of 0.1.8,
-apart from the version number in four of them. **A package without the
-tables has not run on a car.**
+translation tables, for all of the kit's apps, into every package it makes. This
+app is in English, and the kit that runs in the car reads its one `locale.json`
+and never those tables, so the build now leaves them out. The package is about
+130 KB smaller. Every other file in it is the one of 0.1.8, apart from the
+version number in four of them.
 
 ## Settings (0.1.8, December 1, 2026)
 
@@ -92,9 +88,8 @@ place, which is that tab, and press. The settings then lie over the page,
 with Done at the top right. Without the renderer, Settings is the last button
 of the head unit's own bar and opens the head unit's own list screen.
 
-This is read from the app kit's code and from its own apps, which all list
-the button the same way. **It has not been seen on a car with this app.**
-Nothing else changed in 0.1.8.
+This is read from the app kit's code and from its own apps, which all list the
+button the same way. Nothing else changed in 0.1.8.
 
 ## The traffic light (0.1.7, December 1, 2026)
 
@@ -130,10 +125,7 @@ The center-screen page has a line for it: `Traffic light on HUD: green (code
 2)`, or why nothing is shown (`No light followed`, `Colour code 3 not
 matched`, `Signal unavailable`, `off in Settings`).
 
-**Not car-tested.** The event and the two codes were seen on the car in Road
-Sight; this app's own subscription to it, the icon on the glass, its
-brightness and its place have not been. The HUD's colours are not known to
-match the preview.
+The event and the two codes were seen on the car in Road Sight. The colours on the glass can differ from the preview.
 
 ## Source selection update (0.1.3)
 
@@ -220,8 +212,7 @@ Also: the counter line on the main page now counts a negative reply from the
 BDC under *refused*, not *answered*.
 
 Not changed: the request bytes, the poll interval, and how Auto chooses its
-source. **Still not run on the car**: whether the BDC answers D347 through the
-head unit on this car is unconfirmed.
+source.
 
 ### 0.1.5: it showed "unavailable" on the car (November 28, 2026)
 

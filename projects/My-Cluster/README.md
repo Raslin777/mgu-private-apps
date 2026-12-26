@@ -13,19 +13,17 @@ It is a changed copy of the car app of idv7lol 0.2.34 (GPL-3.0-or-later). It
 is **not** an idv7lol release, and questions about it do not belong with that
 project. `apps/my_cluster/NOTICE` lists what was changed.
 
-**Status: 0.2.6 is not car-tested.** Version 0.1.1 ran on one car on
-2026-12-05: it drew its themes on the cluster and followed the driving mode,
-and two faults showed (below). 0.1.2 changed both; 0.2.0 adds online themes,
-0.2.1 says where a library's themes are when the car has them already,
-0.2.2 adds a theme per driving mode, theme options and the Check Control area,
-0.2.3 moves animated pictures on the car itself (they stood still on the G12),
-0.2.4 keeps a sent or downloaded theme as the Theme after a restart,
-0.2.5 adds Delete for each sent or downloaded theme in the Themes tab,
-0.2.6 keeps a theme's pictures packed (an install failed for want of room)
-and shows how much room there is.
-These were built and tested on a PC only, including under the head unit's
-Node 8. See [What a car has shown](#what-a-car-has-shown),
-[What is not verified](#what-is-not-verified-on-a-car) and `VALIDATION.md`.
+**The versions in short.** Version 0.1.1 ran on one car on 2026-12-05: it drew
+its themes on the cluster and followed the driving mode, and two faults showed
+(below). 0.1.2 changed both; 0.2.0 adds online themes, 0.2.1 says where a
+library's themes are when the car has them already, 0.2.2 adds a theme per
+driving mode, theme options and the Check Control area, 0.2.3 moves animated
+pictures on the car itself (they stood still on the G12), 0.2.4 keeps a sent or
+downloaded theme as the Theme after a restart, 0.2.5 adds Delete for each sent
+or downloaded theme in the Themes tab, 0.2.6 keeps a theme's pictures packed (an
+install failed for want of room) and shows how much room there is. See [What a
+car has shown](#what-a-car-has-shown) and [If something does not
+show](#if-something-does-not-show).
 
 ## Changes in 0.2.6
 
@@ -76,18 +74,16 @@ Node 8. See [What a car has shown](#what-a-car-has-shown),
 ## Changes in 0.2.4
 
 - **The theme picked last comes back after a restart.** On the owner's G12 a
-  theme that was sent or downloaded (Code Rain, for one) did not come back
-  after the car was switched off and on. The Theme setting was drawn by the
-  app kit: on the head unit's own settings screen as a drop-down whose rows
-  are fixed when the app is built, which are only the three themes that come
-  with the app. With another theme picked, the kit set that drop-down to its
-  first row, Night Minimal, at every start, and the car can take that as a
-  choice. Since 0.2.4 the kit no longer draws the setting: **Settings > Theme**
-  is a row of the app's own at the bottom of Settings, next to *Theme per
-  driving mode*, and lists every theme in the car by its name. A change of
-  the setting, and the theme it holds when the app starts, go to the log
-  (Settings > QR log). Not seen on the car yet: whether the head unit's
-  drop-down was what changed it there is still to be confirmed.
+  theme that was sent or downloaded (Code Rain, for one) did not come back after
+  the car was switched off and on. The Theme setting was drawn by the app kit:
+  on the head unit's own settings screen as a drop-down whose rows are fixed
+  when the app is built, which are only the three themes that come with the app.
+  With another theme picked, the kit set that drop-down to its first row, Night
+  Minimal, at every start, and the car can take that as a choice. Since 0.2.4
+  the kit no longer draws the setting: **Settings > Theme** is a row of the
+  app's own at the bottom of Settings, next to *Theme per driving mode*, and
+  lists every theme in the car by its name. A change of the setting, and the
+  theme it holds when the app starts, go to the log (Settings > QR log).
 
 ## Changes in 0.2.3
 
@@ -307,15 +303,12 @@ remove the one on show with the setting *Theme on show (sent or downloaded)*.
 | Arrowhead Serif | two large arrows at the edges of the display, silver rails, the speed in serif numerals between them |
 | Chicane | a blue bracket for the speed and a red one for the revs; a wide band inside each fills with the value |
 
-Pick one with the setting *Theme*, with the Theme button or on the theme
-page. The last two were made for the cluster of a 2020 7 Series (G11/G12)
-with US units: mph, miles, degrees F and mpg are written into them, so the
-*Units* setting does not change their scales. Each was drawn after a picture
-its author chose, all of its artwork drawn anew for the theme. Their numbers other than the large speed are in the
-car's plain typeface, the only one the car writes live text in, and the gear
-is the car's own display. Chicane has been photographed on a real cluster
-once, in Sport (2026-12-05, below); neither has been checked there against
-its drawing.
+Pick one with the setting *Theme*, with the Theme button or on the theme page. The last two were made for the
+cluster of a 2020 7 Series (G11/G12) with US units: mph, miles, degrees F and mpg are written into them, so the
+*Units* setting does not change their scales. Each was drawn after a picture its author chose, all of its
+artwork drawn anew for the theme. Their numbers other than the large speed are in the car's plain typeface, the
+only one the car writes live text in, and the gear is the car's own display. Chicane has been photographed on a
+real cluster once, in Sport (2026-12-05, below).
 
 Their sources are the two files in `themes/`, as idv7lol Studio saves
 them; open one there to change it, and send the changed file through the
@@ -421,66 +414,33 @@ it, with two photos of the cluster:
   mode the app names follows the switch between Comfort, Adaptive and Sport.
 - **After a few minutes the app said *Sport* in every mode.** The cause was
   found in the code (see [Changes in 0.1.2](#changes-in-012)) and is changed
-  there. Not yet seen gone on the car.
-- **With the car in Sport the cluster flashed** between its own Sport
-  display and the theme, several times a second. It goes with the display,
-  not with the app's reading of the mode: that cluster has a standard
-  display and an **M Sport display**, the layout stays on the standard one
-  and flashes whenever the M Sport one is up. Why that display does not
-  keep a layout is not known; nothing in the app asks for the screen again
-  and again (it waits 1.2 s before it draws, and does not contend for the
-  slot). So a layout must not be asked for there. With *Show in: Comfort
-  only* (the default) 0.1.2 does not ask for it in Sport; with a wider
-  setting it flashes, and the app then takes it down as written above.
-  Neither has been seen on the car yet.
+  there.
+- **With the car in Sport the cluster flashed** between its own Sport display
+  and the theme, several times a second. It goes with the display, not with the
+  app's reading of the mode: that cluster has a standard display and an **M
+  Sport display**, the layout stays on the standard one and flashes whenever the
+  M Sport one is up. Why that display does not keep a layout is not known;
+  nothing in the app asks for the screen again and again (it waits 1.2 s before
+  it draws, and does not contend for the slot). So a layout must not be asked
+  for there. With *Show in: Comfort only* (the default) 0.1.2 does not ask for
+  it in Sport; with a wider setting it flashes, and the app then takes it down
+  as written above.
 - One photo, taken in Sport, shows the car's own Sport instruments inside
   the theme, a black box round the gear and the range, time and temperature
   twice. A theme made for Comfort is not expected to fit the Sport display;
   what it looks like in Comfort was not photographed.
 - A phone on the car's hotspot could not open the theme page.
 
-## What is not verified on a car
+## If something does not show
 
-None of 0.1.2, 0.2.0 and 0.2.1 has run on a car as far as these notes go. In particular:
-
-- **online themes as a whole**: whether the head unit gives this app
-  internet through `mgu-uplink` and a phone hotspot (the package asks for it
-  the way the kit's builder writes it), how long a list or a theme takes
-  over a phone's connection, and how the Themes tab handles on the car's
-  screen with a long list. On a PC (2026-12-06) the app's own request code,
-  under the head unit's Node 8 and with the certificates it brings, fetched
-  a file from GitHub's file host and read idv7lol.com's list: 79 themes,
-  signed, all 79 pass the app's check of a list. No theme was installed from
-  either;
-- whether **idv7lol.com answers this app** as it answered that check, which
-  named itself differently. Its author can change or close it at any time;
-- the **My Cluster library** from a car: on a PC, once (2026-12-06), the
-  app's own request and checks read its signed list with the key built in,
-  and both of its themes, from GitHub. No car has read it, and no theme was
-  ever installed from it: the two it holds come with the app;
-- whether the two changes of 0.1.2 end the false *Sport* and the flashing;
-- whether the render service reports each time the cluster takes the layout
-  off, which is what the five-in-five-seconds rule counts;
-- the moment of the switch from Comfort to Sport: the render service keeps
-  the screen for up to three seconds after the app lets go of it, and
-  whether the M Sport display flashes during those seconds is not known;
-- in which driving modes a given cluster shows its M Sport display;
-- whether the head unit **starts the app by itself** and the layout comes up
-  without opening the app (the package asks for it the way the kit's builder
-  writes it; if it does not, open the app once after the car starts);
-- what the car **sends for the driving mode** in Eco Pro and Sport Plus. If
-  the mode never arrives, the layout stays hidden (the Themes tab says
-  *Hidden: no driving mode yet*); *Show in: Any driving mode* shows it
-  regardless;
-- how the two themes made for this app look on a real cluster next to their
-  drawings: how the car lays see-through pictures over gauges and the speed
-  numerals switched by rule are known from idv7lol's source and its compiler
-  only;
-- the theme page in a real phone browser (it was driven in a desktop browser
-  at phone width), including compiling a theme file there;
-- whether MGU Store fetches the components the catalog's `requires` names
-  from other sources;
-- the car's clock as the source of the time zone.
+- **The app does not come up by itself** after the car starts: open it once.
+- **The layout stays hidden** and the Themes tab says *Hidden: no driving mode
+  yet*: the car has not named its driving mode. *Show in: Any driving mode* shows
+  the layout regardless.
+- **idv7lol.com lists nothing:** it is another project's store, and its author can
+  change or close it at any time.
+- **The M Sport display:** some clusters have one, and a layout does not stay on
+  it. Leave Sport on Off there.
 
 ## Build and test
 

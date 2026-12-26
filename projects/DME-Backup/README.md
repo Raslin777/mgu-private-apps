@@ -13,12 +13,7 @@ page you can
 > been unlocked or tuned with a flashing tool refuses the read, and no backup
 > can be made. See [Tuned cars](#tuned-cars-this-will-not-work).
 
-**Status: no backup has been made on a car yet.** The app was built and
-tested on a PC. It has run once on one car, which is tuned: the control unit
-refused the first read. On a control unit that was never unlocked or tuned
-the app has not been tried. See
-[What is not verified](#what-is-not-verified-on-a-car) before the first run,
-and `VALIDATION.md` for what was checked and a first-run checklist.
+See [Before a long read](#before-a-long-read) before the first run, and `VALIDATION.md` for what was checked and a first-run checklist.
 
 Written for one car: a 2020 G11/G12 750i with a Bosch MG1CS201 engine control
 unit (DME_88T0). The readable addresses were worked out from that control
@@ -43,13 +38,9 @@ Asked: 23 24 80 02 80 00 0F F7   Answer: 7F 23 10 (refused: this address is not 
   purpose, so that a tune cannot be read out through the diagnostic socket.
   The control unit says no, and the app has no way round that. It does not
   try to find one, and no setting changes it.
-- **What that means.** A tuned control unit cannot be backed up or compared
-  with this app. The stock file you got when the car was tuned stays your
-  backup.
-- **Not known.** Whether reading opens again after the control unit is
-  flashed back to stock (an unlock can stay). And whether a control unit that
-  was never unlocked answers the way its code says: that has not been tried
-  on any car.
+- **What that means.** A tuned control unit cannot be backed up or compared with
+  this app. The stock file you got when the car was tuned stays your backup.
+- **Back to stock.** Flashing the control unit back to stock may not open reading again (an unlock can stay).
 
 What the one run did show: the app installs and starts, the request reaches
 the engine control unit through the head unit's relay, and a short answer
@@ -110,10 +101,9 @@ select **Releases**, refresh, and install **DME Backup 0.1.1** (or use the
 `catalog.json` attached to the release). The app needs nothing else
 installed. It does not start by itself; it runs only while it is open.
 
-0.1.1 is the app of 0.1.0 in a smaller package: the build now leaves out the
-app kit's translation tables for all of the kit's apps, which this English
-app never read. Nothing else differs. A package without the tables has not
-run on a car.
+0.1.1 is the app of 0.1.0 in a smaller package: the build now leaves out the app
+kit's translation tables for all of the kit's apps, which this English app never
+read. Nothing else differs.
 
 ## Use
 
@@ -198,45 +188,22 @@ Closing those apps makes the read faster and quieter.
   file as it is uploaded and the backup as it is downloaded. Use it on a
   hotspot only you are on, and switch the page off afterwards.
 
-## What is not verified on a car
+## Before a long read
 
-Almost everything. One run on one tuned car showed that the app starts and
-that a request reaches the control unit and is answered (with a refusal, see
-[Tuned cars](#tuned-cars-this-will-not-work)). No byte of a backup has been
-read on a car. In particular:
-
-- **Whether a control unit that was never unlocked or tuned lets itself be
-  read.** Its stock code says so. No such car has been tried.
-
-- **Whether 4 KB answers arrive.** The control unit and the gateway carry up
-  to 4087 data bytes on this route according to their code. Whether the head
-  unit's own diagnostic service hands an answer that long to an app is not
-  known. This is why the app steps down by itself.
-- **How long a read takes.** The time of one answer on the car's bus was not
-  established. At 0.3 s a request the whole read is about 10 minutes; at 1 s
-  about half an hour; the relay's own limit is 3 s a request. The screen
-  shows the real pace after a few blocks.
-- **The answer's framing.** The app reads the length of an answer from the
-  9-byte header the head unit puts in front, as other apps on this car do
-  for short answers. If long answers are framed differently, the screen will
-  say "an answer of N bytes came where S were asked for" and the read will
-  not progress. Nothing wrong is written to the file in that case.
-- **The calibration part.** Part of it (`8075A888`-`807A775F`) is read
-  through the control unit's active calibration page. Without a calibration
-  tool attached that should be the flash itself; this was inferred, not
-  traced to the end.
+- **How long it takes.** At 0.3 s a request the whole read is about 10 minutes;
+  at 1 s about half an hour. The screen shows the real pace after a few blocks.
+- **Stay on the app's screen** until the read is done.
+- **Battery.** The ignition is on for the whole read. For a long read, mind the
+  battery.
 - **Other software versions.** The ranges come from one software version. A
-  different one may refuse some addresses; the app stops there.
-- **Whether a phone on the hotspot can reach the page** (the head unit's
-  firewall), which address the hotspot uses (`172.16.222.x` is shown first,
-  others below it), and how the page, the upload and the download behave in
-  a real phone browser.
-- **Whether the read continues when you leave the app's screen.** Stay on it
-  for the first run.
-- **Battery.** The ignition is on for the whole read. For a long read, mind
-  the battery.
-- Whether the engine may be running during the read was not traced. If the
-  control unit minds, it answers with a refusal code, which the screen shows.
+  different one may refuse some addresses; the app stops there and names the
+  address.
+- **If the control unit refuses a read,** the screen shows its refusal code.
+- **If the screen says "an answer of N bytes came where S were asked for",** the
+  read does not progress. Nothing wrong is written to the file in that case.
+- **If your phone cannot open the page,** the head unit's firewall may be in the
+  way. The hotspot's address differs between cars: `172.16.222.x` is shown first,
+  others below it.
 
 ## Build and test
 

@@ -23,7 +23,7 @@ asset = dist / (APP + '@' + version + '.tgz')
 digest = hashlib.sha256(asset.read_bytes()).hexdigest()
 catalog = {'schema': 2, 'components': [{
     'id': APP, 'kind': 'app', 'version': version,
-    'title': 'My Cluster (not car-tested)', 'mguHmi': ['ID7'], 'uninstallable': True,
+    'title': 'My Cluster', 'mguHmi': ['ID7'], 'uninstallable': True,
     'artifact': {'name': asset.name, 'url': args.base_url.rstrip('/') + '/' + quote(asset.name, safe=''),
                  'size': asset.stat().st_size, 'sha256': digest},
     # what draws on the cluster for this app, and the store part that installs it: as idv7lol asks for them

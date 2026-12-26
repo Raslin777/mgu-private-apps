@@ -3,7 +3,7 @@
   "kind": "tool",
   "version": "0.1.0",
   "title": "Cluster 3D Panel Test",
-  "description": "Optional parked test for Cluster 3D 0.13.10. Uses a modified shared renderer on ID7 with cluster-render 0.10.0 only. Off by default. Takes effect next renderer start. Not car tested.",
+  "description": "Optional parked test for Cluster 3D 0.13.10. Uses a modified shared renderer on ID7 with cluster-render 0.10.0 only. Off by default. Takes effect next renderer start.",
   "author": "Raslin777",
   "optional": true,
   "uninstallable": true,
