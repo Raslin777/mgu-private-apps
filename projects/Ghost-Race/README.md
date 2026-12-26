@@ -1,0 +1,289 @@
+# Ghost Race
+
+An iDrive 7 (MGU) app that lets you race a saved run instead of a car beside
+you: 0-60 mph, 1/8 mile, 1/4 mile and 60-130 mph. Your rival is one of 8,451
+stock cars, another driver's run from the online leaderboard, or your own best.
+
+![A quarter mile against a stock car, both cars side by side](previews/race.png)
+
+**For a drag strip or a closed course only.** Racing on a public road is illegal
+and kills people.
+
+**Status:** version 0.1.0 has not run on a car. What was tested on a PC, and what
+was not, is in [VALIDATION.md](VALIDATION.md). All pictures here were drawn on a
+PC with the app's own code. The racers in them are made up.
+
+**On this page:** [Features](#features-at-a-glance) ·
+[What you need](#what-you-need) · [Install](#install) ·
+[First start](#first-start) · [Race](#race) · [Time slip](#time-slip) ·
+[Instrument cluster](#instrument-cluster) · [Rivals and filters](#rivals-and-filters) ·
+[Groups](#groups) · [Leaderboard](#leaderboard) · [Posting a run](#posting-a-run) ·
+[My runs](#my-runs) · [Driver](#driver-your-name-and-code) · [Settings](#settings) ·
+[How right the times are](#how-right-the-times-are) ·
+[What leaves the car](#what-leaves-the-car) · [Build](#build)
+
+## Features at a glance
+
+| Feature | What it does |
+|---|---|
+| Four races | 0-60 mph, 1/8 mile, 1/4 mile and 60-130 mph |
+| Rivals | 8,451 stock cars, drivers from the leaderboard, your own runs |
+| Start lights | Three ambers and a green, with your reaction time |
+| Live race | Both cars side by side, your speed, the clock and the gap |
+| Instrument cluster | The race in front of the driver as well |
+| Time slip | All four times of a run against your rival's |
+| Filters | Hide or show stock cars, and filter by make, model, year and more |
+| Groups | Your own collections of cars and racers |
+| Leaderboard | Stock and tuned cars apart, for each race |
+| Posting | Only after you say yes to that run |
+| Your name | Yours alone, and it comes back after a reinstall |
+| Simulated runs | Try everything in the garage |
+
+## What you need
+
+- A head unit that runs apps made with the
+  [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps).
+- **For your name and the leaderboard:** the Store's internet uplink (mgu-uplink)
+  on the head unit. Racing works without internet.
+- **For the instrument cluster:** Cluster renderer 0.9.0 or newer from
+  [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps).
+  Without it everything is on the centre screen.
+
+You need no GitHub account and no key.
+
+## Install
+
+In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
+**Releases**, refresh, and install **Ghost Race**. Or download the package from the
+[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.1.0).
+
+## First start
+
+1. Read the notice and press **I understand**.
+2. Pick a name. The app asks at once whether it is free.
+3. Type what you drive, and say whether it is stock or tuned.
+4. Take a photo of your driver code.
+
+You can skip the name and race right away. You need it only to post a run.
+
+![The notice on the first start](previews/first-start.png)
+
+![Picking a name](previews/pick-a-name.png)
+
+## Race
+
+Choose one of the four races at the top, and press the bar beside them to choose a
+rival. You can also race the clock alone.
+
+- **0-60, 1/8 mile, 1/4 mile:** stop on the line. After a second the app says
+  **Ready**. Go when you like. The clock starts after the first foot of rolling,
+  as at a US drag strip.
+- **60-130 mph:** drive below 60 mph and accelerate. The clock starts by itself at
+  60 mph.
+
+![Ready on the line](previews/race-ready.png)
+
+**Start lights.** When the car stands, press **Start the lights**. Three ambers
+come half a second apart, then green. The wait before the first amber changes
+every time. You see your reaction time afterwards, or that you left before green.
+
+![Two ambers on](previews/start-lights.png)
+
+**During the race** you see your speed, the clock and the gap in seconds: green
+with a plus when you are ahead, orange with a minus when you are behind. Your
+rival's car moves the way that run was driven.
+
+**The run ends** when you lift, stop, or have done the 1/4 mile and 130 mph. Stay
+on it after the line and one run can give you all four times. A run without any of
+them is not kept.
+
+The clock runs only while the Race page is on show, so nothing is timed or kept
+in ordinary driving.
+
+## Time slip
+
+After the run you get all your times beside your rival's, with the gap for each,
+and your speed at the 1/8 and the 1/4 mile. **Race again** puts both cars back on
+the line.
+
+![The time slip of a won race](previews/time-slip.png)
+
+## Instrument cluster
+
+With the Cluster renderer, a small strip in front of the driver shows **Ready**, the
+start lights, both cars with the gap, and the result. It is there only while you
+race and for 15 seconds afterwards. Settings move it to the top, the middle or the
+bottom, or switch it off.
+
+![Ready, lights, race and result on the instrument cluster](previews/cluster.png)
+
+## Rivals and filters
+
+The Rivals page lists everybody you can race, the quickest first, with the time for
+the race you chose. Press a row to race it.
+
+![The list of rivals](previews/rivals.png)
+
+| Button | What it does |
+|---|---|
+| Stock cars shown / hidden | Shows or hides all stock cars |
+| Drivers | Shows or hides runs from the leaderboard |
+| My runs | Shows or hides your own runs |
+| Search | Finds words in a make, a model or a driver's name |
+| Sort | Quickest, by name, newest, or most power |
+| Groups | Only one of your [groups](#groups) |
+| Make, Model, Year | One of 74 makes, then its models. Model years from 2000 |
+| Type | Cars, or SUVs and trucks |
+| Power | Gas, diesel, hybrid or electric |
+| Drive, Gearbox | Front, rear or all-wheel. Automatic or manual |
+| Close to my best | Only rivals within 0.2, 0.5 or 1 second of your best time |
+| Tested | Only cars with a published road test |
+| Clear all | Takes every filter off |
+
+The filters work together, and each offers only what still leaves a car. The app
+remembers them.
+
+![Filters for a BMW of 2023 within 0.2 seconds of the own best](previews/rivals-filters.png)
+
+![Choosing a make](previews/rivals-makes.png)
+
+![Searching by typing](previews/rivals-search.png)
+
+## Groups
+
+Put cars and racers you care about together: the cars at your next track day, your
+friends, the cars you want to beat. **Favorites** is there from the start.
+
+![All groups](previews/groups.png)
+
+- **New group** makes one. You can have 20, with 200 cars and racers in each.
+- **Add or remove** opens the list of rivals with all its filters. Press a row to
+  put it in, press it again to take it out, then **Done**.
+- **The round button** on any row in Rivals or the Leaderboard puts just that car or
+  racer into a group, or takes it out.
+- **Race them** shows only this group among the rivals.
+- **Leaderboard** shows how this group ranks.
+- **Rename** and **Delete group** do what they say. Delete asks for a second press.
+
+![One group, with a button to take each one out](previews/group.png)
+
+![Adding cars and racers to a group](previews/groups-add.png)
+
+![Putting one car into a group from its row](previews/group-from-a-row.png)
+
+A racer can be added once they have a run on the leaderboard. Groups are kept on the
+head unit only: nobody else sees them, and a reinstall clears them.
+
+## Leaderboard
+
+One list for stock and one for tuned cars, for each of the four races. Press a
+driver to race that run.
+
+![The leaderboard](previews/leaderboard.png)
+
+- **Show factory times** puts the stock cars between the drivers, so you see what
+  you would have beaten.
+- **Group** shows only the cars and racers of one group.
+- **Refresh** looks for new runs now. The app also looks when you open the page.
+  Without internet it shows the last list it has.
+
+![A group's leaderboard with factory times](previews/leaderboard-group.png)
+
+The same leaderboard is on the web:
+[Ghost-Race-Times](https://github.com/Raslin777/Ghost-Race-Times/blob/main/LEADERBOARD.md).
+
+## Posting a run
+
+Nothing is posted by itself. **Post to the leaderboard** first shows what would go
+out: your name, your car and the times. It is sent only when you press **Post it**.
+**Don't post** keeps the run on the head unit, and you can still post it later from
+My runs.
+
+![The question before a run is posted](previews/post-question.png)
+
+A posted run is on the leaderboard after about a minute. To have one removed, open an
+issue in [Ghost-Race-Times](https://github.com/Raslin777/Ghost-Race-Times/issues).
+
+## My runs
+
+The app keeps your last 30 runs, and your best one in each race however old it is.
+Best times are green. You can race a run, post it or delete it.
+
+![Your own runs](previews/my-runs.png)
+
+## Driver: your name and code
+
+![The driver page](previews/driver.png)
+
+- **Name:** 2 to 20 letters and digits. Nobody else can take it. You can change it,
+  up to three names in all.
+- **What you drive,** and whether it is stock or tuned. That decides which
+  leaderboard a run goes to.
+- **After a reinstall** your name comes back by itself, because the service knows
+  your head unit. See [What leaves the car](#what-leaves-the-car).
+- **Driver code:** gives you your name back on another head unit, or where the serial
+  number cannot be read. Anybody who has it can post as you, so keep it to yourself.
+
+The name goes with the head unit. If you sell it, whoever installs this app on it is
+taken for you.
+
+## Settings
+
+| Setting | Choices |
+|---|---|
+| Race on the instrument cluster | On (default) or off |
+| Place on the instrument cluster | Top (default), middle or bottom |
+| Allow typing while driving (for a passenger) | Off (default) or on |
+| Simulated runs | Off (default) or on |
+
+**Simulated runs** let you try the app while parked. The car drives by itself, the
+screen says SIMULATED, and such a run is never kept or posted.
+
+![A simulated run, here the rolling 60-130 race](previews/simulated-run.png)
+
+Everything works by touch and with the iDrive controller. Typing is locked while the
+car moves.
+
+## How right the times are
+
+- **Your own times** come from the car's speed signal, not from GPS or a light
+  beam. Distance is worked out from speed. Expect small differences to a drag
+  strip's slip.
+- **Stock times are estimates** unless a car is marked "tested", which 85 are. They
+  come from a model fed with the EPA's figures. On cars it had not seen, the 1/4 mile
+  was typically 2.3 % off, 0-60 mph 7.3 % and 60-130 mph 6.7 %, and for some cars a
+  good deal more.
+- **Missing:** cars before model year 2000, cars sold only in Canada or Mexico, heavy
+  pickups and some versions. Speed limiters are not known.
+
+## What leaves the car
+
+- **When you take a name:** the name and a secret made from your driver code.
+- **When you post a run:** the car you typed, stock or tuned, and the speed readings
+  of that run. Posted runs are public, with your name, a driver id and the date.
+- **After the first start, until the service knows you:** a scrambled number made from
+  the head unit's serial number. The app reads the serial number with one read-only
+  question to the head unit. It does not keep, show or send the serial number itself.
+  The service keeps a second scramble of it and shows it to nobody.
+
+No location and no VIN. The leaderboard and the list of cars are read from GitHub,
+which sees your internet address like any website does.
+
+## Build
+
+```
+python tools/build.py
+node --test tests/*.test.cjs
+```
+
+- The build fetches the app kit into `.cache`. The tests of the pages use it too.
+- `node tools/check-node8.cjs` runs the tests with the head unit's Node version, if
+  a `node8.exe` is in `.cache`.
+- `tools/sync.cjs` takes the race model and the stock car list from a copy of
+  [Ghost-Race-Times](https://github.com/Raslin777/Ghost-Race-Times). It expects that
+  copy in a folder `times` beside this one.
+- `node tools/preview.cjs --guide` draws the pictures on this page again.
+- `python tools/catalog.py --base-url <address>` writes the Store's files for a
+  release.
+
+Licenses are in [NOTICE.md](NOTICE.md).

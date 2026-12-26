@@ -1,0 +1,116 @@
+{
+  "id": "ghost_race",
+  "title": "Ghost Race",
+  "description": "Race a stock car or another driver's saved run: 0-60, 1/8 mile, 1/4 mile and 60-130 mph, with start lights, both cars side by side on the screen and on the instrument cluster, a time slip and an online leaderboard. For a drag strip or a closed course only.",
+  "version": "0.1.0",
+  "vendor": "Raslin777",
+  "license": "GPL-3.0-or-later",
+  "loggingId": "GRCE",
+  "iconGlyph": "GR",
+  "autostart": false,
+  "maxDiskUsage": 20971520,
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Ghost Race",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_ONE",
+          "Left"
+        ],
+        [
+          "BTN_TWO",
+          "Right"
+        ],
+        [
+          "BTN_THREE",
+          "Up"
+        ],
+        [
+          "BTN_FOUR",
+          "Down"
+        ],
+        [
+          "BTN_FIVE",
+          "Press"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_instances": "1",
+      "_optional": "the car's speed: the clock, the distance and the speed of a race are worked out from it",
+      "statusCarSpeed2": "rs"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_optional": "one read-only question: the head unit's own serial number, which brings the driver's name back after a reinstall",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "settings": [
+    {
+      "key": "cluster",
+      "label": "Race on the instrument cluster (needs Cluster renderer)",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "clusterPlace",
+      "label": "Place on the instrument cluster",
+      "type": "choice",
+      "default": "top",
+      "options": [
+        [
+          "top",
+          "Top"
+        ],
+        [
+          "middle",
+          "Middle"
+        ],
+        [
+          "bottom",
+          "Bottom"
+        ]
+      ]
+    },
+    {
+      "key": "passenger",
+      "label": "Allow typing while driving (for a passenger)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "simulate",
+      "label": "Simulated runs, to try the app while parked (never kept or posted)",
+      "type": "bool",
+      "default": false
+    }
+  ]
+}

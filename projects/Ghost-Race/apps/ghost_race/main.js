@@ -1,0 +1,119 @@
+'use strict';
+// Ghost Race: a race against a stock car's or another driver's run. This file joins the app to the kit: it opens the car's
+// speed signal, keeps the race going twenty times a second, and draws the page that shows and the strip on the cluster.
+//
+// An error that reaches the head unit ends the app, and the platform then wipes the app's data. So nothing here lets one
+// through: it is logged once a minute at most, and the next picture starts anew.
+//
+// The platform allows an app 192 MB. Left alone, Node lets its garbage pile up well beyond that; with these two options
+// it clears up earlier. They have to be set before the app has filled its memory.
+try { require('v8').setFlagsFromString('--optimize_for_size'); require('v8').setFlagsFromString('--semi_space_growth_factor=1'); } catch (e) { /* a Node that has them not */ }
+const mgu = require('./kit/mgu');
+const G = require('./kit/gauges');
+const { HMI, FULL } = require('./kit/display');
+const { Pages, World, TABS, BUTTONS } = require('./pages');
+const { ClusterView } = require('./cluster');
+const { ClusterRender } = require('./cluster_render_client');
+const { C, text } = require('./look');
+const { ReadOnlyDiag } = require('./kit/readonly-diag');
+const { headUnitNumber } = require('./unit');
+
+const TICK_MS = 50;
+const SMOOTH_MS = 31;          // between two pictures of a race where the head unit's renderer draws
+const CALM_MS = 120;           // and of a page that does not move
+const SOFT_FPS = 4;            // where the app draws every pixel itself
+const JAMMED = 4 * 1024 * 1024;  // bytes of pictures that wait for the renderer: no more are made until it takes them
+
+// A clock that never jumps: the head unit sets its own while the app runs.
+const START = Date.now(), FROM = process.hrtime();
+function clock() { const t = process.hrtime(FROM); return START + t[0] * 1000 + Math.round(t[1] / 1e6); }
+
+// The part of the drawing the driver sees, in the drawing's own pixels.
+function areaOf(cv) {
+  const p = cv.place;
+  if (!p || !p.full) return { x: 0, y: 38, w: 1600, h: 482 };
+  if (!cv.own) return { x: 12, y: 38, w: 1576, h: 482 };
+  // Reading `extra` tells the kit that this page reaches down to the screen's edge.
+  const down = 520 + (cv.extra || 0), oy = typeof p.oyTop === 'number' ? p.oyTop : p.oy;
+  const x = Math.ceil((HMI.left - p.ox) / p.scale), y = Math.ceil((FULL.headH - oy) / p.scale);
+  return { x, y, w: Math.floor((p.w - p.ox) / p.scale) - x, h: Math.min(down, Math.floor((p.h - oy) / p.scale)) - y };
+}
+
+function careful(log) {
+  let at = -1e9;
+  return (what, e) => {
+    const now = clock();
+    if (now - at < 60000) return;
+    at = now;
+    log.warn('ghost-race ' + what + ': ' + String(e && e.stack || e).split('\n').slice(0, 4).join(' | '));
+  };
+}
+
+mgu.run({
+  async background(bg) {
+    const complain = careful(bg.log);
+    const world = new World({
+      dataDir: bg.dataDir, appDir: __dirname, version: bg.spec && bg.spec.version, signals: bg.signals, log: bg.log, now: clock,
+      get: key => bg.settings.get(key), unit: headUnitNumber(quiet => new ReadOnlyDiag(bg.signals, quiet), bg.log),
+    });
+    const cluster = world.cluster = new ClusterView(() => new ClusterRender('raslin777_ghost_race'), bg.log);
+    const timer = setInterval(() => { try { world.tick(); cluster.update(world, clock()); } catch (e) { complain('tick', e); } }, TICK_MS);
+    const stop = () => { clearInterval(timer); try { cluster.close(); world.stop(); } catch (e) { /* on the way out */ } };
+    bg.app.on('shutdown', stop);
+    process.once('exit', stop);
+    // The services answer in their own time. The page is up before that.
+    try { world.open(); } catch (e) { complain('open', e); }
+    return world;
+  },
+
+  async start(ctx) {
+    const world = ctx.background, complain = careful(ctx.log);
+    if (!world) { ctx.log.warn('ghost-race: the background did not start'); return; }
+    const pages = new Pages(world);
+    const run = (what, fn) => { try { return fn(); } catch (e) { complain(what, e); return undefined; } };
+
+    ctx.ui.onClick('BTN_PAGE', () => run('button', () => pages.open((pages.page + 1) % TABS.length)));
+    BUTTONS.forEach((id, i) => {
+      ctx.ui.onClick(id, () => run('button', () => pages.bar(i)));
+      if (ctx.hideButton) ctx.hideButton(id);
+    });
+    if (ctx.onTab) ctx.onTab(i => run('tab', () => pages.open(i)));
+    if (ctx.onScroll) ctx.onScroll(dy => run('scroll', () => pages.scroll(dy)) === true);
+
+    // What the controller is on can go away under it: a race starts, a row leaves the list. The nearest one left
+    // takes its place, and on another page that page's tab. With nothing there, a push to the left closes the app.
+    const at = { page: -1, x: 0, y: 0 };
+    const hold = (targets) => {
+      const d = ctx.display, key = d && !d.sheet && typeof d._focus === 'function' ? String(d.focusKey || '') : '';
+      if (key.slice(0, 4) !== 'tgt:') return;
+      let best = null, far = Infinity;
+      for (let i = 0; i < targets.length; i++) {
+        const t = targets[i], x = t.x + t.w / 2, y = t.y + t.h / 2, m = Math.hypot(x - at.x, y - at.y);
+        if ('tgt:' + t.key === key) { at.page = pages.page; at.x = x; at.y = y; return; }
+        if (m < far) { far = m; best = t; }
+      }
+      if (at.page !== pages.page) d._focus({ k: 'tab:' + pages.page, tab: pages.page });
+      else if (best) d._focus({ k: 'tgt:' + best.key, tgt: best });
+    };
+
+    let drawnAt = -1e9;
+    ctx.loop('MAIN', SOFT_FPS, () => {
+      const now = clock(), smooth = !!(ctx.display && ctx.display.active && ctx.display.active('MAIN'));
+      if (smooth && !pages.fresh && now - drawnAt < (pages.lively ? SMOOTH_MS : CALM_MS)) return undefined;
+      const gpu = smooth && ctx.display.gpu, wire = gpu && gpu.sock;
+      if (wire && wire.bufferSize > JAMMED) return undefined;
+      const cv = ctx.canvas(1600, 520), area = areaOf(cv);
+      drawnAt = now;
+      try {
+        pages.draw(cv, area, now);
+      } catch (e) {
+        complain('picture', e);
+        cv.fillRect(0, 0, 1600, 600, C.page);
+        text(cv, 'This page could not be drawn. The app tries again.', 800, 300, 30, C.dim, { align: 'center' });
+      }
+      G.frame(cv, ctx.theme(), TABS, pages.page, world.demo ? [{ text: 'SIMULATED', color: C.warn }] : []);
+      run('controller', () => hold(cv.targets));
+      return ctx.ui.image('MAIN_GFX', cv);
+    });
+  },
+});
