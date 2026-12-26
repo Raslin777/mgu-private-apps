@@ -4,14 +4,14 @@
 //
 // The driver is a code of 16 characters made up on the first start. The secret the relay knows a driver by is worked out
 // from it. When the head unit loses the app's data, its serial number gives the driver the name back (unit.js), and on
-// another head unit typing the code does. linked: the relay knows this head unit as this driver's.
+// another head unit typing the code does. linked: the relay knows this head unit as this driver's. nights: this driver has been in a race night.
 const crypto = require('crypto');
 const path = require('path');
 const { clean, first } = require('./groups');
 
 const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';      // none that look alike: no 0 O 1 I L
 const CODE = 16, RUNS = 30;
-const EMPTY = () => ({ v: 1, code: null, name: null, car: { model: '', class: 'stock' }, filter: {}, show: { stock: true, drivers: true, own: true }, groups: first(), runs: [], best: {}, course: 'quarter', rival: null, safe: false, board: 'stock', linked: false });
+const EMPTY = () => ({ v: 1, code: null, name: null, car: { model: '', class: 'stock' }, filter: {}, show: { stock: true, drivers: true, own: true }, groups: first(), runs: [], best: {}, course: 'quarter', rival: null, safe: false, board: 'stock', linked: false, nights: false });
 
 function newCode(random) {
   const from = random || crypto.randomBytes;

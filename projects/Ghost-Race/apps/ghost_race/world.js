@@ -6,6 +6,7 @@ const { Cars, NONE } = require('./cars');
 const { Store } = require('./store');
 const { Online } = require('./online');
 const { Groups } = require('./groups');
+const { Nights } = require('./nights');
 const { results } = require('./rules');
 const { RACES, ORDER, about } = require('./words');
 
@@ -22,6 +23,7 @@ class World {
     this.groups = new Groups(this.store);
     this.adding = null;             // the group that the list of rivals is marking cars and racers for
     this.online = o.online || new Online({ dataDir: o.dataDir, version: this.version, racing: () => !!this.race && (this.race.state === 'run' || this.race.state === 'lights') });
+    this.nights = new Nights(this);
     this.cars = null;
     this.speed = { kmh: null, at: -1e9 };
     this.armedAt = -1e9;            // when the race page was last on show
@@ -70,6 +72,7 @@ class World {
     if (this.stopped) return;
     const now = this.now();
     if (this.note && now > this.note.until) this.note = null;
+    this.nights.tick(now);
     if (this.o.unit && now >= this.whoAt && this.store.data.safe && !this.store.data.linked && !this.whoWaits && !this.busy.name && this.race.state !== 'run' && this.race.state !== 'lights') this.who();
     if (!this.armed(now)) { if (this.race.state === 'staged' || this.race.state === 'lights') this.race.reset(); return; }
     this._simulate(now);
@@ -89,6 +92,7 @@ class World {
     this.last = this.store.addRun(slip, { rival: this.rival ? this.rival.title : null, at: this.wall() });
     if (this.store.problem) this.say('The run was not saved. ' + this.store.problem, true);
     this.stamp++;
+    this.nights.ran();
   }
   slip() { return this.race.slip ? compare(this.race.slip.result, this.rival ? this.rival.result : null) : null; }
   best(kind) { const b = this.store.data.best[kind]; return b ? b.s : null; }
@@ -114,12 +118,24 @@ class World {
       if (cb) cb(r.ok);
     });
   }
+  // Somebody's run in a race night. s: as the relay shows it, { run, name, model }.
+  raceNight(code, s, cb) {
+    if (this.rivalBusy) return;
+    this.rivalBusy = true;
+    this.online.nightTrace(code, s.run, (r) => {
+      this.rivalBusy = false;
+      if (r.ok) this._take({ type: 'night', title: s.name, line: s.model, trace: r.trace }, { type: 'night', code, id: s.run, name: s.name, model: s.model });
+      else this.say(r.why, true);
+      cb(r.ok);
+    });
+  }
   // The rival of the last time, once its list is there.
   _keep() {
     const ref = this.store.data.rival;
     if (this.rival || !ref || this.rivalBusy || this.race.state === 'run') return;
     if (ref.type === 'own') this.raceOwn(ref.id);
     else if (ref.type === 'board' && typeof ref.id === 'string') this.online.trace(ref.id, (r) => { if (r.ok && !this.rival) this._take({ type: 'board', title: String(ref.name), line: String(ref.model), trace: r.trace }, ref); });
+    else if (ref.type === 'night' && /^[2-9A-Z]{6}$/.test(ref.code) && /^[0-9a-f]{32}$/.test(ref.id)) this.online.nightTrace(ref.code, ref.id, (r) => { if (r.ok && !this.rival) this._take({ type: 'night', title: String(ref.name), line: String(ref.model), trace: r.trace }, ref); });
     else if (ref.type === 'stock' && this.cars) for (let i = 0; i < this.cars.size; i++) if (this.cars.key(i) === ref.key) { this.raceStock(i); break; }
   }
 

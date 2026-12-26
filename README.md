@@ -25,7 +25,7 @@ What we learned about the car's firmware along the way is written up under
 | Cluster 3D Panel Test | 0.1.0 | Optional parked takeover test. Uses a modified shared renderer on ID7 with Cluster renderer 0.10.0. Off by default. | [Setup and removal](projects/Cluster-3D/native/panel-test/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.13.10) |
 | DME Backup | 0.1.1 | Read-only backup of the engine control unit's readable flash onto the head unit, by memory reads only, with a temporary phone page (QR code on the car screen) to download the backup and to compare it with a stock file. **Will not work if the car is tuned:** an unlocked or tuned control unit refuses the read. | [Guide and source](projects/DME-Backup/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/dme-backup-v0.1.1) |
 | External Lights | 0.2.10 | Exterior lamp effects, individual lamp tests and diagnostic-address comparisons. | [Guide and source](projects/external_lights/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/external-lights-v0.2.10) |
-| Ghost Race | 0.1.0 | Race a saved run instead of a car beside you: 0-60 mph, 1/8 mile, 1/4 mile and 60-130 mph, against one of 8,451 stock cars, another driver from the online leaderboard, or your own best. Start lights, both cars side by side on the centre screen and the instrument cluster, a time slip, filters, groups of cars and racers, and a question before any run is posted. For a drag strip or a closed course only. | [Guide with pictures](projects/Ghost-Race/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.1.0) |
+| Ghost Race | 0.2.0 | Race a saved run instead of a car beside you: 0-60 mph, 1/8 mile, 1/4 mile and 60-130 mph, against one of 8,451 stock cars, another driver from the online leaderboard, or your own best. Start lights, both cars side by side on the centre screen and the instrument cluster, a time slip, filters, groups of cars and racers, and a question before any run is posted. Bimmer Race Night: brackets and best-run nights with friends. For a drag strip or a closed course only. | [Guide with pictures](projects/Ghost-Race/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.2.0) |
 | HUD Blindspot | 0.1.9 | Small translucent left/right blind-spot indicators on the HUD, with saved position controls, and the traffic light's red or green beside the left one. | [Guide and source](projects/HUD-Blindspot/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/hud-blindspot-v0.1.9) |
 | Live GPS | 0.1.1 | A live map of the roads around the car (OpenStreetMap, saved on the head unit) with Waze's reports on it: police, accidents, hazards, closed roads and traffic, about one request a minute, also a route to a place you search for. Reports for the other side of the road are marked as such. Needs your own [OpenWeb Ninja](https://www.openwebninja.com/api/waze) API key, typed in the app, and internet through the Store's uplink. Not an app by Waze. | [Guide and source](projects/Live-GPS/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.1.1) |
 | My Cluster | 0.2.6 | Your own [idv7lol](https://github.com/ALMSTRA/idv7lol) themes on the instrument cluster, only in the driving modes you choose (Comfort by default; the factory cluster shows in the others), since 0.2.2 a theme of its own or Off for each mode, theme options and readout slots, and BMW's Check Control pop-ups left free, since 0.2.3 animated pictures stepped by the app itself (they stood still on the car), since 0.2.4 a Theme list with every theme in the car, so a downloaded theme stays picked after a restart, since 0.2.5 Delete for each sent or downloaded theme in the Themes tab, since 0.2.6 themes kept packed (an install failed when the room the head unit gives the app was used up) and the free space shown, with the car's own bottom strip left free. Three themes come with it; more come online once you switch that on: from the [Cluster-Github-Themes](https://github.com/Raslin777/Cluster-Github-Themes) library, from libraries you add by their GitHub name, and from idv7lol.com. A changed copy of idv7lol's car app (GPL-3.0-or-later), not an idv7lol release. | [Guide and source](projects/My-Cluster/README.md) | [Release](https://github.com/Raslin777/mgu-private-apps/releases/tag/my-cluster-v0.2.6) |
@@ -242,13 +242,20 @@ for the exact behavior and remaining limits.
 
 ![A quarter mile against a stock car, both cars side by side](projects/Ghost-Race/previews/race.png)
 
-Version **0.1.0** (December 26, 2026) is the first one published. You race a run
-that was saved, so you need no second car: a stock car, another driver from the
+Version **0.2.0** (December 26, 2026) adds **Bimmer Race Night**: you make a
+best-run night or a bracket of 4, 8 or 16, friends join with a code, through a group
+or freely, and everybody runs when it suits them. The quickest time wins, or whoever
+comes closest to their own prediction. The champion wears a crown on the leaderboard
+for a week, and any phone can watch the night live.
+
+![The final of a bracket of eight](projects/Ghost-Race/previews/race-night-bracket.png)
+
+You race a run that was saved, so you need no second car: a stock car, another driver from the
 [leaderboard](https://github.com/Raslin777/Ghost-Race-Times/blob/main/LEADERBOARD.md)
 or your own best, over 0-60 mph, 1/8 mile, 1/4 mile or 60-130 mph. Nearly all stock
 times are estimates, not tests.
 
-Posting needs a name, the Store's uplink and your yes to that run. The name comes
+Posting and race nights need a name, the Store's uplink and your yes to each run. The name comes
 back after a reinstall, because the app sends a scrambled number made from the head
 unit's serial number. **For a drag strip or a closed course only.** The
 [guide](projects/Ghost-Race/README.md) goes through every feature with pictures and

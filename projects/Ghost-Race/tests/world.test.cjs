@@ -22,7 +22,7 @@ test('a run on the race page is timed, kept and compared', () => {
 
 test('driving about with another page open, or before the notice was read, times nothing and keeps nothing', () => {
   const c = fakeCar(), go = c.launch(1);
-  c.pages.open(1); c.run(4000, () => 0);
+  c.pages.open(2); c.run(4000, () => 0);
   c.run(14000, go);
   assert.strictEqual(c.world.race.state, 'drive'); assert.strictEqual(c.world.store.data.runs.length, 0);
   const n = fakeCar({ safe: false });
@@ -36,7 +36,7 @@ test('driving about with another page open, or before the notice was read, times
 test('leaving the page puts the lights out', () => {
   const c = fakeCar();
   c.run(1500, () => 0); assert.ok(c.world.startLights());
-  c.pages.open(4); c.run(4000);
+  c.pages.open(5); c.run(4000);
   assert.strictEqual(c.world.race.state, 'drive'); assert.strictEqual(c.world.race.lights, null);
 });
 

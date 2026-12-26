@@ -9,13 +9,14 @@ stock cars, another driver's run from the online leaderboard, or your own best.
 **For a drag strip or a closed course only.** Racing on a public road is illegal
 and kills people.
 
-**Version:** 0.1.0. The pictures show the app's own screens. The racers in them are
+**Version:** 0.2.0. The pictures show the app's own screens. The racers in them are
 made up.
 
 **On this page:** [Features](#features-at-a-glance) ·
 [What you need](#what-you-need) · [Install](#install) ·
 [First start](#first-start) · [Race](#race) · [Time slip](#time-slip) ·
-[Instrument cluster](#instrument-cluster) · [Rivals and filters](#rivals-and-filters) ·
+[Instrument cluster](#instrument-cluster) · [Bimmer Race Night](#bimmer-race-night) ·
+[Rivals and filters](#rivals-and-filters) ·
 [Groups](#groups) · [Leaderboard](#leaderboard) · [Posting a run](#posting-a-run) ·
 [My runs](#my-runs) · [Driver](#driver-your-name-and-code) · [Settings](#settings) ·
 [How right the times are](#how-right-the-times-are) ·
@@ -26,6 +27,7 @@ made up.
 | Feature | What it does |
 |---|---|
 | Four races | 0-60 mph, 1/8 mile, 1/4 mile and 60-130 mph |
+| Bimmer Race Night | Brackets and best-run nights with friends, with a code to join and a crown to win |
 | Rivals | 8,451 stock cars, drivers from the leaderboard, your own runs |
 | Start lights | Three ambers and a green, with your reaction time |
 | Live race | Both cars side by side, your speed, the clock and the gap |
@@ -42,7 +44,7 @@ made up.
 
 - A head unit that runs apps made with the
   [idrive7-apps kit](https://github.com/cauliflowermossgrape/idrive7-apps).
-- **For your name and the leaderboard:** the Store's internet uplink (mgu-uplink)
+- **For your name, the leaderboard and race nights:** the Store's internet uplink (mgu-uplink)
   on the head unit. Racing works without internet.
 - **For the instrument cluster:** Cluster renderer 0.9.0 or newer from
   [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps).
@@ -54,7 +56,7 @@ You need no GitHub account and no key.
 
 In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
 **Releases**, refresh, and install **Ghost Race**. Or download the package from the
-[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.1.0).
+[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.2.0).
 
 ## First start
 
@@ -63,7 +65,8 @@ In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
 3. Type what you drive, and say whether it is stock or tuned.
 4. Take a photo of your driver code.
 
-You can skip the name and race right away. You need it only to post a run.
+You can skip the name and race right away. You need it to post a run and for race
+nights.
 
 ![The notice on the first start](previews/first-start.png)
 
@@ -115,6 +118,89 @@ race and for 15 seconds afterwards. Settings move it to the top, the middle or t
 bottom, or switch it off.
 
 ![Ready, lights, race and result on the instrument cluster](previews/cluster.png)
+
+## Bimmer Race Night
+
+A race night is an event you make for your friends: everybody runs when and where it
+suits them, on their own strip, and the app keeps score. You need a
+[name](#first-start) and the internet uplink.
+
+![The race nights that are open to you](previews/race-nights.png)
+
+### Make a night
+
+Press **New night** and choose:
+
+| Choice | What there is |
+|---|---|
+| Race | 0-60 mph, 1/8 mile, 1/4 mile or 60-130 mph |
+| Type | Best run, or a bracket of 4, 8 or 16 |
+| Who wins | The quickest time, or whoever comes closest to their own prediction |
+| Cars | Stock, tuned or both |
+| When | Tonight, this weekend, one week, or a day in the next two weeks |
+| Who can join | One of your groups, people with the code, or everyone |
+| Name | The app suggests one, and you can type your own |
+
+![Making a night](previews/race-night-new.png)
+
+You get a code of six letters and digits. Friends type it under **Enter a code**.
+Racers in the group you chose find the night in their own list as an invitation. The
+QR code opens a page that shows the night live on any phone, without the app.
+
+![The code, the QR code and who is in](previews/race-night-code.png)
+
+### Best run
+
+Everybody runs as often as they like until the night ends, and the best run counts.
+You see your place and the time you need for the next one.
+
+![A best-run night](previews/race-night-best-run.png)
+
+### Bracket
+
+- **Qualifying** first: everybody's best run sets the order. The first meets the last,
+  the second the one before, and so on.
+- **Empty spots go to stock cars** with about the right times.
+- **Each round** has a time limit and up to three runs for each driver. The best one
+  counts, and the winner moves up by itself. Who does not run is out.
+
+![The final of a bracket of eight](previews/race-night-bracket.png)
+
+**Open my match** shows both sides. **Race against their best run** puts your
+rival's run beside you.
+
+![A match](previews/race-night-match.png)
+
+### Closest to your prediction
+
+You say your time before you run. Whoever comes closest to their own time wins, so a
+slow car can beat a fast one. Going quicker than you said puts you behind everybody
+who did not.
+
+![Saying your time](previews/race-night-your-time.png)
+
+### Counting a run
+
+The app asks before each run counts. Only runs made after the round began count, and
+after you said your time if the night is about predictions. You can also count one
+later from [My runs](#my-runs).
+
+![The question before a run counts](previews/race-night-question.png)
+
+### What the host can do
+
+Take somebody out, add an hour or a day, draw the bracket early, or end the night. The
+host cannot change a time.
+
+### Crowns
+
+The champion wears a crown beside the name on the [leaderboard](#leaderboard) for a
+week. The **Hall of Champions** keeps the past nights and shows who has the most
+crowns. There is no crown when a stock car wins or when nobody else ran.
+
+![The champion](previews/race-night-champion.png)
+
+![The Hall of Champions](previews/hall-of-champions.png)
 
 ## Rivals and filters
 
@@ -171,7 +257,8 @@ friends, the cars you want to beat. **Favorites** is there from the start.
 ![Putting one car into a group from its row](previews/group-from-a-row.png)
 
 A racer can be added once they have a run on the leaderboard. Groups are kept on the
-head unit only: nobody else sees them, and a reinstall clears them.
+head unit, and a reinstall clears them. Nobody else sees one, unless you make a race
+night for it.
 
 ## Leaderboard
 
@@ -187,6 +274,11 @@ driver to race that run.
   Without internet it shows the last list it has.
 
 ![A group's leaderboard with factory times](previews/leaderboard-group.png)
+
+**A crown** beside a name marks a champion of the last week's
+[race nights](#bimmer-race-night).
+
+![A leaderboard with two crowns](previews/leaderboard-crown.png)
 
 The same leaderboard is on the web:
 [Ghost-Race-Times](https://github.com/Raslin777/Ghost-Race-Times/blob/main/LEADERBOARD.md).
@@ -206,7 +298,8 @@ issue in [Ghost-Race-Times](https://github.com/Raslin777/Ghost-Race-Times/issues
 ## My runs
 
 The app keeps your last 30 runs, and your best one in each race however old it is.
-Best times are green. You can race a run, post it or delete it.
+Best times are green. You can race a run, post it, count it for a race night
+or delete it.
 
 ![Your own runs](previews/my-runs.png)
 
@@ -236,7 +329,8 @@ taken for you.
 | Simulated runs | Off (default) or on |
 
 **Simulated runs** let you try the app while parked. The car drives by itself, the
-screen says SIMULATED, and such a run is never kept or posted.
+screen says SIMULATED, and such a run is never kept,
+posted or counted for a race night.
 
 ![A simulated run, here the rolling 60-130 race](previews/simulated-run.png)
 
@@ -260,6 +354,13 @@ car moves.
 - **When you take a name:** the name and a secret made from your driver code.
 - **When you post a run:** the car you typed, stock or tuned, and the speed readings
   of that run. Posted runs are public, with your name, a driver id and the date.
+- **For a race night you make or join:** your name, the car you typed, stock or tuned,
+  and the night's name and settings. If you make it for a group, also the group's name
+  and the driver ids of its racers.
+- **When you say yes to counting a run:** its speed readings and when it was made.
+  Others can race against them until about two days after the night. Anybody with the
+  code sees the names, cars and times. A night for everyone is listed for all drivers.
+  Results stay in the Hall of Champions.
 - **After the first start, until the service knows you:** a scrambled number made from
   the head unit's serial number. The app reads the serial number with one read-only
   question to the head unit. It does not keep, show or send the serial number itself.
@@ -281,7 +382,10 @@ node --test tests/*.test.cjs
 - `tools/sync.cjs` takes the race model and the stock car list from a copy of
   [Ghost-Race-Times](https://github.com/Raslin777/Ghost-Race-Times). It expects that
   copy in a folder `times` beside this one.
-- `node tools/preview.cjs --guide` draws the pictures on this page again.
+- `node tools/preview.cjs --guide` and `node tools/preview-nights.cjs --guide` draw the
+  pictures on this page again.
+- The tests and pictures of the race nights play them on the online service's
+  own code, which is not in this repository. Without it these tests are skipped.
 - `python tools/catalog.py --base-url <address>` writes the Store's files for a
   release.
 

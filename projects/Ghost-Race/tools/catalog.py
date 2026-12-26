@@ -38,7 +38,7 @@ def write(name, data):
 
 details = dict(title='Ghost Race', author='Raslin777', icon=icon.name, iconSha256=digest(icon),
                description='Race a stock car or another driver\'s saved run: 0-60, 1/8 mile, 1/4 mile and 60-130 mph, with start lights, '
-                           'a time slip, groups and an online leaderboard. For a drag strip or a closed course only.')
+                           'a time slip, groups, an online leaderboard and Bimmer Race Night: brackets and best-run nights with friends. For a drag strip or a closed course only.')
 store = write('mgu-store.json', {'apps': {app: details}})
 catalog = write('catalog.json', {'schema': 2, 'components': [{
     **details, 'icon': base + icon.name, 'id': app, 'kind': 'app', 'version': version, 'uninstallable': True, 'mguHmi': package['mguHmi'],

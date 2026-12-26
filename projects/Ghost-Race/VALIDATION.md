@@ -1,6 +1,6 @@
 # What was tested, and what was not
 
-Version 0.1.0. **It has not run on a car.** Everything below was done on a PC.
+Version 0.2.0. **It has not run on a car.** Everything below was done on a PC.
 
 ## Tested
 
@@ -19,6 +19,12 @@ Version 0.1.0. **It has not run on a car.** Everything below was done on a PC.
   the pictures are, how much is sent (below 2.2 MB a second while racing), and
   that a renderer that refuses or goes away does no harm. It shows plain pictures
   only and brings no shader of its own.
+- **Bimmer Race Night**: whole nights on the app's own pages against the service's own
+  code, from making one to the crown: best run, brackets of 4, 8 and 16, predictions,
+  the code, groups, what the host can do, no internet, and a run made before its round.
+  A best-run night and a bracket also with the head unit's Node version. Nothing is
+  counted before "Count it" is pressed. (These tests are skipped in a copy of this
+  repository too.) The largest night, 100 drivers, is an answer of 23 KB.
 - **The service**: its own code takes the runs as the app sends them and works out
   the same times. (These tests need the service's code beside the app, so they are
   skipped in a copy of this repository.) The live leaderboard and the live list of cars were read with
@@ -30,6 +36,8 @@ Version 0.1.0. **It has not run on a car.** Everything below was done on a PC.
 - The car's speed signal: how often it comes and how late. The times depend on it.
   Compare the first runs with a drag strip's slip or a GPS timer.
 - Taking a name and posting a run from a car.
+- A race night from a car, and a whole one on the live service. There the lists of
+  nights and the answers to a wrong code were read.
 - Whether the head unit answers the question for its own serial number. If it does
   not, the app works as before and the driver code brings the name back.
 - How quick the list of about 8,450 cars is on the head unit. On a PC, with the

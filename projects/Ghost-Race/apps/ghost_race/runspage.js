@@ -4,17 +4,21 @@ const { C, text, button, panel } = require('./look');
 const { RACES, ORDER, number, sec, ago } = require('./words');
 const { List, empty } = require('./list');
 const { Sure, wrap } = require('./keyboard');
-const { confirm } = require('./confirm');
+const { confirm, askNight } = require('./confirm');
 
 class RunsPage {
-  constructor(now) { this.list = new List({ row: 88, cols: 1 }); this.id = null; this.ask = null; this.sure = new Sure(now); }
+  constructor(now) { this.list = new List({ row: 88, cols: 1 }); this.id = null; this.ask = null; this.night = null; this.sure = new Sure(now); }
   scroll(dy) { return this.list.scroll(dy); }
-  leave() { this.sure.drop(); this.ask = null; }
+  leave() { this.sure.drop(); this.ask = null; this.night = null; }
   draw(cv, area, w, now, act) {
     const X = area.x + 14, W = area.w - 28, T = area.y + 12, H = area.h - 24, runs = w.store.data.runs, best = w.store.data.best;
     const asked = this.ask && runs.filter(r => r.id === this.ask && !w.whyNot(r))[0];
     if (asked) { confirm(cv, X, T, W, H, w, asked, () => { this.ask = null; act.post(asked); }, () => { this.ask = null; }); return; }
     this.ask = null;
+    if (w.store.data.nights) w.nights.show('open');
+    const forNight = this.night && runs.filter(r => r.id === this.night.id)[0];
+    if (forNight && askNight(cv, X, T, W, H, w, forNight, this.night, act, () => { this.night = null; })) return;
+    this.night = null;
     this.list.measure(cv, H - 64, runs.length);
     if (!runs.length) { empty(cv, X, T, W, H, 'No runs yet', ['Every race you finish is kept here, on the head unit.', 'You choose which ones go on the leaderboard.']); return; }
     const run = runs.filter(r => r.id === this.id)[0] || runs[0], wide = Math.round(W * 0.56);
@@ -44,9 +48,10 @@ class RunsPage {
     const why = w.whyNot(run), need = why === 'Choose a name first.' || why === 'Say what you drive first.', say = w.note ? w.note.text : run.sent ? 'On the leaderboard, entry ' + run.sent.entry : need ? why : '';
     wrap(cv, say, 22, rw - 48, 1).forEach(s => text(cv, s, x + 24, by - 14, 22, w.note && w.note.bad ? C.warn : C.dim, { width: rw - 48 }));
     button(cv, x + 18, by, rw - 36, bh, w.busy.post === run.id ? 'Posting…' : run.sent ? 'Posted' : 'Post to the leaderboard', need ? act.driver : () => { this.ask = run.id; }, 'post', { main: !run.sent, off: !!w.busy.post || !!run.sent, size: 25 });
-    const half = (rw - 36 - 10) / 2, waits = this.sure.waits('del' + run.id);
-    button(cv, x + 18, by + bh + 10, half, bh, 'Race this run', () => act.race({ type: 'own', run }), 'own', { size: 24 });
-    button(cv, x + 28 + half, by + bh + 10, half, bh, waits ? 'Press again' : 'Delete', () => this.sure.press('del' + run.id, () => act.remove(run.id)), 'delete', { size: 24, colour: waits ? C.bad : C.text });
+    const night = w.nights.busy === 'run' || w.nights.wants(run).length > 0, n = night ? 3 : 2, half = (rw - 36 - 10 * (n - 1)) / n, waits = this.sure.waits('del' + run.id);
+    button(cv, x + 18, by + bh + 10, half, bh, night ? 'Race it' : 'Race this run', () => act.race({ type: 'own', run }), 'own', { size: 24 });
+    if (night) button(cv, x + 28 + half, by + bh + 10, half, bh, w.nights.busy === 'run' ? 'Sending it…' : 'For the night', () => { this.night = { id: run.id, i: 0 }; }, 'night', { off: !!w.nights.busy, size: 24, colour: '#ffcb45' });
+    button(cv, x + 18 + (half + 10) * (n - 1), by + bh + 10, half, bh, waits ? 'Press again' : 'Delete', () => this.sure.press('del' + run.id, () => act.remove(run.id)), 'delete', { size: 24, colour: waits ? C.bad : C.text });
   }
 }
 module.exports = { RunsPage };

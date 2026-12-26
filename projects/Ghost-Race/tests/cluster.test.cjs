@@ -49,7 +49,7 @@ test('it shows only around a race, moves the cars, and sends little', { skip }, 
 
 test('another page, or the setting, takes it away', { skip }, () => {
   const { c, made, go } = make({}); go(2500, () => 0); assert.strictEqual(made[0].shown, 3, 'no rival, no second car');
-  c.pages.open(3); go(4000); assert.strictEqual(Object.keys(made[0].layers).length, 0);
+  c.pages.open(4); go(4000); assert.strictEqual(Object.keys(made[0].layers).length, 0);
   c.pages.open(0); go(2500, () => 0); assert.ok(made[0].shown);
   c.settings.cluster = 'off'; go(200); assert.ok(made[0].closed); assert.strictEqual(Object.keys(made[0].layers).length, 0);
   c.settings.cluster = 'on'; go(500, () => 0); assert.strictEqual(made.length, 2);

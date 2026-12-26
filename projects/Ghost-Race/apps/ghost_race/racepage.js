@@ -4,7 +4,7 @@ const { C, text, button, panel } = require('./look');
 const { RACES, ORDER, number, sec, gap } = require('./words');
 const { drawCar, finish } = require('./car');
 const { wrap } = require('./keyboard');
-const { confirm } = require('./confirm');
+const { confirm, askNight } = require('./confirm');
 
 const MPH = 1.609344;
 const LAMP = { off: '#1b232d', amber: '#ffb21a', green: '#37d871', red: '#ff3b3d' };
@@ -22,15 +22,18 @@ function advice(w) {
 }
 
 class RacePage {
-  constructor() { this.ask = null; }      // the run that waits for a yes before it is posted
-  leave() { this.ask = null; }
+  constructor() { this.ask = null; this.night = null; }      // the run that waits for a yes before it is posted, or before it counts for a race night
+  leave() { this.ask = null; this.night = null; }
   draw(cv, area, w, now, act) {
     const X = area.x + 18, W = area.w - 36, T = area.y + 14, B = area.y + area.h - 14, busy = w.race.state === 'run' || w.race.state === 'lights';
     if (!w.store.data.safe) { this._closed(cv, X, T, W, B - T, act); return; }
     const run = w.race.state === 'done' && w.last && this.ask === w.last.id && !w.whyNot(w.last) ? w.last : null;
     if (!run) this.ask = null;
-    this._head(cv, X, T, W, 60, w, act, busy || !!run);
-    if (run) confirm(cv, X, T + 74, W, B - T - 74, w, run, () => { this.ask = null; act.post(run); }, () => { this.ask = null; });
+    const done = w.race.state === 'done' && w.last && !w.last.demo; if (done) w.nights.show('open');
+    const asked = done && !run && this.night && this.night.id === w.last.id && w.nights.wants(w.last).length > 0; if (!asked) this.night = null;
+    this._head(cv, X, T, W, 60, w, act, busy || !!run || asked);
+    if (asked) askNight(cv, X, T + 74, W, B - T - 74, w, w.last, this.night, act, () => { this.night = null; });
+    else if (run) confirm(cv, X, T + 74, W, B - T - 74, w, run, () => { this.ask = null; act.post(run); }, () => { this.ask = null; });
     else if (w.race.state === 'done') this._slip(cv, X, T + 74, W, B - T - 74, w, act);
     else { const high = Math.round((B - T - 74) * 0.48); this._track(cv, X, T + 74, W, high, w, now); this._foot(cv, X, T + 88 + high, W, B - T - 88 - high, w, now, act); }
   }
@@ -140,11 +143,13 @@ class RacePage {
     if (slip && slip.note) more.push(slip.note);
     if (world.last && world.last.demo) more.push('Simulated: not kept');
     const note = world.note ? world.note.text : more.join('. ');
-    const bh = Math.min(66, (h - 150) / 2 - 10), b2 = y + h - 16 - bh, b1 = b2 - bh - 12;
+    const night = slip && world.last && !world.last.demo ? world.nights.wants(world.last)[0] : null, sending = world.nights.busy === 'run', three = !!(night || sending);
+    const bh = Math.min(66, three ? (h - 140) / 3 - 10 : (h - 150) / 2 - 10), b2 = y + h - 16 - bh, b1 = b2 - bh - 12 - (three ? bh + 12 : 0);
+    if (three) button(cv, rx + 18, b1, rw - 36, bh, sending ? 'Sending it…' : 'Count it for ' + night.name, () => { this.night = { id: world.last.id, i: 0 }; }, 'night', { main: true, off: sending, size: 26 });
     wrap(cv, note, 24, rw - 36, Math.max(1, Math.floor((b1 - y - 72) / 32))).forEach((s, i) => text(cv, s, rx + rw / 2, y + 96 + i * 32, 24, world.note && world.note.bad ? C.warn : C.dim, { align: 'center', width: rw - 30 }));
     const why = world.whyNot(world.last), need = why === 'Choose a name first.' || why === 'Say what you drive first.';
-    if (slip) button(cv, rx + 18, b1, rw - 36, bh, world.busy.post ? 'Posting…' : why === 'Posted' ? 'Posted' : 'Post to the leaderboard', need ? act.driver : () => { this.ask = world.last.id; }, 'post', { off: !!world.busy.post || (!!why && !need), size: 26 });
-    button(cv, rx + 18, b2, rw - 36, bh, 'Race again', act.again, 'again', { main: true, size: 26 });
+    if (slip) button(cv, rx + 18, b2 - bh - 12, rw - 36, bh, world.busy.post ? 'Posting…' : why === 'Posted' ? 'Posted' : 'Post to the leaderboard', need ? act.driver : () => { this.ask = world.last.id; }, 'post', { off: !!world.busy.post || (!!why && !need), size: 26 });
+    button(cv, rx + 18, b2, rw - 36, bh, 'Race again', act.again, 'again', { main: !three, size: 26 });
   }
 }
 module.exports = { RacePage, advice };

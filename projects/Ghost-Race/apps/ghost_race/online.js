@@ -13,6 +13,12 @@ const OFFLINE = 'No internet. Switch on the hotspot of your phone.';
 const SAYS = {
   name_taken: 'That name is taken. Try another one.', too_many_names: 'You have used your three names. Take one of them again.', no_name: 'Choose a name first.',
   too_many: 'Too many tries. Wait a minute.', busy: 'The leaderboard is busy. Try again in two minutes.', paused: 'The leaderboard is paused.',
+  // race nights
+  not_found: 'Race nights are not online yet. Try again later.', no_such_night: 'There is no night with this code.', no_such_run: 'That run is no longer there.',
+  night_over: 'This night is over.', night_full: 'This night is full.', already_drawn: 'The bracket is drawn already.', removed: 'The host took you out of this night.', wrong_class: 'Your car is not of the kind this night is for.',
+  not_in: 'You are not in this night.', not_started: 'This night has not started yet.', out: 'You are out of this one.', through: 'You have won this round already.', no_runs_left: 'You have made your three runs.',
+  no_prediction: 'Say your time first.', prediction_locked: 'You have made a run, so your time stays.', bad_prediction: 'That time cannot be right.', too_old: 'This run was made before the round began, or before you said your time.',
+  no_time: 'This run has no time in that race.', too_many_nights: 'You have five nights open. End one first.', nobody_in: 'Nobody is in yet.', not_the_host: 'Only the host can do that.', too_long: 'It cannot go on any longer.',
   not_ready: 'The leaderboard is not ready. Try again later.', github_busy: 'The leaderboard is busy. Try again in a quarter of an hour.',
 };
 
@@ -91,8 +97,28 @@ class Online {
     if (this.traces.has(id)) { cb({ ok: true, trace: this.traces.get(id) }); return; }
     this._json(REPO + '/runs/' + id + '.json', { gzip: true }, (r) => {
       if (!r.ok) { cb(Object.assign(r, { why: r.why || 'That run is no longer on the leaderboard.' })); return; }
-      const t = r.data && r.data.trace, good = Array.isArray(t) && t.length > 9 && t.length <= 600 && t.every((p, i) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]) && p[1] >= 0 && p[1] < 500 && (!i || p[0] > t[i - 1][0]));
-      if (!good) { cb({ ok: false, why: 'That run could not be read.' }); return; }
+      const t = r.data && r.data.trace;
+      if (!goodTrace(t)) { cb({ ok: false, why: 'That run could not be read.' }); return; }
+      if (this.traces.size > 20) this.traces.delete(this.traces.keys().next().value);
+      this.traces.set(id, t);
+      cb({ ok: true, trace: t });
+    });
+  }
+  // ---- race nights ----
+  _night(what, json, cb, other) { this._json(RELAY + '/v1/nights/' + what, { json, maxBytes: 128 * 1024, idleMs: 20000 }, (r) => { if (!r.ok && !r.why) r.why = String(r.field).indexOf('car') >= 0 ? 'Type your car\'s model on the Driver page first.' : other || 'That did not work. Is there an update of the app?'; cb(r); }); }
+  nights(secret, show, cb) { this._night('list', { v: 1, driver: secret, show }, cb); }
+  night(secret, code, cb) { this._night('see', { v: 1, driver: secret, code }, cb); }
+  newNight(secret, o, cb) { this._night('new', Object.assign({ v: 1, driver: secret }, o), r => cb(r.field === 'name' ? Object.assign(r, { why: 'That name cannot be used. Use 2 to 28 letters and digits.' }) : r)); }
+  nightAct(secret, code, act, more, cb) { this._night('act', Object.assign({ v: 1, driver: secret, code, act }, more), cb); }
+  // ago: how long ago the run was made. Sending it twice is harmless: a night counts an id once.
+  nightRun(secret, code, run, version, ago, cb) {
+    this._night('run', { v: 1, driver: secret, code, ago, run: { v: 1, id: run.id, car: { model: run.car.model, class: run.car.class }, app: version, trace: run.trace } }, cb, 'The race night did not take this run.');
+  }
+  nightTrace(code, id, cb) {
+    if (this.traces.has(id)) { cb({ ok: true, trace: this.traces.get(id) }); return; }
+    this._json(RELAY + '/v1/nights/' + code + '/runs/' + id, {}, (r) => {
+      const t = r.ok && r.data && r.data.trace;
+      if (!r.ok || !goodTrace(t)) { cb({ ok: false, why: r.why || 'That run could not be read.' }); return; }
       if (this.traces.size > 20) this.traces.delete(this.traces.keys().next().value);
       this.traces.set(id, t);
       cb({ ok: true, trace: t });
@@ -140,6 +166,7 @@ class Online {
     try { this.fs.writeFileSync(file + '.tmp', data); this.fs.renameSync(file + '.tmp', file); return true; } catch (e) { try { this.fs.unlinkSync(file + '.tmp'); } catch (x) { /* none there */ } return false; }
   }
 }
+const goodTrace = t => Array.isArray(t) && t.length > 9 && t.length <= 600 && t.every((p, i) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]) && p[1] >= 0 && p[1] < 500 && (!i || p[0] > t[i - 1][0]));
 const goodBoard = b => !!b && b.v === 1 && ['stock', 'tuned'].every(c => b[c] && ['sixty', 'eighth', 'quarter', 'roll'].every(k => Array.isArray(b[c][k]) &&
   b[c][k].every(l => l && /^[0-9a-f]{32}$/.test(l.id) && typeof l.name === 'string' && typeof l.model === 'string' && typeof l.s === 'number' && isFinite(l.s))));
 module.exports = { Online, goodBoard, RELAY, REPO, HOSTS, OFFLINE };

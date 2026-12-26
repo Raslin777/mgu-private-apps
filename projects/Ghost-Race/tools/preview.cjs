@@ -67,7 +67,7 @@ picture('race-4-running', c); cluster('cluster-3-running', c, view, layers);
 let at = 5.2; c.run(9000, s => (s + at < 13.6 ? go(s + at) : Math.max(0, go(13.6) - (s + at - 13.6) * 25)));
 picture('race-5-slip', c); cluster('cluster-4-result', c, view, layers);
 picture('race-6-slip-small', c, SMALL); c.run(3000, () => 0);
-c.pages.open(1); picture('rivals-1-all', c);
+c.pages.open(2); picture('rivals-1-all', c);
 press(c, 'pick:make'); picture('rivals-2-makes', c); press(c, 'v:BMW');
 press(c, 'pick:model'); picture('rivals-3-models', c); press(c, 'leave');
 press(c, 'pick:year'); press(c, 'v:2023'); press(c, 'pick:kind'); press(c, 'v:C'); press(c, 'within'); picture('rivals-4-filters', c);
@@ -75,7 +75,7 @@ press(c, 'search'); picture('rivals-5-search', c); press(c, 'leave');
 press(c, 'clear'); press(c, 'show:stock'); picture('rivals-6-no-stock', c);
 picture('rivals-7-small', c, SMALL);
 press(c, 'show:stock');
-c.pages.open(2); press(c, 'new'); 'TRACK'.split('').forEach((ch) => { const k = c.pages.all[2].board.keys.filter(q => String(q.ch).toUpperCase() === ch)[0]; press(c, k.name); }); picture('groups-1-name', c); press(c, 'main');
+c.pages.open(3); press(c, 'new'); 'TRACK'.split('').forEach((ch) => { const k = c.pages.all[3].board.keys.filter(q => String(q.ch).toUpperCase() === ch)[0]; press(c, k.name); }); picture('groups-1-name', c); press(c, 'main');
 const g = w.groups.list[1]; w.groups.rename(g.id, 'Track Night'); w.stamp++; picture('groups-2-empty', c);
 press(c, 'add');
 const pick = (make, words) => { w.setFilter({ make, text: words }); const cv = new Recorder(1600, 520); cv.own = true; c.pages.draw(cv, FULL, c.t.now); const t = cv.targets.filter(q => /^r:s\d+$/.test(q.key))[0]; if (t) t.run(); w.clearFilter(); };
@@ -87,12 +87,12 @@ w.toggle('favorites', w.racers()[2]); w.toggle('favorites', { type: 'stock', i: 
 picture('groups-6-all', c);
 press(c, 'open:' + g.id); press(c, 'rivals'); picture('groups-7-race-them', c); press(c, 'pick:group'); picture('groups-8-choose', c); press(c, 'g:');
 { const cv = new Recorder(1600, 520); cv.own = true; c.pages.draw(cv, FULL, c.t.now); cv.targets.filter(q => /:side$/.test(q.key))[2].run(); } picture('groups-9-put-in', c); press(c, 'leave');
-c.pages.open(3); press(c, 'group'); press(c, 'g:' + g.id); press(c, 'factory'); picture('groups-10-board', c); press(c, 'factory'); press(c, 'group'); press(c, 'g:');
+c.pages.open(4); press(c, 'group'); press(c, 'g:' + g.id); press(c, 'factory'); picture('groups-10-board', c); press(c, 'factory'); press(c, 'group'); press(c, 'g:');
 c.pages.open(0); press(c, 'post'); picture('post-1-ask', c); picture('post-1-ask-small', c, SMALL); press(c, 'no');
-c.pages.open(3); picture('board-1', c); press(c, 'factory'); picture('board-2-factory', c); press(c, 'race:roll'); press(c, 'factory'); picture('board-3-empty', c);
-c.pages.open(4); picture('runs-1', c); picture('runs-2-small', c, SMALL); { const cv = new Recorder(1600, 520); cv.own = true; c.pages.draw(cv, FULL, c.t.now); cv.targets.filter(q => /^post/.test(q.key))[0].run(); } picture('post-2-ask-runs', c); press(c, 'no');
+c.pages.open(4); picture('board-1', c); press(c, 'factory'); picture('board-2-factory', c); press(c, 'race:roll'); press(c, 'factory'); picture('board-3-empty', c);
+c.pages.open(5); picture('runs-1', c); picture('runs-2-small', c, SMALL); { const cv = new Recorder(1600, 520); cv.own = true; c.pages.draw(cv, FULL, c.t.now); cv.targets.filter(q => /^post/.test(q.key))[0].run(); } picture('post-2-ask-runs', c); press(c, 'no');
 c.settings.simulate = true; c.pages.open(0); c.run(200); picture('race-7-simulated', c); c.settings.simulate = false; c.run(200);
-c.pages.open(5); w.store.data.linked = true; picture('driver-1', c); c.speed(60); picture('driver-2-driving', c);
+c.pages.open(6); w.store.data.linked = true; picture('driver-1', c); c.speed(60); picture('driver-2-driving', c);
 
 // The four strips of the cluster in one picture.
 if (strips.length === 4) {

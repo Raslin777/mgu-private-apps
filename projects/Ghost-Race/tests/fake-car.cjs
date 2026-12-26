@@ -8,10 +8,10 @@ const { Online } = require(path.join(app, 'online'));
 const { Pages } = require(path.join(app, 'pages'));
 
 function fakeCar(opts) {
-  const o = opts || {}, t = { now: 1.8e12 }, settings = Object.assign({}, o.settings), dataDir = o.dataDir || folder('race'), subs = [];
-  const online = new Online({ dataDir, version: '0.1.0', now: () => t.now, get: o.get || (() => { throw new Error('no internet here'); }), readLease: () => (o.get ? { dns: ['1.1.1.1'] } : null) });
+  const o = opts || {}, t = o.t || { now: 1.8e12 }, settings = Object.assign({}, o.settings), dataDir = o.dataDir || folder('race'), subs = [];
+  const online = new Online({ dataDir, version: '0.2.0', now: () => t.now, get: o.get || (() => { throw new Error('no internet here'); }), readLease: () => (o.get ? { dns: ['1.1.1.1'] } : null) });
   const log = { lines: [], warn(s) { this.lines.push(s); }, info() {} };
-  const world = new World({ dataDir, appDir: app, version: '0.1.0', now: () => t.now, wall: () => t.now, random: o.random || (() => 0.5), get: k => settings[k], online, log, unit: o.unit,
+  const world = new World({ dataDir, appDir: app, version: '0.2.0', now: () => t.now, wall: () => t.now, random: o.random || (() => 0.5), get: k => settings[k], online, log, unit: o.unit,
     signals: { watch: (i, n, h) => { subs.push(h); return Promise.resolve({ shutdown() {} }); } } });
   if (o.safe !== false) world.store.data.safe = true;
   world.open();

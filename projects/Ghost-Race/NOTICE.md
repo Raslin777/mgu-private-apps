@@ -17,6 +17,10 @@ licenses:
   not in here.
 - **idv7lol network helpers** (`net.js`, extended here, and `certs.js`):
   GPL-3.0-or-later, Copyright (C) 2026 idv7lol contributors.
+- **QR Code generator** (`qrcodegen.js`, one line added to load it here): MIT
+  License, Copyright (c) Project Nayuki,
+  [nayuki.io](https://www.nayuki.io/page/qr-code-generator-library). The license
+  text is at the top of that file.
 
 Data the app shows:
 

@@ -1,6 +1,6 @@
 {
   "name": "mgu-ghost-race",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Race a stock car's or another driver's run, 0-60, 1/8 mile, 1/4 mile and 60-130, on iDrive 7 head units",
   "license": "GPL-3.0-or-later",

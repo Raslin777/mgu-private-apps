@@ -20,7 +20,7 @@ const says = (cv, re) => assert.ok(cv.texts.some(t => re.test(t.text)), re + ' n
 test('the first start: the notice, then the name', () => {
   const c = fakeCar({ safe: false });
   says(both(c), /closed course/); assert.strictEqual(look(c, true).targets.length, 1);
-  press(c, 'safe'); assert.strictEqual(c.pages.page, 5); says(both(c), /Not chosen yet/);
+  press(c, 'safe'); assert.strictEqual(c.pages.page, 6); says(both(c), /Not chosen yet/);
 });
 
 test('the race page in all its states has nothing to press while the car races', () => {
@@ -30,13 +30,13 @@ test('the race page in all its states has nothing to press while the car races',
   press(c, 'lights'); for (let i = 0; i < 8; i++) { c.run(400); assert.strictEqual(both(c).targets.length, 0); }
   const go = c.launch(1); c.run(6000, go); assert.strictEqual(w.race.state, 'run'); assert.strictEqual(both(c).targets.length, 0); says(both(c), /ahead|behind|side/);
   c.run(12000, s => (s < 8 ? go(s + 6) : 0)); assert.strictEqual(w.race.state, 'done'); says(both(c), /You win|You lose|Dead heat/);
-  press(c, 'post'); assert.strictEqual(c.pages.page, 5, 'a name first');
+  press(c, 'post'); assert.strictEqual(c.pages.page, 6, 'a name first');
   c.pages.open(0); press(c, 'again'); assert.notStrictEqual(w.race.state, 'done');
   ['sixty', 'eighth', 'roll'].forEach((k) => { press(c, 'course:' + k); both(c); assert.strictEqual(w.race.course, k); });
 });
 
 test('the rivals: filters by press, thousands of cars, both ways of drawing', () => {
-  const c = fakeCar(); c.pages.open(1);
+  const c = fakeCar(); c.pages.open(2);
   says(both(c), /8,4\d\d rivals/);
   press(c, 'list:down'); c.pages.scroll(333); both(c);
   press(c, 'pick:make'); both(c); press(c, 'v:Audi'); press(c, 'pick:model'); both(c); press(c, 'v:A4');
@@ -44,34 +44,34 @@ test('the rivals: filters by press, thousands of cars, both ways of drawing', ()
   for (let i = 0; i < 4; i++) press(c, 'sort');
   press(c, 'tested'); press(c, 'pick:group'); both(c); press(c, 'g:favorites'); says(both(c), /Nothing fits/); press(c, 'clear');
   press(c, 'show:stock'); says(both(c), /Stock cars hidden/); says(both(c), /No runs yet/); press(c, 'show:drivers'); press(c, 'show:own'); says(both(c), /Everything is hidden/);
-  press(c, 'clear'); press(c, 'search'); 'GOLF'.split('').forEach((ch) => { const k = c.pages.all[1].board.keys.filter(q => q.ch === ch)[0]; press(c, k.name); });
+  press(c, 'clear'); press(c, 'search'); 'GOLF'.split('').forEach((ch) => { const k = c.pages.all[2].board.keys.filter(q => q.ch === ch)[0]; press(c, k.name); });
   press(c, 'main'); assert.strictEqual(c.world.filter.text, 'Golf');
   const t = look(c, true).targets.filter(q => /^r:s\d+$/.test(q.key))[0]; t.run();
   assert.strictEqual(c.pages.page, 0); assert.match(c.world.rival.title, /golf/i);
 });
 
 test('typing is locked while the car moves', () => {
-  const c = fakeCar(); c.pages.open(5); c.speed(50);
+  const c = fakeCar(); c.pages.open(6); c.speed(50);
   says(both(c), /parked/); assert.ok(!look(c, true).targets.some(t => /^k\d/.test(t.key)));
-  c.pages.open(1); press(c, 'search'); says(both(c), /parked/);
+  c.pages.open(2); press(c, 'search'); says(both(c), /parked/);
   c.settings.passenger = true; assert.ok(look(c, true).targets.some(t => /^k\d/.test(t.key)));
 });
 
 test('the leaderboard and the own runs, empty and full', () => {
-  const c = fakeCar(), w = c.world; c.pages.open(3); says(both(c), /No leaderboard yet/);
+  const c = fakeCar(), w = c.world; c.pages.open(4); says(both(c), /No leaderboard yet/);
   const line = i => ({ id: ('0' + i).slice(-2).repeat(16), name: 'Driver ' + i, model: 'Car ' + i, s: 11 + i / 10, entry: i });
   w.online.board = { v: 1, stock: { sixty: [], eighth: [], quarter: Array.from({ length: 25 }, (_, i) => line(i)), roll: [] }, tuned: { sixty: [], eighth: [], quarter: [], roll: [] } }; w.stamp++;
   says(both(c), /25 drivers/); press(c, 'factory'); both(c); press(c, 'list:down'); both(c); press(c, 'class:tuned'); press(c, 'factory'); says(both(c), /Be the first/);
-  c.pages.open(4); says(both(c), /No runs yet/);
+  c.pages.open(5); says(both(c), /No runs yet/);
   const go = c.launch(1); c.pages.open(0);
   for (let n = 0; n < 3; n++) { if (w.race.state === 'done') w.again(); c.run(2500, () => 0); c.run(16000, s => (s < 14 ? go(s) : 0)); }
-  assert.strictEqual(w.store.data.runs.length, 3); c.pages.open(4); both(c);
+  assert.strictEqual(w.store.data.runs.length, 3); c.pages.open(5); both(c);
   press(c, 'run:' + w.store.data.runs[1].id); both(c); press(c, 'delete'); assert.strictEqual(w.store.data.runs.length, 3); press(c, 'delete'); assert.strictEqual(w.store.data.runs.length, 2);
   press(c, 'own'); assert.strictEqual(c.pages.page, 0); assert.strictEqual(w.rival.type, 'own');
 });
 
 test('a car, a class and a code are typed on the driver page', () => {
-  const c = fakeCar(), w = c.world, page = c.pages.all[5]; c.pages.open(5); both(c);
+  const c = fakeCar(), w = c.world, page = c.pages.all[6]; c.pages.open(6); both(c);
   press(c, 'field:car'); 'bmw m3'.split('').forEach((ch) => press(c, ch === ' ' ? 'space' : page.boards.car.keys.filter(q => q.ch === ch)[0].name));
   press(c, 'main'); assert.strictEqual(w.store.data.car.model, 'Bmw M3');
   press(c, 'class:tuned'); assert.strictEqual(w.store.data.car.class, 'tuned');
@@ -80,7 +80,7 @@ test('a car, a class and a code are typed on the driver page', () => {
 });
 
 test('without the renderer the bar\'s five buttons reach everything', () => {
-  const c = fakeCar(); c.pages.open(1); look(c, false);
+  const c = fakeCar(); c.pages.open(2); look(c, false);
   const seen = new Set(); for (let i = 0; i < 12; i++) { c.pages.bar(1); look(c, false); seen.add(c.pages.cursor.key); }
   c.pages.bar(3); look(c, false); c.pages.bar(3); look(c, false); assert.match(c.pages.cursor.key, /^r:/); assert.ok(seen.size > 4);
   c.pages.bar(4); assert.strictEqual(c.pages.page, 0); assert.ok(c.world.rival);
