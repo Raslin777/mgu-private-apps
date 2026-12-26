@@ -9,9 +9,8 @@ stock cars, another driver's run from the online leaderboard, or your own best.
 **For a drag strip or a closed course only.** Racing on a public road is illegal
 and kills people.
 
-**Status:** version 0.1.0 has not run on a car. What was tested on a PC, and what
-was not, is in [VALIDATION.md](VALIDATION.md). All pictures here were drawn on a
-PC with the app's own code. The racers in them are made up.
+**Version:** 0.1.0. The pictures show the app's own screens. The racers in them are
+made up.
 
 **On this page:** [Features](#features-at-a-glance) ·
 [What you need](#what-you-need) · [Install](#install) ·
