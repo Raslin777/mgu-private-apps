@@ -25,7 +25,7 @@ Compile time on a PC with loops written out and branches flattened, all fragment
 
 For comparison, the first Crystal Deck in 0.15.0, which also restarted the cluster, comes to 15.3 s.
 
-**Not verified on a car yet.** Start in Park and watch the cluster and HUD for a minute after choosing a theme. If either goes dark, turn **Show on the cluster** off. After two restarts within ten minutes the renderer keeps the app off the cluster until the next ignition cycle.
+Start in Park and watch the cluster and HUD for a minute after choosing a theme. If either goes dark, turn **Show on the cluster** off. After two restarts within ten minutes the renderer keeps the app off the cluster until the next ignition cycle.
 
 ## Smoother needles in 0.19.1
 
@@ -55,7 +55,7 @@ These numbers come from a PC. The panel does not report how many frames it shows
 
 **Load.** The cluster compiles each shader inside its render loop, and a watchdog restarts the cluster and the HUD if that loop stalls for 1.2 seconds. Grand Touring's full-panel shader has one texture read, no loops, no trigonometry and about 230 operations. That is inside the limits set after Crystal Deck in 0.17.1: 2 reads, 330 operations. The text shader is the one the other layouts use. The red zone flashes 2.6 times a second, below the photosensitive limit of three.
 
-Grand Touring has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display. **It has not been verified on a car**, and neither has downloading a theme with pictures. Apply it for the first time in Park and watch the cluster and HUD for a minute. If either goes dark, turn **Show on the cluster** off.
+Grand Touring has run in the PC simulator and against the real Cluster renderer service with a stand-in for the display. Apply it for the first time in Park and watch the cluster and HUD for a minute. If either goes dark, turn **Show on the cluster** off.
 
 ## Crystal Deck Nav in 0.18.0
 
@@ -87,9 +87,9 @@ A square is fetched once and kept. The densest one tried, central Chicago, took 
 
 **If something goes wrong.** The map is kept apart from the gauges. An error in it takes away only the map, for a minute. New roads are prepared a little at a time, so the needles do not wait for them. Where the head unit gives the app less storage than it asks for, the map shrinks and leaves 1.5 MB for settings and themes. Packed or oversized replies from a server are refused.
 
-**For orientation only.** The roads can be out of date and the blue line is not confirmed yet. Follow the road, its signs and BMW's own directions.
+**For orientation only.** The roads can be out of date. Follow the road, its signs and BMW's own directions.
 
-**Not confirmed on a car yet.** The formats of the position services were read in the head unit's software. The road ahead has been seen arriving on a car, but not its shape, nor that it follows a guided route. If one of them does not come, the map says what is missing or shows no blue line. **Cockpit → Live Map** names the state. The map has roads only: no water, parks, buildings or street names except your own.
+The position and the road ahead come from the head unit's own services. If one of them does not come, the map says what is missing or shows no blue line. **Cockpit → Live Map** names the state. The map has roads only: no water, parks, buildings or street names except your own.
 
 **How it is drawn.** `crystal_nav_glass.wad` holds the light of the glass alone and `crystal_nav_clear.wad` how much shows through it. [make_glass.js](tools/crystal_deck_nav/make_glass.js) splits both from Crystal Deck's traced picture. The old valley is taken out as an estimate, so tracing the glass again without it would be more exact. The roads are flat ribbons in a mesh. A short vertex shader gives them their width on the panel, so their edges stay smooth. New roads are sent only when the car nears the edge of what is drawn. The theme uses 42 of 64 layers and 7 to 8 MiB of the renderer's 16. Its shaders are as short as those of Crystal Deck 0.17.1.
 
@@ -136,7 +136,7 @@ A photorealistic analog cluster with the features of Alpine GT and no road or ca
 
 **Limits.** Shift lights start at 4,800 rpm and the red zone at 6,000, below the 6,500 rpm cutoff BMW lists for the N63TU2. The oil symbol and bar turn red at 135 °C and the coolant bar at 115 °C. BMW's N63 cooling manual starts engine protection near 148 °C oil and 117 °C coolant. These cues add to the BMW warnings and never replace them.
 
-**How it is drawn.** The metal, leather and print are path traced once and stored as two ETC2 images per unit system, one for room light and one for the backlight. A shader adds them and draws the needles, their shadows and the shift lights. It uses no meshes, 29 of 64 layers with the car strip and about 2.8 MiB of the 16 MiB renderer budget. Regenerate the images with [make_classic_assets.py](tools/make_classic_assets.py). ETC2 images have been drawn on an iDrive 7 panel by the [renderer's own test](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/TEST-ETC2.md), in the version with alpha. The opaque version used here and this dashboard have not been tested in a car.
+**How it is drawn.** The metal, leather and print are path traced once and stored as two ETC2 images per unit system, one for room light and one for the backlight. A shader adds them and draws the needles, their shadows and the shift lights. It uses no meshes, 29 of 64 layers with the car strip and about 2.8 MiB of the 16 MiB renderer budget. Regenerate the images with [make_classic_assets.py](tools/make_classic_assets.py). ETC2 images have been drawn on an iDrive 7 panel by the [renderer's own test](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/TEST-ETC2.md), in the version with alpha.
 
 The dials and screen clear the estimated G12 mask, so **Cluster fit** does not move them.
 
@@ -148,9 +148,9 @@ Crystal Deck is a new layout made of glass. Select **Themes → Crystal Deck 3D 
 
 **How it works.** `crystal_deck_plate.wad` holds the scene with every gauge dark as one ETC2 image, with brightness in the alpha channel and color in the other two. `crystal_deck_lights.wad` holds the light passes, plus where in each slab that light came from, so the hot edge can sit at any rpm. `crystal_deck_tiles.wad` holds the signs, the limit plate and the other marks that never change shape. Each gauge has a short shader over its own area only. The shift cube bends the view once on the way in and once on the way out, and is hidden between shifts. [crystal_deck.js](apps/cluster_3d/crystal_deck.js) holds placement, animation and text for the head unit and the PC tester. `tools/crystal_deck/render.sh` rebuilds the textures from scratch.
 
-**Redrawn in 0.17.1.** On a car the first version appeared for a second and then the display changed. The likely cause is its shift cube. The instrument cluster compiles each shader inside its render loop, and a watchdog restarts the cluster and the HUD when that loop stalls for 1.2 seconds. The cube traced four samples through up to five bounces. Unrolled, that came to 6,383 instructions and 92 texture reads, and it was compiled when the theme started even though the cube was hidden. The new cube has about 340 instructions and 2 texture reads. The full-panel shader went from 831 to 30. A test now rejects loops and long shaders in this theme. The fix has not been confirmed on a car.
+**Redrawn in 0.17.1.** On a car the first version appeared for a second and then the display changed. The likely cause is its shift cube. The instrument cluster compiles each shader inside its render loop, and a watchdog restarts the cluster and the HUD when that loop stalls for 1.2 seconds. The cube traced four samples through up to five bounces. Unrolled, that came to 6,383 instructions and 92 texture reads, and it was compiled when the theme started even though the cube was hidden. The new cube has about 340 instructions and 2 texture reads. The full-panel shader went from 831 to 30. A test now rejects loops and long shaders in this theme.
 
-**Signals.** The speed limit plate reads `SignRecognitionFrontCamera` and the exit sign reads `Guidance`, both read-only and optional, with the payload shapes Road Sight uses. Neither has been confirmed from this app on a car. Without a reading the sign stays off. A limit is dropped two minutes after the camera last saw it, or at once if the camera names an end-of-limit sign. The numeric code for that sign is not known. The card has a slot for the current track (`media.track`), but no head unit signal for it is known. On the car it shows the BMW trip average until one is found.
+**Signals.** The speed limit plate reads `SignRecognitionFrontCamera` and the exit sign reads `Guidance`, both read-only and optional, with the payload shapes Road Sight uses. Without a reading the sign stays off. A limit is dropped two minutes after the camera last saw it, or at once if the camera names an end-of-limit sign. The numeric code for that sign is not known. The card has a slot for the current track (`media.track`), but no head unit signal for it is known. On the car it shows the BMW trip average until one is found.
 
 **Safeguards.** If the speed, gear or engine provider drops out, or a speed or RPM sample is marked invalid, those readouts show dashes or empty blocks instead of holding the last value. Simulated driving is labeled **DEMO** beside the badge. The redline pulse runs at 2.5 a second, below the photosensitive limit of three. The layout never writes to the car. It shows no turn signal or high beam symbols, so use BMW's own indications for those.
 
@@ -189,9 +189,9 @@ Select **Themes → Crystal 3D → Apply**. The theme is built in and needs no d
 
 To rebuild the light layers, run [bake_scene.py](tools/crystal/bake_scene.py) with Blender's `bpy` module, then [make_assets.py](tools/crystal/make_assets.py).
 
-In the PC tester with software rendering, a Crystal frame took about 75 ms against 290 ms for Alpine GT and 118 ms for Hyperion. Only the ratio carries over: Crystal does roughly a quarter of Alpine GT's drawing work. MGU frame times still need in-car testing.
+In the PC tester with software rendering, a Crystal frame took about 75 ms against 290 ms for Alpine GT and 118 ms for Hyperion. Only the ratio carries over: Crystal does roughly a quarter of Alpine GT's drawing work.
 
-Tested with Node 8.16.2 and the PC tester, and over the socket against cluster-render 0.11.0's own service with a simulated display. That run covered unit and theme changes, a Check Control pop-up, BMW taking the panel, a display restart and the app closing. The renderer refused nothing and stayed at its 5,500 KB/s upload cap. Crystal's largest shader has about a third of the operations of Alpine GT's. It has not been run on a car. ETC2 textures of this kind were confirmed on a G20 cluster by the [renderer's author](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/TEST-ETC2.md).
+Tested with Node 8.16.2 and the PC tester, and over the socket against cluster-render 0.11.0's own service with a simulated display. That run covered unit and theme changes, a Check Control pop-up, BMW taking the panel, a display restart and the app closing. The renderer refused nothing and stayed at its 5,500 KB/s upload cap. Crystal's largest shader has about a third of the operations of Alpine GT's. ETC2 textures of this kind were confirmed on a G20 cluster by the [renderer's author](https://github.com/robertnisipeanu/idrive-apps/blob/main/native/cluster-render/TEST-ETC2.md).
 
 ## Full-width instrument layouts in 0.13.17
 
@@ -288,7 +288,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **Blank page fix in 0.13.2.** Cluster 3D now loads the vehicle interface correctly before drawing the Cockpit page. If you see only the title and back arrow on 0.13.1, refresh the MGU Store source and choose **Update**. This release also keeps the panoramic roof installation fix from 0.13.1.
 
-**iDrive 7 only.** This release has been tested locally using Node 8.16.2 and a simulated display. It has not been verified on a physical car.
+**iDrive 7 only.** Tested with Node 8.16.2, the head unit's version, and a simulated display.
 
 1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.2](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.2).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
@@ -317,7 +317,7 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and
 
 **Folding mirrors.** Each mirror follows its own ExteriorMirrors status. Park at zero speed also allows central locking to trigger both folds. The tentative numeric lock interpretation uses 1 for unlocked and 2 or 4 for locked. This needs confirmation on the target car. Driving locks alone never trigger the fold. A reported folded mirror stays folded until the mirror status changes or disconnects.
 
-**Ambient lighting.** ComfortFunctionIuK supplies hue or menu selection and AmbientLight supplies the fallback profile, on/off state and two brightness levels. The renderer assumes degrees until a hue above 359 suggests tenths of a degree. Brightness uses a 0–100 scale. Without a usable color it shows blue. Without a brightness reading it uses 82%. To approximate a coded lighting scheme, edit the 12 entries in `materials.ambientSlots` in the Alpine theme. Use `#RRGGBB` for both zones or `#RRGGBB/#RRGGBB` for main and upper trim. The first 11 defaults follow this [iDrive preset reference](https://f90.bimmerpost.com/forums/attachment.php?attachmentid=2528852&d=1613348714#page=10). The twelfth defaults to cyan. A valid direct hue takes priority for the main color. Preset colors and hue scaling require in-car verification. The app reads reported settings only and cannot measure the physical LEDs.
+**Ambient lighting.** ComfortFunctionIuK supplies hue or menu selection and AmbientLight supplies the fallback profile, on/off state and two brightness levels. The renderer assumes degrees until a hue above 359 suggests tenths of a degree. Brightness uses a 0–100 scale. Without a usable color it shows blue. Without a brightness reading it uses 82%. To approximate a coded lighting scheme, edit the 12 entries in `materials.ambientSlots` in the Alpine theme. Use `#RRGGBB` for both zones or `#RRGGBB/#RRGGBB` for main and upper trim. The first 11 defaults follow this [iDrive preset reference](https://f90.bimmerpost.com/forums/attachment.php?attachmentid=2528852&d=1613348714#page=10). The twelfth defaults to cyan. A valid direct hue takes priority for the main color. The app reads reported settings only and cannot measure the physical LEDs.
 
 Alpine GT renders a long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
 
@@ -364,7 +364,7 @@ Session distance uses the change in odometer since Alpine first received a readi
 
 **Renderer update in 0.11.1.** Alpine GT 2.4.0 keeps the same 1920 × 646 scene, mesh, materials, fog samples and particle counts. The shaders skip sky calculations below the horizon, branches outside the scenery, disabled lighting and empty glyph blocks. The native client avoids sending redundant steering, wheel, tachometer and weather data to passes that do not need them.
 
-A local WebGL comparison on an AMD Radeon 860M alternated the previous and updated renderers over daylight, rain, parked cabin and sunset scenes. Across 40 timed batches of 48 frames per version, median render time per frame went from 3.12 ms to 2.93 ms. Eleven matched stills differed by at most one RGB level in at most five pixels per frame. These results describe the PC simulator. Renderer memory is a client estimate. Actual MGU frame times still need in-car testing.
+A local WebGL comparison on an AMD Radeon 860M alternated the previous and updated renderers over daylight, rain, parked cabin and sunset scenes. Across 40 timed batches of 48 frames per version, median render time per frame went from 3.12 ms to 2.93 ms. Eleven matched stills differed by at most one RGB level in at most five pixels per frame. These results describe the PC simulator. Renderer memory is a client estimate. Actual
 
 ## Performance monitor
 

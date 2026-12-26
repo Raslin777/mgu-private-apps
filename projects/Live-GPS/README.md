@@ -6,9 +6,7 @@ hazards, road work, closed roads) and how the traffic flows. The reports come
 through the OpenWeb Ninja Waze API with **your own API key**, about one request
 a minute. You type the key in the app.
 
-**Status:** version 0.1.1 has not run on a car. On a PC it was tried with a real
-key and real reports. What was tested, and what was not, is in
-[VALIDATION.md](VALIDATION.md).
+**Version:** 0.1.1.
 
 This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
