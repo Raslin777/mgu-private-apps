@@ -94,7 +94,7 @@ test('an answer that is not this read\'s is not taken', async () => {
     answer(frame([0x7F, 0x22, 0x31]));                                                   // a refusal of another service
     answer(frame(Buffer.concat([Buffer.from([0x63]), memory(0x80080000, 31)])));         // an answer of another length
     answer(Buffer.from([0xF0, 0xF2, 0x71]));                                             // too short to be anything
-    fake_error(r);
+
     assert.equal(r.pending !== null, true, 'still waiting');
     time.advance(8000);
     const result = await pending;
@@ -102,7 +102,7 @@ test('an answer that is not this read\'s is not taken', async () => {
     assert.match(result.text, /31 bytes came where 32 were asked for/);
     assert.equal(r.stats.stray, 1); assert.equal(r.stats.timeouts, 1);
 });
-function fake_error(r) { r.receive({ errorCode: 'SOME_ERROR' }); }
+
 
 test('"wait" from the control unit extends the time, and a refusal ends the read with its code', async () => {
     const { r, time, answer } = await reader();
@@ -118,7 +118,7 @@ test('"wait" from the control unit extends the time, and a refusal ends the read
     answer(frame([0x7F, 0x23, 0x10]));
     const refused = await pending;
     assert.deepEqual([refused.ok, refused.kind, refused.nrc], [false, 'nrc', 0x10]);
-    assert.match(refused.text, /not open for reading/);
+    assert.match(refused.text, /general rejection, reason unspecified/);
     assert.equal(r.stats.refused, 1);
 });
 
@@ -211,4 +211,84 @@ test('the app\'s source reaches the diagnostic service in one place only', () =>
     const source = fs.readFileSync(path.join(dir, 'memread.js'), 'utf8');
     assert.equal(source.split('sendTasuRequest').length - 1, 2, 'named once in the comment and once in the call');
     assert.equal(source.split('signals.call(').length - 1, 1);
+});
+
+test('a gateway refusal overrides an early apparent success', async () => {
+    const {r,time}=await reader((args,fake)=>{
+        fake.handlers.sendTasuResponse({udsResponse:frame([99,1])});
+        return Promise.resolve({TasuErrorEnum:6});
+    });
+    const result=await r.read(layout.addressAt(0),1);
+    assert.equal(result.kind,'invalid');
+    assert.match(result.text,/INVALID_LENGTH/);
+    assert.equal(r.stats.bytes,0);
+    assert.equal(time.pending(),0);
+});
+
+test('reject bad length metadata, negative responses with trailing data and truncated headers',async()=>{
+    const {r,time}=await reader();
+    const valid=frame([99,1]);
+    const zero=Buffer.from(valid); zero[8]=0;
+    const long=Buffer.from(valid); long[8]++;
+    for(const event of [{udsResponse:zero},{udsResponse:long},
+        {udsResponse:valid,udsResponseLength:valid.length+1},
+        {udsResponse:valid,udsResponseLength:valid.length-1},
+        {udsResponse:valid.slice(0,8)},
+        {udsResponse:frame([127,35,16,1])}]){
+        const p=r.read(layout.addressAt(0),1);
+        await tick();r.receive(event);
+        assert.equal((await p).kind,'invalid');
+        assert.equal(time.pending(),0);
+    }
+    assert.equal(r.stats.bytes,0);
+});
+
+test('gateway errors have a separate outcome from a DME refusal',async()=>{
+    const {r,time}=await reader();
+    const p=r.read(layout.addressAt(0),1);
+    await tick();r.receive({errorCode:5});
+    time.advance(8000);
+    const v=await p;
+    assert.equal(v.kind,'invalid');assert.match(v.text,/INVALID_REQUEST/);
+    assert.equal(r.stats.refused,0);
+});
+
+test('empty gateway verdict cannot accept an event',async()=>{
+    const {r}=await reader(()=>Promise.resolve({}));
+    const v=await r.read(layout.addressAt(0),1);
+    assert.equal(v.terminal,true);assert.match(v.text,/MISSING_VERDICT/);
+});
+
+test('synchronous dispatch exception releases the pending operation',async()=>{
+    const {r,time}=await reader(()=>{throw Error('test');});
+    const v=await r.read(layout.addressAt(0),1);
+    assert.equal(v.kind,'invalid');assert.equal(r.pending,null);assert.equal(time.pending(),0);
+});
+
+test('no standalone send or sparse request can reach the relay',async()=>{
+    const {r,fake}=await reader();
+    const d=request(layout.addressAt(0),1);
+    assert.throws(()=>r.send(d),/No matching/);
+    delete d[3];
+    assert.throws(()=>r.send(d),/four address/);
+    assert.equal(fake.calls.length,0);
+});
+
+test('reported first refusal yields zero saved bytes and zero retries across runs',async()=>{
+    const {Backup}=require('../apps/dme_backup/backup');
+    const {fresh}=require('../apps/dme_backup/store');
+    const {r,fake}=await reader((args,link)=>{
+        const data=frame([127,35,16]);
+        link.handlers.sendTasuResponse({udsResponse:data,udsResponseLength:data.length,errorCode:0});
+        return Promise.resolve({TasuErrorEnum:0});
+    });
+    let writes=0;
+    const b=new Backup({reader:r,store:{load:fresh,open(){},save(){},close(){},write(){writes++;}}});
+    for(let i=1;i<=2;i++){
+        b.start();await b.finishedRun;
+        const x=b.snapshot();
+        assert.equal(x.session.requests,1);assert.equal(x.session.repeats,0);
+        assert.equal(x.done,0);assert.equal(writes,0);assert.equal(x.complete,false);
+        assert.equal(fake.calls.length,i);assert.match(x.error,/general rejection, reason unspecified/);
+    }
 });

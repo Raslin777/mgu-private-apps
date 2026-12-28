@@ -56,6 +56,7 @@ class Backup {
         this.running = true;
         this.stopping = false;
         this.error = '';
+        this.session = { requests: 0, repeats: 0, timeouts: 0, busy: 0, steps: 0 };
         this.samples = [];
         this.finishedRun = this.run().catch(e => this.fail('Internal error: ' + String(e && e.message || e)));
         return true;
@@ -83,6 +84,7 @@ class Backup {
         this.phase = 'idle';
         this.status = 'Nothing read yet';
         this.error = '';
+        this.session = { requests: 0, repeats: 0, timeouts: 0, busy: 0, steps: 0 };
         this.samples = [];
         this.onChange();
         return true;
@@ -139,6 +141,7 @@ class Backup {
             if (!any) state.block = savedBlock;
             this.fail('No answer from the engine control unit' + (last ? ' (' + last + ')' : '') + '. Is the ignition on? Start carries on where it was.');
         };
+        let previousAddress = null;
         while (!this.stopping && state.done < layout.TOTAL) {
             if (this.moving()) { this.set('paused', 'Paused: the car is moving'); await this.sleep(WAITS.idle); continue; }
             if (!this.reader.available) {
@@ -150,6 +153,8 @@ class Backup {
             const address = layout.addressAt(state.done);
             const size = Math.max(1, Math.min(layout.roomAt(address), state.block - (this.blocks % layout.ROTATE)));
             const result = await this.reader.read(address, size);
+            if (address === previousAddress) this.session.repeats++;
+            previousAddress = address;
             state.requests++;
             this.session.requests++;
             if (result.ok) {
@@ -172,7 +177,10 @@ class Backup {
                 continue;
             }
             if (result.kind === 'stopped') break;
-            this.session.repeats++;
+            if (result.kind === 'invalid' || result.terminal) {
+                this.fail('Stopped without saving this block. ' + result.text);
+                return;
+            }
             last = result.text || result.kind;
             const busyAnswer = result.kind === 'busy' || (result.kind === 'nrc' && result.nrc === 0x21);
             if (busyAnswer) {
@@ -189,7 +197,7 @@ class Backup {
                 // "Answer too long" is the one refusal a smaller block can mend.
                 if (result.nrc === 0x14 && this.stepDown()) { proven = false; timeouts = 0; continue; }
                 this.fail('The engine control unit refused the read at ' + layout.hex8(address) + ' (' + size + ' bytes): ' + result.text +
-                    ' (7F 23 ' + hex(result.nrc) + '). Its software may differ from the one this app was written for.');
+                    ' (7F 23 ' + hex(result.nrc) + '). No data from this request was saved.');
                 return;
             }
             if (result.kind === 'timeout') {

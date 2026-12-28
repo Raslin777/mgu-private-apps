@@ -1,4 +1,4 @@
-# DME Backup (0.1.1)
+# DME Backup (0.1.2)
 
 An iDrive 7 (MGU) head-unit app that copies the readable flash of the engine
 control unit (DME) into a file on the head unit, using memory reads only, and
@@ -9,9 +9,8 @@ page you can
 - **upload a stock file** to see whether it is the same as the backup, and
   where it is not.
 
-> **This will not work if your car is tuned.** An engine control unit that has
-> been unlocked or tuned with a flashing tool refuses the read, and no backup
-> can be made. See [Tuned cars](#tuned-cars-this-will-not-work).
+> **Vehicle status unverified.** One vehicle returned a general rejection on the first read.
+> The cause is unknown. No firmware bytes were recovered.
 
 See [Before a long read](#before-a-long-read) before the first run, and `VALIDATION.md` for what was checked and a first-run checklist.
 
@@ -20,31 +19,13 @@ unit (DME_88T0). The readable addresses were worked out from that control
 unit's stock software. On other software the control unit may refuse an
 address; the app then stops and names the address.
 
-## Tuned cars: this will not work
+## What the rejection means
 
-If the engine control unit was unlocked or tuned with a flashing tool, expect
-the app to stop at the very first read, at 0.0 %, with this on the screen:
-
-```
-Asked: 23 24 80 02 80 00 0F F7   Answer: 7F 23 10 (refused: this address is not open for reading)
-```
-
-- **Seen on a tuned car** (December 2026). Its control unit had been
-  unlocked and tuned with a flashing tool. The first request was refused
-  with `7F 23 10`. Nothing was read.
-- **Why.** The stock software of this control unit allows that read; that was
-  worked out from its code. The software on a tuned control unit is no longer
-  the stock one, and an unlock made for flashing can close memory reading on
-  purpose, so that a tune cannot be read out through the diagnostic socket.
-  The control unit says no, and the app has no way round that. It does not
-  try to find one, and no setting changes it.
-- **What that means.** A tuned control unit cannot be backed up or compared with
-  this app. The stock file you got when the car was tuned stays your backup.
-- **Back to stock.** Flashing the control unit back to stock may not open reading again (an unlock can stay).
-
-What the one run did show: the app installs and starts, the request reaches
-the engine control unit through the head unit's relay, and a short answer
-comes back framed the way the app expects.
+The original run reported `7F 23 10`. This is a general rejection. It does not
+show which layer refused the request or whether tuning affected access.
+The trace records the app's intended request and the parsed event. There is
+no independent wire capture. One address is configured for one controller.
+A factory image cannot serve as a backup of a modified ECU.
 
 ## Read only
 
@@ -96,14 +77,9 @@ When the last byte is in, the file is renamed from `dme-backup.part` to
 
 ## Install
 
-Through **MGU Store**: add `Raslin777/mgu-private-apps` as a GitHub source,
-select **Releases**, refresh, and install **DME Backup 0.1.1** (or use the
-`catalog.json` attached to the release). The app needs nothing else
-installed. It does not start by itself; it runs only while it is open.
-
-0.1.1 is the app of 0.1.0 in a smaller package: the build now leaves out the app
-kit's translation tables for all of the kit's apps, which this English app never
-read. Nothing else differs.
+Choose DME Backup in MGU Store from the Raslin777/mgu-private-apps catalog.
+Keep the original backup files separately.
+A stopped or incomplete read is not a valid backup.
 
 ## Use
 
@@ -164,7 +140,7 @@ The result (not the file) is kept in memory until the app closes.
 | No answer at all at this block size | after 2 tries steps down: 4087, 2040, 1016, 504, 248, 120 bytes. If nothing gets through at any size it stops and says so |
 | Answers stop after they had been arriving | stops after 6 in a row and says so. **Carry on** resumes |
 | The relay is busy with another app's request | waits and asks again, up to 40 times in a row |
-| The control unit refuses an address (`7F 23 10`) | stops and names the address. It is not asked again by itself. At the very first address (`80028000`) this is what a tuned or unlocked control unit does: see [Tuned cars](#tuned-cars-this-will-not-work) |
+| A general refusal is reported (`7F 23 10`) | stops and names the address. It is not asked again by itself. The cause is unspecified. |
 | "Answer too long" (`7F 23 14`) | steps down one block size |
 | The car moves | pauses, carries on when it stands again |
 | The diagnostic link is not there | waits for it |
@@ -211,9 +187,9 @@ Needs Node (any current version), Python 3, and git for the first build
 (the app kit is fetched once into `.cache/`).
 
 ```
-node --test tests/*.test.cjs     # 53 tests
+node --test tests/*.test.cjs
 node tools/check-node8.cjs       # the same code under Node 8.16.2, the head unit's version
-python tools/build.py            # dist/dme_backup@0.1.1.tgz
+python tools/build.py            # dist/dme_backup@0.1.2.tgz
 node tools/preview.cjs           # simulated screens in preview/
 node tools/demo.cjs              # the phone page on this PC, against a made-up control unit
 ```

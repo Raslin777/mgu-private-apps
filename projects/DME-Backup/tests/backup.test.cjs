@@ -181,12 +181,12 @@ test('a busy relay is waited out; one that stays busy ends the read', async t =>
 });
 
 test('a refusal by the control unit stops the read and names the address; "too long" makes the blocks smaller', async t => {
-    const env = setup(t, address => (address >= 0x80030000 ? { ok: false, kind: 'nrc', nrc: 0x10, text: 'refused: this address is not open for reading' } : null));
+    const env = setup(t, address => (address >= 0x80030000 ? { ok: false, kind: 'nrc', nrc: 0x10, text: 'general rejection, reason unspecified' } : null));
     env.backup.start();
     await env.backup.finishedRun;
     const s = env.backup.snapshot();
     assert.equal(s.phase, 'failed');
-    assert.match(s.error, /refused the read at 800[23][0-9A-F]{4} \(\d+ bytes\): refused: this address is not open for reading \(7F 23 10\)/);
+    assert.match(s.error, /refused the read at 800[23][0-9A-F]{4} \(\d+ bytes\): general rejection, reason unspecified \(7F 23 10\)/);
     assert.ok(s.done >= 0x8000 && s.done < 0x8000 + 4087, 'it stops at the first block that begins in the refused part');
     const long = setup(t, (address, size) => (size > 1016 ? { ok: false, kind: 'nrc', nrc: 0x14, text: 'answer too long' } : null));
     long.backup.onChange = () => { if (long.backup.state.done > 20000 && long.backup.running) long.backup.stop(); };

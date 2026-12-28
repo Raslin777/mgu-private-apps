@@ -38,10 +38,10 @@ const TIMES = Object.freeze({
 });
 
 const NRC = Object.freeze({
-    0x10: 'refused: this address is not open for reading',
+    0x10: 'general rejection, reason unspecified',
     0x11: 'service not supported',
     0x12: 'sub-function not supported',
-    0x13: 'wrong request length',
+    0x13: 'incorrect length or format',
     0x14: 'answer too long',
     0x21: 'busy, repeat the request',
     0x22: 'conditions not correct',
@@ -59,7 +59,7 @@ function isByte(b) { return Number.isInteger(b) && b >= 0 && b <= 0xFF; }
 function check(target, service, data) {
     if (target !== layout.DME) throw new Error('read-only: only the engine control unit (12) is addressed');
     if (service !== SERVICE) throw new Error('read-only: only service 23 (read memory) is sent');
-    if (!Array.isArray(data) || data.length !== 7 || !data.every(isByte)) throw new Error('read-only: a read is 24, four address bytes and two size bytes');
+    if (!Array.isArray(data) || data.length !== 7 || !Array.from(data).every(isByte)) throw new Error('read-only: a read is 24, four address bytes and two size bytes');
     if (data[0] !== FORMAT) throw new Error('read-only: unexpected format byte ' + hex(data[0]));
     const address = ((data[1] << 24) | (data[2] << 16) | (data[3] << 8) | data[4]) >>> 0;
     const size = (data[5] << 8) | data[6];
@@ -81,23 +81,25 @@ function bytes(value) {
     if (!value) return Buffer.alloc(0);
     if (Buffer.isBuffer(value)) return value;
     if (value instanceof Uint8Array) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-    if (Array.isArray(value)) return Buffer.from(value);
-    if (value.data) return bytes(value.data);
-    if (typeof value === 'object' && typeof value.length === 'number') return Buffer.from(Array.prototype.slice.call(value));
-    return Buffer.alloc(0);
+    if (value.data && value.data !== value) value = value.data;
+    if (typeof value !== 'object' || !Number.isInteger(value.length) || value.length < 0 || value.length > 65535)
+        return Buffer.alloc(0);
+    const array = Array.from(value);
+    return array.every(isByte) ? Buffer.from(array) : Buffer.alloc(0);
 }
 
 // What the head unit said when it was handed the request.
 function verdictOf(result) {
-    let value = result;
-    if (result && typeof result === 'object') {
-        value = result.TasuErrorEnum;
-        if (value === undefined) value = Object.keys(result).map(k => result[k]).filter(x => typeof x === 'string')[0];
-    }
-    return value === undefined || value === null ? 'NO_ERROR' : String(value);
+    const value = result && typeof result === 'object' ? result.TasuErrorEnum : result;
+    const names = ['NO_ERROR', 'REQUEST_PENDING', 'TAS_CONNECTION_ERROR', 'TIMEOUT_ERROR',
+        'DEACTIVATED', 'INVALID_REQUEST', 'INVALID_LENGTH', 'APP_REQUEST_TEMPORARILY_NOT_ACCEPTED',
+        'INVALID_SESSION', 'EXCLUSIVE_MODE_REQUESTED', 'EXCLUSIVE_MODE_OCCUPIED',
+        'EXCLUSIVE_MODE_ACTIVE', 'EXCLUSIVE_MODE_PENDING', 'WRONG_IDENTIFIER'];
+    if (typeof value !== 'number' && typeof value !== 'string') return 'MISSING_VERDICT';
+    return /^(?:[0-9]|1[0-3])$/.test(String(value)) ? names[Number(value)] : String(value);
 }
 function verdictOk(verdict) { return verdict === 'NO_ERROR' || verdict === 'REQUEST_PENDING' || verdict === '0' || verdict === '1'; }
-function verdictBusy(verdict) { return /TEMPORARILY_NOT_ACCEPTED|BUSY/i.test(verdict); }
+function verdictBusy(verdict) { return verdict === 'APP_REQUEST_TEMPORARILY_NOT_ACCEPTED' || verdict === 'BUSY'; }
 
 class MemoryReader {
     // signals: the app kit's signals module (proxy, on, onAvailable, call).
@@ -156,6 +158,8 @@ class MemoryReader {
         return new Promise(resolve => {
             const pending = { address: address, size: size, started: this.now(), timer: null, hard: null, done: false, relayBusy: false, relayCode: null, note: '', strayLength: null };
             const lapse = () => {
+                if (!pending.accepted) return { ok: false, kind: 'invalid', text: 'Gateway acceptance not confirmed' };
+                if (pending.eventError) return { ok: false, kind: 'invalid', text: pending.eventError };
                 if (pending.relayBusy) return { ok: false, kind: 'busy', text: 'the gateway\'s relay is busy with another request' };
                 const why = pending.relayCode !== null ? 'the relay got no answer from the control unit (' + hex(pending.relayCode) + ')' :
                     pending.strayLength !== null ? 'an answer of ' + pending.strayLength + ' bytes came where ' + size + ' were asked for' :
@@ -191,18 +195,40 @@ class MemoryReader {
             this.stats.sent++;
             this.trace.tx = '23 ' + data.map(b => hex(b)).join(' ');
             this.trace.rx = 'waiting';
-            this.send(data).then(verdict => {
+            // A callback can run before the method resolves. A buffered event
+            // must never override rejection of the method by the gateway.
+            pending.accepted = false;
+            pending.reply = result => {
+                if (pending.accepted) return pending.finish(result);
+                if (pending.early) return pending.finish({ ok: false, kind: 'invalid', text: 'Conflicting replies before gateway acceptance' });
+                pending.early = result;
+            };
+            const dispatchFailed = () => pending.finish({ ok: false, kind: 'invalid', text: 'Gateway call failed. Delivery unknown.' });
+            let call;
+            try { call = this.send(data); }
+            catch (e) { dispatchFailed(); return; }
+            call.then(verdict => {
                 if (pending.done) return;
-                if (verdictOk(verdict)) { if (pending.timer === null) pending.wait(this.times.reply); return; }
+                if (verdictOk(verdict)) {
+                    pending.accepted = true;
+                    if (pending.early) pending.finish(pending.early);
+                    else if (pending.timer === null) pending.wait(this.times.reply);
+                    return;
+                }
+                if (pending.early) { pending.finish({ ok: false, kind: 'invalid', text: 'Early reply conflicts with gateway verdict ' + verdict.slice(0, 60) }); return; }
                 if (verdictBusy(verdict)) pending.finish({ ok: false, kind: 'busy', text: 'the head unit is busy with another request (' + verdict.slice(0, 60) + ')' });
-                else pending.finish({ ok: false, kind: 'transport', text: 'the head unit did not take the request: ' + verdict.slice(0, 80) });
-            }, error => pending.finish({ ok: false, kind: 'transport', text: 'the head unit did not take the request: ' + String(error && error.message || error).slice(0, 80) }));
+                else pending.finish({ ok: false, kind: 'transport', terminal: true, text: 'the head unit did not take the request: ' + verdict.slice(0, 80) });
+            }, error => pending.finish({ ok: false, kind: 'transport', terminal: true, text: 'Gateway call failed. Delivery unknown. ' + String(error && error.message || error).slice(0, 80) }));
         });
     }
 
     // The only place a request leaves the app. It is checked once more here.
     send(data) {
-        check(layout.DME, SERVICE, data);
+        const validated = check(layout.DME, SERVICE, data);
+        const p = this.pending;
+        if (!p || p.dispatched || p.address !== validated.address || p.size !== validated.size)
+            throw new Error('No matching unsent read');
+        p.dispatched = true;
         return Promise.resolve(this.signals.call(this.proxy, 'sendTasuRequest', {
             sourceAddress: TESTER, targetAddress: layout.DME, serviceID: SERVICE, subroutineID: 0,
             udsDataLength: data.length, udsData: Buffer.from(data), deadlockTime: 0
@@ -212,12 +238,21 @@ class MemoryReader {
     // Every answer the head unit's diagnostic service hands out, ours or not.
     receive(value) {
         const pending = this.pending;
+        if (!pending) return;
+        const invalid = text => pending.finish({ ok: false, kind: 'invalid', text: text });
         const error = value && value.errorCode;
-        if (error !== undefined && error !== null && error !== 'NO_ERROR' && error !== 0) {
-            if (pending) pending.note = 'head unit reported ' + String(error).slice(0, 60);
+        if (error !== undefined && error !== null && verdictOf(error) !== 'NO_ERROR') {
+            pending.note = 'head unit reported ' + verdictOf(error).slice(0, 60);
+            pending.eventError = pending.note;
             return;
         }
-        const frame = bytes(value && (value.udsResponse !== undefined ? value.udsResponse : value));
+        let frame = bytes(value && (value.udsResponse !== undefined ? value.udsResponse : value));
+        const limit = value && value.udsResponseLength;
+        if (limit !== undefined && limit !== null) {
+            if (!Number.isInteger(limit) || limit < 1 || limit > frame.length)
+                return invalid('Invalid gateway response length');
+            frame = frame.slice(0, limit);
+        }
         if (frame.length >= 5 && frame[2] === 0x7F) {
             // The relay turned a request away. It does not say whose, so the read
             // is not ended here: it only waits less long for its own answer.
@@ -226,18 +261,23 @@ class MemoryReader {
             else { pending.relayCode = frame[4]; pending.wait(this.times.gaveUpGrace); }
             return;
         }
-        if (frame.length < 10 || frame[6] !== layout.DME || !pending) return;
+        if (frame.length < 7 || frame[6] !== layout.DME) return;
+        if (frame.length < 10) return invalid('Truncated gateway response');
         const declared = (frame[7] << 8) | frame[8];
-        const uds = declared >= 1 && 9 + declared <= frame.length ? frame.slice(9, 9 + declared) : frame.slice(9);
+        if (declared < 1 || declared > frame.length - 9)
+            return invalid('Inconsistent diagnostic frame length');
+        const uds = frame.slice(9, 9 + declared);
         if (uds[0] === 0x7F) {
-            if (uds.length < 3 || uds[1] !== SERVICE) return;      // a refusal of another app's request
+            if (uds.length < 2) return invalid('Incomplete negative response');
+            if (uds[1] !== SERVICE) return;      // a refusal of another app's request
+            if (uds.length !== 3) return invalid('Malformed negative response');
             if (uds[2] === 0x78) { pending.wait(this.times.pending); return; }
-            pending.finish({ ok: false, kind: 'nrc', nrc: uds[2], text: NRC[uds[2]] || 'refused with code ' + hex(uds[2]) });
+            pending.reply({ ok: false, kind: 'nrc', nrc: uds[2], text: NRC[uds[2]] || 'refused with code ' + hex(uds[2]) });
             return;
         }
         if (uds[0] !== SERVICE + 0x40) return;                     // an answer to some other service
         if (uds.length !== 1 + pending.size) { this.stats.stray++; pending.strayLength = uds.length - 1; return; }
-        pending.finish({ ok: true, data: Buffer.from(uds.slice(1)) });
+        pending.reply({ ok: true, data: Buffer.from(uds.slice(1)) });
     }
 }
 
