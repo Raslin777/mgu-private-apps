@@ -1,0 +1,60 @@
+name: Publish DME Backup 0.1.2
+on:
+  push:
+    branches: [release/dme-backup-v0.1.2]
+    paths: [.github/workflows/dme-backup-0.1.2.yml]
+permissions:
+  contents: write
+concurrency:
+  group: mgu-store-catalog
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'Raslin777/mgu-private-apps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 49a5074414d80659fae61f7972a3e42b34240fbc
+          persist-credentials: false
+      - name: Build and test
+        working-directory: projects/DME-Backup
+        run: |
+          set -euo pipefail
+          python3 tools/build.py
+          node --test tests/*.test.cjs
+          python3 tools/catalog.py --base-url https://github.com/Raslin777/mgu-private-apps/releases/download/dme-backup-v0.1.2
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+      - name: Release and verify the store entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/previous
+          gh release download catalog -p catalog.json -D dist/previous
+          cat > notes.md <<'NOTES'
+          - Fixed response length checks so truncated or malformed replies cannot be saved as firmware.
+          - Fixed early replies being accepted before the gateway confirmed the request.
+          - Corrected gateway error handling and the interpretation of general rejections.
+          - Fixed request validation and cleanup after failed sends.
+          - Corrected retry counts and reset counters at the start of each run.
+          NOTES
+          (cd projects/DME-Backup/dist && gh release create dme-backup-v0.1.2 --target 49a5074414d80659fae61f7972a3e42b34240fbc --latest=false --title 'DME Backup 0.1.2' --notes-file ../../../notes.md dme_backup@0.1.2.tgz catalog.json SHA256SUMS.txt)
+          for wait in 3 8 20; do
+            sleep "$wait"
+            if python3 tools/store_catalog.py && jq -e '.components | any(.id=="dme_backup" and .version=="0.1.2")' dist/store/catalog.json; then break; fi
+            if [ "$wait" = 20 ]; then exit 1; fi
+          done
+          jq -e --slurpfile old dist/previous/catalog.json '([$old[0].components[].id] - [.components[].id]) | length == 0' dist/store/catalog.json
+          for wait in 1 5 20; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then
+              gh release download catalog -p catalog.json -D dist/check
+              cmp dist/store/catalog.json dist/check/catalog.json
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/previous/catalog.json || true
+          exit 1
