@@ -9,7 +9,7 @@ stock cars, another driver's run from the online leaderboard, or your own best.
 **For a drag strip or a closed course only.** Racing on a public road is illegal
 and kills people.
 
-**Version:** 0.2.1. The pictures show the app's own screens. The racers in them are
+**Version:** 0.2.2. The pictures show the app's own screens. The racers in them are
 made up.
 
 **On this page:** [Features](#features-at-a-glance) ·
@@ -52,7 +52,7 @@ made up.
 
 You need no GitHub account and no key.
 
-## Updating from 0.1.0 or 0.2.0
+## Updating from an older version
 
 Refresh this repository in MGU Store and update Ghost Race in place; do **not**
 uninstall first. On launch, Ghost Race now checks the relay without sending a
@@ -63,7 +63,11 @@ Previously chosen names and saved runs remain in the existing app data, if the
 platform preserves it during the update. Keep a photo of your driver code before
 updating; a reinstall can erase local runs. An existing registered driver can
 recover their name using their driver code or a previously linked head unit.
-If you never registered, choose a name on the Driver page after the test passes.
+If you never registered, choose a name on the Driver page and press **Take this name**.
+Version 0.2.2 saves that explicit request locally even when offline, and retries
+automatically when the connection returns, including after a restart. If the
+name has been taken, choose another. Cancel the pending request on Driver. A
+failed name request from a version before 0.2.2 may need to be submitted again.
 Old offline runs that are still saved appear in **My runs** as unposted; choose
 which ones to submit. Older versions did not record a failed posting request,
 so unposted historical runs are not uploaded without confirmation. In 0.2.1,
@@ -75,11 +79,16 @@ without your explicit action.
 0.2.1 adds source-bound DNS for affected MGU Uplink kernels, a bounded retry
 for temporary registration failures, and independent relay-side registration limits.
 
+Version 0.2.2 also counts each opened installation once, independently of
+registration. The random installation token is saved locally and reported when
+connected. Opt out in Settings. There is no launch history or driver data in
+the installation count. Older versions do not report it.
+
 ## Install
 
 In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
 **Releases**, refresh, and install **Ghost Race**. Or download the package from the
-[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.2.0).
+[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/ghost-race-v0.2.2).
 
 ## First start
 
@@ -350,6 +359,7 @@ taken for you.
 | Place on the instrument cluster | Top (default), middle or bottom |
 | Allow typing while driving (for a passenger) | Off (default) or on |
 | Simulated runs | Off (default) or on |
+| Count this installation once (anonymous, no driver data) | On (default) or off |
 
 **Simulated runs** let you try the app while parked. The car drives by itself, the
 screen says SIMULATED, and such a run is never kept,
@@ -388,6 +398,14 @@ car moves.
   the head unit's serial number. The app reads the serial number with one read-only
   question to the head unit. It does not keep, show or send the serial number itself.
   The service keeps a second scramble of it and shows it to nobody.
+
+- **For installation statistics:** one random app-specific installation token,
+  when the app has been opened and internet is available. The count stores only a
+  hash of that token in a separate database; no name, vehicle, driver code,
+  head-unit identifier, run, timestamp or launch history is stored with it.
+  Opt out in Settings before reporting. Reinstallation or erased app data may
+  create a new token. The internet service sees your IP for rate limiting, as
+  with other requests; it is not part of the installation count.
 
 No location and no VIN. The leaderboard and the list of cars are read from GitHub,
 which sees your internet address like any website does.

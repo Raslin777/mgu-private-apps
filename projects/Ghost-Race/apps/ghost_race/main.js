@@ -69,6 +69,7 @@ mgu.run({
   async start(ctx) {
     const world = ctx.background, complain = careful(ctx.log);
     if (!world) { ctx.log.warn('ghost-race: the background did not start'); return; }
+    world.opened();
     const pages = new Pages(world);
     const run = (what, fn) => { try { return fn(); } catch (e) { complain(what, e); return undefined; } };
 

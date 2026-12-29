@@ -45,6 +45,7 @@ class RacePage {
       .forEach((s, i) => text(cv, s, mid, top + 100 + i * 40, 28, C.dim, { align: 'center', width: w - 40 }));
     button(cv, mid - 210, top + 230, 420, 76, 'I understand', act.safe, 'safe', { main: true, size: 30 });
     text(cv, 'With internet, the app sends a scrambled number made from the head unit\'s serial number, so your name comes back after a reinstall.', mid, top + 348, 22, C.faint, { align: 'center', width: w - 40 });
+    text(cv, 'An anonymous one-time installation count is shared online. Turn it off in Settings.', mid, top + 378, 21, C.faint, { align: 'center', width: w - 40 });
   }
   _head(cv, x, y, w, h, world, act, busy) {
     const race = world.race, rival = world.rival;

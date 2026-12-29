@@ -26,7 +26,7 @@ class DriverPage {
 
   draw(cv, area, w, now, act) {
     const d = w.store.data, X = area.x + 16, W = area.w - 32, T = area.y + 14, H = area.h - 26, wide = Math.round(W * 0.35), x2 = X + wide + 16, rw = W - wide - 16;
-    if (this.fresh) { this.fresh = false; if (!d.name) this.field = 'name'; else if (!d.car.model) this.field = 'car'; ['name', 'car'].forEach((k) => { const b = this.boards[k], v = k === 'name' ? d.name || '' : d.car.model; if (!b.text && v) { b._set(v); b.capitals = false; } }); this.words = null; }
+    if (this.fresh) { this.fresh = false; if (!d.name) this.field = 'name'; else if (!d.car.model) this.field = 'car'; ['name', 'car'].forEach((k) => { const b = this.boards[k], v = k === 'name' ? d.name || (d.pendingName && d.pendingName.name) || '' : d.car.model; if (!b.text && v) { b._set(v); b.capitals = false; } }); this.words = null; }
     // what is known
     const high = Math.floor((H - 24) / 4), card = (k, i, value, line, colour) => {
       const y = T + i * (high + 8), on = this.field === k;
@@ -37,7 +37,7 @@ class DriverPage {
       if (line && high > 96) text(cv, line, X + 20, y + 94, 20, C.dim, { width: wide - 40 });
       cv.target(X, y, wide, high, () => this.pick(k), 'field:' + k, 16);
     };
-    card('name', 0, d.name || 'Not chosen yet', '', d.name ? C.text : C.warn);
+    card('name', 0, d.name || (d.pendingName && d.pendingName.name) || 'Not chosen yet', d.pendingName ? 'Queued — will register online' : '', d.name ? C.text : C.warn);
     card('car', 1, d.car.model || 'Not said yet', '', d.car.model ? C.text : C.warn);
     const y3 = T + 2 * (high + 8), half = (wide - 10) / 2;
     ['stock', 'tuned'].forEach((c, i) => button(cv, X + i * (half + 10), y3, half, high, c === 'stock' ? 'Stock' : 'Tuned', () => act.car({ class: c }), 'class:' + c, { on: d.car.class === c, size: 27 }));
@@ -46,21 +46,22 @@ class DriverPage {
     const f = FIELDS[this.field], b = this.boards[this.field], off = w.locked(), busy = !!w.busy.name;
     panel(cv, x2, T, rw, 92, 16);
     text(cv, b.text || f.title, x2 + 22, T + 42, 32, b.text ? C.text : C.faint, { font: 'bold', width: rw - 44 });
-    const say = this.words || w.note || { text: f.hint };
+    const say = d.pendingName ? { text: 'Queued: ' + d.pendingName.name + ' — will register online' } : w.note || this.words || { text: f.hint };
     text(cv, busy ? (w.nameRetrying ? 'Connection failed — retrying automatically…' : 'Asking whether it is free…') : wrap(cv, say.text, 22, rw - 44, 1)[0] || '', x2 + 22, T + 76, 22, say.bad ? C.warn : say.good ? C.good : C.dim, { width: rw - 44 });
     const internet = w.internet || { state: 'checking', text: 'Checking internet…' };
     const statusColour = internet.state === 'online' ? C.good : internet.state === 'checking' ? C.dim : C.warn;
     text(cv, internet.text, x2 + 12, T + 124, 21, statusColour, { width: rw - 155 });
     button(cv, x2 + rw - 133, T + 94, 133, 50, w.healthBusy ? 'Checking…' : 'Test internet', off || w.healthBusy ? null : act.internet, 'internet-test', { size: 17, off: off || w.healthBusy });
-    const label = this.field === 'name' ? (busy ? 'Asking…' : 'Take this name') : this.field === 'car' ? 'Save' : 'Use this code';
-    b.draw(cv, { x: x2, y: T + 150, w: rw + 8, h: H - 150 + 8 }, { off, page: true, note: 'You can race without a name.', main: { label, off: busy || !tidy(b.text), run: () => this._save(w, act) } });
+    const cancel = this.field === 'name' && d.pendingName && tidy(b.text) === d.pendingName.name;
+    const label = this.field === 'name' ? (busy ? 'Asking…' : cancel ? 'Cancel queued name' : d.pendingName ? 'Replace queued name' : 'Take this name') : this.field === 'car' ? 'Save' : 'Use this code';
+    b.draw(cv, { x: x2, y: T + 150, w: rw + 8, h: H - 150 + 8 }, { off, page: true, note: 'You can race without a name.', main: { label, off: busy || !tidy(b.text), run: () => { if (cancel) { act.cancelName(); this.words = null; } else this._save(w, act); } } });
   }
   _save(w, act) {
     const said = tidy(this.boards[this.field].text), tell = (t, bad) => { this.words = { text: t, bad, good: !bad }; };
     if (this.field === 'name') {
       let ok = '';
       try { ok = readName({ v: 1, driver: NOBODY, name: said }).name; } catch (e) { tell(/cannot/.test(e.message) ? 'That name cannot be used.' : 'Use 2 to 20 letters and digits.', true); return; }
-      act.name(ok, (r) => { if (r.ok) { tell(r.name + ' is yours.' + (w.store.data.car.model ? '' : ' Now say what you drive.')); if (!w.store.data.car.model) this.field = 'car'; } else tell(r.why, true); });
+      act.name(ok, (r) => { if (r.ok) { tell(r.name + ' is yours.' + (w.store.data.car.model ? '' : ' Now say what you drive.')); if (!w.store.data.car.model) this.field = 'car'; } else if (r.queued) { this.words = null; if (!w.store.data.car.model) this.field = 'car'; } else tell(r.why, true); });
     } else if (this.field === 'car') {
       if (!MODEL.test(said)) { tell('Use letters, digits and single spaces.', true); return; }
       act.car({ model: said });

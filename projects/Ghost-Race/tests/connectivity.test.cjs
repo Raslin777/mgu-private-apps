@@ -46,7 +46,7 @@ test('lease source reaches HTTPS transport and the startup probe sends no identi
   assert.strictEqual(net.readLease(dir).dnsSource, '192.0.2.2');
   const online = new Online({ dataDir: dir, get: (url, opts, cb) => { calls.push([url, opts]); cb(null, Buffer.from('{"ok":true,"service":"ghost-race-relay","ready":false,"registrationReady":true}')); } });
   const result = await p(done => online.health(done));
-  assert.deepStrictEqual(result, { ok: true, registration: true, runs: false });
+  assert.deepStrictEqual(result, { ok: true, registration: true, runs: false, usage: false });
   assert.strictEqual(calls[0][0], RELAY + '/'); assert.strictEqual(calls[0][1].dnsSource, '192.0.2.2'); assert.strictEqual(calls[0][1].json, undefined);
 });
 test('startup test recovers after offline and retries a transient requested name without replacing driver identity', async () => {
@@ -58,13 +58,13 @@ test('startup test recovers after offline and retries a transient requested name
       else if (/\/drivers$/.test(url)) cb(null, Buffer.from('{"ok":true,"name":null,"linked":false}'));
       else cb(new Error('no data'));
     } });
-  const w = new World({ dataDir: dir, appDir: path.join(__dirname, '../apps/ghost_race'), online, health: true, now: () => now, unit: () => Promise.resolve('a'.repeat(64)) });
+  const w = new World({ dataDir: dir, appDir: path.join(__dirname, '../apps/ghost_race'), online, health: true, now: () => now, wall: () => now, unit: () => Promise.resolve('a'.repeat(64)) });
   const secret = w.store.secret;
   w.store.data.safe = true; w.checkInternet(); await p(done => setImmediate(done)); assert.equal(w.internet.state, 'offline');
   up = true; now += 31000; w.tick(); await p(done => setImmediate(done)); assert.equal(w.internet.state, 'online');
-  let final; w.takeName('Driver A', r => { final = r; }); await p(done => setImmediate(done)); assert.equal(names, 1); assert.equal(w.nameRetrying, true);
+  let final; w.takeName('Driver A', r => { final = r; }); await p(done => setImmediate(done)); assert.equal(names, 1); assert.equal(final.queued, true); assert.ok(w.store.data.pendingName);
   now += 4000; w.tick(); assert.equal(names, 1); now += 1000; w.tick(); await p(done => setImmediate(done));
-  assert.equal(names, 2); assert.ok(final.ok); assert.equal(w.store.secret, secret); assert.equal(w.store.data.name, 'Driver A'); assert.equal(w.nameRetrying, false);
+  assert.equal(names, 2); assert.ok(!w.store.data.pendingName); assert.equal(w.store.secret, secret); assert.equal(w.store.data.name, 'Driver A'); assert.equal(w.nameRetrying, false);
   w.stop();
 });
 test('confirmed offline posts survive restart; unconfirmed runs remain private', async () => {
@@ -84,5 +84,44 @@ test('confirmed offline posts survive restart; unconfirmed runs remain private',
   w.stop(); w = make(); assert.ok(w.store.run(agreed.id).pending); assert.ok(!w.store.run(privateRun.id).pending);
   now += 60000; up = true; w.checkInternet(); w.tick(); assert.equal(posts, 1); assert.equal(w.store.run(agreed.id).sent.entry, 7);
   assert.ok(!w.store.run(privateRun.id).sent && !w.store.run(canceled.id).sent);
+  w.stop();
+});
+test('anonymous installation counts survive offline restart and are sent once when connected', async () => {
+  const { Usage } = require('../apps/ghost_race/usage');
+  const dir = folder('usage'); let now=0, sent=[];
+  const online={ usage(id, cb) { sent.push(id); cb({ok:true}); } };
+  let a=new Usage(dir,online,()=>now);
+  a.opened(true); a.sync(false); assert.equal(sent.length,0);
+  const first=a.data.id;
+  a=new Usage(dir,online,()=>now); a.opened(true); a.sync(false); assert.equal(first,a.data.id);
+  // Foreground notification delay; no information beyond a random ID.
+  now+=10001; a.sync(true); assert.deepStrictEqual(sent,[first]);
+  a.opened(true); now+=10001; a.sync(true); assert.equal(sent.length,1);
+  a=new Usage(dir,online,()=>now); a.opened(true); now+=10001; a.sync(true); assert.equal(sent.length,1);
+  assert.deepStrictEqual(Object.keys(a.data).sort(),['id','reported','v']);
+  const other=new Usage(folder('usage-optout'),online,()=>now);
+  other.opened(false); other.sync(true); assert.strictEqual(other.data,null); assert.equal(sent.length,1);
+});
+test('explicit offline name survives restart, then registers automatically on connection', async () => {
+  let now=1000, up=false, requests=[];
+  const dir=folder('name-queue');
+  const make=()=>{
+    const online=new Online({dataDir:dir, now:()=>now, readLease:()=>up?{dns:['192.0.2.1']}:null,
+     get:(url,opts,cb)=>{
+       requests.push([url,opts.json]);
+       if(url===RELAY+'/') cb(null,Buffer.from('{"ok":true,"service":"ghost-race-relay","ready":true,"registrationReady":true,"usageReady":true}'));
+       else if(/\/drivers$/.test(url)) cb(null,Buffer.from('{"ok":true,"name":null,"linked":false}'));
+       else if(/\/names$/.test(url)) cb(null,Buffer.from('{"ok":true,"name":"OfflineDriver"}'));
+       else cb(new Error('offline'));
+     }});
+    return new World({dataDir:dir,appDir:dir,online,health:true,now:()=>now,wall:()=>now,unit:()=>Promise.resolve('a'.repeat(64))});
+  };
+  let w=make();w.store.data.safe=true;const secret=w.store.secret;
+  const r=await p(done=>w.takeName('OfflineDriver',done));assert.equal(r.queued,true);assert.equal(w.store.data.name,null);
+  assert.equal(requests.length,0);w.stop();
+  w=make();assert.equal(w.store.data.pendingName.name,'OfflineDriver');assert.equal(w.store.secret,secret);
+  up=true;now+=31000;w.checkInternet();w.tick();await p(done=>setImmediate(done));
+  assert.equal(w.store.data.name,'OfflineDriver');assert.equal(w.store.data.pendingName,null);
+  assert.equal(requests.filter(x=>/\/names$/.test(x[0])).length,1);
   w.stop();
 });

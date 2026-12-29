@@ -4,6 +4,7 @@
 const { Race, compare } = require('./race');
 const { Cars, NONE } = require('./cars');
 const { Store } = require('./store');
+const { Usage } = require('./usage');
 const { Online } = require('./online');
 const { Groups } = require('./groups');
 const { Nights } = require('./nights');
@@ -35,7 +36,8 @@ class World {
     this.demo = null;
     this.unit = ''; this.unitTries = 0; this.whoAt = 0; this.whoWaits = null;
     this.internet = { state: 'checking', text: 'Checking internet…' };
-    this.healthAt = 0; this.healthBusy = false; this.nameRetry = null; this.nameRetrying = false;
+    this.healthAt = 0; this.healthBusy = false; this.nameRetrying = false;
+    this.usage = new Usage(o.dataDir, this.online, this.now);
     this.healthEnabled = !!o.health;
   }
 
@@ -50,7 +52,12 @@ class World {
     this.online.stock(d => new Cars(d), (d) => { if (!this.stopped) { this._list(d); this._keep(); } });
     this.online.refresh(() => { this.stamp++; if (!this.rival) this._keep(); });
   }
-  stop() { this.stopped = true; this.nameRetry = null; if (this.sub && this.sub.shutdown) { try { this.sub.shutdown(); } catch (e) { /* on the way out */ } } }
+  opened() {
+    const enabled = this.setting('usage') === true, first = !this.usage.data;
+    this.usage.opened(enabled);
+    if (enabled && first && this.store.data.safe) this.say('One anonymous installation count. Turn it off in Settings.');
+  }
+  stop() { this.stopped = true; if (this.sub && this.sub.shutdown) { try { this.sub.shutdown(); } catch (e) { /* on the way out */ } } }
   _complain(what, e) { if (this.o.log) this.o.log.warn('ghost-race ' + what + ': ' + String(e && e.message || e).slice(0, 200)); }
   _list(data) { if (data) { this.cars = new Cars(data); this.stamp++; } }
 
@@ -79,8 +86,13 @@ class World {
     this.nights.tick(now);
     const calm = this.race.state !== 'run' && this.race.state !== 'lights';
     if (this.healthEnabled && calm && now >= this.healthAt && !this.healthBusy) this.checkInternet();
-    if (calm && this.nameRetry && now >= this.nameRetry.at) {
-      const retry = this.nameRetry; this.nameRetry = null; retry.run();
+    this.usage.setEnabled(this.setting('usage') === true);
+    if (calm) {
+      this.usage.sync(this.internet.usage === true);
+      const p = this.store.data.pendingName;
+      if (this.healthEnabled && this.store.data.safe && this.internet.state === 'online' && p && !this.busy.name && p.nextAt <= this.wall()) {
+        this._sendName(p, null, true);
+      }
     }
     if (this.o.unit && now >= this.whoAt && this.store.data.safe && !this.store.data.linked && !this.whoWaits && !this.busy.name && this.race.state !== 'run' && this.race.state !== 'lights') this.who();
     if (this.healthEnabled && calm && this.store.data.safe && this.internet.state === 'online' && this.internet.runs && !this.busy.post) {
@@ -107,7 +119,7 @@ class World {
       else if (r.failure === 'dns') { state = 'dns'; text = 'DNS failed — check MGU Uplink'; }
       else if (r.failure === 'tls') { state = 'tls'; text = 'TLS/certificate failed — check head-unit clock'; }
       else { state = 'failed'; text = 'Backend unreachable — check internet'; }
-      this.internet = { state, text, runs: r.ok && r.runs === true };
+      this.internet = { state, text, runs: r.ok && r.runs === true, usage: r.ok && r.usage === true };
       this.healthAt = this.now() + (state === 'online' ? 300000 : 30000);
       this.stamp++;
       if (state === 'online' && previous !== 'online') {
@@ -117,7 +129,8 @@ class World {
           this.online.refresh(() => { this.stamp++; if (!this.rival) this._keep(); }, true);
           this.online.stock(d => new Cars(d), d => { if (!this.stopped) { this._list(d); this._keep(); } });
         }
-        if (this.nameRetry && this.nameRetry.offline) this.nameRetry.at = Math.min(this.nameRetry.at, this.now() + 1000);
+        const p = this.store.data.pendingName;
+        if (p && (p.offline || p.nextAt > this.wall() + 3600000)) { p.nextAt = this.wall(); this.store.save(); }
       }
       if (previous !== state && this.store.data.safe && !this.note && this.race.state !== 'run' && this.race.state !== 'lights') {
         const saved = this.store.data.runs.filter(run => !run.sent && !run.demo).length;
@@ -325,32 +338,59 @@ class World {
     this.o.unit().then(got, () => got(''));
   }
   // The car's old name comes first: a name taken before it is known would make this somebody new.
+  // Persist a name only after an explicit Take this name action. No name is
+  // considered registered until the relay confirms it. Retrying never steals
+  // an existing name or silently replaces a recovered driver's identity.
   takeName(name, cb) {
     if (this.busy.name) return;
-    this.busy.name = true;
+    const d = this.store.data;
+    d.pendingName = { name, previous: d.name || null, attempts: 0, nextAt: this.wall(), offline: false };
+    if (this.store.save()) { d.pendingName = null; cb({ ok: false, why: 'Could not save name request. Try again.' }); return; }
+    this._sendName(d.pendingName, cb, false);
+  }
+  cancelName() {
+    if (this.busy.name || !this.store.data.pendingName) return;
+    this.store.data.pendingName = null; this.store.save(); this.stamp++;
+    this.say('Queued registration canceled.');
+  }
+  _sendName(p, callback, automatic) {
+    if (this.stopped || this.busy.name || this.store.data.pendingName !== p) return;
     const d = this.store.data, secret = this.store.secret;
-    let retried = false;
+    const cb = callback || (() => {});
+    this.busy.name = true; this.nameRetrying = automatic;
+    p.attempts = Math.min(1000000, p.attempts + 1);
+    p.nextAt = this.wall() + 60000;
+    this.store.save();
     const end = r => {
-      if (this.stopped) return;
-      if (secret !== this.store.secret) r = { ok: false, why: 'Driver changed. Choose a name again.' };
-      // One automatic retry on a transient failure. Never skip identity recovery:
-      // a reinstall must not accidentally create a different driver.
-      const delay = Math.max(r.retryAfter || 0, r.offline ? 10 : 3);
-      if (!r.ok && r.again && !retried && delay <= 120 && this.healthEnabled) {
-        retried = true; this.nameRetrying = true;
-        this.nameRetry = { at: this.now() + delay * 1000, offline: r.offline === true, run: attempt };
-        this.stamp++; return;
+      this.busy.name = false; this.nameRetrying = false;
+      if (this.stopped || secret !== this.store.secret || d.pendingName !== p) return;
+      if (r.ok) {
+        d.pendingName = null; d.name = r.name;
+        d.runs.forEach(run => { if (run.pending && run.pending.name !== d.name) delete run.pending; });
+        this.store.save(); if (!d.linked) this.whoAt = 0;
+        this.say('Registered: ' + r.name + '.');
+      } else if (r.again) {
+        p.offline = r.offline === true;
+        p.nextAt = this.wall() + 1000 * Math.max(Math.min(3600, r.retryAfter || 0), Math.min(3600, 5 * Math.pow(2, Math.min(p.attempts - 1, 10))));
+        this.store.save();
+        r = { ok: false, queued: true, why: 'Name saved locally. Will register automatically online.' };
+      } else {
+        d.pendingName = null; this.store.save();
+        this.say(r.why || 'Registration was refused. Choose a name again.', true);
       }
-      this.busy.name = false; this.nameRetrying = false; this.nameRetry = null;
-      if (r.ok) { d.name = r.name; d.runs.forEach(run => { if (run.pending && run.pending.name !== d.name) delete run.pending; }); this.store.save(); if (!d.linked) this.whoAt = 0; }
-      cb(r);
+      this.stamp++; cb(r);
     };
-    const take = () => this.online.takeName(secret, name, end);
-    const attempt = () => {
-      if (this.stopped || secret !== this.store.secret) { end({ ok: false, why: 'Driver changed. Choose a name again.' }); return; }
-      if (!this.o.unit || d.linked || d.name) take(); else this.who(r => { if (!r.ok) end(r); else take(); });
+    if (this.online.offline) { end({ ok: false, offline: true, again: true }); return; }
+    const take = () => {
+      if (secret !== this.store.secret || d.pendingName !== p || this.stopped) { end({ ok: false, why: 'Driver changed.' }); return; }
+      // A recovered identity must not be silently renamed by a queued request.
+      if (automatic && !p.previous && d.name && d.name.toLowerCase() !== p.name.toLowerCase()) {
+        end({ ok: false, why: 'Recovered ' + d.name + '. Confirm a new name if you want to change it.' }); return;
+      }
+      this.online.takeName(secret, p.name, end);
     };
-    attempt();
+    if (!this.o.unit || d.linked || d.name) take();
+    else this.who(r => { if (!r.ok) end(r); else take(); });
   }
   // Becomes the driver of a typed code. Returns why not; else cb hears whose it is.
   useCode(text, cb) {

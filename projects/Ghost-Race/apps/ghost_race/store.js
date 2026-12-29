@@ -11,7 +11,7 @@ const { clean, first } = require('./groups');
 
 const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';      // none that look alike: no 0 O 1 I L
 const CODE = 16, RUNS = 30, PENDING = 30;
-const EMPTY = () => ({ v: 1, code: null, name: null, car: { model: '', class: 'stock' }, filter: {}, show: { stock: true, drivers: true, own: true }, groups: first(), runs: [], best: {}, course: 'quarter', rival: null, safe: false, board: 'stock', linked: false, nights: false });
+const EMPTY = () => ({ v: 1, code: null, name: null, pendingName: null, car: { model: '', class: 'stock' }, filter: {}, show: { stock: true, drivers: true, own: true }, groups: first(), runs: [], best: {}, course: 'quarter', rival: null, safe: false, board: 'stock', linked: false, nights: false });
 
 function newCode(random) {
   const from = random || crypto.randomBytes;
@@ -40,6 +40,7 @@ class Store {
       if (!o || o.v !== 1) throw new Error('not one of ours');
       Object.keys(out).forEach((k) => { if (o[k] !== undefined && (out[k] === null || Array.isArray(out[k]) === Array.isArray(o[k]) && typeof out[k] === typeof o[k])) out[k] = o[k]; });
       out.code = cleanCode(out.code) || null;
+      if (out.pendingName && (typeof out.pendingName.name !== 'string' || out.pendingName.name.length < 2 || out.pendingName.name.length > 20 || !Number.isFinite(out.pendingName.nextAt) || !Number.isInteger(out.pendingName.attempts) || out.pendingName.attempts < 0 || out.pendingName.attempts > 1000000)) out.pendingName = null;
       out.groups = clean(out.groups);
       out.show = Object.assign(EMPTY().show, out.show);
       out.runs = out.runs.filter(r => r && r.result && Array.isArray(r.trace)).slice(0, RUNS + PENDING + 4);
@@ -72,7 +73,7 @@ class Store {
   useCode(text) {
     const code = cleanCode(text);
     if (!code) return 'A code has 16 letters and digits.';
-    if (code !== this.data.code) { this.data.code = code; this.data.name = null; this.data.linked = false; this.data.runs.forEach(r => { delete r.pending; }); }
+    if (code !== this.data.code) { this.data.code = code; this.data.name = null; this.data.pendingName = null; this.data.linked = false; this.data.runs.forEach(r => { delete r.pending; }); }
     return this.save();
   }
 

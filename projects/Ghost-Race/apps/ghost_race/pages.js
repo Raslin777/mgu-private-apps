@@ -36,7 +36,7 @@ class Pages {
       raceGroup: (id) => { w.clearFilter(); w.setFilter({ group: id }); this.open(RIVALS); },
       boardGroup: (id) => { this.all[BOARD].group = id; this.open(BOARD); },
       board: c => { w.store.set('board', c); w.stamp++; }, refresh: () => w.refresh(true), remove: id => w.removeRun(id),
-      internet: () => w.checkInternet(), car: c => { w.store.set('car', Object.assign({}, w.store.data.car, c)); }, name: (n, cb) => w.takeName(n, (r) => { this.fresh = true; cb(r); }), code: (c, cb) => w.useCode(c, (r) => { this.fresh = true; cb(r); }),
+      internet: () => w.checkInternet(), cancelName: () => w.cancelName(), car: c => { w.store.set('car', Object.assign({}, w.store.data.car, c)); }, name: (n, cb) => w.takeName(n, (r) => { this.fresh = true; cb(r); }), code: (c, cb) => w.useCode(c, (r) => { this.fresh = true; cb(r); }),
       // race nights: say what is missing and where it is typed; count a run; race for one; look at one
       need: (why) => { w.say(why, true); this.open(DRIVER); }, count: (r, n) => w.nights.count(r, n), night: (code) => { this.all[NIGHT].see(code); this.open(NIGHT); },
       nightRace: (n) => { if (racing()) return; if (w.race.state === 'done') w.again(); w.nights.race(n, () => { this.fresh = true; this.open(RACE); }); },

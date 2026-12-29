@@ -1,5 +1,14 @@
 # What was tested, and what was not
 
+## Version 0.2.2
+
+Local regression: 124 tests, 101 passed, 23 skipped (private relay, kit or build
+artifacts), zero failures. New regressions cover a pending name surviving an
+app restart and registering when connected, a one-time opened-installation
+report across restarts, and opting out. Separate relay tests cover strict
+payload validation and idempotent insertion of hashed random tokens in the
+separate database. No physical BMW test has yet been performed for 0.2.2.
+
 ## Version 0.2.1 connectivity regression
 
 The release adds source-bound DNS, an anonymous read-only startup health check,

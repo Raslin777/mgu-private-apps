@@ -2,7 +2,7 @@
   "id": "ghost_race",
   "title": "Ghost Race",
   "description": "Race a stock car or another driver's saved run: 0-60, 1/8 mile, 1/4 mile and 60-130 mph, with start lights, both cars side by side on the screen and on the instrument cluster, a time slip, an online leaderboard and Bimmer Race Night: brackets and best-run nights with friends. For a drag strip or a closed course only.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "vendor": "Raslin777",
   "license": "GPL-3.0-or-later",
   "loggingId": "GRCE",
@@ -105,6 +105,12 @@
       "label": "Allow typing while driving (for a passenger)",
       "type": "bool",
       "default": false
+    },
+    {
+      "key": "usage",
+      "label": "Count this installation once (anonymous, no driver data)",
+      "type": "bool",
+      "default": true
     },
     {
       "key": "simulate",

@@ -62,7 +62,14 @@ class Online {
       const d = r.data || {};
       if (d.ok !== true || d.service !== 'ghost-race-relay') { cb({ ok: false, failure: 'http', again: true }); return; }
       const registration = typeof d.registrationReady === 'boolean' ? d.registrationReady : d.ready === true;
-      cb({ ok: true, registration, runs: d.ready === true });
+      cb({ ok: true, registration, runs: d.ready === true, usage: d.usageReady === true });
+    });
+  }
+
+  usage(id, cb) {
+    this._json(RELAY + '/v1/usage', { json: { v: 1, install: id }, connectMs: 8000, idleMs: 8000 }, r => {
+      if (r.ok && r.data && r.data.ok === true) cb({ ok: true });
+      else cb(r.ok ? { ok: false, again: true } : r);
     });
   }
 
