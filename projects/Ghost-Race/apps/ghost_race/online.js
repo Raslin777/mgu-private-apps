@@ -37,12 +37,14 @@ class Online {
   _ask(url, opts, cb) {
     const lease = this.readLease();
     if (!lease) { setImmediate(() => cb({ ok: false, why: OFFLINE, again: true, offline: true })); return; }
-    this.get(url, Object.assign({ hosts: HOSTS, dns: lease.dns, userAgent: this.agent, maxBytes: 64 * 1024 }, opts), (err, body, info) => {
+    this.get(url, Object.assign({ hosts: HOSTS, dns: lease.dns, dnsSource: lease.dnsSource, userAgent: this.agent, maxBytes: 64 * 1024 }, opts), (err, body, info) => {
       if (!err) { cb({ ok: true, body, info }); return; }
       let said = {};
       try { said = JSON.parse(err.body || '{}') || {}; } catch (e) { said = {}; }
       const s = err.status || 0;
-      cb({ ok: false, status: s, error: said.error || '', field: said.field || '', again: !s || s === 429 || s >= 500,
+      const retry = Number(err.headers && err.headers['retry-after']);
+      const failure = /certificate refused/.test(err.message) ? 'tls' : /^(ENOTFOUND|ENODATA|EAI_AGAIN|ETIMEOUT|ESERVFAIL|EBADRESP)$/.test(err.code || '') ? 'dns' : !s ? 'connection' : 'http';
+      cb({ ok: false, status: s, failure, retryAfter: isFinite(retry) && retry > 0 ? retry : 0, error: said.error || '', field: said.field || '', again: !s || s === 429 || s >= 500,
         why: SAYS[said.error] || (!s ? 'The server did not answer. Try again.' : s >= 500 || s === 429 ? 'The server has a problem. Try again later.' : '') });
     });
   }
@@ -53,9 +55,21 @@ class Online {
     });
   }
 
+  // Read-only startup probe: no driver code, serial, name or run is sent.
+  health(cb) {
+    this._json(RELAY + '/', { connectMs: 8000, idleMs: 8000 }, r => {
+      if (!r.ok) { cb(r); return; }
+      const d = r.data || {};
+      if (d.ok !== true || d.service !== 'ghost-race-relay') { cb({ ok: false, failure: 'http', again: true }); return; }
+      const registration = typeof d.registrationReady === 'boolean' ? d.registrationReady : d.ready === true;
+      cb({ ok: true, registration, runs: d.ready === true });
+    });
+  }
+
   takeName(secret, name, cb) {
     this._json(RELAY + '/v1/names', { json: { v: 1, driver: secret, name } }, (r) => {
-      if (r.ok) cb({ ok: true, name: r.data && typeof r.data.name === 'string' ? r.data.name : name });
+      if (r.ok && r.data && typeof r.data.name === 'string' && r.data.name.length <= 20) cb({ ok: true, name: r.data.name });
+      else if (r.ok) cb({ ok: false, why: 'The name was not confirmed. Try again.', again: true });
       else cb(Object.assign(r, { why: r.why || 'That name cannot be used. Use 2 to 20 letters and digits.' }));
     });
   }

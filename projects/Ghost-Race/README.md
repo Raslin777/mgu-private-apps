@@ -9,7 +9,7 @@ stock cars, another driver's run from the online leaderboard, or your own best.
 **For a drag strip or a closed course only.** Racing on a public road is illegal
 and kills people.
 
-**Version:** 0.2.0. The pictures show the app's own screens. The racers in them are
+**Version:** 0.2.1. The pictures show the app's own screens. The racers in them are
 made up.
 
 **On this page:** [Features](#features-at-a-glance) ·
@@ -51,6 +51,29 @@ made up.
   Without it everything is on the centre screen.
 
 You need no GitHub account and no key.
+
+## Updating from 0.1.0 or 0.2.0
+
+Refresh this repository in MGU Store and update Ghost Race in place; do **not**
+uninstall first. On launch, Ghost Race now checks the relay without sending a
+driver code or run. The Driver page shows connection status and has a Test
+internet button. If the hotspot is not connected, connect it in MGU Store;
+offline racing remains available, and the connection check retries automatically.
+Previously chosen names and saved runs remain in the existing app data, if the
+platform preserves it during the update. Keep a photo of your driver code before
+updating; a reinstall can erase local runs. An existing registered driver can
+recover their name using their driver code or a previously linked head unit.
+If you never registered, choose a name on the Driver page after the test passes.
+Old offline runs that are still saved appear in **My runs** as unposted; choose
+which ones to submit. Older versions did not record a failed posting request,
+so unposted historical runs are not uploaded without confirmation. In 0.2.1,
+an explicitly confirmed leaderboard post is queued if the connection fails,
+and retries while connected; cancel it from My runs. Race Night submissions
+still require the normal confirmation and timing rules. Nothing is posted
+without your explicit action.
+
+0.2.1 adds source-bound DNS for affected MGU Uplink kernels, a bounded retry
+for temporary registration failures, and independent relay-side registration limits.
 
 ## Install
 

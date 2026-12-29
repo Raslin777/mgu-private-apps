@@ -24,6 +24,7 @@ const https = require('https');
 const zlib = require('zlib');
 const { URL } = require('url');
 const certs = require('./certs');
+const { lookupBound } = require('./dnsbound');
 
 // A network that has moved on leaves a connection silent, never reset: these bound each wait.
 const CONNECT_MS = 15000;
@@ -54,7 +55,10 @@ function leaseIn(file) {
   try {
     const l = JSON.parse(fs.readFileSync(file, 'utf8'));
     const servers = (Array.isArray(l.dns) ? l.dns : []).filter(s => typeof s === 'string' && net.isIP(s));
-    return servers.length ? { dns: servers, interface: String(l.interface || '') } : null;
+    if (!servers.length) return null;
+    const lease = { dns: servers, interface: String(l.interface || '') };
+    if (typeof l.dnsSource === 'string' && net.isIP(l.dnsSource) === 4) lease.dnsSource = l.dnsSource;
+    return lease;
   } catch (e) {
     return null;
   }
@@ -66,8 +70,9 @@ function readLease(dataDir, shared) {
 
 // A `lookup` for tls.connect that asks these dns servers; undefined (the system's) for none. Its stop() ends a
 // question that is out.
-function lookupVia(servers) {
+function lookupVia(servers, source) {
   if (!servers || !servers.length) return undefined;
+  if (source) return lookupBound(servers, source);
   const resolver = new dns.Resolver();
   resolver.setServers(servers);
   const lookup = (hostname, options, cb) => {
@@ -104,7 +109,7 @@ function secureConnect(target, opts, cb) {
   let done = false;
   let sock = null;
   const host = target.host;
-  const lookup = lookupVia(opts.dns);
+  const lookup = lookupVia(opts.dns, opts.dnsSource);
   const connectMs = opts.connectMs || CONNECT_MS;
   const finish = (err, s) => {
     if (done) return;

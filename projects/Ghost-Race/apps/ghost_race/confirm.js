@@ -52,7 +52,7 @@ function confirm(cv, x, y, w, h, world, run, yes, no) {
   panel(cv, rx, y, rw, h);
   const bh = Math.min(72, h * 0.18), b2 = y + h - 18 - bh, b1 = b2 - bh - 12, room = Math.max(2, Math.floor((b1 - y - 60) / 31));
   text(cv, 'Everybody can see it', rx + 26, y + 50, 28, C.text, { font: 'bold', width: rw - 52 });
-  const lines = wrap(cv, 'It goes on the public leaderboard with the speed readings of this run, so others can race against it.', 23, rw - 52, 4).concat(wrap(cv, 'Your location and your VIN are not sent.', 23, rw - 52, 2));
+  const lines = wrap(cv, 'Public leaderboard: speed readings for others to race. If offline, this approved post retries; cancel in My runs.', 23, rw - 52, 4).concat(wrap(cv, 'Your location and your VIN are not sent.', 23, rw - 52, 2));
   lines.slice(0, room).forEach((s, i) => text(cv, s, rx + 26, y + 88 + i * 31, 23, C.dim, { width: rw - 52 }));
   button(cv, rx + 20, b1, rw - 40, bh, 'Post it', yes, 'yes', { main: true, size: 28 });
   button(cv, rx + 20, b2, rw - 40, bh, 'Don\'t post', no, 'no', { size: 28 });

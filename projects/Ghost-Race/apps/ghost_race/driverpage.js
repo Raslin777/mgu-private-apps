@@ -47,9 +47,13 @@ class DriverPage {
     panel(cv, x2, T, rw, 92, 16);
     text(cv, b.text || f.title, x2 + 22, T + 42, 32, b.text ? C.text : C.faint, { font: 'bold', width: rw - 44 });
     const say = this.words || w.note || { text: f.hint };
-    text(cv, busy ? 'Asking whether it is free…' : wrap(cv, say.text, 22, rw - 44, 1)[0] || '', x2 + 22, T + 76, 22, say.bad ? C.warn : say.good ? C.good : C.dim, { width: rw - 44 });
+    text(cv, busy ? (w.nameRetrying ? 'Connection failed — retrying automatically…' : 'Asking whether it is free…') : wrap(cv, say.text, 22, rw - 44, 1)[0] || '', x2 + 22, T + 76, 22, say.bad ? C.warn : say.good ? C.good : C.dim, { width: rw - 44 });
+    const internet = w.internet || { state: 'checking', text: 'Checking internet…' };
+    const statusColour = internet.state === 'online' ? C.good : internet.state === 'checking' ? C.dim : C.warn;
+    text(cv, internet.text, x2 + 12, T + 124, 21, statusColour, { width: rw - 155 });
+    button(cv, x2 + rw - 133, T + 94, 133, 50, w.healthBusy ? 'Checking…' : 'Test internet', off || w.healthBusy ? null : act.internet, 'internet-test', { size: 17, off: off || w.healthBusy });
     const label = this.field === 'name' ? (busy ? 'Asking…' : 'Take this name') : this.field === 'car' ? 'Save' : 'Use this code';
-    b.draw(cv, { x: x2, y: T + 104, w: rw + 8, h: H - 104 + 8 }, { off, page: true, note: 'You can race without a name.', main: { label, off: busy || !tidy(b.text), run: () => this._save(w, act) } });
+    b.draw(cv, { x: x2, y: T + 150, w: rw + 8, h: H - 150 + 8 }, { off, page: true, note: 'You can race without a name.', main: { label, off: busy || !tidy(b.text), run: () => this._save(w, act) } });
   }
   _save(w, act) {
     const said = tidy(this.boards[this.field].text), tell = (t, bad) => { this.words = { text: t, bad, good: !bad }; };

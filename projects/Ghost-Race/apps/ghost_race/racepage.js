@@ -27,7 +27,7 @@ class RacePage {
   draw(cv, area, w, now, act) {
     const X = area.x + 18, W = area.w - 36, T = area.y + 14, B = area.y + area.h - 14, busy = w.race.state === 'run' || w.race.state === 'lights';
     if (!w.store.data.safe) { this._closed(cv, X, T, W, B - T, act); return; }
-    const run = w.race.state === 'done' && w.last && this.ask === w.last.id && !w.whyNot(w.last) ? w.last : null;
+    const run = w.race.state === 'done' && w.last && this.ask === w.last.id && !w.whyNot(w.last) && !w.last.pending ? w.last : null;
     if (!run) this.ask = null;
     const done = w.race.state === 'done' && w.last && !w.last.demo; if (done) w.nights.show('open');
     const asked = done && !run && this.night && this.night.id === w.last.id && w.nights.wants(w.last).length > 0; if (!asked) this.night = null;
@@ -148,7 +148,7 @@ class RacePage {
     if (three) button(cv, rx + 18, b1, rw - 36, bh, sending ? 'Sending it…' : 'Count it for ' + night.name, () => { this.night = { id: world.last.id, i: 0 }; }, 'night', { main: true, off: sending, size: 26 });
     wrap(cv, note, 24, rw - 36, Math.max(1, Math.floor((b1 - y - 72) / 32))).forEach((s, i) => text(cv, s, rx + rw / 2, y + 96 + i * 32, 24, world.note && world.note.bad ? C.warn : C.dim, { align: 'center', width: rw - 30 }));
     const why = world.whyNot(world.last), need = why === 'Choose a name first.' || why === 'Say what you drive first.';
-    if (slip) button(cv, rx + 18, b2 - bh - 12, rw - 36, bh, world.busy.post ? 'Posting…' : why === 'Posted' ? 'Posted' : 'Post to the leaderboard', need ? act.driver : () => { this.ask = world.last.id; }, 'post', { off: !!world.busy.post || (!!why && !need), size: 26 });
+    if (slip) button(cv, rx + 18, b2 - bh - 12, rw - 36, bh, world.busy.post ? 'Posting…' : why === 'Posted' ? 'Posted' : world.last.pending ? 'Post queued — My runs' : 'Post to the leaderboard', need ? act.driver : () => { this.ask = world.last.id; }, 'post', { off: !!world.busy.post || !!world.last.pending || (!!why && !need), size: 26 });
     button(cv, rx + 18, b2, rw - 36, bh, 'Race again', act.again, 'again', { main: !three, size: 26 });
   }
 }

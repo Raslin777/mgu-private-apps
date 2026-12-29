@@ -34,9 +34,13 @@ class World {
     this.listed = null;
     this.demo = null;
     this.unit = ''; this.unitTries = 0; this.whoAt = 0; this.whoWaits = null;
+    this.internet = { state: 'checking', text: 'Checking internet…' };
+    this.healthAt = 0; this.healthBusy = false; this.nameRetry = null; this.nameRetrying = false;
+    this.healthEnabled = !!o.health;
   }
 
   open() {
+    if (this.healthEnabled) this.checkInternet();
     this._list(Online.stockHere([this.o.dataDir, this.o.appDir], d => new Cars(d)));
     this._keep();
     if (this.o.signals) {
@@ -46,7 +50,7 @@ class World {
     this.online.stock(d => new Cars(d), (d) => { if (!this.stopped) { this._list(d); this._keep(); } });
     this.online.refresh(() => { this.stamp++; if (!this.rival) this._keep(); });
   }
-  stop() { this.stopped = true; if (this.sub && this.sub.shutdown) { try { this.sub.shutdown(); } catch (e) { /* on the way out */ } } }
+  stop() { this.stopped = true; this.nameRetry = null; if (this.sub && this.sub.shutdown) { try { this.sub.shutdown(); } catch (e) { /* on the way out */ } } }
   _complain(what, e) { if (this.o.log) this.o.log.warn('ghost-race ' + what + ': ' + String(e && e.message || e).slice(0, 200)); }
   _list(data) { if (data) { this.cars = new Cars(data); this.stamp++; } }
 
@@ -73,10 +77,53 @@ class World {
     const now = this.now();
     if (this.note && now > this.note.until) this.note = null;
     this.nights.tick(now);
+    const calm = this.race.state !== 'run' && this.race.state !== 'lights';
+    if (this.healthEnabled && calm && now >= this.healthAt && !this.healthBusy) this.checkInternet();
+    if (calm && this.nameRetry && now >= this.nameRetry.at) {
+      const retry = this.nameRetry; this.nameRetry = null; retry.run();
+    }
     if (this.o.unit && now >= this.whoAt && this.store.data.safe && !this.store.data.linked && !this.whoWaits && !this.busy.name && this.race.state !== 'run' && this.race.state !== 'lights') this.who();
+    if (this.healthEnabled && calm && this.store.data.safe && this.internet.state === 'online' && this.internet.runs && !this.busy.post) {
+      const pending = this.store.data.runs.find(r => r.pending && !r.sent && r.pending.name === this.store.data.name && r.pending.nextAt <= this.wall() && !this.whyNot(r));
+      if (pending) this.post(pending, true);
+    }
     if (!this.armed(now)) { if (this.race.state === 'staged' || this.race.state === 'lights') this.race.reset(); return; }
     this._simulate(now);
     this.race.idle(now);
+  }
+  checkInternet() {
+    if (this.stopped || this.healthBusy || typeof this.online.health !== 'function') return;
+    if (this.race.state === 'run' || this.race.state === 'lights') return;
+    this.healthBusy = true;
+    const previous = this.internet.state;
+    this.internet = { state: 'checking', text: 'Checking internet…' };
+    this.online.health(r => {
+      if (this.stopped) return;
+      this.healthBusy = false;
+      let state, text;
+      if (r.ok && r.registration) { state = 'online'; text = r.runs ? 'Backend connected' : 'Registration online; leaderboard unavailable'; }
+      else if (r.ok) { state = 'relay'; text = 'Backend reached; registration unavailable'; }
+      else if (r.offline) { state = 'offline'; text = 'No internet — connect hotspot in MGU Store'; }
+      else if (r.failure === 'dns') { state = 'dns'; text = 'DNS failed — check MGU Uplink'; }
+      else if (r.failure === 'tls') { state = 'tls'; text = 'TLS/certificate failed — check head-unit clock'; }
+      else { state = 'failed'; text = 'Backend unreachable — check internet'; }
+      this.internet = { state, text, runs: r.ok && r.runs === true };
+      this.healthAt = this.now() + (state === 'online' ? 300000 : 30000);
+      this.stamp++;
+      if (state === 'online' && previous !== 'online') {
+        if (this.store.data.safe && !this.store.data.linked) this.whoAt = 0;
+        // If startup was offline, refresh online data without deleting local data.
+        if (previous !== 'checking') {
+          this.online.refresh(() => { this.stamp++; if (!this.rival) this._keep(); }, true);
+          this.online.stock(d => new Cars(d), d => { if (!this.stopped) { this._list(d); this._keep(); } });
+        }
+        if (this.nameRetry && this.nameRetry.offline) this.nameRetry.at = Math.min(this.nameRetry.at, this.now() + 1000);
+      }
+      if (previous !== state && this.store.data.safe && !this.note && this.race.state !== 'run' && this.race.state !== 'lights') {
+        const saved = this.store.data.runs.filter(run => !run.sent && !run.demo).length;
+        this.say(state === 'online' && !this.store.data.name ? text + '. Choose a name in Driver.' : state === 'online' && saved ? text + '. Review ' + saved + ' unposted run(s) in My runs.' : text + (state === 'online' ? '.' : '. Offline racing still works.'), state !== 'online');
+      }
+    });
   }
   say(text, bad) { this.note = { text, bad: !!bad, until: this.now() + NOTE_MS }; }
 
@@ -281,9 +328,29 @@ class World {
   takeName(name, cb) {
     if (this.busy.name) return;
     this.busy.name = true;
-    const d = this.store.data, end = (r) => { this.busy.name = false; if (r.ok) { d.name = r.name; this.store.save(); if (!d.linked) this.whoAt = 0; } cb(r); };
-    const take = () => this.online.takeName(this.store.secret, name, end);
-    if (!this.o.unit || d.linked || d.name) take(); else this.who((r) => { if (!r.ok && r.again) end(r); else take(); });
+    const d = this.store.data, secret = this.store.secret;
+    let retried = false;
+    const end = r => {
+      if (this.stopped) return;
+      if (secret !== this.store.secret) r = { ok: false, why: 'Driver changed. Choose a name again.' };
+      // One automatic retry on a transient failure. Never skip identity recovery:
+      // a reinstall must not accidentally create a different driver.
+      const delay = Math.max(r.retryAfter || 0, r.offline ? 10 : 3);
+      if (!r.ok && r.again && !retried && delay <= 120 && this.healthEnabled) {
+        retried = true; this.nameRetrying = true;
+        this.nameRetry = { at: this.now() + delay * 1000, offline: r.offline === true, run: attempt };
+        this.stamp++; return;
+      }
+      this.busy.name = false; this.nameRetrying = false; this.nameRetry = null;
+      if (r.ok) { d.name = r.name; d.runs.forEach(run => { if (run.pending && run.pending.name !== d.name) delete run.pending; }); this.store.save(); if (!d.linked) this.whoAt = 0; }
+      cb(r);
+    };
+    const take = () => this.online.takeName(secret, name, end);
+    const attempt = () => {
+      if (this.stopped || secret !== this.store.secret) { end({ ok: false, why: 'Driver changed. Choose a name again.' }); return; }
+      if (!this.o.unit || d.linked || d.name) take(); else this.who(r => { if (!r.ok) end(r); else take(); });
+    };
+    attempt();
   }
   // Becomes the driver of a typed code. Returns why not; else cb hears whose it is.
   useCode(text, cb) {
@@ -299,16 +366,37 @@ class World {
     if (!this.store.data.car.model && !run.car.model) return 'Say what you drive first.';
     return '';
   }
-  post(run) {
+  // A run is queued only on explicit confirmation. Private saved runs never
+  // become pending by themselves, and a different driver cannot inherit consent.
+  post(run, retry) {
     if (this.busy.post || this.whyNot(run)) return;
     if (!run.car.model) run.car = Object.assign({}, this.store.data.car);
+    const name = this.store.data.name, secret = this.store.secret;
+    if (retry && (!run.pending || run.pending.name !== name)) return;
+    if (!retry) run.pending = { name, attempts: 0, nextAt: this.wall() };
+    run.pending.attempts++;
+    run.pending.nextAt = this.wall() + 60000; // recover if power is lost during the request
+    if (this.store.save()) { delete run.pending; this.say('Could not save the post request. Try again.', true); return; }
     this.busy.post = run.id;
-    this.online.postRun(this.store.secret, run, this.version, (r) => {
+    this.online.postRun(secret, run, this.version, (r) => {
       this.busy.post = null;
-      if (r.ok) { run.sent = { entry: r.entry, at: this.wall() }; this.store.save(); this.say('Posted. It is on the leaderboard in about a minute.'); }
-      else { if (r.error === 'no_name') this.store.set('name', null); this.say(r.why, true); }
+      if (r.ok) {
+        delete run.pending; run.sent = { entry: r.entry, at: this.wall() }; this.store.save(); this.say('Posted. It is on the leaderboard in about a minute.');
+      } else if (r.again && run.pending && run.pending.attempts < 6 && this.store.secret === secret && this.store.data.name === name) {
+        const delay = Math.max(r.retryAfter || 0, Math.min(900, 30 * Math.pow(2, run.pending.attempts - 1)));
+        run.pending.nextAt = this.wall() + delay * 1000;
+        this.store.save(); this.say('Post queued. It will retry online; cancel in My runs.', true);
+      } else {
+        delete run.pending;
+        if (r.error === 'no_name' && this.store.secret === secret) this.store.data.name = null;
+        this.store.save(); this.say((r.why || 'Post failed.') + ' Run is still saved in My runs.', true);
+      }
       this.stamp++;
     });
+  }
+  cancelPost(run) {
+    if (!run || !run.pending || this.busy.post === run.id) return;
+    delete run.pending; this.store.save(); this.stamp++; this.say('Queued post canceled. The run is still saved.');
   }
   removeRun(id) { this.store.removeRun(id); if (this.last && this.last.id === id) this.last = null; this.stamp++; }
 

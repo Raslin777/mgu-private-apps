@@ -28,7 +28,7 @@ class Pages {
     this.act = {
       safe: () => { w.store.set('safe', true); if (!w.store.data.name) this.open(DRIVER); },
       course: k => w.setCourse(k), rivals: () => this.open(RIVALS), driver: () => this.open(DRIVER), lights: () => w.startLights(), again: () => w.again(),
-      post: r => w.post(r), show: k => w.show(k), filter: c => w.setFilter(c), clear: () => w.clearFilter(), within: () => w.nextWithin(),
+      post: r => w.post(r), cancelPost: r => w.cancelPost(r), show: k => w.show(k), filter: c => w.setFilter(c), clear: () => w.clearFilter(), within: () => w.nextWithin(),
       // groups: put in or take out, make, name, drop; add: mark them in the list of rivals; and see only one group
       member: (id, e) => w.toggle(id, e), take: (id, m) => w.take(id, m), newGroup: e => w.newGroup(e), dropGroup: id => w.dropGroup(id),
       nameGroup: (id, name) => { const why = w.groups.rename(id, name); w.stamp++; return why; },
@@ -36,7 +36,7 @@ class Pages {
       raceGroup: (id) => { w.clearFilter(); w.setFilter({ group: id }); this.open(RIVALS); },
       boardGroup: (id) => { this.all[BOARD].group = id; this.open(BOARD); },
       board: c => { w.store.set('board', c); w.stamp++; }, refresh: () => w.refresh(true), remove: id => w.removeRun(id),
-      car: c => { w.store.set('car', Object.assign({}, w.store.data.car, c)); }, name: (n, cb) => w.takeName(n, (r) => { this.fresh = true; cb(r); }), code: (c, cb) => w.useCode(c, (r) => { this.fresh = true; cb(r); }),
+      internet: () => w.checkInternet(), car: c => { w.store.set('car', Object.assign({}, w.store.data.car, c)); }, name: (n, cb) => w.takeName(n, (r) => { this.fresh = true; cb(r); }), code: (c, cb) => w.useCode(c, (r) => { this.fresh = true; cb(r); }),
       // race nights: say what is missing and where it is typed; count a run; race for one; look at one
       need: (why) => { w.say(why, true); this.open(DRIVER); }, count: (r, n) => w.nights.count(r, n), night: (code) => { this.all[NIGHT].see(code); this.open(NIGHT); },
       nightRace: (n) => { if (racing()) return; if (w.race.state === 'done') w.again(); w.nights.race(n, () => { this.fresh = true; this.open(RACE); }); },

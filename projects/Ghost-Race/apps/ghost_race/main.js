@@ -54,7 +54,7 @@ mgu.run({
     const complain = careful(bg.log);
     const world = new World({
       dataDir: bg.dataDir, appDir: __dirname, version: bg.spec && bg.spec.version, signals: bg.signals, log: bg.log, now: clock,
-      get: key => bg.settings.get(key), unit: headUnitNumber(quiet => new ReadOnlyDiag(bg.signals, quiet), bg.log),
+      health: true, get: key => bg.settings.get(key), unit: headUnitNumber(quiet => new ReadOnlyDiag(bg.signals, quiet), bg.log),
     });
     const cluster = world.cluster = new ClusterView(() => new ClusterRender('raslin777_ghost_race'), bg.log);
     const timer = setInterval(() => { try { world.tick(); cluster.update(world, clock()); } catch (e) { complain('tick', e); } }, TICK_MS);

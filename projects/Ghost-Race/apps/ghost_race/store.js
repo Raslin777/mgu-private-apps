@@ -10,7 +10,7 @@ const path = require('path');
 const { clean, first } = require('./groups');
 
 const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';      // none that look alike: no 0 O 1 I L
-const CODE = 16, RUNS = 30;
+const CODE = 16, RUNS = 30, PENDING = 30;
 const EMPTY = () => ({ v: 1, code: null, name: null, car: { model: '', class: 'stock' }, filter: {}, show: { stock: true, drivers: true, own: true }, groups: first(), runs: [], best: {}, course: 'quarter', rival: null, safe: false, board: 'stock', linked: false, nights: false });
 
 function newCode(random) {
@@ -42,7 +42,8 @@ class Store {
       out.code = cleanCode(out.code) || null;
       out.groups = clean(out.groups);
       out.show = Object.assign(EMPTY().show, out.show);
-      out.runs = out.runs.filter(r => r && r.result && Array.isArray(r.trace)).slice(0, RUNS + 4);     // and the best of each kind
+      out.runs = out.runs.filter(r => r && r.result && Array.isArray(r.trace)).slice(0, RUNS + PENDING + 4);
+      out.runs.forEach(r => { if (r.pending && (r.sent || typeof r.pending.name !== 'string' || !Number.isFinite(r.pending.nextAt) || !Number.isInteger(r.pending.attempts) || r.pending.attempts < 1 || r.pending.attempts > 6)) delete r.pending; });     // and the best of each kind
       return out;
     } catch (e) {
       try { this.fs.renameSync(this.file, this.file + '.broken'); } catch (x) { /* it stays */ }
@@ -71,7 +72,7 @@ class Store {
   useCode(text) {
     const code = cleanCode(text);
     if (!code) return 'A code has 16 letters and digits.';
-    if (code !== this.data.code) { this.data.code = code; this.data.name = null; this.data.linked = false; }
+    if (code !== this.data.code) { this.data.code = code; this.data.name = null; this.data.linked = false; this.data.runs.forEach(r => { delete r.pending; }); }
     return this.save();
   }
 
@@ -84,8 +85,8 @@ class Store {
     });
     // The best runs stay, however old they are.
     const keep = new Set(Object.keys(this.data.best).map(k => this.data.best[k].id));
-    let room = RUNS;
-    this.data.runs = this.data.runs.filter(r => keep.has(r.id) || room-- > 0);
+    let room = RUNS, queued = PENDING;
+    this.data.runs = this.data.runs.filter(r => keep.has(r.id) || (r.pending && queued-- > 0) || room-- > 0);
     this.save();
     return run;
   }

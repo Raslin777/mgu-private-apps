@@ -1,6 +1,21 @@
 # What was tested, and what was not
 
-Version 0.2.0. **It has not run on a car.** Everything below was done on a PC.
+## Version 0.2.1 connectivity regression
+
+The release adds source-bound DNS, an anonymous read-only startup health check,
+a bounded retry of transient name registration failures, and persistent
+explicitly approved posts. Local tests exercised UDP and truncated TCP DNS
+using a specific loopback source address, offline-to-online startup recovery,
+registration retry, saved-run queue persistence, canceling posts, and preserving
+unsubmitted private runs. All 99 runnable tests passed in a current Node
+runtime; 23 tests requiring the kit, built artifact or private relay were
+skipped there. The build workflow also runs the pinned-kit tests and checks
+the head unit's Node 8 runtime. A physical test of 0.2.1 on a BMW is still needed.
+
+The previous 0.2.0 validation below is retained for context. The project owner
+subsequently confirmed registration from his car.
+
+## Previous version 0.2.0
 
 ## Tested
 
