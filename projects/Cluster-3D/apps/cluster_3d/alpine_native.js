@@ -244,6 +244,7 @@ function tick(engine, theme, cam, t, km, page, dt, scene) {
   const low = vehicleLow == null ? read('light.switch.low') : vehicleLow;
   sm.cabin = Alpine.cabinState(sm.cabin, t, cabinInputs(s), sm.body.parked, theme.materials.ambientSlots);
   const car = {
+    paint: engine.vehiclePaint(engine.geoBundle.vehicle),
     cabin: sm.cabin,
     body: sm.body,
     lowLeft: left != null ? left : right != null ? right : low,

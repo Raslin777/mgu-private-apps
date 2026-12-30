@@ -290,8 +290,27 @@ function drops(spray) {
   return { positions: g.positions, texcoords: uv, indices: g.indices };
 }
 
-function buildPacific() {
-  const body = car(), scene = scenery();
+// Pacific shares its renderer pool with the map. Store the original
+// signed-byte normals and half-unit hinge coordinates exactly in four
+// float attributes. No additional texture, triangles or per-frame uploads.
+function packVehicle(g) {
+  const colors = g.colors;
+  for (let i = 0; i < colors.length / 4; i++) {
+    const byte = j => Math.round(g.normals[i*3+j]*127) + 127;
+    const material = colors[i*4], detail = colors[i*4+1], motion = colors[i*4+3];
+    const x = 2*g.texcoords[i*2]+256, z = 2*g.texcoords[i*2+1]+1024;
+    if (!Number.isInteger(x) || !Number.isInteger(z) || x<0 || x>=1024 || z<0 || z>=1024)
+      throw Error('Pacific hinge is outside the packed range');
+    colors[i*4] = byte(0)*65536 + byte(1)*256 + byte(2);
+    colors[i*4+1] = material*4096 + detail*16 + motion;
+    colors[i*4+3] = x*1024 + z;
+  }
+  return {positions:g.positions, colors:colors, indices:g.indices};
+}
+
+function buildPacific(font, vehicle) {
+  const custom = vehicle && vehicle !== 'm6';
+  const body = custom ? require('./garage').load(vehicle) : car(), scene = scenery();
   const row = (i) => 226 + 63 * i;
   const parts = {
     mask: rim(-6, 700),
@@ -317,6 +336,13 @@ function buildPacific() {
     ])))),
     scope: buildGForceQuad(86 / 256),
   };
+  if (custom) {
+    // The garage has integrated wheels, cabin and lamps. The M6 glow
+    // billboards and plates are aligned only to the original coupe.
+    delete parts.car; delete parts.wheels; delete parts.cabin; delete parts.glass; delete parts.glow;
+    parts.sedan = packVehicle(body.sedan);
+    parts.glazing = packVehicle(body.glazing);
+  }
   return { parts: parts, stats: packStats(parts) };
 }
 

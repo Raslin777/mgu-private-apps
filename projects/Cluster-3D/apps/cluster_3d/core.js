@@ -173,6 +173,8 @@ function makeCore(ctx, deps) {
     navMap: navMap,
     enabled: () => !stopAll && settings.get('show') === 'on' && modeAllowed(),
     alpineVehicle: () => settings.get('alpineVehicle'),
+    pacificVehicle: () => settings.get('pacificVehicle'),
+    vehiclePaint: require('./paint').connect(settings),
     alpineSensitivity: alpineSensitivity,
     live: () => vehicle.live(),
     hold: () => vehicle.hold(),
@@ -235,11 +237,11 @@ function makeCore(ctx, deps) {
     else if (key === 'panelContend') engine.setPanelContend(value !== 'off');
     else if (key === 'panelDiagnostics') engine.setPanelDiagnostics(value === 'on');
     else if (key === 'performanceMonitor') engine.setPerformanceMonitor(value === 'on');
-    else if (key === 'alpineVehicle') {
+    else if (key === 'alpineVehicle' || key === 'pacificVehicle') {
       engine.panelTest.cancel('Vehicle changed');
       engine.retryRender();
     }
-    else if (key !== 'alpineSensitivity' && key !== 'panelFit' && key !== 'mTrackHandoff') return;
+    else if (key !== 'alpinePaint' && key !== 'pacificPaint' && key !== 'alpineSensitivity' && key !== 'panelFit' && key !== 'mTrackHandoff') return;
     if (key === 'panelContend' && !engine.panelContend) engine.panelTest.cancel('Contend off');
     notify(key);
   });

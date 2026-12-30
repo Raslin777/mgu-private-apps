@@ -57,11 +57,11 @@ const Pacific = (function () {
   ];
   // How a part is drawn. The instruments ignore depth: nothing covers them.
   // The renderer refuses a part that ignores depth yet says how to write it.
-  function material(key) {
-    const at = parts.findIndex((p) => p[0] === key);
-    const look = { cull: 'none', blend: ['mask', 'car', 'wheels', 'cabin'].indexOf(key) !== -1 ? 'none' : 'alpha' };
-    look.depth = at < parts.findIndex((p) => p[0] === 'gauge');
-    if (look.depth) look.depth_write = at < parts.findIndex((p) => p[0] === 'glass');
+  function material(key, list = parts) {
+    const at = list.findIndex((p) => p[0] === key);
+    const look = { cull: 'none', blend: ['mask', 'car', 'wheels', 'cabin', 'sedan'].indexOf(key) !== -1 ? 'none' : 'alpha' };
+    look.depth = at < list.findIndex((p) => p[0] === 'gauge');
+    if (look.depth) look.depth_write = at < list.findIndex((p) => p[0] === 'glass' || p[0] === 'glazing');
     return look;
   }
   const bg = ['odo', 'road', 'times', 'haze', 'sunc', 'zenith', 'drift', 'gloom'];
@@ -159,7 +159,7 @@ const Pacific = (function () {
     return reserve ? 'LOW FUEL' : '';
   }
 
-  function frame(theme, car, km, page, clock, cam, fit) {
+  function frame(theme, car, km, page, clock, cam, fit, garageView) {
     // Alpine's camera argument only shapes its own road, which is unused.
     const base = Mechanics.frame(theme, car, km, page, clock, cam, null);
     const get = (name) => base.uniform('sedan', name);
@@ -193,6 +193,9 @@ const Pacific = (function () {
     if (car.sweep > 0) tach[0] = Math.max(tach[0], car.sweep);
     const sport = /SPORT|TRACK/.test(String(car.mode || ''));
     const reserve = base.uniform('bg', 'state')[1] > 0.5;
+    // Leave clearance above the instrument rim. Move the contact
+    // shadows and spray with the vehicle as the camera eases back.
+    const distance = garageView ? 13.45 + (parked ? 1.15 * Math.max(...lids) : 0) : 12.42;
     const u = {
       odo: [car.sceneryMetres || 0],
       road: [curve, wet],
@@ -207,8 +210,10 @@ const Pacific = (function () {
       zenith: light.zenith,
       room: light.room,
       drift: [Math.round((at % 1000000) / 10) / 100, light.night > 0 ? ((at % 10000) / 10000) * 2 * Math.PI : 0, light.night, 0],
-      pose: [0.05 + (parked ? 0 : bend * 0.12), 12.42 + chase, Math.sin(heading), Math.cos(heading)],
-      plate: [plate],
+      pose: [0.05 + (parked ? 0 : bend * 0.12), distance + chase, Math.sin(heading), Math.cos(heading)],
+      // The M6 rear picture contains blue paint. Custom colours must
+      // always use the live surface, including straight-ahead driving.
+      plate: [car.paint ? 0 : plate],
       gloom: [light.gloom],
       spin: get('spin').map((x) => -x),
       axles: [axles[0], axles[1], axles[2], axles[3]],
@@ -218,7 +223,9 @@ const Pacific = (function () {
       glazing: car.cabin ? [car.cabin.travel[0], car.cabin.travel[1], 0, 0] : [0, 0, 0, 0],
       cabin: get('cabin'),
       contour: get('contour'),
-      paint: (sport && m.paintSport ? m.paintSport : m.paint || [0.009, 0.042, 0.155]).slice(0, 3),
+      paint: !garageView && car.paint
+        ? car.paint.slice(0, 3).map(c => .004 + .48*c*c).concat(car.paint[3])
+        : (sport && m.paintSport ? m.paintSport : m.paint || [0.009, 0.042, 0.155]).slice(0, 3).concat(1),
       puddle: [Math.max(doors[0], doors[2]) * (0.4 + night), Math.max(doors[1], doors[3]) * (0.4 + night), 0],
       tail: [running, get('drive')[2], lamp[0], lamp[1]],
       beams: beams.slice(0, 3).concat(bend),
@@ -250,6 +257,12 @@ const Pacific = (function () {
     }
     const show = parked || u.doors.some((x) => x > 0.001) ? [1] : [0];
     function uniform(key, name) {
+      if (key === 'sedan' || key === 'glazing') {
+        if (name === 'orbit') return u.pose;
+        if (name === 'times') return u.times;
+        if (name === 'light') return get('light').slice(0,3).concat(light.gloom);
+        return base.uniform(key, name);
+      }
       if (name === 'drawn') return key === 'cabin' ? show : [1];
       // The car's own lamps do not care where the road goes.
       if (name === 'beams' && ['car', 'wheels', 'cabin', 'glow'].indexOf(key) !== -1) return u.beams.slice(0, 3).concat(0);
@@ -269,7 +282,26 @@ const Pacific = (function () {
     return smooth(0, 0.46, t) * (1 - smooth(0.54, 1, t));
   }
 
-  return { parts, bg, bgAssets, assets, layout, box, frame, material, camera, sweep, daylight, notice,
+  const original = { parts, bg, bgAssets, assets, layout, box, frame, material, camera, sweep, daylight, notice,
     background: 'PACIFIC_BG', headings: Mechanics.headings, tracking: Mechanics.tracking };
+  // Keep the coast renderer and HUD. Only swap the vehicle passes.
+  const garageParts = [];
+  parts.forEach((part) => {
+    const key = part[0];
+    if (key === 'car' || key === 'glass') {
+      const body = key === 'car';
+      const name = body ? 'sedan' : 'glazing';
+      const uniforms = Mechanics.parts.find(p => p[0] === name)[4].map(k => k === 'sun' ? 'times' : k);
+      garageParts.push([name, 'PACIFIC_VEHICLE_VS', body ? 'PACIFIC_VEHICLE' : 'ALPINE_GLASS',
+        body ? 'env' : null, uniforms]);
+    } else if (key !== 'wheels' && key !== 'cabin' && key !== 'glow') garageParts.push(part);
+  });
+  const garageAssets = Object.assign({}, assets);
+  delete garageAssets.plates;
+  original.garage = Object.assign({}, original, {
+    frame: (theme, car, km, page, clock, cam, fit) => frame(theme, car, km, page, clock, cam, fit, true),
+    assets: garageAssets, parts: garageParts, material: key => material(key, garageParts),
+  });
+  return original;
 })();
 if (typeof module !== 'undefined') module.exports = Pacific;

@@ -239,6 +239,8 @@ class Cluster3DEngine {
     this.paletteKey = opts.paletteKey || (() => 'motorsport');
     this.themeProvider = opts.themeProvider || null;
     this.alpineVehicle = () => garage.select(opts.alpineVehicle && opts.alpineVehicle());
+    this.pacificVehicle = () => garage.select(opts.pacificVehicle && opts.pacificVehicle(), true);
+    this.vehiclePaint = opts.vehiclePaint || (() => null);
     this.alpineSensitivity = opts.alpineSensitivity || (() => 100);
     this.cameraKey = opts.cameraKey || (() => 'theme');
     this.units = opts.units || (() => 'mph');
@@ -580,6 +582,12 @@ class Cluster3DEngine {
     this.offAt = [];
   }
 
+  _roadVehicle(style) {
+    if (style === 'alpine-gt') return this.alpineVehicle();
+    if (style === 'pacific-gt') return this.pacificVehicle();
+    return '';
+  }
+
   _geoSigFor(theme, speedMax) {
     const f = theme.features || {};
     const style = f.style || 'round';
@@ -590,7 +598,7 @@ class Cluster3DEngine {
     const sym = f.drivelogic === 'symmetric' ? 1 : 0;
     const gfa = f.gforceAlways ? 1 : 0;
     const fittedCanopy = style === 'bmw-hyperion' && this.panelFit() !== 'original';
-    return [style, fontKey, hasHub, sym, gfa, speedMax, fittedCanopy, style === 'alpine-gt' ? this.alpineVehicle() : ''].join(':');
+    return [style, fontKey, hasHub, sym, gfa, speedMax, fittedCanopy, this._roadVehicle(style)].join(':');
   }
 
   _ensureGeometries(theme, speedMax) {
@@ -608,7 +616,10 @@ class Cluster3DEngine {
       this.geoBundle = classicNative.EMPTY;
     } else if (ROAD_SCENES[f.style]) {
       const build = ROAD_SCENES[f.style].build;
-      this.geoBundle = f.style === 'alpine-gt' ? build(fontObj.metrics, this.alpineVehicle()) : build(fontObj.metrics);
+      const vehicle = this._roadVehicle(f.style);
+      this.geoBundle = build(fontObj.metrics, vehicle);
+      this.geoBundle.vehicle = vehicle;
+      this.geoBundle.scene = f.style === 'pacific-gt' && vehicle !== 'm6' ? Pacific.garage : ROAD_SCENES[f.style].scene;
     } else if (f.style === 'crystal-deck' || f.style === 'crystal-deck-nav') {
       this.geoBundle = CrystalDeck.labels(fontObj.metrics, deckType, speedMax === 300);
     } else if (f.style === 'grand-touring') {
@@ -655,7 +666,7 @@ class Cluster3DEngine {
     const road = ROAD_SCENES[f.style];
     const isAlpine = f.style === 'alpine-gt';
     const compact = !!road && this.compactFor === theme.id;
-    const compressed = road ? sceneAssetBytes(road.scene, compact) : 0;
+    const compressed = road ? sceneAssetBytes(g.scene, compact) : 0;
     const isNav = f.style === 'crystal-deck-nav';
     const isDeck = f.style === 'crystal-deck' || isNav;
     const extraAssetBytes = isDeck ? deckNative.BYTES : (isVision || isHyperion || isAlpine)
@@ -865,7 +876,7 @@ class Cluster3DEngine {
         }
         touringNative.build(this, bundle, H, files);
       }
-      else alpineNative.build(this, bundle, H, ROAD_SCENES[feat.style].scene);
+      else alpineNative.build(this, bundle, H, bundle.scene);
       if (this.bottomStrip() === 'car') {
         const band = this._effect({ target: this.target, klass: 'content', z: 30, x: 0, y: STRIP_Y, w: PANEL_W, h: BAND.h, fs: SHADERS.BAND_FS });
         cr.uniform(band, 'u_size', [PANEL_W, BAND.h]);
@@ -1990,7 +2001,7 @@ class Cluster3DEngine {
     if (ROAD_SCENES[feat.style]) {
       this.smooth.sceneryMetres = Alpine.advance(this.smooth.sceneryMetres, mps, dt);
       const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
-      alpineNative.tick(this, theme, cam, t, isKmh, page, dt, ROAD_SCENES[feat.style].scene);
+      alpineNative.tick(this, theme, cam, t, isKmh, page, dt, this.geoBundle.scene);
       return;
     }
     if (feat.style === 'crystal') {

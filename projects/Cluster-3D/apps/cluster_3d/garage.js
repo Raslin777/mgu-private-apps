@@ -4,7 +4,8 @@
 // with shared pivots, not separate draw calls for each panel.
 const unpack = require('./packed');
 const vehicles = ['g12', 'g87', 'g80', 'm5', 'm8', 'g30', 'x3', 'x5', 'x6'];
-function select(id) {
+function select(id, pacific) {
+  if (pacific && id === 'm6') return id;
   return vehicles.indexOf(id) === -1 ? 'g12' : id;
 }
 

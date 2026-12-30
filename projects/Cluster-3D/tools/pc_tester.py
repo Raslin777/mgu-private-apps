@@ -30,12 +30,15 @@ DEFAULT_LOCAL_REPO = ROOT.parent / 'Cluster-3D-Themes'
 SAFE_ID_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$')
 
 
-def export_engine_assets():
+def export_engine_assets(alpine='g12', pacific='g12', paint='original'):
     """Call Node once to export exact 3D geometries, GLSL shaders, font atlases, and bundled themes."""
     js = r"""
 const fs = require('fs');
 const path = require('path');
 const appDir = process.argv[1];
+const garage = require(path.join(appDir, 'garage'));
+const alpine = garage.select(process.argv[2]), pacific = garage.select(process.argv[3], true);
+const paint = require(path.join(appDir, 'paint')).finish(process.argv[4]);
 const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'crystal_nav_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')), require(path.join(appDir, 'touring_gl')));
 const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
 const deckType = require(path.join(appDir, 'crystal_deck_type'));
@@ -102,10 +105,12 @@ process.stdout.write(JSON.stringify({
     mph: { day: classic('classic_mph_day'), lit: classic('classic_mph_lit') },
     kmh: { day: classic('classic_kmh_day'), lit: classic('classic_kmh_lit') },
   },
-  geoAlpine: pack(require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics)),
-  geoPacific: pack(require(path.join(appDir, 'pacific_mesh')).buildPacific()),
+  pacific, paint,
+  geoAlpine: pack(require(path.join(appDir, 'alpine_mesh')).buildAlpine(fontMetrics, alpine)),
+  geoPacific: pack(require(path.join(appDir, 'pacific_mesh')).buildPacific(fontMetrics, pacific)),
   pacificTextures: (() => {
-    const assets = require(path.join(appDir, 'pacific')).assets;
+    const scene = require(path.join(appDir, 'pacific'));
+    const assets = (pacific === 'm6' ? scene : scene.garage).assets;
     return Object.keys(assets).reduce((out, key) => {
       out[key] = require(path.join(appDir, 'packed'))(assets[key].file).toString('base64');
       return out;
@@ -123,7 +128,7 @@ process.stdout.write(JSON.stringify({
   canopy: pack({parts: {canopyFrame, canopyRpm, canopyLabels}}).parts,
 }));
 """
-    raw = subprocess.check_output(['node', '-e', js, str(APP_DIR)], text=True)
+    raw = subprocess.check_output(['node', '-e', js, str(APP_DIR), alpine, pacific, paint], text=True)
     return json.loads(raw)
 
 
@@ -469,10 +474,15 @@ def main():
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--themes-repo', type=Path, default=DEFAULT_LOCAL_REPO)
     parser.add_argument('--no-open', action='store_true')
+    spec = json.loads((APP_DIR / 'app.json').read_text(encoding='utf-8'))
+    choices = {s['key']: [item[0] for item in s.get('options', [])] for s in spec['settings']}
+    parser.add_argument('--alpine-vehicle', choices=choices['alpineVehicle'], default='g12')
+    parser.add_argument('--pacific-vehicle', choices=choices['pacificVehicle'], default='g12')
+    parser.add_argument('--paint', choices=choices['alpinePaint'], default='original')
     args = parser.parse_args()
 
     print('Loading exact Cluster 3D meshes, GLSL shaders, and SDF font atlas...')
-    assets = export_engine_assets()
+    assets = export_engine_assets(args.alpine_vehicle, args.pacific_vehicle, args.paint)
     assets_json = json.dumps(assets).encode('utf-8')
     state_box = {'local_repo': args.themes_repo.resolve()}
     print(f'Ready! Local themes repo: {state_box["local_repo"]}')

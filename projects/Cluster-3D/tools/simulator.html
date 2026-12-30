@@ -234,7 +234,7 @@
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
-let ASSETS = null;
+let ASSETS = null, coast = Pacific.garage;
 let gl = null, PROGS = {}, fontTexSans = null, fontTexM5 = null, fontTexJost = null, touringTex = {}, visionMatTex = null, visionEmblemTex = null, DECK_TEX = null, quadBuf = null, GEO_SETS = {};
 const classicTex = {};
 
@@ -793,7 +793,7 @@ function initWebGL() {
     tiles: mkRgbaTex(base64(marks), CrystalDeck.TILES_W, CrystalDeck.TILES_H, gl.CLAMP_TO_EDGE),
   };
   PROGS.pacificBg = prog(QUAD_VS, ASSETS.shaders.PACIFIC_BG);
-  Pacific.parts.forEach(([key, vs, fs]) => {
+  coast.parts.forEach(([key, vs, fs]) => {
     PROGS['pacific_' + key] = prog(ASSETS.shaders[vs], ASSETS.shaders[fs]);
   });
   PROGS.touringBg = prog(QUAD_VS, ASSETS.shaders.TOURING_BG);
@@ -1050,8 +1050,8 @@ function loadPacificTextures() {
   if (pacificTex) return pacificTex;
   pacificTex = {};
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-  Object.keys(Pacific.assets).forEach((name) => {
-    const a = Pacific.assets[name], raw = atob(ASSETS.pacificTextures[name]);
+  Object.keys(coast.assets).forEach((name) => {
+    const a = coast.assets[name], raw = atob(ASSETS.pacificTextures[name]);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     const mips = /mips|trilinear/.test(a.sampling);
@@ -1089,7 +1089,7 @@ function loadPacificTextures() {
 function drawPacific(theme, cam, fm, km) {
   const textures = loadPacificTextures();
   const clock = sceneDate(km);
-  const frame = Pacific.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam);
+  const frame = coast.frame(theme, STATE.car, km, STATE.bcIdx, clock, cam);
   const bind = (p, key, names) => names.forEach((name) => {
     // The car receives three decimals. Show the same rounding here.
     const v = frame.uniform(key, name).map((x) => Math.round(x * 1000) / 1000);
@@ -1103,20 +1103,20 @@ function drawPacific(theme, cam, fm, km) {
   gl.disable(gl.BLEND);
   drawQuad(PROGS.pacificBg, 0, 0, W, H, (p) => {
     gl.uniform1f(gl.getUniformLocation(p, 'u_inset'), 0);
-    sample(p, Pacific.bgAssets);
-    bind(p, 'bg', Pacific.bg);
+    sample(p, coast.bgAssets);
+    bind(p, 'bg', coast.bg);
   });
-  const draw = meshDrawer(Pacific.camera, GEO_SETS.pacific);
-  Pacific.parts.forEach(([key, vs, fs, names, uniforms]) => {
+  const draw = meshDrawer(coast.camera, GEO_SETS.pacific);
+  coast.parts.forEach(([key, vs, fs, names, uniforms]) => {
     if (STATE.skipParts && STATE.skipParts.includes(key)) return;
-    const look = Pacific.material(key);
+    const look = coast.material(key);
     draw(key, PROGS['pacific_' + key], {}, { cull: look.cull, depth: look.depth, dw: look.depth_write, blend: look.blend }, (p) => {
       sample(p, names);
       bind(p, key, uniforms);
     });
   });
   gl.activeTexture(gl.TEXTURE0);
-  drawSceneText(Pacific, frame, fm, Pacific.box);
+  drawSceneText(coast, frame, fm, coast.box);
 }
 
 function drawAlpine(theme, cam, fm, km, fit) {
@@ -2289,6 +2289,8 @@ function wireControls() {
 (async function boot() {
   const qs = new URLSearchParams(location.search);
   ASSETS = await fetch('/api/assets').then(r => r.json());
+  coast = ASSETS.pacific === 'm6' ? Pacific : Pacific.garage;
+  STATE.car.paint = ASSETS.paint;
   STATE.installedThemes = ASSETS.bundledThemes.map(t => Object.assign({}, t, { _bundled: true, _source: 'bundled' }));
   initWebGL();
   await loadCrystal();

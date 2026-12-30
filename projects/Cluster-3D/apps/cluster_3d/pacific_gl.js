@@ -546,10 +546,9 @@ vec3 pictured(vec2 uv,vec4 tail,vec4 times,float side) {
   return c;
 }
 `;
-const mirror = `
+const mirrorCore = `
 uniform sampler2D u_env;
 uniform vec4 u_times;
-uniform float u_gloom; // rain at night keeps the night dark
 // Octahedral lookup: one sharp tile a time of day, soft ones in the column
 // beside them.
 vec2 fold(vec3 d) {
@@ -573,8 +572,89 @@ vec3 envAt(vec3 d,float blur) {
 }
 `;
 
+const mirror = 'uniform float u_gloom;\n' + mirrorCore;
+const garage = require('./garage_gl');
+// Garage vehicles use the same wheel, panel and mirror transforms as
+// Alpine. Change from model units to metres before Pacific's projection.
+const PACIFIC_VEHICLE_VS = space + 'varying vec2 v_uv;\n' + garage.rig(true) + `
+  vec2 yaw=u_orbit.zw;
+  p.z+=283.;
+  p*=.00822;
+  vec3 q=vec3(dot(p.xz,vec2(yaw.y,-yaw.x)),p.y,-dot(p.xz,yaw));
+  q.xz+=u_orbit.xy;
+  v_n=vec3(dot(n.xz,vec2(yaw.y,-yaw.x)),n.y,-dot(n.xz,yaw));
+  v_eye=vec3(0.,${EYE},0.)-q;
+  gl_Position=project(q);
+}`;
+
+const PACIFIC_VEHICLE = head + `
+uniform vec4 u_light;
+#define u_gloom u_light.w
+` + mirrorCore + garage.plate + `
+uniform vec4 u_drive;
+uniform vec4 u_paint;
+uniform vec4 u_beams;
+uniform vec2 u_lamps;
+uniform vec2 u_weather;
+uniform vec3 u_cabin;
+uniform vec3 u_contour;
+varying vec4 v_col;
+varying vec2 v_uv;
+varying vec3 v_eye;
+varying vec3 v_n;
+void main(){
+  float m=floor(v_col.x+.5),id=floor(v_col.y+.5);
+  float x=abs(v_uv.x),y=v_uv.y,z=v_col.z;
+  vec3 n=normalize(v_n),eye=normalize(v_eye);
+  if(dot(n,eye)<0.)n=-n;
+  vec3 r=reflect(-eye,n);
+  float edge=1.-sat(dot(n,eye)),day=u_light.x;
+  float ao=.37+.63*smoothstep(6.,88.,y);
+  float light=.39+.61*day;
+  vec3 env=sqrt(max(envAt(r,m==9. && u_paint.w<.5?1.:0.),vec3(0.)));
+  vec3 c=vec3(.018,.022,.029)+env*.063;
+  float blink=v_uv.x<0.?u_lamps.x:u_lamps.y;
+  if(m==9.){
+    float gloss=u_paint.w;
+    float flake=.55+.37*sat(n.y+.36)+.13*abs(n.x);
+    c=vec3(.012,.015,.021)+u_paint.rgb*flake*light;
+    c+=env*(.095+.21*gloss+.25*edge*edge)+vec3(.041,.05,.06)*edge;
+    c+=env*(.12*u_weather.y+.10*sat(n.y));
+    c*=ao;
+    c+=.11*u_weather.x*step(.43,grain(floor(vec2(x+z,y)*1.2)));
+  }else if(m==1.||m==18.||m==30.||m==19.||m==29.||m==3.){
+    c=(vec3(.13,.15,.17)*light+env*.79)*ao;
+    if(m==19.)c+=.23*light*abs(n.x);
+    if(m==29.||m==3.)c*=.34;
+  }else if(m==13.){
+    c=vec3(.027,.031,.036)*light+env*.032;
+  }else if(m==11.){
+    bool wheel=v_col.w>=7. && v_col.w<=10.;
+    vec2 p=wheel?v_uv:vec2(v_uv.x,y-(id==13.?109.7:id));
+    if(!wheel && z< -300.)p.y=-(z+565.7);
+    float d=length(p)/(wheel?3.4:4.65);
+    c=d>.87?vec3(.81):d>.64?vec3(.018):p.x*p.y>0.?vec3(.93):vec3(.026,.34,.98);
+  }else if(m==33.){
+    c=mPlate(vec2(z< -300.?-v_uv.x:v_uv.x,y)*1.31);
+  }else if(m==7.||m==8.||m==22.){
+    float h=y-(id>=190.?id-100.:99.)-.008*sq(max(0.,x-68.));
+    float bars=exp(-abs(abs(h)-3.)*.62);
+    c=vec3(1.,.034,.012)*(.18+bars+.86*u_drive.z)+env*.14;
+    if(x>54.)c=mix(c,vec3(1.4,.39,.01),blink);
+  }else if(m==14.||m==24.||m==17.||m==16.){
+    float on=max(u_beams.z,v_uv.x<0.?u_beams.x:u_beams.y);
+    c=vec3(.72,.87,1.)*(.18+.64*exp(-abs(fract(y*.09)-.5)*7.)+.65*on+.32*u_beams.z)+env*.23;
+    if(x>78.)c=mix(c,vec3(1.4,.39,.01),blink);
+  }else if(m==0.||m==5.||m==27.||m==32.){
+    c+=vec3(.105,.067,.042)*light;
+    c+=(u_cabin*.52*exp(-abs(y-63.)*.096)+u_contour*.83*exp(-abs(y-93.)*.42))*(1.-.6*day);
+  }
+  if(v_col.w>10. && x>108.)c+=vec3(1.,.39,.016)*blink*.62;
+  gl_FragColor=vec4(c,1.);
+}`;
+
 const PACIFIC_CAR_VS = carSpace + `
-uniform vec3 u_paint;
+uniform vec4 u_paint;
 uniform float u_drawn; // the cabin is skipped on the move
 uniform vec4 u_tail; // running light, brake, left and right indicator
 uniform vec4 u_beams;
@@ -595,7 +675,7 @@ void main() {
   vec3 p=a_position, n=normalOf(a_texcoord.x);
   vec3 c=vec3(.03); vec4 k=vec4(0.,.35,0.,0.); vec3 g=vec3(0.);
   // Sky light in the flakes would push the paint toward violet.
-  if(m<1.5) { c=u_paint*vec3(1.25,1.25,.78); k=vec4(.80,.62,1.,0.); }
+  if(m<1.5) { c=u_paint.rgb*vec3(1.25,1.25,.78); k=vec4(.80,.62*u_paint.w,u_paint.w,0.); }
   else if(m<2.5) { c=vec3(.010,.010,.011); k=vec4(.1,.8,1.,0.); }
   else if(m<3.5) { c=vec3(.012,.012,.013); k=vec4(0.,.3,.12,.1); }
   else if(m<4.5) { c=vec3(.055,.056,.060); k=vec4(.4,.40,.12,.10); }
@@ -1082,6 +1162,7 @@ void main() {
 }`;
 
 const all = {
+  PACIFIC_VEHICLE_VS, PACIFIC_VEHICLE,
   PACIFIC_BG, PACIFIC_FLAT_VS, PACIFIC_CLIFF_VS, PACIFIC_CLIFF, PACIFIC_GROUND_VS, PACIFIC_GROUND,
   PACIFIC_RAIL_VS, PACIFIC_RAIL, PACIFIC_PLANT_VS, PACIFIC_PLANT, PACIFIC_CAR_VS, PACIFIC_CAR,
   PACIFIC_GLASS_VS, PACIFIC_GLASS, PACIFIC_FOG_VS, PACIFIC_FOG, PACIFIC_GLOW_VS, PACIFIC_GLOW,

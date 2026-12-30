@@ -1,6 +1,24 @@
-# Cluster 3D (`cluster_3d` v0.20.0)
+# Cluster 3D (`cluster_3d` v0.21.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## BMW paints and Pacific GT vehicles in 0.21.0
+
+Both GT themes default to the **black 750i**. An existing Alpine GT vehicle choice is preserved. While parked, open **Settings** and select **Alpine GT vehicle** or **Pacific GT vehicle**, then use the matching **paint** menu. Each theme remembers its own model. Paint follows each car across both themes. Select **Original finish** to reset just that model.
+
+Both themes include the 750i, M2, M3, M5 Competition, M8 Competition, 540i, X3, X5 and X6. Pacific GT also keeps its original M6 as an option.
+
+![BMW paint previews on the 750i](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.0/gt-paints.png)
+
+[Alpine GT lineup](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.0/gt-alpine.png) · [Pacific GT lineup](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.0/gt-pacific.png) · [Pacific driving view](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.0/gt-road.png) · [M6 colors](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.0/gt-m6.png)
+
+The 12 paint names and codes come from the [BMW M3 and M4 pricing guide](https://s3.amazonaws.com/bmwmedia.iconicweb.com/mediasite/attachments/2021_BMW_M3_and_M4_Retail_Pricing_Guide.pdf#page=1). Display colors approximate the finishes under each scene's lighting. All colors are available on every car regardless of factory options.
+
+Local checks passed for 111 app tests, including 228 theme, vehicle and paint combinations, and a packaged renderer simulation covering 9,876 frames. The previews are simulator captures. This version has not been tested in a physical car.
+
+[Artwork credits and licenses](https://github.com/Raslin777/mgu-private-apps/blob/cluster-3d-v0.21.0/projects/Cluster-3D/NOTICE.md#alpine-gt-vehicle-artwork) · [Source and instructions](https://github.com/Raslin777/mgu-private-apps/tree/cluster-3d-v0.21.0/projects/Cluster-3D)
+
+The vehicle collection is for noncommercial use. The 750Li and X3 adaptations retain CC BY-NC-SA 4.0.
 
 ## Alpine GT vehicle selection in 0.20.0
 
@@ -308,7 +326,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** Tested with Node 8.16.2, the head unit's version, and a simulated display.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.20.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.20.0).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.21.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.21.0).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

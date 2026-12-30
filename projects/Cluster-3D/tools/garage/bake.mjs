@@ -185,10 +185,10 @@ for(const [k,rig] of Object.entries(rigs)){
        emit(v,M,6+left+(z<0?0:2),k==='g12'?mesh:255);continue;
      }
      if(k==='m5'){
-       if(mesh===2&&y>112&&y<162&&z>-118&&z<215&&(x>68||z< -40||z>105))M=10;
+
        if(mesh===3&&z>220&&y>80&&x>30)M=8;
        if(mesh===3&&y>110)M=10;
-       if(mesh===2&&y<50)M=4;
+
        if(mesh===3&&z< -224&&y>61&&y<95&&x>45)M=14;
      }
      if(k==='g80'&&mesh===21||k==='x3'&&mat===11&&z>0)M=8;
@@ -204,7 +204,17 @@ for(const [k,rig] of Object.entries(rigs)){
      if(M===11&&k!=='g12')M=1;
      if(M===34)M=10;
      const detail=k==='g12'?mesh:([8,7,22].includes(M)?100+({g87:105,g80:104,m5:99,m8:95,g30:101,x3:125,x5:126,x6:132})[k]:255);
-     const write=(p,id)=>emit(p,M,id,detail),stationary=p=>write(p,0);
+     const write=(p,id)=>{
+       if(k!=='m5'||mesh!==2)return emit(p,M,id,detail);
+       // Split the F90 along actual planes. Assigning a whole triangle by its
+       // centroid leaves a sawtooth silhouette on contrasting finishes.
+       const finish=q=>emit(q,9,id,detail);
+       const window=q=>emit(q,10,id===5||id===6?0:id,detail);
+       const upper=q=>split(q,[v=>v[1]-114,v=>162-v[1],v=>v[2]+119,v=>217-v[2]],
+         r=>split(r,[v=>side*v[0]-71],window,t=>
+           split(t,[v=>-39-v[2]],window,u=>split(u,[v=>v[2]-105],window,finish))),finish);
+       split(p,[v=>v[1]-34],upper,q=>emit(q,4,id,detail));
+     },stationary=p=>write(p,0);
      if(!paint.includes(M)){stationary(v);continue;}
      if(x>width-2&&y>base-8&&y<base+28&&Math.abs(z-mirror)<23&&(x>width+1||M===30)){
        emit(v,(M===10||M===14)?30:M,10+left,detail);continue;
@@ -279,3 +289,4 @@ for(const [k,rig] of Object.entries(rigs)){
  fs.writeFileSync(new URL('vehicle_'+k+'.wad',dir),pack(Buffer.concat(buffers)));
 }
 if(!run.length)fs.writeFileSync(new URL('credits.txt',import.meta.url),credits.join('\n'));
+

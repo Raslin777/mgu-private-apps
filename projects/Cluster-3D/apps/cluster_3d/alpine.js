@@ -32,7 +32,7 @@ const Alpine = (function () {
       'ALPINE_CAR',
       null,
       [
-        'accent',
+        'paint',
         'drive',
         'sun',
         'light',
@@ -453,6 +453,7 @@ const Alpine = (function () {
       // Keep the small passes independent of unrelated odometer, tach
       // and orbit changes. The native renderer caches each uniform.
       parked: [orbit[0]],
+      paint: car.paint || [0, 0, 0, 1],
       page: [page],
       redline: [redline],
       brake: [brake ? 1 : 0],

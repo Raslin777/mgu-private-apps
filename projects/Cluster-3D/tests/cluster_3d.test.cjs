@@ -2344,6 +2344,104 @@ runTest('Alpine GT renders on native client, swaps with Hyperion after status po
   assert.strictEqual(cr.layers.size, 0);
 });
 
+runTest('BMW paint is saved per model and follows it between independent GT selectors', () => {
+  const paint = require(path.join(appDir,'paint'));
+  const spec = require(path.join(appDir,'app.json'));
+  const setting = k => spec.settings.find(s => s.key === k);
+  const models = setting('alpineVehicle').options;
+  assert.deepStrictEqual(setting('pacificVehicle').options.slice(0,9), models);
+  assert.strictEqual(setting('pacificVehicle').options[9][0], 'm6');
+  assert.strictEqual(setting('pacificVehicle').default,'g12');
+  const palette = setting('alpinePaint').options;
+  assert.deepStrictEqual(setting('pacificPaint').options,palette);
+  assert.strictEqual(palette.length,13);
+  const data = {alpineVehicle:'g80'}, listeners = [];
+  const settings = {get:k=>data[k],set(k,v){data[k]=v;listeners.forEach(fn=>fn(k,v));},onChange:fn=>listeners.push(fn)};
+  const read = paint.connect(settings);
+  assert.strictEqual(read('g12'),null);
+  assert.strictEqual(read('g80'),null);
+  settings.set('alpinePaint','C4G');
+  settings.set('pacificVehicle','g80');
+  assert.strictEqual(data.pacificPaint,'C4G');
+  settings.set('pacificPaint','C3G');
+  assert.strictEqual(data.alpinePaint,'C3G');
+  settings.set('alpineVehicle','m5');
+  assert.strictEqual(data.alpinePaint,'original');
+  settings.set('alpinePaint','C31');
+  assert.strictEqual(data.pacificPaint,'C3G');
+  settings.set('pacificVehicle','g12');
+  assert.strictEqual(data.pacificPaint,'original');
+  settings.set('pacificVehicle','m6');
+  settings.set('pacificPaint','X16');
+  assert.strictEqual(read('m6'),paint.finish('X16'));
+  listeners.length=0;
+  const restored = paint.connect(settings);
+  assert.deepStrictEqual(restored('m5'),paint.finish('C31'));
+  settings.set('alpineVehicle','g80');
+  assert.strictEqual(data.alpinePaint,'C3G');
+  settings.set('alpinePaint','original');
+  assert.strictEqual(restored('g80'),null);
+  settings.set('alpinePaint','constructor');
+  assert.strictEqual(data.alpinePaint,'original');
+  assert.strictEqual(paint.finish('__proto__'),null);
+});
+
+runTest('Both GT scenes switch every vehicle and paint live without rebuilding for color', () => {
+  const spec = require(path.join(appDir,'app.json')), paint = require(path.join(appDir,'paint'));
+  const setting = k => spec.settings.find(s => s.key === k);
+  let vehicle, finish, theme, now = 0;
+  const cr = new ClusterRender('cluster_3d'), store = new SignalStore();
+  const e = new Cluster3DEngine({client:cr, signals:store, themeProvider:()=>theme, now:()=>now,
+    enabled:()=>true,live:()=>true,settleMs:0,log:{info(){},warn(){}},
+    alpineVehicle:()=>vehicle,pacificVehicle:()=>vehicle,vehiclePaint:id=>{assert.strictEqual(id,vehicle);return finish;}});
+  function tick(){now+=50;e.tick();assert(e.shown && !e.failed,vehicle+' '+e.renderError);}
+  try {
+    cr.emit('ready');
+    for(const gt of ['alpine','pacific']){
+      theme=BUNDLED_THEMES.find(t=>t.id===gt+'-gt-3d');
+      for(const [key] of setting(gt+'Vehicle').options){
+        vehicle=key;finish=null;
+        tick();
+        const ref=e.refs.mesh, layer=cr.layers.get(ref), scene=e.geoBundle.scene;
+        assert.strictEqual(e.geoBundle.vehicle,key);
+        const original=key==='m6', coast=gt==='pacific';
+        const body=scene.parts.findIndex(p=>p[0]===(original?'car':'sedan'))+1;
+        const at=name=>layer.uniforms[body+':u_'+name].v.split(' ').map(Number);
+        const mem=e.memoryStats();
+        assert.strictEqual(mem.meshParts,coast?(original?16:13):15);
+        assert(mem.indices<393216 && 16*1024*1024-mem.rendererBytes>4308992,key+' map headroom');
+        if(!original)assert.deepStrictEqual(at('paint'),[0,0,0,1]);
+        if(coast&&!original) {
+          assert(!scene.assets.plates && !scene.parts.some(p=>p[0]==='glow'));
+          const geo=e.geoBundle.parts.sedan, alpine=require(path.join(appDir,'garage')).load(key).sedan;
+          assert.strictEqual(geo.positions.length,alpine.positions.length);
+          for(let i=0;i<geo.positions.length/3;i++){
+            const c=geo.colors, j=i*4, v=alpine.colors;
+            assert.strictEqual(c[j+1],v[j]*4096+v[j+1]*16+v[j+3]);
+            assert.strictEqual(c[j+2],v[j+2]);
+            assert.strictEqual(((c[j+3]>>10)-256)/2,alpine.texcoords[i*2]);
+            assert.strictEqual(((c[j+3]&1023)-1024)/2,alpine.texcoords[i*2+1]);
+            for(let axis=0;axis<3;axis++)
+              assert.strictEqual(((c[j]>>(16-8*axis))&255)-127,Math.round(alpine.normals[i*3+axis]*127)||0);
+          }
+        }
+        const colors = new Set();
+        for(const [code] of setting(gt+'Paint').options.slice(1)){
+          finish=paint.finish(code);
+          assert(finish && finish.length===4 && finish.every(x=>x>=0 && x<=1));
+          tick();
+          assert.strictEqual(e.refs.mesh,ref,'paint rebuilt the scene');
+          colors.add(at('paint').join('/'));
+          if(original)assert.deepStrictEqual(at('plate'),[0]);
+          else assert.deepStrictEqual(at('paint'),finish);
+        }
+        assert.strictEqual(colors.size,12,key);
+      }
+    }
+  } finally { e.stop(); }
+});
+
+
 runTest('Pacific GT stays inside every renderer limit and its textures match their declared size', () => {
   const Pacific = require(path.join(appDir,'pacific'));
   const { buildPacific } = require(path.join(appDir,'pacific_mesh')), packed = require(path.join(appDir,'packed'));
@@ -2417,7 +2515,7 @@ runTest('Pacific GT leaves room for a map or a HUD picture and has a lighter ver
   const Pacific = require(path.join(appDir,'pacific'));
   const cr = new ClusterRender('cluster_3d'), warnings = [];
   let theme = BUNDLED_THEMES.find(t => t.id === 'pacific-gt-3d'), now = 10000;
-  const engine = new Cluster3DEngine({client:cr, signals:new SignalStore(), themeProvider:()=>theme, now:()=>now,
+  const engine = new Cluster3DEngine({client:cr, pacificVehicle:()=>'m6', signals:new SignalStore(), themeProvider:()=>theme, now:()=>now,
     enabled:()=>true, live:()=>true, settleMs:0, log:{info(){},warn(m){warnings.push(m);}}});
   const size = name => cr.layers.get(engine.refs.sceneAssets[Object.keys(Pacific.assets).indexOf(name)]).opts;
   engine.tick();
@@ -2442,7 +2540,7 @@ runTest('Pacific GT follows the car through Alpine mechanics on the native clien
   const Pacific = require(path.join(appDir,'pacific'));
   const cr = new ClusterRender('cluster_3d'), store = new SignalStore();
   let theme = BUNDLED_THEMES.find(t => t.id === 'pacific-gt-3d'), now = 10000, bc = 0, strip = 'car';
-  const engine = new Cluster3DEngine({client:cr, signals:store, themeProvider:()=>theme, now:()=>now,
+  const engine = new Cluster3DEngine({client:cr, pacificVehicle:()=>'m6', signals:store, themeProvider:()=>theme, now:()=>now,
     enabled:()=>true, live:()=>true, settleMs:0, bottomStrip:()=>strip, bcPageIndex:()=>bc, log:{info(){},warn(){}}});
   const send = cr.uniform.bind(cr);
   cr.uniform = (ref,key,v,opts) => { assert(v.every(Number.isFinite), 'invalid uniform ' + key); return send(ref,key,v,opts); };
@@ -2648,7 +2746,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
     assert(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file],{maxBuffer:1<<24})
       .equals(fs.readFileSync(path.join(appDir,file))), file);
   }
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','garage','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','garage','garage_gl','paint','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2671,6 +2769,11 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   const vehicle = s => s.settings.find(row => row.key === 'alpineVehicle');
   assert.deepStrictEqual(vehicle(packaged).options, vehicle(spec).options);
   assert.strictEqual(vehicle(packaged).default, 'g12');
+  for(const key of ['alpinePaint','pacificPaint','pacificVehicle']) {
+    const entry = s => s.settings.find(row => row.key === key);
+    assert.deepStrictEqual(entry(packaged).options,entry(spec).options);
+    assert.strictEqual(entry(packaged).default,entry(spec).default);
+  }
   const wads = Object.values(require(path.join(appDir,'pacific')).assets).map(a => a.file).concat('pacific_car.wad','pacific_scene.wad');
   assert.strictEqual(wads.length, 16);
   wads.forEach(file => {
