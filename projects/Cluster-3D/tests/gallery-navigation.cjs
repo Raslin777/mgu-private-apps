@@ -106,5 +106,59 @@ const find=action=>display.pageTargets.find(q=>q.key.startsWith(action+':'));
   display.onTab(2); draw();
   swipe(400,380,400,90);
   assert.strictEqual(display.pageTargets.filter(q=>q.key.startsWith('removeRepo:')).length,4);
+  // Settings uses the kit's own sheet over the gallery. Exercise real input
+  // positions, including a swipe with no intermediate motion packets.
+  const menu = load('kit/sheet').listSheet(settings, null, {version:spec.version});
+  menu.settings = true;
+  const visible = () => display.sheetTargets.filter(t=>t.i != null && t.h >= 50);
+  const flick = (from,to) => { touch(1,600,from); touch(3,600,to); };
+  const tap = async target => {
+    assert(target, 'Expected a visible touch target');
+    const x = target.x + target.w/2, y = target.y + target.h/2;
+    touch(1,x,y); touch(3,x,y);
+    await Promise.resolve();
+  };
+  const page = direction => display.sheetTargets.find(t=>t.page === direction);
+  async function traverse(direction) {
+    const seen = new Set();
+    for (let n=0; n<10; n++) {
+      visible().forEach(t=>seen.add(t.i));
+      if (!page(direction)) return seen;
+      await tap(page(direction));
+    }
+    assert.fail('Settings paging did not stop');
+  }
+  assert(display.openSheet(menu));
+  try {
+    assert.strictEqual(visible()[0].i,0);
+    flick(440,160);
+    assert(visible()[0].i >= 3, 'Settings must scroll on a down/up swipe');
+    assert(!menu.open);
+    flick(160,440);
+    assert.strictEqual(visible()[0].i,0);
+    assert.strictEqual((await traverse(1)).size,menu.rows().length);
+    assert.strictEqual((await traverse(-1)).size,menu.rows().length);
+    // Common drag packets must not double-count travel or tap a row.
+    swipe(600,440,600,144);
+    assert.strictEqual(visible()[0].i,4);
+    assert(!menu.open);
+    turn(99);
+    assert(visible().some(t=>t.i === menu.focus));
+    for (const key of ['alpineVehicle','alpinePaint','pacificVehicle','pacificPaint']) {
+      const label = spec.settings.find(s=>s.key === key).label;
+      await tap(visible().find(t=>menu.rows()[t.i].label === label));
+      assert.strictEqual(menu.open.key,key);
+      const count = menu.rows().length;
+      assert.strictEqual((await traverse(1)).size,count);
+      assert.strictEqual((await traverse(-1)).size,count);
+      flick(450,150);
+      assert(menu.open && visible()[0].i > 0);
+      flick(450,150);
+      await tap(visible().find(t=>t.i === count-1));
+      assert.strictEqual(menu.open,null);
+      assert.strictEqual(settings.get(key),spec.settings.find(s=>s.key === key).options[count-1][0]);
+    }
+    assert.strictEqual(selected.length,1,'Settings gestures leaked to gallery');
+  } finally { display.closeSheet(); }
   console.log('Gallery navigation passed');
 })().catch(e=>{console.error(e.stack); process.exitCode=1;});

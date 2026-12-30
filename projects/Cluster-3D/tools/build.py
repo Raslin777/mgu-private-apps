@@ -78,8 +78,20 @@ def main():
     if code.count(hook) != 1:
         raise SystemExit('Pinned iDrive touch handler changed')
     code = code.replace(hook, hook + """
+        if (this.sheet && this.sheet.listTouch && this.own() && this.sheet.listTouch(this, phase, x, y)) return;
         if (this.onPageTouch && !this.sheet && this.onPageTouch(phase, x, y)) return;""", 1)
     display.write_text(code, encoding='utf-8', newline='\n')
+    # Extend only the staged settings list. Other sheets and the native
+    # BMW settings fallback keep their existing input handlers.
+    sheet = stage / 'javascript/kit/sheet.js'
+    code = sheet.read_text(encoding='utf-8')
+    start = code.index('function listSheet(')
+    end = code.index('function cardSheet(', start)
+    section = code[start:end]
+    if section.count('    return sh;') != 1:
+        raise SystemExit('Pinned iDrive settings list changed')
+    section = section.replace('    return sh;', """    return require('../settings_navigation')(sh, list.scroll, pill, TOP + 74, BOTTOM, ROW_H, GAP);""")
+    sheet.write_text(code[:start] + section + code[end:], encoding='utf-8', newline='\n')
     images = ROOT / 'apps' / APP / 'previews'
     target = stage / 'javascript/previews'
     target.mkdir()
