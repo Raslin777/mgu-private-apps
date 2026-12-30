@@ -38,3 +38,23 @@ retain their respective notices and licenses.
 Source and build instructions are in [Raslin777/mgu-private-apps](https://github.com/Raslin777/mgu-private-apps/tree/main/projects/Cluster-3D).
 
 No BMW proprietary SDK (`oap-sdk`) is included in this package.
+
+## Alpine GT vehicle artwork
+
+The following independent art files retain their own licenses, separate from the GPL code.
+The 750Li and X3 adaptations are distributed under CC BY-NC-SA 4.0. Use this collection
+noncommercially. Other models are CC BY 4.0 as indicated. Adaptations include
+retopology, simplification, material remapping, panel segmentation, animation rigs,
+replacement detailing and quantization for Cluster 3D. No endorsement is implied.
+
+- [2020 BMW 750Li xDrive](https://sketchfab.com/3d-models/2020-bmw-750li-xdrive-0c3ebd90567a409894682becd3d92efe) by Ddiaz Design (https://sketchfab.com/ddiaz-design) — CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/) — vehicle_g12.wad
+- [Bmw M2 G87](https://sketchfab.com/3d-models/bmw-m2-g87-cbbc3a1f6bff41abb095f2b90a7bda29) by kevin (ケビン) (https://sketchfab.com/sohyalebret) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_g87.wad
+- [BMW M3 (G80)](https://sketchfab.com/3d-models/bmw-m3-g80-e7d8be35e2f34b7f84e0543fff7fda27) by Cherk (https://sketchfab.com/alex20010804) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_g80.wad
+- [2020 BMW M5 Competition](https://sketchfab.com/3d-models/2020-bmw-m5-competition-6ef16e31bb474d53a4cbac6ec6c10a2f) by mdobby26 (https://sketchfab.com/mdobby26) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_m5.wad
+- [Bmw M8 Competition](https://sketchfab.com/3d-models/bmw-m8-competition-ad28ea48399e496dae4a40ad299e72ce) by シRuletăシ (https://sketchfab.com/romanian_guy_0069) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_m8.wad
+- [BMW 5-Series Sedan (G30) LCI](https://sketchfab.com/3d-models/bmw-5-series-sedan-g30-lci-c2910a4e0d154f2ebdc41e6265eaaac3) by Mona x Supercars (https://sketchfab.com/Car2022) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_g30.wad
+- [2022 BMW X3 xDrive 30i](https://sketchfab.com/3d-models/2022-bmw-x3-xdrive-30i-b5c660d8e39340538a06561eaca69b5f) by Ddiaz Design (https://sketchfab.com/ddiaz-design) — CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/) — vehicle_x3.wad
+- [BMW+X5 2021-22 Modell](https://sketchfab.com/3d-models/bmwx5-2021-22-modell-d577d0f0d0904ba5892005d928ea47c5) by CloudHubOmniTeam (https://sketchfab.com/cloudhub) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_x5.wad
+- [2020 BMW X6 X Drive40i](https://sketchfab.com/3d-models/2020-bmw-x6-x-drive40i-58585e8286a7496b8f68b4006f8f407e) by 007 (https://sketchfab.com/tangwang920) — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) — vehicle_x6.wad
+
+Ddiaz Design also credits BMW and https://vk.com/free_3d_car_models, with @niev on the X3.

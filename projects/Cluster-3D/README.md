@@ -1,6 +1,24 @@
-# Cluster 3D (`cluster_3d` v0.19.2)
+# Cluster 3D (`cluster_3d` v0.20.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Alpine GT vehicle selection in 0.20.0
+
+Update Cluster 3D and choose **Settings → Alpine GT vehicle** while parked. Alpine GT starts with the **black 750i**. The other choices are M2, M3, M5 Competition, M8 Competition, 540i, X3, X5 and X6. All nine are included. Select a model once and the app remembers it. Other themes keep their own artwork.
+
+![Alpine GT vehicles in the simulator](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.20.0/alpine-rear.png)
+
+[Front view](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.20.0/alpine-front.png) · [Driving view](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.20.0/alpine-drive.png) · [Side view](https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.20.0/alpine-side.png)
+
+Each car has its own mesh, axle positions and hinges. The cars use the existing steering, wheel motion, suspension, wet-road effects, brake lights, indicators, headlights, ambient lighting and parked camera. Doors, windows, mirrors, sunroof, hood and trunk or tailgate follow the available vehicle signals. The M2 and M8 have two doors and fixed rear quarter glass. Cut lines, interiors and hidden surfaces are approximate. The 750i uses a 2020 750Li xDrive model. The 540i uses the facelift G30 sedan body.
+
+The app expands only the selected model. Alpine GT uses 15 mesh parts. The largest scene in the renderer simulation used 6.86 MiB of 16 MiB. The installed package is 18.68 MiB and requests 100 MiB of storage. The renderer limits are unchanged.
+
+Local checks included 109 app tests, Node 8 startup, 26 navigation tests, 16 theme pack tests, renderer switching and 199 visual response checks. This release has not been tested on a physical car. Check the display while parked.
+
+[Vehicle credits and licenses](https://github.com/Raslin777/mgu-private-apps/blob/cluster-3d-v0.20.0/projects/Cluster-3D/NOTICE.md#alpine-gt-vehicle-artwork) · [Source and instructions](https://github.com/Raslin777/mgu-private-apps/tree/cluster-3d-v0.20.0/projects/Cluster-3D)
+
+The vehicle collection is for noncommercial use. The 750Li and X3 adaptations retain CC BY-NC-SA 4.0. The other vehicle assets retain CC BY 4.0.
 
 ## Cluster restarts fixed in 0.19.2
 
@@ -290,7 +308,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** Tested with Node 8.16.2, the head unit's version, and a simulated display.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.19.2](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.19.2).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.20.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.20.0).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.
@@ -309,7 +327,7 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and
 
 [Hood](previews/orbit_hood.png) · [Doors](previews/orbit_doors.png) · [On the road](previews/orbit_bend.png)
 
-**Parked view.** With an explicit P and zero speed, the camera circles the sedan once every 24 seconds. Leaving P or detecting movement immediately restores the driving view. The gauges stay fixed. The view shows the cabin, engine bay, trunk lining, mirrors and lights from every angle.
+**Parked view.** With an explicit P and zero speed, the camera circles the selected vehicle once every 24 seconds. Leaving P or detecting movement immediately restores the driving view. The gauges stay fixed. The view shows the cabin, engine bay, trunk lining, mirrors and lights from every angle.
 
 **Body contacts.** Both `CentralLockingSystemAndPanelStatus` variants from `de.bmw.body.DoorsWindowsRoofMirrors` supply six read-only switches. The left-hand-drive model maps DRD and DRDR to the left doors, PSD and PSDR to the right. `statusContactBootLid` and `statusContactBonnet` control the trunk and hood. Contact values report open or closed. Hinge travel, timing and intermediate positions are simulated. Missing fields and invalid values leave the last valid state unchanged. Unavailable panels default to closed at startup or after a provider disconnect. The model does not command any hardware.
 
@@ -319,7 +337,7 @@ Select **Themes → Alpine GT 3D → Apply**. Alpine is bundled with 0.13.10 and
 
 **Ambient lighting.** ComfortFunctionIuK supplies hue or menu selection and AmbientLight supplies the fallback profile, on/off state and two brightness levels. The renderer assumes degrees until a hue above 359 suggests tenths of a degree. Brightness uses a 0–100 scale. Without a usable color it shows blue. Without a brightness reading it uses 82%. To approximate a coded lighting scheme, edit the 12 entries in `materials.ambientSlots` in the Alpine theme. Use `#RRGGBB` for both zones or `#RRGGBB/#RRGGBB` for main and upper trim. The first 11 defaults follow this [iDrive preset reference](https://f90.bimmerpost.com/forums/attachment.php?attachmentid=2528852&d=1613348714#page=10). The twelfth defaults to cyan. A valid direct hue takes priority for the main color. The app reads reported settings only and cannot measure the physical LEDs.
 
-Alpine GT renders a long-wheelbase sedan with a metallic graphite finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
+By default, Alpine GT renders a black long-wheelbase sedan with a metallic finish, moving reflections, a full-width light guide and chrome exhaust surrounds. The rear detailing takes inspiration from [BMW’s 2020 7 Series design](https://www.press.bmwgroup.com/usa/article/detail/T0290164EN_US/the-new-2020-bmw-7-series-sedan). The gauge uses a circular blue-and-white roundel with a machined rim. Road markings, reflectors, trees and four mountain ranges move according to distance traveled. Near objects pass faster than the distant summits. Forward travel stops at zero speed.
 
 Alpine GT uses the decoded BMW wheel angle as its sole steering input. Valid primary notifications take precedence for 1.5 seconds. A new backup sample can take over after that interval. A quiet signal holds the last angle until a provider disconnect is detected, so lateral G can never reverse the road. A silent failure with the provider still connected is indistinguishable from a held wheel. Disconnects and missing data target a straight road.
 
@@ -327,7 +345,7 @@ The display filters small movements around center and ramps direction changes wi
 
 **Wheels and suspension.** Each wheel rolls according to its own path through a bend. The front wheels use Ackermann steering. A 351 mm rolling radius and 14:1 steering ratio are visual assumptions. The body squats under acceleration, dives under braking and settles on damped springs. Longitudinal G drives the animation with speed changes as a fallback. The tires stay grounded. A tricolor M plate sits below the centered roundel.
 
-**Headlights.** The sedan uses the left and right dipped lamps and main beam reported by BMW Light through `LampExterior2`. A valid `Vehicle2.statusLightStatus` supplies missing beam states, including the main-beam flasher. The older `LowBeam` switch is the last vehicle fallback. Explicit off readings keep the beams off even at night. Without usable low-beam telemetry the clock provides dusk-to-dawn illumination, with no lamp symbol. High beams require a reported or simulated high-beam state.
+**Headlights.** The selected vehicle uses the left and right dipped lamps and main beam reported by BMW Light through `LampExterior2`. A valid `Vehicle2.statusLightStatus` supplies missing beam states, including the main-beam flasher. The older `LowBeam` switch is the last vehicle fallback. Explicit off readings keep the beams off even at night. Without usable low-beam telemetry the clock provides dusk-to-dawn illumination, with no lamp symbol. High beams require a reported or simulated high-beam state.
 
 A green symbol indicates dipped beams and blue indicates high beams. Steering aims the light across the inside shoulder, wet pavement and evergreens. The beam shape and turn response are visual approximations. All vehicle inputs are read-only.
 
@@ -341,7 +359,7 @@ A green symbol indicates dipped beams and blue indicates high beams. Steering ai
 
 The sky, mountain snow, trees, asphalt and paint follow the displayed clock. The default northern schedule puts dusk near 4:24 PM in late December and 8:36 PM in late June. The in-car **Clock time zone** setting defaults to the car clock. After dusk the stars and crescent moon appear.
 
-The central tachometer is 20% smaller in diameter than in 0.6.0 and reads 0–8,000 rpm. Speed and gear stay fixed while the car pitches under acceleration and braking. Shift lamps start at 4,800 rpm, with PREP at 5,300 and SHIFT at 6,000 in the bundled theme. The shift cue reads engine speed directly while the needle uses smoothed data. Camera overrides affect the sedan while the dial remains aligned with its readouts.
+The central tachometer is 20% smaller in diameter than in 0.6.0 and reads 0–8,000 rpm. Speed and gear stay fixed while the car pitches under acceleration and braking. Shift lamps start at 4,800 rpm, with PREP at 5,300 and SHIFT at 6,000 in the bundled theme. The shift cue reads engine speed directly while the needle uses smoothed data. Camera overrides affect the vehicle while the dial remains aligned with its readouts.
 
 Press **B** in the tester or use the BC stalk in page mode to cycle through four views.
 

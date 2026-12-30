@@ -679,12 +679,15 @@ runTest('Alpine GT keeps only the centered roundel and M plate on the trunk', ()
   const roundel = [], plate = [];
   for (let i=0; i<mesh.colors.length; i+=4) {
     const m = mesh.colors[i];
-    if (m !== 8 && m !== 9) continue;
+    assert(![57,104].includes(mesh.colors[i+1]), 'rear lettering was retained');
+    if ((m !== 11 && m !== 33) || mesh.positions[3*i/4+2] < -.15) continue;
     assert.strictEqual(mesh.colors[i+3],5);
-    (m === 8 ? roundel : plate).push(mesh.texcoords[i/2]);
+    (m === 11 ? roundel : plate).push(mesh.positions[3*i/4]*256.02416);
   }
-  assert.deepStrictEqual(roundel,[-6,6,6,-6]);
-  assert.deepStrictEqual(plate,[-30,30,30,-30]);
+  [roundel, plate].forEach((xs, i) => {
+    assert(xs.length >= 4 && Math.max(...xs) > (i ? 24 : 3));
+    assert(Math.abs(Math.max(...xs)+Math.min(...xs)) < 1);
+  });
   const theme = BUNDLED_THEMES.find(t => t.id === 'alpine-gt-3d');
   assert(!/\b\d{3}i\b/i.test(theme.description));
 });
@@ -708,12 +711,73 @@ runTest('An installed Alpine GT 2.4.0 keeps its materials and shows the current 
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
+runTest('Alpine vehicle selection loads a single complete rig, including wheels, lids and glazing', () => {
+  const garage = require(path.join(appDir, 'garage'));
+  const setting = require(path.join(appDir, 'app.json')).settings.find(s => s.key === 'alpineVehicle');
+  const options = setting.options.map(pair => pair[0]);
+  assert.deepStrictEqual(options, ['g12','g87','g80','m5','m8','g30','x3','x5','x6']);
+  assert.strictEqual(setting.default, 'g12');
+  for (const bad of [undefined, null, '../app', 'constructor', {}]) assert.strictEqual(garage.select(bad), setting.default);
+  const theme = BUNDLED_THEMES.find(t=>t.features.style==='alpine-gt');
+  const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+  let vehicle;
+  const engine = new Cluster3DEngine({client:cr, signals, themeProvider:()=>theme, enabled:()=>true, live:()=>true,
+    alpineVehicle:()=>vehicle, settleMs:0, log:{info(){},warn(){}}});
+  const other = engine._geoSigFor(BUNDLED_THEMES[0],200);
+  const distinct = new Set();
+  try {
+    cr.emit('ready');
+    for (vehicle of options.concat('g12')) {
+      engine.tick();
+      assert(engine.shown && !engine.failed, vehicle + ' failed to mount');
+      assert.strictEqual(engine._geoSigFor(BUNDLED_THEMES[0],200), other);
+      const {parts,stats} = engine.geoBundle;
+      assert.strictEqual(stats.partCount,15);
+      assert(stats.totalIndices <= 340000 && stats.totalBytes < 4.4*1024*1024, vehicle);
+      distinct.add(stats.totalIndices);
+      const coupe = vehicle === 'g87' || vehicle === 'm8';
+      for(const geo of [parts.sedan,parts.glazing]){
+        const n=geo.positions.length/3;
+        assert(n<65536 && geo.indices.length<196605);
+        const motion = new Set(), materials = new Set();
+        for(let i=0;i<geo.indices.length;i+=3){
+          const v=geo.indices[i], id=geo.colors[4*v+3];
+          for(let j=i;j<i+3;j++){
+            const index=geo.indices[j];
+            assert(index<n && geo.colors[4*index+3]===id);
+          }
+          motion.add(id); materials.add(geo.colors[4*v]);
+        }
+        for(const id of [1,2,3,4]) assert.strictEqual(motion.has(id),id<=2 || !coupe,vehicle+' door '+id);
+        if(geo===parts.sedan){
+          for(const id of [5,6,7,8,9,10,11,12]) assert(motion.has(id),vehicle+' hinge '+id);
+          for(const id of [8,9,11,13,14,19,33]) assert(materials.has(id),vehicle+' material '+id);
+          for(let i=0;i<n;i++){
+            const id=geo.colors[4*i+3];
+            if(id<7 || id>10) continue;
+            const y=geo.positions[3*i+1]*256.02416-geo.colors[4*i+2];
+            const z=geo.positions[3*i+2]*256.02416-geo.texcoords[2*i+1];
+            assert(Math.hypot(y,z)<55,vehicle+' wheel includes bodywork');
+          }
+        } else {
+          assert(motion.has(13) && materials.has(34));
+          if(vehicle[0]==='x') assert(motion.has(5),vehicle+' tailgate');
+        }
+      }
+    }
+    assert.strictEqual(distinct.size,options.length);
+  } finally { engine.stop(); }
+});
+
 runTest('Alpine shares terrain stations within the mesh budget and wraps only outside the visible pass', () => {
   const {parts, stats} = require(path.join(appDir,'alpine_mesh')).buildAlpine(fontMetrics);
-  // Regression targets for Alpine 2.4, independent of the renderer limits.
+  // Track the environment separately so the vehicle choice cannot hide growth.
   assert.strictEqual(stats.partCount,15);
-  assert(stats.totalVertices <= 60000 && stats.totalTriangles <= 75000);
-  assert(stats.totalBytes <= 2.6*1024*1024);
+  const env = Object.assign({}, parts);
+  delete env.sedan; delete env.glazing;
+  const budget = require(path.join(appDir, 'mesh_builder')).packStats(env);
+  assert(budget.totalVertices <= 50000 && budget.totalTriangles <= 53000);
+  assert(budget.totalBytes <= 1.8*1024*1024);
   const {positions, texcoords, indices} = parts.mountains;
   const stations = new Map();
   for(let i=0;i<positions.length/3;i++){
@@ -900,7 +964,7 @@ runTest('Alpine glass follows its door and roof, partial travel reverses and dri
   for(let i=0;i<parts.glazing.colors.length;i+=4){
     ids.add(parts.glazing.colors[i]+':'+parts.glazing.colors[i+3]);
   }
-  assert.deepStrictEqual(Array.from(ids).sort(),['13:1','13:2','13:3','13:4','20:0','21:0']);
+  assert.deepStrictEqual(Array.from(ids).sort(),['10:0','10:1','10:2','10:3','10:4','34:13']);
   const input={windows:[1,.1,0,.85],slide:1,locked:true};
   const start=scene.cabinState(null,0,{},true);
   const half=scene.cabinState(start,500,input,true);
@@ -961,7 +1025,7 @@ runTest('Alpine hinges move independently, reverse mid-swing and carry only thei
     assert.strictEqual(id(0),id(2));
     hinges.add(id(0));
   }
-  assert.deepStrictEqual(Array.from(hinges).sort(),[0,1,2,3,4,5,6]);
+  assert.deepStrictEqual(Array.from(hinges).sort((a,b)=>a-b),[0,1,2,3,4,5,6,7,8,9,10,11,12]);
   const pose=(p,t,state)=>scene.bodyState(p,t,0,'P',state);
   const start=pose(null,0,{});
   scene.panels.forEach((name,i)=>{
@@ -2579,16 +2643,34 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','alpine_body','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl'].forEach(name => {
+  for (const [key] of spec.settings.find(s => s.key === 'alpineVehicle').options) {
+    const file = 'vehicle_' + key + '.wad';
+    assert(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file],{maxBuffer:1<<24})
+      .equals(fs.readFileSync(path.join(appDir,file))), file);
+  }
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','garage','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
   });
-  // The head unit gives an app a disk quota. Without a figure of its own that
-  // is 20 MB, so the installed files must fit it.
-  const installed = execFileSync('tar', ['-tvzf',tgz]).toString().split('\n').reduce((sum, line) => sum + (/^-/.test(line) ? Number(line.trim().split(/\s+/)[2]) : 0), 0);
-  assert(installed > 5e6 && installed < 20.6e6, 'installed ' + installed);
-  assert.strictEqual(JSON.parse(execFileSync('tar', ['-xOzf',tgz,'package/package.json'])).oapAppSettings.maxDiskUsage, 104857600);
+  // Check the actual packaged request. Leave at least twice the size of the
+  // installed files and a full Nav cache for upgrades and downloaded assets.
+  const installed = execFileSync('tar', ['-tvzf',tgz]).toString().split('\n').reduce((sum, line) => {
+    if (!line.startsWith('-')) return sum;
+    const fields = line.trim().split(/\s+/);
+    // GNU tar prints owner/group together. Windows bsdtar prints a link
+    // count followed by owner and group in separate columns.
+    return sum + Number(fields[fields[1].includes('/') ? 2 : 4]);
+  }, 0);
+  const quota = JSON.parse(execFileSync('tar', ['-xOzf',tgz,'package/package.json'])).oapAppSettings.maxDiskUsage;
+  assert.strictEqual(quota, spec.maxDiskUsage);
+  assert.strictEqual(quota, 100 * 1024 * 1024);
+  const navCache = 20 * 1024 * 1024;
+  assert(installed > 5e6 && 2 * (installed + navCache) <= quota, 'installed ' + installed);
+  const packaged = JSON.parse(execFileSync('tar', ['-xOzf',tgz,'package/javascript/kit/app-spec.json']));
+  const vehicle = s => s.settings.find(row => row.key === 'alpineVehicle');
+  assert.deepStrictEqual(vehicle(packaged).options, vehicle(spec).options);
+  assert.strictEqual(vehicle(packaged).default, 'g12');
   const wads = Object.values(require(path.join(appDir,'pacific')).assets).map(a => a.file).concat('pacific_car.wad','pacific_scene.wad');
   assert.strictEqual(wads.length, 16);
   wads.forEach(file => {
@@ -3700,7 +3782,7 @@ runTest('No theme sends the cluster a shader that is costly to compile', () => {
     const reads = Math.max(...all.map((c) => c.reads)), ops = Math.max(...all.map((c) => c.ops)), sum = all.reduce((n, c) => n + c.ops, 0);
     if (process.env.SHOW_COST) console.log(theme.id, all.length, reads, ops, sum);
     assert(all.length >= 4, theme.id); assert(reads <= 12, theme.id + ' reads ' + reads + ' textures in one shader');
-    // Alpine GT's sedan is the longest, the same since 0.13.17.
+    // Keep the Alpine vehicle shader within its historical compile budget.
     assert(ops <= (theme.id === 'alpine-gt-3d' ? 1200 : 450), theme.id + ' has a shader of about ' + ops + ' operations');
   }
 });

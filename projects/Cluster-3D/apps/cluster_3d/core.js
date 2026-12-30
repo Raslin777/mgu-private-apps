@@ -172,6 +172,7 @@ function makeCore(ctx, deps) {
     signals: vehicle.store,
     navMap: navMap,
     enabled: () => !stopAll && settings.get('show') === 'on' && modeAllowed(),
+    alpineVehicle: () => settings.get('alpineVehicle'),
     alpineSensitivity: alpineSensitivity,
     live: () => vehicle.live(),
     hold: () => vehicle.hold(),
@@ -234,6 +235,10 @@ function makeCore(ctx, deps) {
     else if (key === 'panelContend') engine.setPanelContend(value !== 'off');
     else if (key === 'panelDiagnostics') engine.setPanelDiagnostics(value === 'on');
     else if (key === 'performanceMonitor') engine.setPerformanceMonitor(value === 'on');
+    else if (key === 'alpineVehicle') {
+      engine.panelTest.cancel('Vehicle changed');
+      engine.retryRender();
+    }
     else if (key !== 'alpineSensitivity' && key !== 'panelFit' && key !== 'mTrackHandoff') return;
     if (key === 'panelContend' && !engine.panelContend) engine.panelTest.cancel('Contend off');
     notify(key);

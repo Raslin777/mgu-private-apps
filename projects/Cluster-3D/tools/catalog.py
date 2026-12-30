@@ -38,7 +38,7 @@ def write(name, obj):
 
 
 details = dict(title='Cluster 3D', author='Raslin777', icon=icon.name, iconSha256=digest(icon),
-               description='16 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. '
+               description='16 themes for iDrive 7. Alpine GT has nine vehicles under Settings, with a black 750i by default. '
                            'Display and takeover off by default.')
 metadata = write('mgu-store.json', {'apps': {app: details}})
 components = [{

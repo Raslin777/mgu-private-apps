@@ -98,10 +98,15 @@ def main():
         if wad_src.exists() and not wad_dst.exists():
             shutil.copy2(wad_src, wad_dst)
 
+    spec = json.loads((ROOT / 'apps' / APP / 'app.json').read_text(encoding='utf-8'))
+    cars = next(setting for setting in spec['settings'] if setting['key'] == 'alpineVehicle')
+    for key, _ in cars['options']:
+        name = f'vehicle_{key}.wad'
+        shutil.copy2(ROOT / 'apps' / APP / name, stage / 'javascript' / name)
+
     package_file = stage / 'package.json'
     package = json.loads(package_file.read_text(encoding='utf-8'))
     package['mguHmi'] = ['ID7']
-    spec = json.loads((ROOT / 'apps' / APP / 'app.json').read_text(encoding='utf-8'))
     package['license'] = spec['license']
     package['mguInternet'] = spec['mguInternet']
     if package['mguInternet'] is not True or package.get('mguAppStartType') != 'autostart':

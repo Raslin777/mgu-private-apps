@@ -56,7 +56,8 @@ const Alpine = (function () {
       'ALPINE_GLASS',
       null,
       [
-        // Only panes use this binding. No wheel or lid vertices here.
+        // Rear glass follows the tailgate on the SUVs.
+        'lids',
         'glazing',
         'roofMirrors',
         'cabin',
@@ -428,7 +429,8 @@ const Alpine = (function () {
         ? (((body.at - body.start) % 24000) * Math.PI) / 12000
         : (car.azimuth * Math.PI) / 180;
     const orbit = body.parked
-      ? [1, azimuth, 0.81 + 0.105 * Math.pow(Math.cos(azimuth), 4), 0.296]
+      ? [1, azimuth, (0.81 + 0.105 * Math.pow(Math.cos(azimuth), 4)) *
+          (1 - 0.17 * Math.max(hinges[4], hinges[5])), 0.296]
       : [0, 0, 1, 0];
     const brake = car.brake == null ? braking(car.speed, car.gear, gy, false) : car.brake;
     const fx = car.effects || effects(null, 'off', 0, 0);

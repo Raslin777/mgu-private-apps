@@ -2,7 +2,7 @@
   "id": "cluster_3d",
   "title": "Cluster 3D",
   "description": "True 3D OpenGL ES instrument cluster on BMW iDrive 7 (MGU) using cluster-render, community GitHub theme repos, and live BC stalk button widget cycling.",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "requires": {
     "cluster-render": "0.9.0",
     "mgu-deploy": "0.8.27"
@@ -248,6 +248,23 @@
       "options": [
         ["g12", "G12 (default)"],
         ["signed", "Signed (0.13.13)"]
+      ]
+    },
+    {
+      "key": "alpineVehicle",
+      "label": "Alpine GT vehicle",
+      "type": "choice",
+      "default": "g12",
+      "options": [
+        ["g12", "750i · Black (default)"],
+        ["g87", "M2 · G87"],
+        ["g80", "M3 · G80"],
+        ["m5", "M5 Competition · F90"],
+        ["m8", "M8 Competition · F92"],
+        ["g30", "540i · G30"],
+        ["x3", "X3 · G01"],
+        ["x5", "X5 · G05"],
+        ["x6", "X6 · G06"]
       ]
     },
     {
