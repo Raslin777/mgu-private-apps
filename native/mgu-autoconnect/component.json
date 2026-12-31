@@ -1,0 +1,19 @@
+{
+  "id": "mgu-autoconnect",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "MGU AutoConnect",
+  "description": "Reconnect to saved MGU Store Wi-Fi and request scans while CarPlay is active, even with the Store closed.",
+  "optional": true,
+  "uninstallable": true,
+  "mguHmi": ["ID7"],
+  "requires": {"mgu-uplink":"0.7.14"},
+  "build": ["sh","build.sh"],
+  "files": [
+    {"path":"mgu-autoconnect","from":"build/mgu-autoconnect","mode":"0755"},
+    {"path":"README.md","from":"README.md","mode":"0644"}
+  ],
+  "units":[{"name":"mgu-autoconnect.service","from":"mgu-autoconnect.service"}],
+  "enable":[{"unit":"mgu-autoconnect.service","target":"multi-user.target"}],
+  "restart":["mgu-autoconnect.service"]
+}
