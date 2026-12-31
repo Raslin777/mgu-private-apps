@@ -1,6 +1,26 @@
-# Cluster 3D (`cluster_3d` v0.21.1)
+# Cluster 3D (`cluster_3d` v0.22.0)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Chicane Pro in 0.22.0
+
+![Chicane Pro 3D at 64 mph in the simulator](https://raw.githubusercontent.com/Raslin777/Cluster-3D-Themes/main/previews/chicane-pro-3d.png)
+
+**Chicane Pro 3D** continues the Chicane theme of My Cluster. Its layout follows the M view of the iDrive 8 display in current M cars: speed in an open blue hexagon, gear and revs in a red one. Select **Themes → Chicane Pro 3D → Apply** while parked.
+
+- **Scales.** 200 mph or 320 km/h, and 8,000 rpm. A bright edge marks the value, and the figures beside it light up. The steps get coarser above 100 mph, as on the original.
+- **Gauges.** Fuel on the left, oil temperature on the right. Fuel turns red at reserve or below 15%, oil from 135 °C (275 °F).
+- **Shift lights.** Two rows of eight show in Sport and Track modes. They fill from 4,800 rpm and flash red at 6,000, 2.6 times a second. `materials.shiftStartRpm` and `materials.redlineRpm` move them.
+- **Warning band.** Amber and red marks along the revs. They start up to 1,500 rpm lower until the oil reaches 70 °C. The amounts are an estimate, not BMW's.
+- **Board computer.** The BC stalk cycles through Performance, Vitals, Trip and G-Force under the speed and gear.
+- **Center.** Turn signals, dipped and main beam, drive mode and the speed limit from the front camera. A limit goes off two minutes after its sign was last read.
+- **M mark.** A thin outline at the bottom left, as on the original. `features.mEmblem` set to `false` takes it out.
+- **Bottom row.** Clock, range, odometer and outside temperature, only with **Settings → Bottom strip** on **Full 720px height**. Otherwise the car shows its own.
+- **Lost readings** turn to dashes and the ribbon goes dark. The demo drive shows **DEMO** in place of the drive mode.
+
+Everything is drawn as geometry on the panel's own pixels, not as a scaled picture. It has one mesh with five parts, 3,200 vertices and about 2.3 MiB of the 16 MiB renderer budget. Drawings, figures and geometry were made for this theme. It contains no BMW files or fonts. The M mark was redrawn as an outline and is a trademark of BMW AG. The driver assistance and map views of the original are not included.
+
+It has run in the PC simulator and against the real renderer service with a stand-in for the display. **It has not been verified on a car.** The lettering comes from [make_bracket_font.py](tools/make_bracket_font.py).
 
 ## Settings scrolling in 0.21.1
 
@@ -297,9 +317,9 @@ A Cockpit loss of `waiting / none / slot locked` indicates a display lock. Panel
 
 While parked, open **Themes → Online**. Tap a thumbnail or **Preview** to enlarge it. **Back to themes** leaves your cluster unchanged. **INSTALL** downloads and applies the selected theme. Under **In car**, preview built-in and installed themes or use **APPLY** to switch. To remove a download, select another theme first, then tap **DEL**.
 
-[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 16 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
+[Enlarged preview](previews/theme-detail.png) · [Full-resolution gallery of all 17 themes](https://github.com/Raslin777/Cluster-3D-Themes#theme-gallery) · [PC gallery](http://127.0.0.1:8765/?gallery=online)
 
-The app includes compressed previews for the sixteen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
+The app includes compressed previews for the seventeen official themes. It uses separate images when the built-in and online designs differ. Browsing uses three thumbnail slots and one detail slot on the iDrive screen. The instrument panel gains no extra meshes. Newer or unrelated online entries without matching preview data remain installable with a “Preview unavailable” label.
 
 ## Install or turn off Cluster 3D
 
@@ -461,6 +481,7 @@ python tools/build.py             # Builds SDK-free dist/cluster_3d@0.13.10.tgz
 python tools/catalog.py          # Writes release metadata and checksums
 node tests/cluster_3d.test.cjs    # Runs tests including first launch and tab switching from the .tgz
 CLUSTER_RENDER_HOST=<host_service> node tests/renderer_service.cjs    # Asks the real Cluster renderer service
+node tests/bracket.test.cjs        # Chicane Pro, also under Node 8
 node tests/theme_packs.test.cjs   # Themes with pictures and Grand Touring, also under Node 8. Needs Cluster-3D-Themes beside this repository
 node tests/crystal_nav.test.cjs   # Map, download and route of Crystal Deck Nav, also under Node 8
 node tools/check-node8.cjs alpine-gt-3d  # Run with Node 8.16.2 for the target smoke test

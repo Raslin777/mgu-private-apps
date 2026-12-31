@@ -111,6 +111,24 @@ const cases = {
     assert.deepStrictEqual(s.refused, []);
     assert.deepStrictEqual(s.warnings, []);
   },
+  'Chicane Pro is accepted in both units and both heights and leaves cleanly': async (s) => {
+    s.engine.start();
+    await s.shown();
+    s.theme = byId('chicane-pro-3d');
+    for (const [units, strip] of [['mph', 'car'], ['kmh', 'car'], ['kmh', 'layout']]) {
+      s.engine.units = () => units;
+      s.engine.bottomStrip = () => strip;
+      await sleep(1600);
+      await s.shown();
+      await sleep(600);
+      assert(!s.engine.failed && s.engine.mountedTheme.id === 'chicane-pro-3d' && s.engine.refs.sign, s.engine.renderError);
+    }
+    s.theme = byId(PACIFIC);
+    await sleep(1600);
+    await s.shown();
+    assert.deepStrictEqual(s.refused, []);
+    assert.deepStrictEqual(s.warnings, []);
+  },
 };
 if (repo.folder) {
   cases['Grand Touring, installed from the theme repository, is accepted in both units and leaves cleanly'] = async (s) => {

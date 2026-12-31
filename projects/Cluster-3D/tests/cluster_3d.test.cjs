@@ -127,6 +127,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
       const nav = theme.features.style === 'crystal-deck-nav';
       const deck = theme.features.style === 'crystal-deck' || nav;
       const classic = theme.features.style === 'classic-analog';
+      const flat = theme.features.style === 'm-bracket';
       const hyperion = theme.features.style === 'bmw-hyperion';
       for (camera of ['theme', 'cockpit', 'theme']) {
         t += 80;
@@ -138,7 +139,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
         const meshes = layers.filter(l => l.kind === 'mesh');
         const mem = e.memoryStats();
         assert.strictEqual(layers.filter(l => l.kind !== 'asset').length, mem.layers);
-        assert.strictEqual(meshes.length, classic ? 0 : roadScene || (deck && !nav) ? 1 : 2);
+        assert.strictEqual(meshes.length, classic ? 0 : roadScene || flat || (deck && !nav) ? 1 : 2);
         assert.strictEqual(meshes.length, mem.meshLayers);
         const ids = new Set();
         meshes.forEach(l => {
@@ -154,7 +155,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
           }
         });
         assert.strictEqual(ids.size, mem.meshParts);
-        if (roadScene || deck || classic) continue;
+        if (roadScene || deck || classic || flat) continue;
         const main = cr.layers.get(e.refs.mesh), extra = cr.layers.get(e.refs.extraMesh);
         if (hyperion) {
           assert(extra.opts.z < main.opts.z && extra.uniforms['31:u_scroll']);
@@ -244,6 +245,13 @@ runTest('Protected and extra fit keep all instrument passes, moving readouts and
           assert(textBox('mode').x>=(top?260:151) && textBox('mode').y>=(top?124:76));
           assert(textBox('page').y+textBox('page').h<textBox('label0').y);
           assert.deepStrictEqual(rect(e.refs.mesh),[0,(h-646)/2,1920,646]);
+        } else if (theme.features.style === 'm-bracket') {
+          // One panel pixel per pixel in every fit. The center stays below the accessory.
+          assert.deepStrictEqual(rect(e.refs.mesh),[0,0,1920,h]);
+          Object.keys(e.refs.texts).forEach(key => {
+            const b = layer(e.refs.texts[key].ref);
+            if (b.x < 1182 && b.x + b.w > 738) assert(b.y + b.h*.2 >= Math.max(top,192), key);
+          });
         } else if (isDeck) {
           const scale = profile === 'extra' ? .953 : 1, y = (h-646)/2 + (profile === 'extra' ? 30 : 0);
           assert.deepStrictEqual(rect(e.refs.mesh),[0,y,1920,Math.round(646*scale)]);
@@ -318,7 +326,7 @@ runTest('Fitted gauges and Hyperion ribbon clear the estimated G12 mask at every
     assert(clearance>=0,[theme.id,profile,camera,name,clearance].join(' '));
   }
   try {
-    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','pacific-gt','crystal','crystal-deck','crystal-deck-nav','classic-analog'].includes(t.features.style)))
+    for(theme of BUNDLED_THEMES.filter(t=>!['alpine-gt','pacific-gt','crystal','crystal-deck','crystal-deck-nav','classic-analog','m-bracket'].includes(t.features.style)))
       for(profile of ['protected','extra']) for(camera of ['theme',...Object.keys(CAMERAS)])
         for(const [gx,gy] of [[0,0],[1.2,-1.2],[-1.2,1.2],[1.2,1.2],[-1.2,-1.2]]) {
           signals.set('chassis.g.lateral',gx); signals.set('chassis.g.longitudinal',gy);
@@ -2696,7 +2704,7 @@ runTest('Release starts with the packaged Car and draws Cockpit and Themes witho
   }
 });
 
-runTest('Current SDK-free package includes all sixteen themes, meshes, shaders and font assets', () => {
+runTest('Current SDK-free package includes all seventeen themes, meshes, shaders and font assets', () => {
   const spec = require(path.join(appDir, 'app.json'));
   const tgz = path.resolve(__dirname, '..', 'dist', 'cluster_3d@' + spec.version + '.tgz');
   assert(fs.existsSync(tgz), 'Missing built package: ' + tgz);
@@ -2736,9 +2744,9 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   assert(!/touring[^\n]*\.wad|font_jost\.wad|grand-touring/.test(listing));
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');
   const ids = BUNDLED_THEMES.map((t) => t.id);
-  assert.strictEqual(ids.length, 16);
+  assert.strictEqual(ids.length, 17);
   assert.deepStrictEqual(spec.settings.find(s => s.key === 'themeId').options.map(o => o[0]).sort(), ids.slice().sort());
-  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
+  ['crystal_base','crystal_keys_a','crystal_keys_b','crystal_stones','crystal_art_mph','crystal_art_kmh','font_crystal','crystal_deck_plate','crystal_deck_tiles','crystal_deck_lights','crystal_deck_type','crystal_nav_glass','crystal_nav_clear','crystal_nav_demo','font_classic','font_bracket','classic_mph_day','classic_mph_lit','classic_kmh_day','classic_kmh_lit'].forEach(name => {
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf', tgz, 'package/javascript/' + name + '.wad'], {maxBuffer: 1 << 24}), fs.readFileSync(path.join(appDir, name + '.wad')));
   });
   for (const [key] of spec.settings.find(s => s.key === 'alpineVehicle').options) {
@@ -2746,7 +2754,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
     assert(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file],{maxBuffer:1<<24})
       .equals(fs.readFileSync(path.join(appDir,file))), file);
   }
-  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','garage','garage_gl','paint','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl'].forEach(name => {
+  ['performance','core','tz','page','cabin_signals','crystal','crystal_gl','crystal_native','font_crystal','alpine','garage','garage_gl','paint','alpine_mesh','alpine_gl','alpine_native','packed','pacific','pacific_mesh','pacific_gl','panel_layout','crystal_deck','crystal_deck_gl','crystal_deck_native','crystal_deck_type','crystal_nav','crystal_nav_gl','crystal_nav_native','nav_map','nav_osm','nav_store','nav_fetch','nav_route','nav_position','net','road_signals','classic','classic_gl','classic_native','font_classic','engine_3d','shaders_3d','themes','vehicle','signals','theme_packs','touring','touring_gl','touring_native','font_jost','glide','text_gl','bracket','bracket_gl','bracket_native','font_bracket'].forEach(name => {
     const file = name + '.js';
     assert(listing.includes('package/javascript/' + file));
     assert.deepStrictEqual(execFileSync('tar', ['-xOzf',tgz,'package/javascript/' + file]),fs.readFileSync(path.join(appDir,file)));
@@ -2789,7 +2797,7 @@ runTest('Current SDK-free package includes all sixteen themes, meshes, shaders a
   assert(ids.indexOf('m5-track-redline-3d') >= 0, 'Missing m5-track-redline-3d');
 });
 
-runTest('Previewing all sixteen online themes preserves selection and requires explicit install', () => {
+runTest('Previewing all seventeen online themes preserves selection and requires explicit install', () => {
   const index = require(path.join(appDir,'previews/index.json'));
   const repo = 'Raslin777/Cluster-3D-Themes';
   const remoteThemes = BUNDLED_THEMES.map(t => Object.assign({repo}, t, index[t.id]));
@@ -2802,7 +2810,7 @@ runTest('Previewing all sixteen online themes preserves selection and requires e
     st.themePage = i;
     const hits = page.drawPage(cv, st).hits;
     const cards = hits.filter(h => h.action === 'previewTheme' && h.w === 456);
-    assert.strictEqual(cards.length, i < 5 ? 3 : 1);
+    assert.strictEqual(cards.length, i < 5 ? 3 : 2);
     assert.strictEqual(hits.some(h => h.action === 'themePageNext'), i < 5);
     cards.forEach(card => {
       st.expanded = card.payload;
@@ -3000,7 +3008,7 @@ runTest('Release includes one copy of each compressed preview and matches the pu
   const files = execFileSync('tar',['-tzf',packageFile],{encoding:'utf8'}).split(/\r?\n/);
   assert(!files.includes('package/javascript/previews.pack'));
   const keys = new Set(Object.keys(index));
-  assert.strictEqual(keys.size,16);
+  assert.strictEqual(keys.size,17);
   for (const id of Object.keys(index)) {
     keys.add(index[id].builtin);
     const file = path.join(repo,'previews',id+'.png');
@@ -3838,7 +3846,7 @@ runTest('Backgrounds that cover everything are not blended, and glow shaders nev
     assert(ends && ends.every(x => /,\s*1\.0?\s*\);$/.test(x)), theme.id + ' has a background that is not opaque');
     e.stop();
   }
-  for (const file of ['shaders_3d', 'alpine_gl', 'pacific_gl', 'classic_gl', 'touring_gl', 'crystal_gl', 'crystal_deck_gl', 'crystal_nav_gl']) {
+  for (const file of ['shaders_3d', 'alpine_gl', 'pacific_gl', 'classic_gl', 'touring_gl', 'bracket_gl', 'crystal_gl', 'crystal_deck_gl', 'crystal_nav_gl']) {
     const gl = require(path.join(appDir, file));
     Object.keys(gl).filter(k => typeof gl[k] === 'string').forEach(k => assert(!/,\s*2\.0?\s*\)/.test((gl[k].match(/\bpow\([^;]*?,\s*2\.0?\s*\)/g) || []).join('')), k));
   }
@@ -3871,7 +3879,8 @@ function programsOf(theme) {
 // letters, left the loop per pixel and read the letter picture inside it.
 runTest('No theme sends the cluster a shader that is costly to compile', () => {
   const texts = { TEXT_FS: require(path.join(appDir, 'shaders_3d')).TEXT_FS, CRYSTAL_TEXT: require(path.join(appDir, 'crystal_gl')).CRYSTAL_TEXT,
-    CLASSIC_TEXT: require(path.join(appDir, 'classic_gl')).CLASSIC_TEXT, TOURING_TEXT: require(path.join(appDir, 'touring_gl')).TOURING_TEXT };
+    CLASSIC_TEXT: require(path.join(appDir, 'classic_gl')).CLASSIC_TEXT, TOURING_TEXT: require(path.join(appDir, 'touring_gl')).TOURING_TEXT,
+    BRACKET_TEXT: require(path.join(appDir, 'bracket_gl')).BRACKET_TEXT };
   for (const key of Object.keys(texts)) {
     assert(!/\b(for|while|do|break|continue|discard)\b/.test(texts[key].replace(/\/\/[^\n]*/g, '')), key + ' has a loop');
     const { reads, ops } = shaderCost(texts[key]);
@@ -3892,7 +3901,7 @@ runTest('No theme sends the cluster a shader that is costly to compile', () => {
 
 runTest('The letter before a pixel and the one after are all that can show there', () => {
   const { layoutLine } = require(path.join(appDir, 'text')), packed = require(path.join(appDir, 'packed'));
-  for (const font of ['font_sans', 'font_m5', 'font_classic']) {
+  for (const font of ['font_sans', 'font_m5', 'font_classic', 'font_bracket']) {
     const m = require(path.join(appDir, font)), pixels = packed(font + '.wad'), W = m.cols * m.cellW, aspect = m.cellW / m.cellH;
     assert.strictEqual(pixels.length, W * m.rows * m.cellH);
     const field = (code, x, y) => {

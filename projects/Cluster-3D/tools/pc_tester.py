@@ -39,7 +39,7 @@ const appDir = process.argv[1];
 const garage = require(path.join(appDir, 'garage'));
 const alpine = garage.select(process.argv[2]), pacific = garage.select(process.argv[3], true);
 const paint = require(path.join(appDir, 'paint')).finish(process.argv[4]);
-const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'crystal_nav_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')), require(path.join(appDir, 'touring_gl')));
+const SHADERS = Object.assign({}, require(path.join(appDir, 'shaders_3d')), require(path.join(appDir, 'alpine_gl')), require(path.join(appDir, 'crystal_gl')), require(path.join(appDir, 'crystal_deck_gl')), require(path.join(appDir, 'crystal_nav_gl')), require(path.join(appDir, 'classic_gl')), require(path.join(appDir, 'pacific_gl')), require(path.join(appDir, 'touring_gl')), require(path.join(appDir, 'bracket_gl')));
 const CrystalDeck = require(path.join(appDir, 'crystal_deck'));
 const deckType = require(path.join(appDir, 'crystal_deck_type'));
 const b64 = (name) => require(path.join(appDir, 'packed'))(name).toString('base64');
@@ -99,6 +99,9 @@ process.stdout.write(JSON.stringify({
   geoVisionKmh: pack(buildVisionGeometries(fontM5Metrics, { speedMax: 300 })),
   fontJostMetrics: require(path.join(appDir, 'font_jost')),
   geoTouring: pack(require(path.join(appDir, 'touring')).buildMesh()),
+  fontBracketMetrics: require(path.join(appDir, 'font_bracket')),
+  fontBracketB64: b64('font_bracket.wad'),
+  bracketLayers: require(path.join(appDir, 'bracket_native')).layerCount(646),
   fontClassicMetrics: require(path.join(appDir, 'font_classic')),
   fontClassicB64: classic('font_classic'),
   classicPlates: {
@@ -391,7 +394,7 @@ def make_handler(assets_json: bytes, state_box: dict):
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
                 self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
-            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/touring.js', '/performance.js', '/panel_layout.js'):
+            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/touring.js', '/bracket.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p in ('/etc2.js', '/etc2_mips.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / p[1:]).read_bytes())

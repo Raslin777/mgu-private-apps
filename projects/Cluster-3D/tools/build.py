@@ -103,7 +103,7 @@ def main():
     # Ensure binary SDF font & studio RGBA texture assets (.wad) are copied into stage/javascript
     wads = ['font_sans.wad', 'font_m5.wad', 'vision_mat.wad', 'vision_emblem.wad']
     wads += sorted(p.name for p in (ROOT / 'apps' / APP).iterdir()
-                   if p.suffix == '.wad' and p.name.startswith(('pacific_', 'crystal_', 'classic_', 'font_c')))
+                   if p.suffix == '.wad' and p.name.startswith(('pacific_', 'crystal_', 'classic_', 'font_b', 'font_c')))
     for wad_name in wads:
         wad_src = ROOT / 'apps' / APP / wad_name
         wad_dst = stage / 'javascript' / wad_name

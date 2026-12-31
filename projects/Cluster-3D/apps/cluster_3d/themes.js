@@ -85,6 +85,18 @@ const DEFAULT_THEME = {
 const BUNDLED_THEMES = [
   {
     "schema": "cluster3d-theme-v1",
+    "id": "chicane-pro-3d",
+    "name": "Chicane Pro 3D",
+    "author": "Cluster-3D",
+    "version": "1.0.0",
+    "description": "Two open hexagons, blue for speed and red for revs, after the M view of BMW's curved display. Gear beside the revs, fuel and oil gauges, shift lights in Sport. Use Cluster 3D 0.22.0 or later.",
+    "palette": {"accent": [0.075, 0.46, 0.9, 1], "accent2": [0.86, 0.055, 0.095, 1], "arcLo": [0.07, 0.4, 0.76, 1], "arcHi": [0.13, 0.8, 1, 1], "arcRed": [1, 0.11, 0.14, 1], "textHi": [1, 1, 1, 1], "textSub": [0.56, 0.64, 0.73, 1], "bgBase": [0, 0, 0, 1]},
+    "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
+    "materials": {"bezelMetallic": 1, "bezelColor": [0.8, 0.82, 0.86, 1], "bowlColor": [0, 0, 0, 1], "needleColor": [1, 1, 1, 1], "redlineRpm": 6000, "maxRpm": 8000, "shiftStartRpm": 4800},
+    "features": {"style": "m-bracket", "font": "bracket", "needleStyle": "floating-laser", "drivelogic": "none", "road": false, "roadStyle": "oem-bridge", "roadSpeedRed": false, "podDynamicG": false, "rpmGaugeShiftFlash": true, "shiftBar": true, "miniPods": true, "miniNeedles": false, "centerBridge": false, "mEmblem": true, "bottomConsole": false, "gforceAlways": false, "activeNumeralHalo": true, "adaptiveModes": true}
+  },
+  {
+    "schema": "cluster3d-theme-v1",
     "id": "pacific-gt-3d",
     "name": "Pacific GT 3D",
     "author": "Cluster-3D",
@@ -576,7 +588,7 @@ function sanitizeTheme(raw) {
   const m = raw.materials || {};
   const dm = DEFAULT_THEME.materials;
   const f = raw.features || {};
-  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog', 'grand-touring'], 'round');
+  const style = choice(f.style, ['round', 'm5-horseshoe', 'bmw-vision', 'bmw-hyperion', 'alpine-gt', 'pacific-gt', 'crystal', 'crystal-deck', 'crystal-deck-nav', 'classic-analog', 'grand-touring', 'm-bracket'], 'round');
   // A picture theme without its pictures cannot be drawn. Refuse it here.
   const pack = packs.known(style) ? { assets: packs.clean(raw.assets, style) } : {};
   const isM5 = style === 'm5-horseshoe';
@@ -630,7 +642,7 @@ function sanitizeTheme(raw) {
     } : {}, style === 'pacific-gt' ? paintColors(m) : {}),
     features: {
       style:              style,
-      font:               lit || style === 'crystal-deck' || style === 'crystal-deck-nav' || style === 'classic-analog' ? 'sans' : style === 'grand-touring' ? 'jost' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
+      font:               lit || style === 'crystal-deck' || style === 'crystal-deck-nav' || style === 'classic-analog' ? 'sans' : style === 'grand-touring' ? 'jost' : style === 'm-bracket' ? 'bracket' : choice(f.font, ['sans', 'm5'], (isM5 || isVision) ? 'm5' : 'sans'),
       needleStyle:        choice(f.needleStyle, ['floating-laser', 'm5-hub'], 'floating-laser'),
       drivelogic:         choice(f.drivelogic, ['none', 'right', 'symmetric'], (isM5 || isVision) ? 'right' : 'none'),
       road:               f.road !== false,
