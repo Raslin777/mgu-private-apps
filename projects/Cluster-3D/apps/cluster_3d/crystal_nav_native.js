@@ -258,4 +258,5 @@ function drop(engine) {
 }
 
 const LAYERS = 1 + 1 + 1 + 1 + Object.keys(AREAS).length + kept(CrystalDeck.tiles).length + 1 + 1 + kept(CrystalDeck.layout).length + Object.keys(Nav.layout).length;
-module.exports = { build: build, tick: tick, drop: drop, refused: refused, PACE_MS: PACE_MS, BYTES: deckNative.BYTES, PLATE_BYTES: PLATE_BYTES, LAYERS: LAYERS, PARTS: PARTS.length, AREAS: AREAS, box: box, kept: kept };
+// Chicane Pro's map uses the same feed, pacing and way of failing (bracket_native.js).
+module.exports = { frameOf: frameOf, send: send, visible: visible, rest: rest, build: build, tick: tick, drop: drop, refused: refused, PACE_MS: PACE_MS, BYTES: deckNative.BYTES, PLATE_BYTES: PLATE_BYTES, LAYERS: LAYERS, PARTS: PARTS.length, AREAS: AREAS, box: box, kept: kept };

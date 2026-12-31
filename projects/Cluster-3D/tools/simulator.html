@@ -232,6 +232,7 @@
 <script src="/etc2_mips.js"></script>
 <script src="/touring.js"></script>
 <script src="/bracket.js"></script>
+<script src="/bracket_drive.js"></script>
 <script src="/performance.js"></script>
 <script>
 const W = 1920, H = 646, DEG = Math.PI / 180;
@@ -253,6 +254,7 @@ const STATE = {
   sceneTime: '',
   turn: 'off', wipers: 0, headlights: 'auto', crystalColor: 'ice', crystal: null,
   bcIdx: 0,
+  bcSport: 0,   // Chicane Pro's own page in Sport
   bcPressCount: 0,
   bcLastByte: 0x00,
   cameraOverride: 'theme',
@@ -317,8 +319,11 @@ function activeTheme() {
   return STATE.installedThemes.find(t => t.id === STATE.activeThemeId) || STATE.installedThemes[0];
 }
 
+const bracketSport = () => Bracket.isSport(STATE.car.mode);
 function bcLabel(theme) {
-  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : isRoad(theme) || theme.features.style === 'grand-touring' || theme.features.style === 'm-bracket' ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
+  if (theme.features.style === 'm-bracket') return Bracket.pagesOf(bracketSport()).names[bracketSport() ? STATE.bcSport : STATE.bcIdx];
+  STATE.bcIdx %= ASSETS.bcPages.length;
+  return theme.features.style === 'crystal' ? Crystal.headings[STATE.bcIdx] : isRoad(theme) || theme.features.style === 'grand-touring' ? Alpine.headings[STATE.bcIdx] : theme.features.style === 'classic-analog' ? Classic.headings[STATE.bcIdx] : ASSETS.bcPages[STATE.bcIdx].label;
 }
 
 function activeCamera(theme) {
@@ -351,7 +356,10 @@ function applyEditorJson() {
 function pressBcStalk() {
   STATE.bcPressCount++;
   STATE.bcLastByte = 0x02;
-  STATE.bcIdx = (STATE.bcIdx + 1) % ASSETS.bcPages.length;
+  if (activeTheme().features.style === 'm-bracket') {
+    const name = bracketSport() ? 'bcSport' : 'bcIdx';
+    STATE[name] = (STATE[name] + 1) % Bracket.pagesOf(bracketSport()).count;
+  } else STATE.bcIdx = (STATE.bcIdx + 1) % ASSETS.bcPages.length;
   STATE.note = 'BC stalk press #' + STATE.bcPressCount + ' -> ' + bcLabel(activeTheme());
   refreshIdrive();
   setTimeout(() => { STATE.bcLastByte = 0x00; }, 180);
@@ -801,9 +809,14 @@ function initWebGL() {
   PROGS.bracketText = prog(QUAD_VS, ASSETS.shaders.BRACKET_TEXT);
   PROGS.bracketScreen = prog(QUAD_VS, ASSETS.shaders.BRACKET_SCREEN);
   PROGS.bracketSign = prog(QUAD_VS, ASSETS.shaders.BRACKET_SIGN);
+  PROGS.bracketWidget = prog(QUAD_VS, ASSETS.shaders.BRACKET_WIDGET);
+  PROGS.bracketArrow = prog(QUAD_VS, ASSETS.shaders.BRACKET_ARROW);
+  PROGS.bracketVeil = prog(QUAD_VS, ASSETS.shaders.BRACKET_VEIL);
+  for (const [key, vs, fs] of [['Street','STREET_VS','STREET_FS'],['Route','ROUTE_VS','ROUTE_FS'],['Road','ROAD_VS','ROAD'],['Car','CAR_VS','CAR']])
+    PROGS['bracket' + key] = prog(ASSETS.shaders['BRACKET_' + vs], ASSETS.shaders['BRACKET_' + fs]);
   PROGS.bracket = {};
-  for (const [key, name] of [['plate','PLATE'],['ribbons','RIBBON'],['figures','FIGURE'],['gauges','GAUGE'],['lamps','LAMP']])
-    PROGS.bracket[key] = prog(ASSETS.shaders.BRACKET_VS, ASSETS.shaders['BRACKET_' + name]);
+  for (const [key, name] of [['plate','PLATE'],['ribbons','RIBBON'],['figures','FIGURE'],['gauges','LAMP'],['lamps','LAMP']])
+    PROGS.bracket[key] = prog(ASSETS.shaders[key === 'figures' ? 'BRACKET_LETTER_VS' : 'BRACKET_VS'], ASSETS.shaders['BRACKET_' + name]);
   PROGS.touringBg = prog(QUAD_VS, ASSETS.shaders.TOURING_BG);
   PROGS.touringText = prog(QUAD_VS, ASSETS.shaders.TOURING_TEXT);
   PROGS.touringScreen = prog(QUAD_VS, ASSETS.shaders.TOURING_SCREEN);
@@ -1303,13 +1316,72 @@ function drawBracket(theme, km, ts, elapsed) {
   car.clockLabel = sceneClock(now, km);
   car.limit = STATE.limit;
   car.settled = Bracket.settle(STATE.singleCapture ? null : car.settled && 'oil' in car.settled ? car.settled : null, {fuel:car.fuel, oil:car.oil}, elapsed);
-  const frame = Bracket.frame(theme, car, km, STATE.bcIdx, clock, STATE.forceFlashOn ? 0 : ts);
+  // Views and pages, with their transitions. A single picture shows one at rest.
+  const sport = Bracket.isSport(car.mode), page = sport ? STATE.bcSport : STATE.bcIdx;
+  if (!STATE.views || STATE.singleCapture) STATE.views = new Bracket.Views();
+  const view = STATE.views.step(STATE.singleCapture ? 0 : elapsed, sport, page), mps = Math.max(0, car.speed || 0) / (km ? 3.6 : 2.236936);
+  const nav = view.map * view.normal > 0.003 ? navFrame(ts, elapsed, mps) : null, dark = !!STATE.navNote;
+  if (nav) {
+    const left = Math.max(0, 1788 - nav.demo.s) / (km ? 1000 : 1609.344), note = CrystalNav.NOTES[STATE.navNote] || ['', ''];
+    car.nav = { street: dark ? '' : nav.demo.s < 2300 ? 'Kennedy Expressway' : 'West Ohio Street', credit: !dark, note: note[0], hint: note[1],
+      next: dark || nav.demo.s > 1788 ? null : { name: 'Exit 50B', dist: left.toFixed(1) + (km ? ' km' : ' mi'), turn: 'right' } };
+  } else car.nav = null;
+  car.tires = Bracket.DEMO_TIRES;
+  car.cruise = { active: true, speed: km ? 105 : 65 };
+  car.drive = STATE.cameraNote ? { note: 'Waiting for the camera', hint: 'Lanes show while driving' } : {};
+  if (view.drive * view.normal > 0.003) {
+    if (!STATE.road || STATE.singleCapture) { STATE.road = new BracketDrive.Road(); if (STATE.singleCapture) for (let i = 3000; i > 0; i -= 50) STATE.road.step(STATE.cameraNote ? null : BracketDrive.demo(ts - i), 50, mps * 3.6); }
+    STATE.road.step(STATE.cameraNote ? null : BracketDrive.demo(ts), elapsed, mps * 3.6);
+  } else STATE.road = null;
+  const frame = Bracket.frame(theme, car, km, view, clock, STATE.forceFlashOn ? 0 : ts, fm);
   const set = (p, values) => Object.keys(values).forEach(name => {
     const v = values[name];
     gl['uniform' + v.length + 'fv'](gl.getUniformLocation(p, 'u_' + name), v);
   });
   const font = p => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fontTexBracket); gl.uniform1i(gl.getUniformLocation(p, 'u_font'), 0); };
-  drawQuad(PROGS.bracketBg, 0, 0, W, H, () => {});
+  drawQuad(PROGS.bracketBg, 0, 0, W, H, p => set(p, {look: frame.stage.look, tall: [H]}));
+  const stage = Bracket.stage, inStage = fn => {
+    gl.viewport(stage[0], H - stage[1] - stage[3], stage[2], stage[3]);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE);
+    fn(); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
+  };
+  const part = (p, g, eye, values) => {
+    gl.useProgram(p); gl.uniformMatrix4fv(gl.getUniformLocation(p, 'u_mvp'), false, eye); set(p, values);
+    bindAttr(p, 'a_position', g.pos, 3); bindAttr(p, 'a_normal', g.nrm, 3); bindAttr(p, 'a_texcoord', g.uv, 2); bindAttr(p, 'a_color', g.col, 4);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0); unbindAll(p);
+  };
+  if (nav && !dark) {
+    const height = nav.height * (1 + 0.5 * (1 - view.map)), look = CrystalNav.view(height), minor = 1 - 0.55 * CrystalNav.ease(430, 640, height);
+    const eye = m4Persp(2 * Math.atan(stage[3] / 2 / CrystalNav.FOCAL) * 180 / Math.PI, stage[2] / stage[3], 0.05, 100);
+    inStage(() => {
+      gl.disable(gl.DEPTH_TEST);
+      ['small','streets','casing','bed'].forEach(k => part(PROGS.bracketStreet, nav.roads[k], eye, {car: nav.car, view: look, look: [1, minor]}));
+      part(PROGS.bracketRoute, nav.line, eye, {car: nav.car, view: look, look: [20, minor], flow: [nav.flow]});
+    });
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    drawQuad(PROGS.bracketArrow, 922, CrystalNav.CAR_Y - 38, 76, 76, p => set(p, {size: [76, 76], on: [frame.stage.look[0]]}));
+  }
+  if (STATE.road) {
+    if (!STATE.driveGeo) {
+      const up = g => ({pos: buf(g.positions), nrm: buf(g.normals), uv: buf(g.texcoords), col: buf(g.colors), idx: buf(g.indices, true), count: g.indices.length});
+      const all = BracketDrive.models(Uint8Array.from(atob(ASSETS.driveModelsB64), c => c.charCodeAt(0)));
+      STATE.driveGeo = {road: up(BracketDrive.road())}; Object.keys(all).forEach(k => { STATE.driveGeo[k] = up(all[k]); });
+    }
+    const f = STATE.road.frame(view.drive, {brake: car.brake, left: car.effects && car.effects.left > 0.5, right: car.effects && car.effects.right > 0.5});
+    const eye = m4Persp(BracketDrive.fov(stage[3]), stage[2] / stage[3], 0.1, 100);
+    inStage(() => {
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+      part(PROGS.bracketRoad, STATE.driveGeo.road, eye, f.road);
+      gl.depthMask(true);
+      BracketDrive.SLOTS.forEach(([key, model]) => { if (f.slots[key].paint[3] > 0) part(PROGS.bracketCar, STATE.driveGeo[model], eye, f.slots[key]); });
+    });
+  }
+  if (view.picture * view.normal > 0.003) {
+    const o = Bracket.layout.street, lay = layoutLine(frame.text.street, fm, o.box[2]/o.box[3], o.align, o.tracking, o.scale, false);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    drawQuad(PROGS.bracketVeil, ...stage, p => set(p, {look: [view.picture * view.normal, view.map > 0.02 ? Bracket.plateHalf(lay, {h: o.box[3]}) : 0]}));
+  }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   const draw = meshDrawer(Bracket.camera(H), bracketGeo.parts);
   Bracket.partKeys.forEach(k => draw(k, PROGS.bracket[k], Bracket.pose(H), {cull:'none', depth:false}, p => {
     if (k === 'figures') font(p);
@@ -1317,11 +1389,13 @@ function drawBracket(theme, km, ts, elapsed) {
   }));
   gl.depthMask(true);
   drawQuad(PROGS.bracketScreen, ...Bracket.screen, p => set(p, frame.screen));
-  drawQuad(PROGS.bracketSign, ...Bracket.sign, p => set(p, frame.sign));
+  drawQuad(PROGS.bracketWidget, ...Bracket.widget, p => set(p, frame.widget));
+  drawQuad(PROGS.bracketSign, ...frame.signAt, p => set(p, frame.sign));
   Object.keys(Bracket.layout).filter(k => Bracket.shows(k, H)).forEach(k => {
     const slot = Bracket.layout[k], line = frame.text[k];
     if (!line.some(part => part.text)) return;
-    const [x,y,w,h] = slot.box, lay = layoutLine(line, fm, w/h, slot.align, slot.tracking, slot.scale, false);
+    const place = frame.place(k), [x,y,w,h] = place.box, lay = layoutLine(line, fm, slot.box[2]/slot.box[3], place.align, slot.tracking, slot.scale, false);
+    if (place.alpha < 0.004) return;
     drawQuad(PROGS.bracketText, x, y, w, h, p => {
       font(p);
       set(p, {size:[w,h], keep:[1], font_cells:[fm.cols, fm.cellW/fm.cellH, fm.rows], scale2:[slot.scale],
@@ -2364,7 +2438,7 @@ function wireControls() {
   if (qs.get('auto') === '0') { STATE.autoDrive = false; }
   if (qs.get('monitor') === '1') setMonitor(true);
   if (qs.get('units') === 'kmh') STATE.units = 'kmh';
-  if (qs.has('bc')) STATE.bcIdx = Number(qs.get('bc')) & 3;
+  if (qs.has('bc')) { STATE.bcIdx = Math.min(5, Number(qs.get('bc')) & 7); STATE.bcSport = STATE.bcIdx % 3; }
   if (['left','right','both','off'].includes(qs.get('turn'))) STATE.turn = qs.get('turn');
   if (['0','1','2','3'].includes(qs.get('wipers'))) STATE.wipers = Number(qs.get('wipers'));
   if (['auto','off','low','high'].includes(qs.get('headlights'))) STATE.headlights = qs.get('headlights');

@@ -120,7 +120,7 @@ if (['alpine-gt-3d', 'pacific-gt-3d'].includes(testedTheme.id)) {
     engine.tick();
     assert(engine.lastText.page.includes(engine.status().bcPage));
   }
-} else assert.strictEqual(meshLayers.length, ['crystal-deck-3d', 'chicane-pro-3d'].includes(testedTheme.id) ? 1 : 2);
+} else assert.strictEqual(meshLayers.length, testedTheme.id === 'chicane-pro-3d' ? 3 : testedTheme.id === 'crystal-deck-3d' ? 1 : 2);
 
 // Smoke-test iDrive canvas page draw
 const ops = [];

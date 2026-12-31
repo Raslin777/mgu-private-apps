@@ -101,6 +101,7 @@ process.stdout.write(JSON.stringify({
   geoTouring: pack(require(path.join(appDir, 'touring')).buildMesh()),
   fontBracketMetrics: require(path.join(appDir, 'font_bracket')),
   fontBracketB64: b64('font_bracket.wad'),
+  driveModelsB64: b64('drive_models.wad'),
   bracketLayers: require(path.join(appDir, 'bracket_native')).layerCount(646),
   fontClassicMetrics: require(path.join(appDir, 'font_classic')),
   fontClassicB64: classic('font_classic'),
@@ -394,7 +395,7 @@ def make_handler(assets_json: bytes, state_box: dict):
                 if not file.is_file():
                     return self._send(404, 'text/plain', b'Missing layer')
                 self._send(200, 'application/octet-stream', zlib.decompress(file.read_bytes()))
-            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/touring.js', '/bracket.js', '/performance.js', '/panel_layout.js'):
+            elif p in ('/alpine.js', '/pacific.js', '/crystal.js', '/crystal_deck.js', '/crystal_nav.js', '/classic.js', '/touring.js', '/bracket.js', '/bracket_drive.js', '/performance.js', '/panel_layout.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (APP_DIR / p[1:]).read_bytes())
             elif p in ('/etc2.js', '/etc2_mips.js'):
                 self._send(200, 'application/javascript; charset=utf-8', (ROOT / 'tools' / p[1:]).read_bytes())

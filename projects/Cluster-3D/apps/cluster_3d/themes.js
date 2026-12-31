@@ -89,7 +89,7 @@ const BUNDLED_THEMES = [
     "name": "Chicane Pro 3D",
     "author": "Cluster-3D",
     "version": "1.0.0",
-    "description": "Two open hexagons, blue for speed and red for revs, after the M view of BMW's curved display. Gear beside the revs, fuel and oil gauges, shift lights in Sport. Use Cluster 3D 0.22.0 or later.",
+    "description": "Two open hexagons, blue for speed and red for revs, after BMW's curved display. Live map and assisted driving view on the BC button, and an M view with shift lights and tires in Sport. Use Cluster 3D 0.22.0 or later.",
     "palette": {"accent": [0.075, 0.46, 0.9, 1], "accent2": [0.86, 0.055, 0.095, 1], "arcLo": [0.07, 0.4, 0.76, 1], "arcHi": [0.13, 0.8, 1, 1], "arcRed": [1, 0.11, 0.14, 1], "textHi": [1, 1, 1, 1], "textSub": [0.56, 0.64, 0.73, 1], "bgBase": [0, 0, 0, 1]},
     "camera": {"fov": 28, "cx": 0, "cy": 0, "cz": 5.06, "crx": 0, "cry": 0, "crz": 0, "podTilt": 0, "miniTilt": 0, "dynamic": false},
     "materials": {"bezelMetallic": 1, "bezelColor": [0.8, 0.82, 0.86, 1], "bowlColor": [0, 0, 0, 1], "needleColor": [1, 1, 1, 1], "redlineRpm": 6000, "maxRpm": 8000, "shiftStartRpm": 4800},

@@ -6,21 +6,30 @@ Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on
 
 ![Chicane Pro 3D at 64 mph in the simulator](https://raw.githubusercontent.com/Raslin777/Cluster-3D-Themes/main/previews/chicane-pro-3d.png)
 
-**Chicane Pro 3D** continues the Chicane theme of My Cluster. Its layout follows the M view of the iDrive 8 display in current M cars: speed in an open blue hexagon, gear and revs in a red one. Select **Themes → Chicane Pro 3D → Apply** while parked.
+[In Sport](previews/chicane_pro_sport.jpg) · [Map](previews/chicane_pro_map.jpg) · [Assisted driving](previews/chicane_pro_drive.jpg)
+
+**Chicane Pro 3D** continues the Chicane theme of My Cluster. Its layout follows the iDrive 8 display in current M cars: speed in an open blue hexagon, gear and revs in a red one. In Sport it changes to a view of its own. Select **Themes → Chicane Pro 3D → Apply** while parked.
 
 - **Scales.** 200 mph or 320 km/h, and 8,000 rpm. A bright edge marks the value, and the figures beside it light up. The steps get coarser above 100 mph, as on the original.
 - **Gauges.** Fuel on the left, oil temperature on the right. Fuel turns red at reserve or below 15%, oil from 135 °C (275 °F).
-- **Shift lights.** Two rows of eight show in Sport and Track modes. They fill from 4,800 rpm and flash red at 6,000, 2.6 times a second. `materials.shiftStartRpm` and `materials.redlineRpm` move them.
+- **M view.** Sport, Sport Plus and Track straighten the red hexagon into a leaning rev bar, with a large gear and the speed beside it. Oil and fuel move to the right. The left side shows the tires, G-force or engine readings, and the BC button changes between them.
+- **Shift lights.** Two rows of eight show in the M view. They fill from 4,800 rpm and flash red at 6,000, 2.6 times a second. `materials.shiftStartRpm` and `materials.redlineRpm` move them.
 - **Warning band.** Amber and red marks along the revs. They start up to 1,500 rpm lower until the oil reaches 70 °C. The amounts are an estimate, not BMW's.
-- **Board computer.** The BC stalk cycles through Performance, Vitals, Trip and G-Force under the speed and gear.
+- **Board computer.** Outside Sport the BC button cycles through Performance, Vitals, Trip, G-Force, Map and Assisted Driving. Each view remembers its own page.
+- **Map.** Crystal Deck Nav's live map between the hexagons, with BMW's route in blue, the next turn and the street. It uses the same setting: **Settings → Nav map**. By default it only shows roads already saved on the head unit; choose **Download** once to fill it.
+- **Assisted driving.** The lanes and road users the car reports, from BMW's own Assisted Driving scene and the front camera, and the set speed of the cruise control. The lane turns green while the car keeps its distance. Far distances are drawn shorter so that the car ahead stays visible. It is a picture of what the car reports, not a safety system: what the camera misses is missing here too.
+- **Tires.** Pressure and temperature of each wheel from BMW's tire monitor, in psi and °F or bar and °C. Amber under 93% or over 115% of the car's own target, red under 85%.
+- **Transitions.** The change to the M view takes 0.7 seconds and moves every line to its new place. Pages fade and slide. Map and road fade one after the other.
 - **Center.** Turn signals, dipped and main beam, drive mode and the speed limit from the front camera. A limit goes off two minutes after its sign was last read.
 - **M mark.** A thin outline at the bottom left, as on the original. `features.mEmblem` set to `false` takes it out.
 - **Bottom row.** Clock, range, odometer and outside temperature, only with **Settings → Bottom strip** on **Full 720px height**. Otherwise the car shows its own.
 - **Lost readings** turn to dashes and the ribbon goes dark. The demo drive shows **DEMO** in place of the drive mode.
 
-Everything is drawn as geometry on the panel's own pixels, not as a scaled picture. It has one mesh with five parts, 3,200 vertices and about 2.3 MiB of the 16 MiB renderer budget. Drawings, figures and geometry were made for this theme. It contains no BMW files or fonts. The M mark was redrawn as an outline and is a trademark of BMW AG. The driver assistance and map views of the original are not included.
+Everything is drawn as geometry on the panel's own pixels, not as a scaled picture. It has three meshes with 24 parts and takes about 3.1 MiB of the 16 MiB renderer budget, plus the roads near the car. Drawings, figures and geometry were made for this theme. It contains no BMW files or fonts. The M mark was redrawn as an outline and is a trademark of BMW AG. The left side of the original's M view is hidden behind the steering wheel in the footage this was made from, so that part is this theme's own design.
 
-It has run in the PC simulator and against the real renderer service with a stand-in for the display. **It has not been verified on a car.** The lettering comes from [make_bracket_font.py](tools/make_bracket_font.py).
+**What it reads.** Besides the usual readings: `SichtAbsicht`, `LaneBoundaries` and `ObjectRecognitionFrontCamera2` for the driving view, `TPMS` for the tires, and `DisplayDataServer2` or `DisplayDataServer` for the set speed. All are read-only. The camera's services are opened when the driving view comes up and closed 45 seconds after it has gone. The decoding comes from Road Sight and My Cluster.
+
+It has run in the PC simulator and against the real renderer service with a stand-in for the display. **It has not been verified on a car.** The lettering comes from [make_bracket_font.py](tools/make_bracket_font.py), the vehicles from Road Sight through [make_drive_models.js](tools/make_drive_models.js).
 
 ## Settings scrolling in 0.21.1
 
@@ -133,7 +142,7 @@ Grand Touring has run in the PC simulator and against the real Cluster renderer 
 - **Route.** While BMW's own navigation guides, the road ahead is drawn in blue and the sign names the next exit. A route on the phone (CarPlay, Android Auto) is not sent to the car, so there is no blue line for it.
 - **Gauges.** Speed, revs, gear, fuel, temperatures, the BC card and the speed limit plate are Crystal Deck's. The large glass cube that turns through the picture at a gear change is left out, because it would cover the car on the map.
 
-**Getting the roads.** The map needs roads from OpenStreetMap. Choose **Settings → Nav map (Crystal Deck Nav)**:
+**Getting the roads.** The map needs roads from OpenStreetMap. Choose **Settings → Nav map (Crystal Deck Nav, Chicane Pro)**:
 
 | Setting | What it does |
 |---|---|

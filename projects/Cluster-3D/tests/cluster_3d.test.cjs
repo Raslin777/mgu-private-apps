@@ -127,7 +127,8 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
       const nav = theme.features.style === 'crystal-deck-nav';
       const deck = theme.features.style === 'crystal-deck' || nav;
       const classic = theme.features.style === 'classic-analog';
-      const flat = theme.features.style === 'm-bracket';
+      // Chicane Pro has two more, of their own cameras: the map and the road ahead.
+      const views = theme.features.style === 'm-bracket';
       const hyperion = theme.features.style === 'bmw-hyperion';
       for (camera of ['theme', 'cockpit', 'theme']) {
         t += 80;
@@ -139,7 +140,7 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
         const meshes = layers.filter(l => l.kind === 'mesh');
         const mem = e.memoryStats();
         assert.strictEqual(layers.filter(l => l.kind !== 'asset').length, mem.layers);
-        assert.strictEqual(meshes.length, classic ? 0 : roadScene || flat || (deck && !nav) ? 1 : 2);
+        assert.strictEqual(meshes.length, classic ? 0 : views ? 3 : roadScene || (deck && !nav) ? 1 : 2);
         assert.strictEqual(meshes.length, mem.meshLayers);
         const ids = new Set();
         meshes.forEach(l => {
@@ -150,12 +151,12 @@ runTest('All dashboards obey the native 16-part cap and keep camera, bindings an
           });
           Object.values(l.uniforms).forEach(u => assert(l.parts.has(u.part), theme.id + ' misplaced ' + u.name));
           Object.values(l.binds).forEach(b => assert(l.parts.has(b.msg.part) && cr.layers.has(b.asset)));
-          for (const key of ['x','y','w','h','fov','cx','cy','cz','crx','cry','crz'].slice(0, nav ? 4 : 11)) {
+          for (const key of ['x','y','w','h','fov','cx','cy','cz','crx','cry','crz'].slice(0, views ? 0 : nav ? 4 : 11)) {
             assert.strictEqual(l.opts[key], meshes[0].opts[key], theme.id + ' camera ' + key);
           }
         });
         assert.strictEqual(ids.size, mem.meshParts);
-        if (roadScene || deck || classic || flat) continue;
+        if (roadScene || deck || classic || views) continue;
         const main = cr.layers.get(e.refs.mesh), extra = cr.layers.get(e.refs.extraMesh);
         if (hyperion) {
           assert(extra.opts.z < main.opts.z && extra.uniforms['31:u_scroll']);
@@ -2740,6 +2741,16 @@ runTest('Current SDK-free package includes all seventeen themes, meshes, shaders
   });
   assert.deepStrictEqual(spec.signals[nav.MAP_DATA]._methods, ['getDataAttributesForLinks']);
   assert.strictEqual(spec.settings.find(s => s.key === 'navMap').default, 'saved');
+  // Chicane Pro only listens to the camera, the tires and the set speed.
+  const feed = require(path.join(appDir,'drive_feed'));
+  feed.CAMERA.concat([['', feed.TPMS, '1', ['statusTyrePressure', 'statusTargetTyrePressure', 'statusTyreTemperature']]], feed.CRUISE.map(c => ['', c[0], '1', ['functionalLibraryData']])).forEach(([, iface, instance, members]) => {
+    const declared = spec.signals[iface], sent = declared._broadcasts || [];
+    assert.strictEqual(String(declared._instances || '1'), instance, iface);
+    members.forEach(m => assert(sent.indexOf(m) >= 0 || declared[m], iface + '.' + m));
+    assert(!declared._methods, iface + ' is only read');
+    assert(manifest.proxies[iface], iface);
+  });
+  for (const name of ['drive_models','font_bracket']) assert(listing.indexOf('package/javascript/' + name + '.wad') >= 0, 'Missing ' + name);
   // Grand Touring's pictures and lettering are a download.
   assert(!/touring[^\n]*\.wad|font_jost\.wad|grand-touring/.test(listing));
   assert(listing.indexOf('oap-sdk') < 0, 'BMW SDK must NEVER be bundled!');

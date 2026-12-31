@@ -48,11 +48,11 @@ async function session(work) {
     clients.push(cr);
     return cr;
   };
-  const s = { theme: byId(PACIFIC), refused, warnings };
+  const s = { theme: byId(PACIFIC), refused, warnings, signals };
   // Without it Crystal Deck Nav sends no roads, and nothing about them is tested.
   s.map = new NavMap({ values: signals, dataDir: null });
   s.engine = new Cluster3DEngine({
-    client: connect('cluster_3d'), signals, navMap: s.map, themeProvider: () => s.theme, enabled: () => true, live: () => true, settleMs: 0,
+    client: connect('cluster_3d'), signals, navMap: s.map, driveFeed: new (require(path.join(app, 'drive_feed')).DriveFeed)({ values: signals }), themeProvider: () => s.theme, enabled: () => true, live: () => true, settleMs: 0,
     log: { info() {}, warn: (m) => warnings.push(m) },
   });
   s.shown = async (limit) => {
@@ -122,6 +122,15 @@ const cases = {
       await s.shown();
       await sleep(600);
       assert(!s.engine.failed && s.engine.mountedTheme.id === 'chicane-pro-3d' && s.engine.refs.sign, s.engine.renderError);
+    }
+    // Map, road and the M view with their demo data, one after the other.
+    s.demo = true;
+    for (const [mode, page] of [['COMFORT', 4], ['COMFORT', 5], ['SPORT', 0], ['COMFORT', 5]]) {
+      s.signals.set('vehicle.drive_mode', mode, Date.now());
+      s.engine.bcPageIndex = () => page;
+      await sleep(2600);
+      await s.shown();
+      assert(!s.engine.failed && s.engine.mountedTheme.id === 'chicane-pro-3d', s.engine.renderError);
     }
     s.theme = byId(PACIFIC);
     await sleep(1600);

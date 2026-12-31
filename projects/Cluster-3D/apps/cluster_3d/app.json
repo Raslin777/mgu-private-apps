@@ -71,6 +71,36 @@
       "_optional": "Crystal Deck speed limit plate, from the front camera",
       "_broadcasts": ["TrafficSignRecognitionFrontCamera"]
     },
+    "de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht": {
+      "_instances": "Main_Instance",
+      "_optional": "Chicane Pro driving view: BMW's own Assisted Driving scene",
+      "configuration": "s",
+      "_broadcasts": ["cyclicSceneUpdate"]
+    },
+    "de.bmw.environmentalmodel.LaneBoundaries": {
+      "_instances": "1",
+      "_optional": "Chicane Pro driving view: lane lines from the front camera",
+      "_broadcasts": ["LaneBoundaries"]
+    },
+    "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2": {
+      "_instances": "1",
+      "_optional": "Chicane Pro driving view: road users from the front camera",
+      "_broadcasts": ["ObjectPosition", "ObjectRecognition", "ObjectMovement", "ObjectSensorSpecificFrontCamera", "ObjectProbability"]
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "_optional": "Chicane Pro: cruise control and its set speed",
+      "functionalLibraryData": "rs"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "Chicane Pro: cruise control on cars that fill the older display data",
+      "functionalLibraryData": "rs"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "_optional": "Chicane Pro: tire pressures and temperatures in Sport",
+      "statusTyrePressure": "rs",
+      "statusTargetTyrePressure": "rs",
+      "statusTyreTemperature": "rs"
+    },
     "de.bmw.infotainment.navigation.guiding.Guidance": {
       "_instances": "Main_Instance",
       "_optional": "Crystal Deck next exit sign, while route guidance runs",
@@ -119,7 +149,8 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle": {
       "_optional": "Alpine GT day/night fallback while waiting for the car clock",
-      "statusDayNightChangeOver": "rs"
+      "statusDayNightChangeOver": "rs",
+      "statusNewCurrentUnitsStatusExt": "rs"
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs",
@@ -485,7 +516,7 @@
     },
     {
       "key": "navMap",
-      "label": "Nav map (Crystal Deck Nav)",
+      "label": "Nav map (Crystal Deck Nav, Chicane Pro)",
       "type": "choice",
       "default": "saved",
       "options": [

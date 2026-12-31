@@ -210,7 +210,7 @@ def main():
     glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
     scale = CAP / font['OS/2'].sCapHeight
     # The narrow figures of the signs and of "1/min x 1000" follow at e020.
-    plain = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\u00b0%&()\'!?'
+    plain = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\u00b0%&()\'!?>'
     for name, ch in [(c, c) for c in plain] + [(chr(0xe020 + i), c) for i, c in enumerate('0123456789/')]:
         g = glyphs[cmap[ord(ch)]]
         pen = Outline()
@@ -223,7 +223,8 @@ def main():
         parts = shape.geoms if hasattr(shape, 'geoms') else [shape]
         add(name, [list(x.coords) for p in parts for x in [p.exterior] + list(p.interiors)], g.width * scale)
 
-    icons = ['arrow-left-bold', 'arrow-right-bold', 'car-light-dimmed', 'car-light-high', 'gas-station', 'oil-temperature']
+    icons = ['arrow-left-bold', 'arrow-right-bold', 'car-light-dimmed', 'car-light-high', 'gas-station', 'oil-temperature',
+             'arrow-left-top-bold', 'arrow-right-top-bold', 'arrow-up-bold', 'car-cruise-control']
     for i, name in enumerate(icons):
         path = re.search(r' d="([^"]+)"', (a.icons / 'svg' / (name + '.svg')).read_text()).group(1)
         pen, s = Outline(), 3.1

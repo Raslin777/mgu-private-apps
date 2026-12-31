@@ -250,6 +250,7 @@ class Cluster3DEngine {
     this.panelFit = opts.panelFit || (() => 'protected');
     this.bottomStrip = opts.bottomStrip || (() => 'car');
     this.bcPageIndex = opts.bcPageIndex || (() => 0);
+    this.driveFeed = opts.driveFeed || null; // Chicane Pro's camera, tires and set speed
     this.utcOffsetMinutes = opts.utcOffsetMinutes || (() => 0);
     this.alpineDaylight = opts.alpineDaylight || (() => 'north');
     this.crystalColor = opts.crystalColor || (() => 'ice');
@@ -433,6 +434,15 @@ class Cluster3DEngine {
       if (['layer', 'part', 'mesh', 'asset'].includes(op)) this._reject(op, ref, reason);
       else this.log.warn('Cluster 3D: renderer refused ' + op + ' ref ' + ref + ': ' + reason);
     });
+  }
+
+  // The pages the BC button goes through now. Chicane Pro has two sets: one of
+  // its own for Sport, and map and driving view beside the four in every mode.
+  bcPages() {
+    const style = (((this.themeProvider && this.themeProvider()) || {}).features || {}).style;
+    if (style !== 'm-bracket') return { key: 'all', count: BC_PAGES.length };
+    const mode = this.signals.get('vehicle.drive_mode');
+    return Bracket.pagesOf(Bracket.isSport(mode && mode.valid !== false ? mode.value : ''));
   }
 
   // The layers that prove a theme reached the panel. Crystal and
@@ -688,10 +698,10 @@ class Cluster3DEngine {
     const isBracket = f.style === 'm-bracket';
     const plateBytes = isTouring ? touringNative.imageBytes : isClassic ? classicNative.plateBytes : isNav ? navNative.PLATE_BYTES : isDeck ? deckNative.PLATE_BYTES : 0;
     // The live roads change as the car moves on. They count like any geometry.
-    const roadBytes = isNav && this.navMap ? this.navMap.bytes() : 0;
+    const roadBytes = ((isNav || isBracket) && this.navMap ? this.navMap.bytes() : 0) + (isBracket ? bracketNative.driveBytes() : 0);
     const rendererBytes = g.stats.totalBytes + roadBytes + (fontBytes + extraAssetBytes) * 2 + plateBytes + compressed;
     const textCount = isTouring ? Object.keys(Touring.layout).length : road ? Object.keys(road.scene.layout).length : isHyperion ? 12 : isVision ? 11 : f.style === 'm5-horseshoe' ? 10 : 9;
-    const meshLayers = isClassic ? 0 : road || (isDeck && !isNav) || isTouring || isBracket ? 1 : 2;
+    const meshLayers = isClassic ? 0 : road || (isDeck && !isNav) || isTouring ? 1 : isBracket ? 3 : 2;
     const baseEffectLayers = (isVision || isHyperion) ? 3 : isTouring ? 2 : 1;
     const layerCount = (isClassic ? classicNative.layerCount : isBracket ? bracketNative.layerCount(this._layerHeight()) : isNav ? navNative.LAYERS : isDeck ? deckNative.LAYERS : meshLayers + baseEffectLayers + textCount) +
       (this.bottomStrip() === 'car' ? 1 : 0);
@@ -699,7 +709,7 @@ class Cluster3DEngine {
       layers: layerCount,
       maxLayers: 64,
       meshLayers,
-      meshParts: g.stats.partCount + (isNav ? navNative.PARTS : 0),
+      meshParts: g.stats.partCount + (isNav ? navNative.PARTS : isBracket ? bracketNative.PARTS : 0),
       vertices: g.stats.totalVertices,
       triangles: g.stats.totalTriangles,
       indices: g.stats.totalIndices,
@@ -756,11 +766,12 @@ class Cluster3DEngine {
       themeId: th.id,
       themeName: th.name,
       alpineSensitivity: ROAD_SCENES[th.features.style] ? this.alpineSensitivity() : null,
-      nav: th.features.style === 'crystal-deck-nav' && this.navMap ? this.navMap.status() : null,
+      nav: (th.features.style === 'crystal-deck-nav' || th.features.style === 'm-bracket') && this.navMap ? this.navMap.status() : null,
       palette: th.name,
       camera: cam.name,
       bcPage: th.features.style === 'crystal' ? Crystal.headings[this.bcPageIndex() % 4]
-        : ROAD_SCENES[th.features.style] || th.features.style === 'grand-touring' || th.features.style === 'm-bracket' ? Alpine.headings[this.bcPageIndex() % 4]
+        : ROAD_SCENES[th.features.style] || th.features.style === 'grand-touring' ? Alpine.headings[this.bcPageIndex() % 4]
+        : th.features.style === 'm-bracket' ? this.bcPages().names[this.bcPageIndex() % this.bcPages().count]
         : th.features.style === 'classic-analog' ? Classic.headings[this.bcPageIndex() % 4]
         : BC_PAGES[this.bcPageIndex() % BC_PAGES.length].label,
       memory: this.memoryStats(),
@@ -1769,6 +1780,7 @@ class Cluster3DEngine {
       if (this.refs.cube) cr.drop(this.refs.cube);
       deckNative.drop(this);
       navNative.drop(this);
+      if (this.driveFeed) this.driveFeed.rest();
       if (this.refs.sceneAssets) this.refs.sceneAssets.forEach((ref) => cr.drop(ref));
       if (this.refs.dialAsset) cr.drop(this.refs.dialAsset);
       if (this.refs.fontAsset) cr.drop(this.refs.fontAsset);
@@ -2013,8 +2025,7 @@ class Cluster3DEngine {
       return;
     }
     if (feat.style === 'm-bracket') {
-      const page = ((this.bcPageIndex() % BC_PAGES.length) + BC_PAGES.length) % BC_PAGES.length;
-      bracketNative.tick(this, theme, t, isKmh, page, dt);
+      bracketNative.tick(this, theme, t, isKmh, this.bcPageIndex(), dt);
       return;
     }
     if (ROAD_SCENES[feat.style]) {

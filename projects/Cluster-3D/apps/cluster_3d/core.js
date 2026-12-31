@@ -9,7 +9,8 @@
  *  - Live read-only BMW SOME/IP signals + BC stalk button cycling
  */
 const { ClusterRender } = require('./cluster_render_client');
-const { Cluster3DEngine, CAMERAS, BC_PAGES } = require('./engine_3d');
+const { Cluster3DEngine, CAMERAS } = require('./engine_3d');
+const { DriveFeed } = require('./drive_feed');
 const { startVehicle } = require('./vehicle');
 const { panelMode } = require('./signals');
 const { ThemeStore } = require('./themes');
@@ -39,7 +40,7 @@ function makeCore(ctx, deps) {
     ctx.onPanic((on) => { stopAll = !!on; });
   }
 
-  let bcPage = 0;
+  const bcAt = {}; // the page of each set the BC button goes through
   const listeners = [];
   const notify = (what) => {
     listeners.forEach((fn) => {
@@ -63,8 +64,10 @@ function makeCore(ctx, deps) {
 
   const ccWindow = new checkControl.CheckControlWindow();
 
+  const bcPageIndex = () => bcAt[engine.bcPages().key] || 0;
   const cycleBcPage = () => {
-    bcPage = (bcPage + 1) % BC_PAGES.length;
+    const set = engine.bcPages();
+    bcAt[set.key] = ((bcAt[set.key] || 0) + 1) % set.count;
     notify('bc');
   };
 
@@ -161,6 +164,9 @@ function makeCore(ctx, deps) {
     readLease: d.readLease || (() => net.readLease(dataDir)), get: d.get, now: d.now,
   });
 
+  // Chicane Pro's camera scene, tires and set speed. Silent before it shows, too.
+  const driveFeed = d.driveFeed || new DriveFeed({ values: vehicle.store, signals: ctx.signals, log: log, now: d.now });
+
   const client = d.client || new ClusterRender(APP_ID);
   let restoring = false;
   const engine = new Cluster3DEngine({
@@ -195,7 +201,8 @@ function makeCore(ctx, deps) {
     },
     bottomStrip: () => settings.get('bottomStrip') || 'car',
     panelFit: () => settings.get('panelFit') || 'protected',
-    bcPageIndex: () => bcPage,
+    bcPageIndex: bcPageIndex,
+    driveFeed: driveFeed,
     utcOffsetMinutes: utcOffsetMinutes,
     alpineDaylight: () => settings.get('alpineDaylight') || 'north',
     crystalColor: () => settings.get('crystalColor') || 'ice',
@@ -254,6 +261,7 @@ function makeCore(ctx, deps) {
     clearTimeout(refreshTimer);
     engine.stop();
     navMap.stop();
+    driveFeed.stop();
     vehicle.stop();
   };
   if (ctx.app && ctx.app.on) ctx.app.on('shutdown', stop);
@@ -279,7 +287,7 @@ function makeCore(ctx, deps) {
     cycleCamera: cycleCamera,
     cycleTheme: cycleTheme,
     selectTheme: selectTheme,
-    bcPageIndex: () => bcPage,
+    bcPageIndex: bcPageIndex,
     onChange: (fn) => listeners.push(fn),
     stop: stop,
   };

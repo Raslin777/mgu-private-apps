@@ -97,8 +97,8 @@
   },
   "chicane-pro-3d": {
     "version": "1.0.0",
-    "sha256": "c4ddde41ba98837c82e73b7357ca1d56ca7b65e3bbdb4fac5cadc4e2f954f44c",
-    "previewSha256": "bb481629959978bfaf1ed27887b985f7a52ee0ce71bdab53f9ec80157cf789f7",
+    "sha256": "fdbab72a918a223f63bccc9434ada6d968fe6829a3fe048789b11d3799182204",
+    "previewSha256": "306c7a157b901ffb99562c2b6878afed859eb4e393d1cc21109ac56c68c3c0fc",
     "builtin": "chicane-pro-3d"
   }
 }
