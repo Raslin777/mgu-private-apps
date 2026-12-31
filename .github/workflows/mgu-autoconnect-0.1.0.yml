@@ -1,0 +1,144 @@
+name: Publish MGU AutoConnect 0.1.0
+on:
+  push:
+    branches: ['feature/mgu-autoconnect-0.1.0']
+    paths: ['.github/workflows/mgu-autoconnect-0.1.0.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  TAG: mgu-autoconnect-v0.1.0
+jobs:
+  build:
+    if: github.repository == 'Raslin777/mgu-private-apps' && github.ref == 'refs/heads/feature/mgu-autoconnect-0.1.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: '0576f0303c963157166c5701268fb3afcade04cf'
+          path: upstream
+          persist-credentials: false
+      - name: Build and test native service
+        run: |
+          set -euo pipefail
+          cd native/mgu-autoconnect
+          sh build.sh
+          g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-function test.cpp -o build/test
+          build/test
+          python3 integration.py
+          file build/mgu-autoconnect
+      - name: Pack Store artifact and release metadata
+        run: |
+          set -euo pipefail
+          node upstream/deploy/hu artifact native/mgu-autoconnect --out dist/autoconnect
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, tarfile
+          from urllib.parse import quote
+          root=pathlib.Path('dist/autoconnect')
+          package=root/'mgu-autoconnect@0.1.0.tgz'
+          data=package.read_bytes()
+          spec=json.loads(pathlib.Path('native/mgu-autoconnect/component.json').read_text())
+          with tarfile.open(package) as tar:
+              m=json.load(tar.extractfile('component.json'))
+              assert (m['id'],m['version'],m['kind'])==('mgu-autoconnect','0.1.0','tool')
+              assert m['mguHmi']==['ID7']
+              assert m['restart']==['mgu-autoconnect.service']
+              for f in m['files']:
+                  file='files/'+f['path']
+                  content=tar.extractfile(file).read()
+                  assert hashlib.sha256(content).hexdigest()==f['sha256']
+                  assert tar.getmember(file).mode==int(f['mode'],8)
+                  if f['path']=='mgu-autoconnect':
+                      assert content[:5]==b'\x7fELF\x02' and content[18:20]==b'\x3e\x00'
+              assert tar.extractfile('units/mgu-autoconnect.service').read().decode()==pathlib.Path('native/mgu-autoconnect/mgu-autoconnect.service').read_text()
+          digest=hashlib.sha256(data).hexdigest()
+          artifact={'name':package.name,'url':'https://github.com/'+os.environ['GITHUB_REPOSITORY']+'/releases/download/'+os.environ['TAG']+'/'+quote(package.name,safe=''),'size':len(data),'sha256':digest}
+          component={k:spec[k] for k in ('id','kind','version','title','description','optional','uninstallable','mguHmi','requires')}
+          component['description']='Experimental: '+component['description']+' Test while parked.'
+          component['artifact']=artifact
+          (root/'catalog.json').write_text(json.dumps({'schema':2,'components':[component]},indent=2)+'\n')
+          (root/'SHA256SUMS.txt').write_text(digest+'  '+package.name+'\n')
+          PY
+          (cd dist/autoconnect && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mgu-autoconnect-id7
+          path: dist/autoconnect/
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: mgu-store-catalog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mgu-autoconnect-id7
+          path: dist/autoconnect
+      - name: Verify release and save current catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_store_catalog.py
+          (cd dist/autoconnect && sha256sum -c SHA256SUMS.txt)
+          gh release download catalog -p catalog.json -D dist/previous
+          jq -e '.schema==2 and (.components|length>0)' dist/previous/catalog.json
+      - name: Publish tested AutoConnect tool
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          **Experimental ID7 background tool — hardware verification pending.** Install MGU AutoConnect from your Raslin777/mgu-private-apps Releases source in MGU Store. Keep the built-in Internet Uplink installed and updated (0.7.14+), save your hotspot and enable Wi-Fi. Restart the head unit while parked if prompted.
+
+          - Reuses the Store's saved Wi-Fi networks, attempts reconnection every 60 seconds when disconnected, even during CarPlay's automatic scan pause.
+          - Requests scans every five seconds while disconnected or connected, independently of Signal Watch or the Store's UI.
+          - Respects Wi-Fi off, unavailable radio, ongoing association, and the uplink sleep marker; never replaces driver, routing or BMW coding.
+          - Accepted scan requests are not proof of fresh radio readings. Frequent scanning may interrupt CarPlay. Test parked, including sleep/wake and audio. Remove the tool if there is interference.
+
+          Compiled and policy/Unix socket mock tests run in CI. Actual head-unit behavior has not yet been verified.
+          NOTES
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release download "$TAG" -p 'mgu-autoconnect@0.1.0.tgz' -p catalog.json -p SHA256SUMS.txt -D dist/existing
+            cmp dist/existing/mgu-autoconnect@0.1.0.tgz dist/autoconnect/mgu-autoconnect@0.1.0.tgz
+            cmp dist/existing/catalog.json dist/autoconnect/catalog.json
+            cmp dist/existing/SHA256SUMS.txt dist/autoconnect/SHA256SUMS.txt
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --title 'MGU AutoConnect 0.1.0 (Experimental)' --notes-file notes.md dist/autoconnect/mgu-autoconnect@0.1.0.tgz dist/autoconnect/catalog.json dist/autoconnect/SHA256SUMS.txt
+          fi
+      - name: Rebuild and verify shared Store catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for wait in 2 5 15; do
+            sleep "$wait"
+            if python3 tools/store_catalog.py && jq -e '.components | any(.id=="mgu-autoconnect" and .version=="0.1.0")' dist/store/catalog.json; then break; fi
+            if [ "$wait" = 15 ]; then exit 1; fi
+          done
+          jq -e --slurpfile old dist/previous/catalog.json '([$old[0].components[].id] - [.components[].id]) | length == 0' dist/store/catalog.json
+          for wait in 1 5 20; do
+            if gh release upload catalog dist/store/catalog.json --clobber; then
+              gh release download catalog -p catalog.json -D dist/check
+              cmp dist/store/catalog.json dist/check/catalog.json
+              jq -e '.components[]|select(.id=="mgu-autoconnect" and .version=="0.1.0")' dist/check/catalog.json
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          gh release upload catalog dist/previous/catalog.json || true
+          exit 1
