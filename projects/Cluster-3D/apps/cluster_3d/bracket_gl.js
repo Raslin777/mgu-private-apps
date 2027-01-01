@@ -53,7 +53,7 @@ attribute vec3 a_normal;
 attribute vec2 a_texcoord;
 attribute vec4 a_color;
 uniform mat4 u_mvp;
-uniform float u_m;
+uniform float u_morph;
 uniform vec4 u_show;
 varying vec3 v_tag;
 varying vec2 v_p;
@@ -63,7 +63,7 @@ float group(float g){return g<.5?1.:g<1.5?u_show.x:g<2.5?u_show.y:g<3.5?u_show.z
 const BRACKET_VS = base + MOVE + `
 void main(){
   float on=group(a_texcoord.y);
-  vec2 p=a_position.xy+vec2(a_position.z,a_texcoord.x)*u_m;
+  vec2 p=a_position.xy+vec2(a_position.z,a_texcoord.x)*u_morph;
   v_tag=a_normal; v_p=vec2(960.+p.x*250.,323.-p.y*250.); v_color=vec4(a_color.rgb,a_color.a*on);
   gl_Position=on<.003?vec4(2.,2.,2.,1.):u_mvp*vec4(p,0.,1.);
 }`;
@@ -72,7 +72,7 @@ const BRACKET_LETTER_VS = base + MOVE + `
 void main(){
   float on=group(floor(a_color.a*8.));
   v_tag=a_normal; v_p=a_texcoord; v_color=vec4(a_color.rgb,on);
-  gl_Position=on<.003?vec4(2.,2.,2.,1.):u_mvp*vec4(a_position.x+a_position.z*u_m,a_position.y,0.,1.);
+  gl_Position=on<.003?vec4(2.,2.,2.,1.):u_mvp*vec4(a_position.x+a_position.z*u_morph,a_position.y,0.,1.);
 }`;
 
 const BRACKET_PLATE = base + `

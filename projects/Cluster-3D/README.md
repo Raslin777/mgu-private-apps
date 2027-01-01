@@ -1,6 +1,12 @@
-# Cluster 3D (`cluster_3d` v0.22.0)
+# Cluster 3D (`cluster_3d` v0.22.1)
 
 Native OpenGL ES **true 3D instrument cluster** for BMW iDrive 7 (MGU), built on `cluster-render`'s `cr.mesh()` pipeline with a separate community-extensible 3D theme repository and a live PC interactive simulator.
+
+## Chicane Pro fix in 0.22.1
+
+In 0.22.0 Chicane Pro 3D did not start on the car. The app said that an effect did not compile and went back to the theme before. Its shaders used the name `u_m` for how far the layout has changed to the M view. The cluster renderer keeps that name for a matrix of its own and refuses a shader that declares it as anything else. The name is changed. No other theme used it.
+
+The stand-in for the display that the tests run against does not compile shaders, so it took them. The tests now check every theme for names the renderer keeps and for values of the wrong size. Set `GLSLANG_VALIDATOR` to a glslang to compile and link every shader as well, which a release needs.
 
 ## Chicane Pro in 0.22.0
 
@@ -363,7 +369,7 @@ While parked in **P** at zero speed with no warnings, start in standard Comfort 
 
 **iDrive 7 only.** Tested with Node 8.16.2, the head unit's version, and a simulated display.
 
-1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.22.0](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.22.0).
+1. In MGU Store add **Raslin777/mgu-private-apps** as a GitHub **Releases** source. Refresh and install [Cluster 3D 0.22.1](https://github.com/Raslin777/mgu-private-apps/releases/tag/cluster-3d-v0.22.1).
 2. Use mgu-deploy 0.8.27 or newer and [Cluster renderer](https://github.com/robertnisipeanu/idrive-apps/tree/main/native/cluster-render) 0.9.0 or newer. Online theme checks also need an active mgu-uplink connection.
 3. While parked, turn off any other full-screen cluster app such as My Cluster. Open **Cluster 3D → Settings → Show on the cluster → On**. The default is Off.
 4. To return to the factory display, press **Show / Hide** while the custom cluster is visible or set **Show on the cluster → Off**. This leaves your installed themes in place.

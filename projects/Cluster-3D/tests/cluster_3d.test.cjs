@@ -2642,7 +2642,53 @@ runTest('Pacific GT light stays continuous through day, dusk, night and rain', (
   assert.deepStrictEqual(paint.materials.paint, [.009,.042,.155]);
 });
 
+// What the renderer fills in by itself (cluster-render PROTOCOL.md, Shaders). A
+// shader that declares one of them as anything else is refused on the car with
+// "effect did not compile". The stand-in display compiles nothing and takes it.
+const RESERVED = { u_mvp: 'mat4', u_mv: 'mat4', u_m: 'mat4', u_v: 'mat4', u_p: 'mat4', u_normal: 'mat4' };
+function uniformsOf(source) {
+  const found = {}, plain = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  plain.replace(/\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+([^;]+);/g, (all, type, names) => {
+    names.split(',').forEach(n => { const m = /^\s*(\w+)\s*(\[[^\]]*\])?/.exec(n); found[m[1]] = { type, array: !!m[2] }; });
+  });
+  return found;
+}
+runTest('No theme takes a name the renderer keeps, and every value has the size its shader declares', () => {
+  assert.deepStrictEqual(uniformsOf('uniform highp vec2 a, b[3]; // uniform float u_m;\nuniform mat4 u_mvp;'), {a:{type:'vec2',array:false}, b:{type:'vec2',array:true}, u_mvp:{type:'mat4',array:false}});
+  const size = { float: 1, vec2: 2, vec3: 3, vec4: 4, mat4: 16 };
+  for (const theme of BUNDLED_THEMES) {
+    const cr = new ClusterRender('cluster_3d'), signals = new SignalStore();
+    let t = 1e6, page = 0;
+    const values = { get: k => signals.get(k) }, feed = new (require(path.join(appDir,'drive_feed')).DriveFeed)({ values, now: () => t });
+    const map = new (require(path.join(appDir,'nav_map')).NavMap)({ values, now: () => t, dataDir: null, mode: () => 'saved' });
+    const engine = new Cluster3DEngine({client:cr, signals, themeProvider:()=>theme, navMap:map, driveFeed:feed, bcPageIndex:()=>page,
+      enabled:()=>true, live:()=>true, settleMs:0, now:()=>t, log:{info(){},warn(){}}});
+    // Every page in both kinds of mode, with the demo drive's readings.
+    for (const mode of ['COMFORT','SPORT']) for (page = 0; page < 6; page++) {
+      signals.set('source.demo', true, t); signals.set('vehicle.drive_mode', mode, t); signals.set('vehicle.speed', 90, t); signals.set('engine.rpm', 3000, t);
+      for (let i = 0; i < 12; i++) { t += 90; engine.tick(); }
+    }
+    assert(engine.shown && !engine.failed, theme.id);
+    cr.layers.forEach(l => {
+      const programs = l.kind === 'effect' ? [[0, l.opts.vs || '', l.opts.fs]] : Array.from(l.parts || []).map(p => [p[0], p[1].msg.vs, p[1].msg.fs]);
+      programs.forEach(([part, vs, fsrc]) => {
+        const a = uniformsOf(vs), b = uniformsOf(fsrc), all = Object.assign({}, a, b);
+        Object.keys(all).forEach(name => {
+          if (RESERVED[name]) assert.strictEqual(all[name].type, RESERVED[name], theme.id + ' ' + name + ' belongs to the renderer');
+          if (a[name] && b[name]) assert.deepStrictEqual(a[name], b[name], theme.id + ' ' + name + ' differs between its two shaders');
+        });
+        Object.values(l.uniforms).filter(u => (u.part || 0) === part).forEach(u => {
+          const d = all[u.name], n = u.v.split(' ').length;
+          if (d && !RESERVED[u.name]) assert(d.array ? n % size[d.type] === 0 : n === size[d.type], theme.id + ' sends ' + n + ' numbers for ' + d.type + ' ' + u.name);
+        });
+      });
+    });
+    engine.stop();
+  }
+});
+
 runTest('All themes use valid shader identifiers and link when GLSLANG_VALIDATOR is supplied', () => {
+  if (!process.env.GLSLANG_VALIDATOR) console.log('SKIPPED: no shader was compiled. Set GLSLANG_VALIDATOR to a glslang before a release.');
   // Match the renderer's default effect vertex interface. Check only the
   // program pairs actually submitted by the cluster client.
   const quad = '#version 100\nattribute vec2 a_position; uniform mat4 u_mvp; varying vec2 v_uv;\n' +

@@ -315,10 +315,10 @@ test('In Sport the outlines straighten, the readouts travel and grow, and nothin
   assert.deepStrictEqual(box('gear'), Bracket.layout.gear.box);
   rig.set({ 'vehicle.drive_mode': 'SPORT' });
   const seen = [];
-  for (let i = 0; i < 80; i++) { const was = box('gear'); rig.tick(); const b = box('gear'); assert(Math.hypot(b[0] - was[0], b[1] - was[1]) < 60); seen.push(rig.uniform('ribbons', 'm')[0]); }
+  for (let i = 0; i < 80; i++) { const was = box('gear'); rig.tick(); const b = box('gear'); assert(Math.hypot(b[0] - was[0], b[1] - was[1]) < 60); seen.push(rig.uniform('ribbons', 'morph')[0]); }
   assert(seen[0] < 0.02 && seen[79] === 1 && seen.every((x, i) => !i || x >= seen[i - 1]));
   assert.deepStrictEqual(box('gear'), Bracket.layout.gear.m.map(Math.round));
-  Bracket.partKeys.forEach((key) => assert.deepStrictEqual([rig.uniform(key, 'm')[0], rig.uniform(key, 'show')], [1, [0, 1, 0, 0]], key));
+  Bracket.partKeys.forEach((key) => assert.deepStrictEqual([rig.uniform(key, 'morph')[0], rig.uniform(key, 'show')], [1, [0, 1, 0, 0]], key));
   // Both outlines are straight there: each lies on one line at 60 degrees.
   const g = e.geoBundle.parts.ribbons;
   [0, 1].forEach((side) => {

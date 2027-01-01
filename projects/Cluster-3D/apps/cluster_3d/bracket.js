@@ -686,7 +686,8 @@ const Bracket = (function () {
     };
     const scale = km ? 'kmh' : 'mph', off = 9999;
     const level = [car.speed == null ? off : heightOf(scale, car.speed), car.rpm == null ? off : heightOf('rpm', car.rpm / 1000)];
-    const at = { m: [view.m], show: view.show };
+    // Not u_m: the renderer keeps that name for its model matrix.
+    const at = { morph: [view.m], show: view.show };
     const gforce = car.gx == null || car.gy == null ? 0 : 1, g = [clamp(car.gx || 0, -1.2, 1.2), clamp(car.gy || 0, -1.2, 1.2)];
     const where = {};
     return {
