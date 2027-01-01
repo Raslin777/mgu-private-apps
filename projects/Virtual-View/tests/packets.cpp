@@ -80,7 +80,13 @@ static void independent() {
     d.packet(tagged.data(),int(tagged.size()));
     assert(d.tagged && !d.refused && d.seq==1 && d.w==960 && d.h==360);
     d.discard();d.finish();
-    assert(!d.w && d.resetCodec);
+    // Lost packets leave a complete picture on show, and nothing decodes
+    // until the next picture that needs no other one.
+    assert(d.w==960 && d.resetCodec && d.shownAlone);
+    auto later=metadata(1,2);
+    later.insert(later.end(),pred.begin(),pred.end());
+    d.packet(later.data(),int(later.size()));
+    assert(d.seq==1 && d.resetCodec && !d.refused);
     d.packet(tagged.data(),int(tagged.size()));
     assert(d.seq==2 && d.w==960 && !d.resetCodec);
     // Each picture repeats the parameter sets. Exercise repeated queue
@@ -102,7 +108,64 @@ static void independent() {
     assert(d.refused && d.seq==32);
     puts("PASS reject dependent startup, recover on tagged non-IDR I frame, reject side view");
 }
+static void newest() {
+    using view_mode::content;
+    const auto intra=sample("intra.h264"),pred=sample("dependent.h264");
+    assert(content(intra.data(),int(intra.size())).alone());
+    const auto p=content(pred.data(),int(pred.size()));
+    assert(p.slices && p.sps && p.pps && !p.intra && !p.alone());
+    const U half[]={0,0,0,1,1};
+    assert(!content(half,sizeof(half)).intra);
+    static Decoder d;
+    assert(d.start() && !d.hardware);
+    std::vector<Bytes> list;
+    for(int i=0;i<8;i++) {char name[32];snprintf(name,sizeof(name),"picture-%d.h264",i);list.push_back(sample(name));}
+    // Three pictures are queued: decode the last one only.
+    for(int i=0;i<3;i++) d.take(list[i].data(),int(list[i].size()));
+    assert(!d.seq);
+    d.settle();
+    assert(d.seq==1 && d.w && !d.resetCodec);
+    // No client waits: keep the newest picture and decode it on request.
+    d.want=false;
+    for(int i=3;i<6;i++) {d.take(list[i].data(),int(list[i].size()));d.settle();}
+    assert(d.seq==1 && d.heldSize==int(list[5].size()));
+    d.want=true;d.settle();
+    assert(d.seq==2 && !d.heldSize);
+    d.settle();assert(d.seq==2);
+    d.intel.step=IntelDecoder::Damaged;d.intel.status=-17;
+    assert(d.tag()==((9u<<8|17u)<<20|2u));
+    d.hardware=true;assert(d.tag()==2);
+    d.seq=0xfffff;assert(d.tag()==0xfffff);d.seq++;assert(d.tag()==1);
+    d.seq=2;d.hardware=false;
+    // A wrong view among the queued pictures ends the session unseen.
+    d.take(list[6].data(),int(list[6].size()));
+    auto side=metadata(51,50);
+    side.insert(side.end(),list[7].begin(),list[7].end());
+    d.take(side.data(),int(side.size()));d.settle();
+    assert(d.refused && d.seq==2 && !d.heldSize);
+    puts("PASS newest queued picture only, picture kept for the next request, wrong view blocks the queue");
+}
+// Every output byte must equal the plain formula.
+static void colors() {
+    static Decoder d;
+    static U y[1280*480],uv[1280*240];
+    unsigned r=1;
+    for(U &b:y) {r=r*1103515245u+12345u;b=U(r>>16);}
+    for(U &b:uv) {r=r*1103515245u+12345u;b=U(r>>16);}
+    d.want=true;
+    d.render(1280,480,y,uv,uv+1,1280,1280,2,true,ms());
+    assert(d.w==960 && d.h==360 && d.seq==1);
+    for(int j=0;j<d.h;j++) for(int i=0;i<d.w;i++) {
+        const int sx=i*1280/d.w,sy=j*480/d.h,at=sy/2*1280+sx/2*2;
+        const int l=298*(int(y[sy*1280+sx])-16)+128,u=int(uv[at])-128,v=int(uv[at+1])-128;
+        const U *p=d.pixels+4*(j*d.w+i);
+        assert(p[0]==sat((l+409*v)>>8) && p[1]==sat((l-100*u-208*v)>>8) && p[2]==sat((l+516*u)>>8) && p[3]==255);
+    }
+    puts("PASS colors equal the reference formula at every pixel");
+}
 int main() {
+    newest();
+    colors();
     longSession();
     independent();
     FILE *f=fopen("sample.h264","rb");assert(f);

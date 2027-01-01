@@ -73,4 +73,35 @@ static Mode inspect(const U *p,int n) {
     }
     return result;
 }
+// What one access unit needs from the pictures before it.
+struct Content { bool slices=false, intra=true, sps=false, pps=false;
+    bool alone() const {return slices && intra && sps && pps;}
+};
+static Content content(const U *p,int n) {
+    Content c;
+    for (int i=start(p,n,0);i<n;) {
+        const int first=i+3;
+        if (first>=n) break;
+        i=start(p,n,first+1);
+        const int type=p[first]&31;
+        if (type==7) c.sps=true;
+        if (type==8) c.pps=true;
+        if (type<1 || type>5) continue;
+        c.slices=true;
+        // first_mb_in_slice and slice_type, both unsigned Exp-Golomb.
+        int bit=(first+1)*8;
+        const int end=i*8;
+        int value[2]={-1,-1};
+        for (int &v:value) {
+            int zeros=0;
+            while (bit<end && !(p[bit/8]>>(7-bit%8)&1)) {++bit;++zeros;}
+            if (zeros>16 || bit+zeros>=end) {bit=end;break;}
+            v=0;
+            for (int k=0;k<=zeros;k++,bit++) v=v*2+(p[bit/8]>>(7-bit%8)&1);
+            --v;
+        }
+        if (value[1]<0 || value[1]%5!=2) c.intra=false;
+    }
+    return c;
+}
 } // namespace view_mode

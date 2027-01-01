@@ -7,6 +7,10 @@
 
 struct IntelDecoder {
     enum Result { Waiting, Ready, Failed };
+    // Where the last failure happened. The app shows it beside the decoder name.
+    enum Step { None, Device, Libraries, Display, Session, Headers, Setup, Submit, Sync, Damaged, Scale, NoPicture };
+    int step=None, status=0;
+    Result failed(Step where,int code) {step=where;status=code;return Failed;}
     void *va=nullptr, *drm=nullptr, *sdk=nullptr, *display=nullptr;
     int fd=-1;
     void *(*getDisplay)(int)=nullptr;
@@ -28,9 +32,9 @@ struct IntelDecoder {
 
     mfxSession session=nullptr;
     bool decoding=false,processing=false;
-    static constexpr int capacity=32;
+    static constexpr int capacity=64;
     int count=0, misses=0;
-    mfxU64 serial=0;
+    mfxU64 serial=0, opened=0;
     mfxFrameSurface1 surfaces[capacity]{}, output{};
     mfxFrameSurface1 *pool[capacity]{};
     mfxExtOpaqueSurfaceAlloc allocation{}, input{};
@@ -42,13 +46,21 @@ struct IntelDecoder {
         fn=reinterpret_cast<F>(dlsym(lib,name));
         return fn!=nullptr;
     }
-    static bool ok(mfxStatus status) {
-        return status==MFX_ERR_NONE || status==MFX_WRN_VIDEO_PARAM_CHANGED ||
-               status==MFX_WRN_INCOMPATIBLE_VIDEO_PARAM;
+    // Errors are negative. Positive values are notices, such as a corrected
+    // parameter or a repeated parameter set.
+    static bool ok(mfxStatus status) {return status>=MFX_ERR_NONE;}
+    // Without an IDR picture before it the SDK can report missing references
+    // on an I picture, although an I picture uses none.
+    static constexpr unsigned references=0x10|0x20;
+    mfxStatus finish(mfxSyncPoint task) {
+        mfxStatus result=MFX_WRN_IN_EXECUTION;
+        for(int i=0;i<6 && result==MFX_WRN_IN_EXECUTION;i++) result=sync(session,task,100);
+        return result;
     }
     bool openDevice() {
         fd=open("/dev/dri/renderD128",O_RDWR|O_CLOEXEC);
-        if(fd<0) return false;
+        if(fd<0) {failed(Device,errno);return false;}
+        failed(Libraries,0);
         va=dlopen("libva.so.1",RTLD_NOW|RTLD_LOCAL);
         drm=dlopen("libva-drm.so.1",RTLD_NOW|RTLD_LOCAL);
         sdk=dlopen("libmfxhw64.so",RTLD_NOW|RTLD_LOCAL);
@@ -70,7 +82,7 @@ struct IntelDecoder {
            !bind(sdk,"MFXVideoVPP_RunFrameVPPAsync",process)) return false;
         void *d=getDisplay(fd);
         int major=0,minor=0;
-        if(!d || initialize(d,&major,&minor)!=0) return false;
+        if(!d || initialize(d,&major,&minor)!=0) {failed(Display,0);return false;}
         display=d;
         return newSession();
     }
@@ -79,14 +91,17 @@ struct IntelDecoder {
         if(decoding) endDecode(session);
         if(session) closeSession(session);
         session=nullptr;processing=decoding=false;
-        count=misses=0;
+        count=misses=0;opened=serial;
     }
     bool newSession() {
         reset();
         mfxVersion api{};
         api.Major=MFX_VERSION_MAJOR;api.Minor=MFX_VERSION_MINOR;
-        return init(MFX_IMPL_HARDWARE|MFX_IMPL_VIA_VAAPI,&api,&session)==MFX_ERR_NONE &&
-               session && setHandle(session,MFX_HANDLE_VA_DISPLAY,display)==MFX_ERR_NONE;
+        auto code=init(MFX_IMPL_HARDWARE|MFX_IMPL_VIA_VAAPI,&api,&session);
+        if(ok(code) && session) code=setHandle(session,MFX_HANDLE_VA_DISPLAY,display);
+        if(ok(code) && session) return true;
+        failed(Session,code);
+        return false;
     }
     void shutdown() {
         reset();
@@ -118,6 +133,7 @@ struct IntelDecoder {
             v.vpp.In.FrameRateExtN=30;v.vpp.In.FrameRateExtD=1;
         }
         auto &dest=v.vpp.Out;
+        if(v.vpp.In.PicStruct==0) v.vpp.In.PicStruct=MFX_PICSTRUCT_PROGRESSIVE;
         dest=v.vpp.In;
         int w=src.CropW,h=src.CropH;
         if(w>maxW){h=h*maxW/w;w=maxW;}
@@ -129,9 +145,12 @@ struct IntelDecoder {
         dest.PicStruct=MFX_PICSTRUCT_PROGRESSIVE;
 
         mfxFrameAllocRequest req{},vr[2]{};
-        if(!ok(requirements(session,&params,&req)) || !ok(vppRequirements(session,&v,vr))) return false;
+        status=requirements(session,&params,&req);
+        if(!ok(mfxStatus(status))) return false;
+        status=vppRequirements(session,&v,vr);
+        if(!ok(mfxStatus(status))) return false;
         count=int(req.NumFrameSuggested)+vr[0].NumFrameSuggested;
-        if(!req.NumFrameSuggested || count>capacity || vr[1].NumFrameMin>1) return false;
+        if(!req.NumFrameSuggested || count>capacity) return false;
         for(int i=0;i<count;i++) {
             surfaces[i]={};surfaces[i].Info=src;pool[i]=&surfaces[i];
         }
@@ -145,12 +164,12 @@ struct IntelDecoder {
         extensions[0]=&allocation.Header; extensions[1]=&input.Header;
         params.ExtParam=&extensions[0];params.NumExtParam=1;
         v.ExtParam=&extensions[1];v.NumExtParam=1;
-        auto status=beginDecode(session,&params);
+        status=beginDecode(session,&params);
         decoding=status>=0;
-        if(!ok(status)) return false;
+        if(!decoding) return false;
         status=beginVpp(session,&v);
         processing=status>=0;
-        if(!ok(status) || dest.Width>maxW || dest.Height>maxH ||
+        if(!processing || dest.Width>maxW || dest.Height>maxH ||
            dest.CropW>dest.Width || dest.CropH>dest.Height) return false;
         output={};output.Info=dest;
         output.Data.Pitch=maxW;
@@ -159,8 +178,9 @@ struct IntelDecoder {
         return true;
     }
 
-    Result waitForInput() {return ++misses>=4 ? Failed : Waiting;}
-    Result decode(const U *bytes,int size) {
+    Result waitForInput() {return ++misses>=4 ? failed(NoPicture,MFX_ERR_MORE_DATA) : Waiting;}
+    // alone: every slice is intra coded and the parameter sets are included.
+    Result decode(const U *bytes,int size,bool alone) {
         mfxBitstream bs{};
         bs.Data=const_cast<U*>(bytes);
         bs.MaxLength=bs.DataLength=size;
@@ -170,35 +190,50 @@ struct IntelDecoder {
             auto probe=bs; // DecodeHeader can advance the bitstream.
             mfxVideoParam params{};
             params.mfx.CodecId=MFX_CODEC_AVC;
-            auto status=readHeader(session,&probe,&params);
-            if(status==MFX_ERR_MORE_DATA) return waitForInput();
-            if(!ok(status) || !configure(params)) return Failed;
+            auto code=readHeader(session,&probe,&params);
+            if(code==MFX_ERR_MORE_DATA) return waitForInput();
+            if(!ok(code)) return failed(Headers,code);
+            status=0;
+            if(!configure(params)) return failed(Setup,status);
         }
         mfxFrameSurface1 *image=nullptr;
         mfxSyncPoint task=nullptr;
-        // Bound both device contention and repeated surface requests.
-        for(int attempt=0;attempt<16 && !task;attempt++) {
+        // A repeated SPS, a busy device and a wanted surface all ask for the
+        // same call again. Bound them together.
+        mfxStatus code=MFX_ERR_NONE;
+        for(int attempt=0;attempt<100 && !task;attempt++) {
             mfxFrameSurface1 *work=nullptr;
             for(int i=0;i<count;i++) if(!pool[i]->Data.Locked){work=pool[i];break;}
-            if(!work) return Failed;
+            if(!work) {code=MFX_ERR_MORE_SURFACE;usleep(1000);continue;}
             image=nullptr;
-            auto status=submit(session,&bs,work,&image,&task);
-            if(status==MFX_ERR_MORE_DATA) return waitForInput();
-            if(status==MFX_WRN_DEVICE_BUSY){usleep(1000);continue;}
-            if(status==MFX_ERR_MORE_SURFACE) continue;
-            if(!ok(status) || !task) return Failed;
+            code=submit(session,&bs,work,&image,&task);
+            if(code==MFX_ERR_MORE_DATA) return waitForInput();
+            if(code==MFX_WRN_DEVICE_BUSY) usleep(1000);
+            else if(!ok(code) && code!=MFX_ERR_MORE_SURFACE) return failed(Submit,code);
         }
-        if(!image || !task || sync(session,task,80)!=MFX_ERR_NONE ||
-           image->Data.Corrupted || image->Data.TimeStamp!=serial || output.Data.Locked)
-            return Failed;
+        if(!image || !task) return failed(Submit,code);
+        code=finish(task);
+        if(code!=MFX_ERR_NONE) return failed(Sync,code);
+        // Each access unit was checked for the 3D mode before it came here.
+        // So any picture of this session may be shown, and none of an older one.
+        if(image->Data.TimeStamp<=opened || image->Data.TimeStamp>serial) return failed(NoPicture,0);
+        if(image->Data.Corrupted & ~(alone?references:0u)) return failed(Damaged,image->Data.Corrupted);
         task=nullptr;
-        if(!ok(process(session,image,&output,nullptr,&task)) || !task ||
-           sync(session,task,80)!=MFX_ERR_NONE || output.Data.Corrupted ||
+        for(int attempt=0;attempt<100 && !task;attempt++) {
+            code=process(session,image,&output,nullptr,&task);
+            if(code!=MFX_WRN_DEVICE_BUSY) break;
+            task=nullptr;
+            usleep(1000);
+        }
+        if(!ok(code) || !task) return failed(Scale,code);
+        code=finish(task);
+        if(code!=MFX_ERR_NONE) return failed(Scale,code);
+        if((output.Data.Corrupted & ~(alone?references:0u)) ||
            output.Info.CropX || output.Info.CropY || !output.Info.CropW || !output.Info.CropH ||
            output.Info.Width>maxW || output.Info.Height>maxH ||
            output.Info.CropW>output.Info.Width || output.Info.CropH>output.Info.Height ||
            output.Data.Pitch!=maxW || output.Data.Y!=nv12 ||
-           output.Data.UV!=nv12+maxW*output.Info.Height) return Failed;
+           output.Data.UV!=nv12+maxW*output.Info.Height) return failed(Scale,0);
         misses=0;
         return Ready;
     }

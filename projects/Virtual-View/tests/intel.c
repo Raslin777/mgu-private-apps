@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-static int handle,calls,active,decode,vpp,busy;
+static int handle,calls,active,decode,vpp,busy,notices,taken;
 static mfxFrameSurface1 **surfaces;
 static int mode(const char *name){return !strcmp(getenv("VV_FIXTURE"),name);}
 void *vaGetDisplayDRM(int fd){assert(fd>=0);return &handle;}
@@ -70,19 +70,26 @@ mfxStatus MFXVideoDECODE_DecodeFrameAsync(mfxSession s,mfxBitstream *bs,mfxFrame
     if(mode("fail-busy"))return MFX_WRN_DEVICE_BUSY;
     if(mode("switch") && calls++)return MFX_ERR_DEVICE_LOST;
     if(mode("fail-empty"))return MFX_ERR_MORE_DATA;
+    // A repeated SPS: a notice, no picture, and the input stays.
+    if(mode("intel-notice") && ++notices%2)return MFX_WRN_VIDEO_PARAM_CHANGED;
+    // One failure heals in a new session.
+    if(mode("intel-once") && !calls++)return MFX_ERR_DEVICE_FAILED;
     *out=work;*task=(mfxSyncPoint)&handle;
     work->Data.TimeStamp=mode("fail-old")?0:bs->TimeStamp;
-    work->Data.Corrupted=mode("fail-bad");
+    // The references of an I picture are missing when no IDR came before it.
+    work->Data.Corrupted=mode("fail-bad")?2:mode("intel-noidr")?0x30:0;
     return MFX_ERR_NONE;
 }
 mfxStatus MFXVideoCORE_SyncOperation(mfxSession s,mfxSyncPoint task,mfxU32 timeout){
     assert(s && task && timeout && timeout<=100);
+    if(mode("intel-late") && ++taken%3)return MFX_WRN_IN_EXECUTION;
     return mode("fail-sync")?MFX_WRN_IN_EXECUTION:MFX_ERR_NONE;
 }
 mfxStatus MFXVideoVPP_RunFrameVPPAsync(mfxSession s,mfxFrameSurface1 *in,mfxFrameSurface1 *out,
                                        mfxExtVppAuxData *aux,mfxSyncPoint *task){
     assert(s && in && vpp && !aux && out->Data.Pitch==960 && out->Info.FourCC==MFX_FOURCC_NV12);
     if(mode("fail-vpp"))return MFX_ERR_DEVICE_FAILED;
+    if(mode("intel-busy") && busy++<9)return MFX_WRN_DEVICE_BUSY;
     int plane=out->Data.Pitch*out->Info.Height;
     assert(((uintptr_t)out->Data.Y%4096)==0 && out->Data.UV==out->Data.Y+plane);
     memset(out->Data.Y,81,plane);

@@ -48,6 +48,11 @@ function frame(pic) {
     const intel=mode.startsWith('intel') || (mode==='switch' && !count);
     const expected=intel?'Intel hardware':'OpenH264';
     assert.equal(pic.decoder,expected);
+    const reasons={switch:/^Intel: decode \d+$/,'fail-init':/^Intel: session 3$/,'fail-sync':/^Intel: timeout 1$/,
+        'fail-pool':/^Intel: setup \d+$/,'fail-vpp':/^Intel: scaling 17$/,'fail-bad':/^Intel: damaged picture 2$/,
+        'fail-old':/^Intel: no picture 0$/,'fail-empty':/^Intel: no picture 10$/,'fail-busy':/^Intel: decode 2$/};
+    if(expected==='Intel hardware') assert.equal(pic.note,undefined);
+    else if(reasons[mode]) assert(reasons[mode].test(pic.note),pic.note);
     if(!count && mode==='late') assert(status.some(s=>s.includes('ENOENT')));
     if(!count && mode==='stall') {
         assert.equal(tries,3);

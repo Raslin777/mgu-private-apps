@@ -1,28 +1,37 @@
-# Virtual View 0.5.14 for iDrive 7
+# Virtual View 0.6.0 for iDrive 7
 
 Choose one of eight 3D perspectives inside Virtual View. The app requests a view through the car's ICAM2 camera service. It never opens BMW Parking View, requests a parking maneuver, presses the parking button or starts the factory video player.
 
-![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.14/Virtual-View-0.5.14.png)
+![Virtual View angle picker](https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.6.0/Virtual-View-0.6.0.png)
 
 ## Install and use
 
-1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.5.14**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
+1. Refresh **Raslin777/mgu-private-apps** in MGU Store. Update **Virtual View** and check that its dependency **Virtual View camera receiver** also shows **0.6.0**. The receiver tries Intel hardware first and switches to OpenH264 automatically if needed. If the Store marks a restart pending, let the head unit restart while parked before opening a view.
 2. When the app says **Receiver ready. Choose a 3D angle.**, the camera is idle or the recorder is on standby. You can check the display while stationary in Park. Choose **View 1** through **View 8** with touch or iDrive. Choose the angle before setting off and keep your attention on the road. Virtual View has no speed cutoff in Drive. Park and Neutral require a stop, and Reverse is reserved for the factory camera.
 3. The selected 3D view stays open without a countdown. Pick another angle to switch within the same session. Select the highlighted angle again, choose **Close view** or exit the app to end the session. A selector change, loss of focus, stale vehicle data or interrupted video also closes the feed. Automatic forward shifts within Drive keep the view open.
 
-**Live 3D video confirmed on all eight angles in one vehicle running 0.5.14.** Requires compatible iDrive 7 Surround View hardware. The camera service can decline a request. Live stitched 3D playback in motion has not been verified on this car. The [speed checks](RENDERER.md#speed-checks-in-the-firmware) differ across camera functions. Images can lag. Check surroundings directly.
+**Live 3D video confirmed on all eight angles in one vehicle running 0.5.14.** Version 0.6.0 is about a faster picture. Requires compatible iDrive 7 Surround View hardware. The camera service can decline a request. Live stitched 3D playback in motion has not been verified on this car. The [speed checks](RENDERER.md#speed-checks-in-the-firmware) differ across camera functions. Images can lag. Check surroundings directly.
 
 ## Which decoder is running?
 
-The live view identifies the decoder next to the angle. **Intel hardware** means the Intel Media SDK decoded the picture and its video processor scaled the image. **OpenH264** means the software decoder supplied it. Closing and reopening a view starts a new session and tries Intel again. Switching angles in the same session keeps the current decoder.
+The live view identifies the decoder next to the angle. **Intel hardware** means the Intel Media SDK decoded the picture and its video processor scaled the image. **OpenH264** means the software decoder supplied it. Closing and reopening a view starts a new session and tries Intel again. Switching angles in the same session keeps the current decoder. The same line shows the pictures per second that reach the screen. With OpenH264 a small line below the controls names the step at which Intel decoding stopped and the SDK's status number, for example **Intel: decode 17**.
 
-The [Intel path](native/intel.h) opens `/dev/dri/renderD128`, initializes VA-API and requests Media SDK 1.24 hardware AVC decoding. Camera access and 3D metadata checks run before a picture reaches either decoder. A missing device or library, failed initialization, repeated missing output, corruption, stale output or a device error triggers the software path. OpenH264 retries the current validated input and may need to wait for an independent picture. The selected camera mode stays the same.
+The [Intel path](native/intel.h) opens `/dev/dri/renderD128`, initializes VA-API and requests Media SDK 1.24 hardware AVC decoding. Camera access and 3D metadata checks run before a picture reaches either decoder. A missing device or library, failed initialization, repeated missing output, corruption, stale output or a device error starts a new Intel session with the same picture. After three failures in a row the software path takes over. OpenH264 retries the current validated input and may need to wait for an independent picture. The selected camera mode stays the same.
 
-All 16 required Media SDK and VA-API functions are exported by the libraries in the reviewed 000056e5 018_030_018 firmware image. The Linux tests exercise a simulated Intel driver and real OpenH264, including a device failure during playback. The in-car test confirmed live 3D output. The active decoder is still unconfirmed.
+All 16 required Media SDK and VA-API functions are exported by the libraries in the reviewed 000056e5 018_030_018 firmware image. The Linux tests exercise a simulated Intel driver and real OpenH264, including a device failure during playback. The in-car test confirmed live 3D output.
 
 Virtual View uses three MIT-licensed Intel Media SDK headers from [SzymonStach19’s Blind Spot project](https://github.com/SzymonStach19/szs-blindspot/tree/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/mfx). See the [third-party notices](NOTICE.md) and [Intel license](native/LICENSE-Intel).
 
-## Receiver startup in 0.5.14
+## What 0.6.0 changes
+
+* **Picture rate.** Up to 0.5.14 the app waited 125 ms after each picture and the receiver added a limit of 90 ms, so about seven pictures a second was the most it could show. The app now asks for the next picture at once and the receiver answers with the newest one.
+* **Intel decoding.** The receiver treated harmless SDK notices as failures. A repeated parameter set, a busy device or missing references reported on an I picture, which uses none, moved the whole session to OpenH264. These cases now stay on Intel.
+* **Software decoding.** OpenH264 is built with its assembler routines. When it is slower than the camera it skips to the newest complete picture. Before, the packet queue overflowed and each gap restarted the decoder.
+* The [3D mode check](native/view_mode.h) still covers every picture, including skipped ones.
+
+A test on a PC with a synthetic 1280 × 480 stream at 30 fps gave 30 pictures a second with a simulated Intel driver and with OpenH264. Version 0.5.14 gave about seven, and about six when each picture took 40 ms longer to decode.
+
+## Receiver startup
 
 The published 0.5.13 service asked systemd for supplementary group 12201. This is the app manager's numeric ID, absent from the group lists in six reviewed firmware builds. [systemd 237 looks up even numeric groups](https://github.com/systemd/systemd/blob/v237/src/basic/user-util.c#L240-L254). In the [boot test](tests/boot/check.sh) that lookup failed with `216/GROUP` before the receiver ran. The client reported a handshake timeout. Once the service hit its start limit, systemd removed the socket and the client reported a missing socket in an existing folder. The test shortens the old service's limit from 20 attempts to two. This reproduces the symptoms in a VM. Vehicle logs are unavailable.
 
@@ -55,12 +64,12 @@ See [camera access and the historical parking button trace](BUTTON-TRACE.md) for
 
 Both apps subscribe to `media_transport.avb_streaming.1` through the [BMW AVB bridge](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/avb_source.cpp). The [blind-spot project](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/README.md#what-a-g05-sends) reports a G05 side camera sending 1280 × 480 at 30 fps, with SPS and PPS headers and an independent I picture each time. There were no IDR pictures. That recording describes a side view. The in-car test confirmed all eight 3D views. The free-camera stream’s resolution, frame rate and frame types remain unmeasured.
 
-| Stage | Blind-spot app | Virtual View 0.5.14 |
+| Stage | Blind-spot app | Virtual View 0.6.0 |
 | --- | --- | --- |
 | Selection | Requests side views and checks side metadata | Requests only TOPREARVIEW / FREE_CAMERA. Confirms the requested angle twice and checks recognized 3D metadata. |
 | Receiver | Keeps the stream open and can retry in the background | Maintains a background connection and requests video only for a confirmed angle. |
 | RTP | [Handles missing markers, duplicates and split pictures](https://github.com/SzymonStach19/szs-blindspot/blob/fd35123bf5261092a7dfdf23d2a52ffcb2388c74/native/szs-sidecam/vendor/waze-on-cluster/rtp_h264.cpp) | Supports single NAL, STAP-A, FU-A and complete Annex B pictures. Uses timestamp boundaries when markers are absent, ignores consecutive duplicates and clears decoder references after loss. |
-| Decode and display | Intel Media SDK hardware decoding for the cluster | Intel Media SDK hardware decoding with automatic OpenH264 fallback for the center screen. The app requests a picture every 125 ms after delivery. |
+| Decode and display | Intel Media SDK hardware decoding for the cluster | Intel Media SDK hardware decoding with automatic OpenH264 fallback for the center screen. The app requests the next picture as soon as one arrives. |
 
 With error concealment disabled, the [pinned OpenH264 decoder](https://github.com/cisco/openh264/blob/1bca62311e447fd9c39fc93de2c4b96cd5ce971c/codec/decoder/core/src/decoder_core.cpp#L1474-L1509) rejects the synthetic non-IDR start. The [build patch](native/openh264-intra.patch) admits a new sequence containing only parsed I slices with valid parameter sets. The receiver drains a buffered picture right away. The build checks the original failure and compares every decoded YUV byte to FFmpeg. The packaged socket test also runs a synthetic fragmented RTP stream through the mock AVB callback. These checks do not measure the vehicle's actual stream or decoding performance.
 

@@ -88,6 +88,17 @@ class Controller {
         this.releasing = false;
         this.closed = false;
         this.revision = 0;
+        this.rate = 0;
+    }
+    // Pictures a second, over the last full second.
+    count() {
+        const t=this.io.now();
+        if(!this.pic || !this.meter) {this.meter={since:t,n:0};this.rate=0;}
+        this.meter.n++;
+        if(t-this.meter.since>=1000) {
+            this.rate=Math.round((this.meter.n-1)*1000/(t-this.meter.since));
+            this.meter={since:t,n:1};
+        }
     }
     get(key) {
         const s = this.data[key];
@@ -233,6 +244,7 @@ class Controller {
                     pic.data.fill(0);
                     return;
                 }
+                this.count();
                 this.pic = pic;
                 this.revision++;
                 j.deadline = this.io.now()+900;

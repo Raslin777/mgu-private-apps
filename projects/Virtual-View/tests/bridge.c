@@ -3,8 +3,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
+#include <unistd.h>
 struct Packet { uint32_t bytes; void *data; };
 static unsigned char frame[256*1024];
+// The receiver shows the newest picture. Send the second one after the first.
+static struct { void (*receive)(void*,const struct Packet*,void*); void *h,*ctx; struct Packet p; } later;
+static void *second(void *arg) {
+    (void)arg;usleep(300000);later.receive(later.h,&later.p,later.ctx);return NULL;
+}
 void *ias_avbbridge_create_receiver(const char *id, const char *stream) {
     if(strncmp(id,"virtual.view.",13) || strcmp(stream,"media_transport.avb_streaming.1")) return NULL;
     const char *mode=getenv("VV_FIXTURE");
@@ -45,8 +52,13 @@ int ias_avbbridge_register_H264_cb(void *h, void (*receive)(void*,const struct P
         p.bytes+=sizeof(tag);
     }
     receive(h,&p,ctx);
-    if(mode && !strcmp(mode,"switch")) receive(h,&p,ctx);
-    if(mode && !strcmp(mode,"fail-empty")) for(int i=0;i<3;i++) receive(h,&p,ctx);
+    if(mode && !strcmp(mode,"switch")) {
+        pthread_t t;
+        later.receive=receive;later.h=h;later.ctx=ctx;later.p=p;
+        if(pthread_create(&t,NULL,second,NULL)) return 1;
+        pthread_detach(t);
+    }
+    if(mode && !strcmp(mode,"fail-empty")) for(int i=0;i<10;i++) receive(h,&p,ctx);
     return 0;
 }
 void ias_avbbridge_destroy_receiver(void *h) { (void)h; }

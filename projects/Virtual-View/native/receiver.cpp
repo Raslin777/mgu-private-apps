@@ -47,8 +47,18 @@ struct Decoder {
     IntelDecoder intel;
     bool hardware=false;
     ISVCDecoder *codec=nullptr;
-    U pixels[maxW*maxH*4], unit[limit];
+    U pixels[maxW*maxH*4], unit[limit], held[limit];
     int used=0,w=0,h=0,seq=0;
+    int heldSize=0;              // one complete picture, not decoded yet
+    bool heldAlone=false;
+    int64_t heldAt=0;            // when it arrived
+    bool waiting=false;          // Intel has a picture that is not converted yet
+    bool waitingAlone=false;
+    int64_t waitingAt=0;
+    int good=0;                  // Intel pictures since the last failure
+    bool want=true;              // the client waits for a picture
+    bool shownAlone=false;       // the last picture depends on no other one
+    int errors=0,errorsTotal=0;  // Intel failures in a row, and in this session
     int64_t stamp=0;
     bool tagged=false, refused=false;
     bool broken=false, haveSeq=false, hasSlice=false, resetCodec=false;
@@ -75,39 +85,86 @@ struct Decoder {
     }
     ~Decoder() {stop();}
     void discard() {
-        broken=true;resetCodec=true;stamp=0;w=h=0;fault=14;
+        settle();
+        broken=true;resetCodec=true;fault=14;
+        // A complete picture that depends on no other one stays valid.
+        if(!shownAlone) {stamp=0;w=h=0;}
+        if(!waitingAlone) waiting=false;
     }
     void finish() {
         if (broken || fu) discard();
-        else if (hasSlice) decode(unit,used);
+        else if (hasSlice) hold(unit,used);
         used=0;fu=0;broken=false;hasSlice=false;
     }
-    void decode(const U *data,int n) {
-        if (n<=0 || n>limit) return;
+    // Check every picture at once. OpenH264 decodes one when nothing newer is
+    // queued and the client waits, so it skips pictures here instead of losing
+    // packets. Intel is fast enough to see them all.
+    void hold(const U *data,int n) {
+        if (n<=0 || n>limit || refused) return;
         const auto mode=view_mode::inspect(data,n);
         // Earlier cameras can lack this extension. Once seen, every
         // displayed access unit must carry its own matching mode.
         if (mode==view_mode::Mode::Free3D) tagged=true;
         if (mode==view_mode::Mode::Reject || (tagged && mode!=view_mode::Mode::Free3D)) {
             refused=true;
+            heldSize=0;waiting=false;
             return;
         }
+        const bool alone=view_mode::content(data,n).alone();
+        if(heldSize && (hardware || !alone)) decodeHeld();
+        else if(heldSize) resetCodec=true; // OpenH264 refuses a picture after a gap.
+        memcpy(held,data,n);
+        heldSize=n;heldAlone=alone;heldAt=ms();
+    }
+    void decodeHeld() {
+        const int n=heldSize;
+        heldSize=0;
+        if(n) decode(held,n);
+    }
+    void settle() {
+        if(hardware || !heldAlone || want) decodeHeld();
+        present();
+    }
+    void present() {
+        if(!want || !waiting) return;
+        waiting=false;
+        const auto &out=intel.output;
+        render(out.Info.CropW,out.Info.CropH,out.Data.Y,out.Data.UV,out.Data.UV+1,
+               out.Data.Pitch,out.Data.Pitch,2,waitingAlone,waitingAt);
+    }
+    bool intelPicture(const U *data,int n,bool alone) {
+        auto result=intel.decode(data,n,alone);
+        if(result==IntelDecoder::Failed) return false;
+        if(result==IntelDecoder::Waiting) {fault=16;return true;}
+        errors=0;
+        if(++good>300) errorsTotal=0;
+        waiting=true;waitingAlone=alone;waitingAt=heldAt;
+        return true;
+    }
+    void decode(const U *data,int n) {
+        const auto content=view_mode::content(data,n);
+        const bool alone=content.alone();
         if(resetCodec) {
-            if(!(hardware && intel.newSession()) && !software()){fault=1;return;}
+            // Nothing can start on a predicted picture.
+            if(content.slices && !content.intra) {fault=15;return;}
+            // Intel takes the next stand-alone picture as it is.
+            if(!(hardware && (alone || intel.newSession())) && !software()){fault=1;return;}
             resetCodec=false;
         }
         if(hardware) {
-            auto result=intel.decode(data,n);
-            if(result==IntelDecoder::Waiting) {fault=16;return;}
-            if(result==IntelDecoder::Ready) {
-                const auto &out=intel.output;
-                render(out.Info.CropW,out.Info.CropH,out.Data.Y,out.Data.UV,out.Data.UV+1,
-                       out.Data.Pitch,out.Data.Pitch,2);
-                return;
-            }
-            // Retry the same validated access unit. Don't switch back until
-            // the next client session or publish the previous GPU picture.
+            waiting=false;
+            if(intelPicture(data,n,alone)) return;
+            good=0;
+            // Never publish the previous GPU picture. Try the same validated
+            // picture in a new Intel session before giving up on the hardware.
             stamp=0;w=h=0;
+            while(++errors<3 && ++errorsTotal<12) {
+                fprintf(stderr,"Virtual View: Intel decoder step %d status %d\n",intel.step,intel.status);
+                if(!intel.newSession()) break;
+                if(!alone) {resetCodec=true;fault=15;return;}
+                if(intelPicture(data,n,alone)) return;
+            }
+            fprintf(stderr,"Virtual View: OpenH264 after Intel step %d status %d\n",intel.step,intel.status);
             if(!software()){fault=1;resetCodec=true;return;}
         }
         U *yuv[3]={}; SBufferInfo out{};
@@ -122,30 +179,45 @@ struct Decoder {
         int a=fmt.iWidth,b=fmt.iHeight;
         if (a<16 || b<16 || a>4096 || b>2160 || !yuv[0] || !yuv[1] || !yuv[2] ||
             fmt.iStride[0]<a || fmt.iStride[1]<(a+1)/2 || fmt.iFormat!=videoFormatI420) return;
-        render(a,b,yuv[0],yuv[1],yuv[2],fmt.iStride[0],fmt.iStride[1],1);
+        render(a,b,yuv[0],yuv[1],yuv[2],fmt.iStride[0],fmt.iStride[1],1,alone,heldAt);
     }
-    void render(int a,int b,const U *luma,const U *cb,const U *cr,int pitch,int chromaPitch,int step) {
-        int64_t now=ms();
-        if (seq && now-stamp<90) return; // Bound conversion cost on the head unit.
+    void render(int a,int b,const U *luma,const U *cb,const U *cr,int pitch,int chromaPitch,int step,
+                bool alone,int64_t at) {
+        if(!want) return; // Convert only what the client will show.
         w=a;h=b;
         if(w>maxW){h=h*maxW/w; w=maxW;}
         if(h>maxH){w=w*maxH/h; h=maxH;}
         if (!w || !h) return;
+        int column[maxW];
+        for (int i=0;i<w;i++) column[i]=i*a/w;
         for (int j=0;j<h;j++) {
-            int sy=j*b/h;
-            for (int i=0;i<w;i++) {
-                int sx=i*a/w, uv=sy/2*chromaPitch+(sx/2)*step;
-                int y=298*(int(luma[sy*pitch+sx])-16)+128;
-                int u=int(cb[uv])-128, v=int(cr[uv])-128;
-                U *p=pixels+4*(j*w+i);
-                p[0]=sat((y+409*v)>>8); p[1]=sat((y-100*u-208*v)>>8);
-                p[2]=sat((y+516*u)>>8); p[3]=255;
+            const int sy=j*b/h;
+            const U *row=luma+sy*pitch, *blue=cb+sy/2*chromaPitch, *red=cr+sy/2*chromaPitch;
+            U *p=pixels+4*j*w;
+            int pair=-1,r=0,g=0,l=0;
+            for (int i=0;i<w;i++,p+=4) {
+                const int sx=column[i];
+                if(sx/2!=pair) {
+                    pair=sx/2;
+                    const int u=int(blue[pair*step])-128, v=int(red[pair*step])-128;
+                    r=409*v; g=-100*u-208*v; l=516*u;
+                }
+                const int y=298*(int(row[sx])-16)+128;
+                p[0]=sat((y+r)>>8); p[1]=sat((y+g)>>8); p[2]=sat((y+l)>>8); p[3]=255;
             }
         }
-        stamp=now;seq++;
+        stamp=at;seq++;shownAlone=alone;
+    }
+    // The picture number has 20 bits. Above it the app finds why Intel is not
+    // in use: 4 bits for the step, 8 for the SDK's status. Older apps read the
+    // whole value as a number that only grows.
+    uint32_t tag() const {
+        const int code=intel.status<0?-intel.status:intel.status;
+        const uint32_t why=hardware?0:uint32_t(intel.step&15)<<8|uint32_t(code&255);
+        return why<<20|((uint32_t(seq)-1)%0xfffff+1);
     }
     bool picture(int fd) {
-        return w && h && header(fd,w,h,seq) && sendAll(fd,pixels,w*h*4);
+        return w && h && header(fd,w,h,tag()) && sendAll(fd,pixels,w*h*4);
     }
     void append(const U *p,int n) {
         if(n<=0 || n>limit-used) {broken=true;return;}
@@ -158,11 +230,12 @@ struct Decoder {
         if(type==1 || type==5) hasSlice=true;
         append(start,4); append(p,n);
     }
-    void packet(const U *p,int n) {
+    void packet(const U *p,int n) {take(p,n);settle();}
+    void take(const U *p,int n) {
         if (n<1 || n>limit) return;
         // Some bridge versions deliver a complete start-code-prefixed access unit.
         if(n>=4 && !p[0] && !p[1] && (p[2]==1 || (!p[2]&&p[3]==1))) {
-            decode(p,n);return;
+            hold(p,n);return;
         }
         // RFC 6184 non-interleaved RTP. Incomplete access units are discarded.
         if (n<13 || (p[0]&0xc0)!=0x80) return;
@@ -290,20 +363,29 @@ static void streamVideo(int fd) {
         if(fds[0].revents&POLLIN) {
             char op;
             if(recv(fd,&op,1,0)!=1 || op!='N' || want) return;
-            want=true;idle.requested(ms());
+            want=d.want=true;idle.requested(ms());
+            d.settle(); // The newest picture may be here already.
         }
         if(fds[1].revents&POLLIN) {
-            int len=int(recv(b.q[0],packet,limit,0));if(len<=0) return;
-            if(!received && !header(fd,0,0,103)) return;
-            received=true;d.packet(packet,len);
+            // Empty the queue first, then decode the newest complete picture.
+            // Stop early once there is one to show, or a decoder that is
+            // slower than the camera would never get to show it.
+            for(int k=0;k<4096 && !d.refused && !(want && (d.waiting || d.seq!=last));k++) {
+                int len=int(recv(b.q[0],packet,limit,k?MSG_DONTWAIT:0));
+                if(len<0 && k && (errno==EAGAIN || errno==EINTR)) break;
+                if(len<=0) return;
+                if(!received && !header(fd,0,0,103)) return;
+                received=true;d.take(packet,len);
+            }
             if (d.refused) {fail(fd,8);return;}
+            d.settle();
         }
-        if(want && d.w && !d.broken && d.seq!=last && ms()-d.stamp<220) {
+        if(want && d.w && d.seq!=last && ms()-d.stamp<220) {
             int backend=d.hardware?104:105;
             if(backend!=reported && !header(fd,0,0,backend)) return;
             reported=backend;
             if(!d.picture(fd)) return;
-            want=false; last=d.seq; idle.delivered(ms());
+            want=d.want=false; last=d.seq; idle.delivered(ms());
         }
     }
 }

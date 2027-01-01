@@ -13,7 +13,7 @@ git clone -q --no-local --no-checkout "$CODEC" "$work"
 git -C "$work" checkout -q --detach "$(git -C "$CODEC" rev-parse HEAD)"
 CODEC=$work
 codec_check() {
-    make -C "$CODEC" -s -j4 USE_ASM=No CXX="$ZIG c++ -target $target -fno-sanitize=all" \
+    make -C "$CODEC" -s -j4 USE_ASM=Yes CXX="$ZIG c++ -target $target -fno-sanitize=all" \
         CC="$ZIG cc -target $target -fno-sanitize=all" libdecoder.a libcommon.a
     "$ZIG" c++ -target "$target" -O2 -fno-sanitize=all -std=c++14 -I"$CODEC/codec/api" \
         ../tests/codec.cpp "$CODEC/libdecoder.a" "$CODEC/libcommon.a" -lpthread -lm -o ../.cache/test-codec

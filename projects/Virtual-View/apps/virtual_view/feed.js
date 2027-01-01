@@ -35,6 +35,12 @@ const ERRORS = ['Receiver error', 'Decoder unavailable', 'BMW media library unav
     'Another Virtual View session is streaming'];
 const STAGES=['Starting decoder','Joining camera stream','Waiting for camera packets','Decoding first picture',
     'Intel hardware','OpenH264','Receiver ready'];
+// Where the Intel decoder gave up, as intel.h numbers it.
+const INTEL=['','graphics device','libraries','display','session','headers','setup','decode','timeout',
+    'damaged picture','scaling','no picture'];
+function intelNote(value) { return 'Intel: '+(INTEL[value>>8] || 'unknown')+' '+(value&255); }
+// Picture numbers run from 1 to 0xfffff and start again.
+function newer(seq,last) { const n=(seq-last)&0xfffff; return n>0 && n<0x80000; }
 function socketFailure(code,stage) {
     if(code==='ENOENT') return missingReason();
     const reason={ECONNREFUSED:'Receiver service is not listening', EACCES:'Receiver socket access denied',
@@ -45,8 +51,20 @@ function socketFailure(code,stage) {
 // The socket is a byte stream. Bound lengths before allocation and keep just
 // one outstanding request.
 class Reader {
-    constructor(done,progress) {this.done=done; this.progress=progress; this.reset();}
-    reset() {this.buf=Buffer.alloc(12);this.pos=0;this.body=null;}
+    constructor(done,progress) {
+        this.done=done; this.progress=progress;
+        this.head=Buffer.alloc(12); this.ring=[]; this.turn=0;
+        this.reset();
+    }
+    reset() {this.buf=this.head;this.pos=0;this.body=null;}
+    // At 30 pictures a second a new buffer each would outrun Node 8's garbage
+    // collector. The app shows at most the last one while the next arrives.
+    space(size) {
+        this.turn=(this.turn+1)%3;
+        let b=this.ring[this.turn];
+        if(!b || b.length!==size) b=this.ring[this.turn]=Buffer.alloc(size);
+        return b;
+    }
     push(buf) {
         let i=0;
         while (i<buf.length) {
@@ -63,9 +81,12 @@ class Reader {
                     continue;
                 }
                 if(!seq || w<1 || h<1 || w>960 || h>512 || w*h*4>MAX) throw Error('Invalid image size');
-                this.body={w,h,seq}; this.buf=Buffer.alloc(w*h*4); this.pos=0;
+                // Bits 20 and up say why Intel is not in use.
+                this.body={w,h,seq:seq&0xfffff}; this.why=seq>>>20; this.buf=this.space(w*h*4); this.pos=0;
             } else {
-                const picture=this.body;picture.data=this.buf;this.reset();this.done(picture);
+                const picture=this.body;picture.data=this.buf;
+                if(this.why) picture.note=intelNote(this.why);
+                this.reset();this.done(picture);
             }
         }
     }
@@ -118,17 +139,18 @@ function createLink(now, log) {
     }
     function picture(pic) {
         const s=session;
-        if(!s || hello || !s.waiting || pic.seq<=s.last) throw Error('Camera stream interrupted');
+        if(!s || hello || !s.waiting || !newer(pic.seq,s.last)) throw Error('Camera stream interrupted');
         if(!s.last) progress('Receiving video');
         s.last=pic.seq;
         s.waiting=false;
         pic.decoder=s.decoder;
         s.frame(pic);
+        // The receiver answers with the next new picture, so it sets the pace.
         if(session===s) s.timer=setTimeout(()=>{
             if(session!==s) return;
             s.waiting=true;
             send('N');
-        },125);
+        },0);
     }
     function connect(index) {
         if(!index) next=now()+3000;

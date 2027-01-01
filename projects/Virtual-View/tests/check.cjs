@@ -326,6 +326,37 @@ test('socket errors, fragmented startup progress, receiver faults and frames sta
     assert.throws(()=>new Reader(()=>{}).push(header(16)),/stream headers/);
     assert.throws(()=>new Reader(()=>{}).push(header(17)),/Another Virtual View session/);
 });
+test('decoder note, reused picture buffers and a request right after each picture',()=>{
+    const {Reader}=require(path.join(dir,'feed'));
+    const head=(w,h,seq)=>{const b=Buffer.alloc(12);b.writeUInt32BE(0x56563501,0);b.writeUInt16BE(w,4);b.writeUInt16BE(h,6);b.writeUInt32BE(seq>>>0,8);return b;};
+    const list=[],reader=new Reader(p=>list.push(p),()=>{});
+    const why=(step,status)=>((step<<8|status)*0x100000);
+    for(const [step,status] of [[9,2],[7,17],[15,255]]) reader.push(Buffer.concat([head(2,1,why(step,status)+7),Buffer.alloc(8)]));
+    assert.deepStrictEqual(list.map(p=>p.note),['Intel: damaged picture 2','Intel: decode 17','Intel: unknown 255']);
+    assert(list.every(p=>p.seq===7));list.length=0;
+    for(let i=1;i<=6;i++) reader.push(Buffer.concat([head(2,1,i),Buffer.alloc(8,i)]));
+    assert.deepStrictEqual(list.map(p=>p.seq),[1,2,3,4,5,6]);
+    assert.equal(new Set(list.map(p=>p.data)).size,3);
+    for(let i=1;i<6;i++) assert.notStrictEqual(list[i].data,list[i-1].data);
+    socketsTest(({link,sockets,tick,hello})=>{
+        tick(0);
+        const s=sockets[0];s.emit('connect');s.emit('data',hello);
+        const got=[],errors=[];link.open(p=>got.push(p),e=>errors.push(e),()=>{});
+        for(const v of [100,101,102,103,105]) s.emit('data',head(0,0,v));
+        const later=[],original=global.setTimeout;
+        global.setTimeout=(run,ms)=>{later.push([run,ms]);return original(()=>{},0);};
+        try {s.emit('data',Buffer.concat([head(2,1,why(9,2)+1),Buffer.alloc(8,1)]));} finally {global.setTimeout=original;}
+        assert.equal(got[0].decoder,'OpenH264');assert.equal(got[0].note,'Intel: damaged picture 2');
+        assert.equal(later.length,1);assert.equal(later[0][1],0);
+        later[0][0]();assert.deepStrictEqual(s.writes,['H','V','N']);
+        // The picture number starts again after about ten hours.
+        const push=seq=>{s.emit('data',Buffer.concat([head(2,1,seq),Buffer.alloc(8,1)]));};
+        global.setTimeout=run=>{run();return original(()=>{},0);};
+        try {for(const seq of [0x7ffff,0xffffe,0xfffff,1,2]) push(seq);} finally {global.setTimeout=original;}
+        assert.equal(got.length,6);assert(!s.dead && !errors.length);
+        push(2);assert(s.dead);assert.equal(got.length,6);assert.deepStrictEqual(errors,['Camera stream interrupted']);
+    });
+});
 function socketsTest(run) {
     const net=require('net'), {EventEmitter}=require('events'), feed=require(path.join(dir,'feed'));
     const original=net.createConnection, stat=fs.lstatSync, sockets=[];

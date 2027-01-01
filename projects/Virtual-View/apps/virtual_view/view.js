@@ -5,7 +5,7 @@ const box = i => [490 + (i % 4)*262, 96 + Math.floor(i/4)*148, 244, 130];
 const tile = i => [1000+(i%4)*142,133+Math.floor(i/4)*100,127,84];
 function snapshot(c) {
     return {revision:c.revision, blocked:c.block(), busy:!!c.job, selection:c.selection, message:c.message,
-        camera:c.cameraLabel(),lastResponse:c.lastResponse,
+        rate:c.pic ? c.rate : 0,camera:c.cameraLabel(),lastResponse:c.lastResponse,
         receiverReady:!!c.io.receiverIssue && !c.io.receiverIssue()};
 }
 function hit(x,y,busy) {
@@ -33,7 +33,8 @@ function draw(c,m,pic,record) {
             text(m.message,478,306,34,white,true,'center');
         }
         text('Virtual View',1000,63,38,white,true);
-        text(pic ? '3D view 0'+m.selection+(pic.decoder?'  /  '+pic.decoder:'') : m.message,1000,104,24,blue,true);
+        text(pic ? '3D view 0'+m.selection+(pic.decoder?'  /  '+pic.decoder:'')+(m.rate?'  /  '+m.rate+' fps':'') :
+            m.message,1000,104,24,blue,true);
         for (let i=0;i<8;i++) {
             const [l,t,w,h]=tile(i), on=i+1===m.selection;
             c.roundRect(l,t,w,h,12,on ? blue : '#1a334b');
@@ -42,6 +43,7 @@ function draw(c,m,pic,record) {
         c.roundRect(1000,352,553,81,12,'#234460');
         text('Close view',1276,403,29,white,true,'center');
         text('Image may lag. Keep your eyes on the road.',1000,481,23,amber);
+        if(pic && pic.note) text(pic.note,1000,509,20,muted);
         return;
     }
     c.gradientRect(0,0,1600,380,[[0,'#10253a'],[1,'#08121f']]);
