@@ -6,7 +6,7 @@ hazards, road work, closed roads) and how the traffic flows. The reports come
 through the OpenWeb Ninja Waze API with **your own API key**, about one request
 a minute. You type the key in the app.
 
-**Version:** 0.2.0.
+**Version:** 0.2.1.
 
 This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
@@ -25,7 +25,18 @@ This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
 In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
 **Releases**, refresh, and install **Live GPS**. Or download the package from the
-[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.2.0).
+[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.2.1).
+
+## HUD interruptions
+
+Live GPS 0.2.1 fixes two ways the HUD list could blink out between updates.
+
+- A narrower or capped search can omit a nearby report. Live GPS now keeps it through one incomplete refresh, within its original lifetime. Complete results can still clear it immediately.
+- If navigation stops updating, Live GPS can use a current valid backup position even when the car has moved only a short distance.
+
+Enable **HUD list** and **Start with car** for background alerts. If the list disappears again, check **Live GPS → HUD → Last gap** once parked, before turning the HUD off or ending the session. The message stays available after alerts return.
+
+The request rate is unchanged. Both dropouts were reproduced and retested locally with simulated data. The physical HUD still needs in-car verification.
 
 ## Movable HUD alerts
 
@@ -37,7 +48,7 @@ Open **Live GPS → HUD** while parked. Turn on **HUD list** to show up to three
 - While stationary, use **Locate on HUD** for an eight-second outline. Move the list with **Left**, **Right**, **Up** and **Down**. The app saves the position. **Reset** returns it to the upper right. Keep the speed readout and factory warnings clear.
 - **Start with car** keeps reports updating after leaving Live GPS and starts updates at the next head-unit boot with a saved key. The HUD and background switches both default to off. Enable both for a persistent list. Background updates use your existing OpenWeb Ninja quota, internet connection and map download settings.
 
-![Live GPS HUD controls with example distances](https://github.com/Raslin777/mgu-private-apps/releases/download/live-gps-v0.2.0/live-gps-hud.png)
+![Live GPS HUD controls with example distances](https://github.com/Raslin777/mgu-private-apps/releases/download/live-gps-v0.2.1/live-gps-hud.png)
 
 The example list stays on iDrive. The windshield shows only matching live reports or the temporary placement outline. A blank HUD does not mean the road is clear. Community reports may be inaccurate, incomplete or delayed.
 

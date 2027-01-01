@@ -41,7 +41,9 @@ function drawHud(cv, a, world, now) {
     () => world.save('hudRows', n), 'rows' + n, { main: cfg.rows === n }));
 
   text(cv, 'HUD position', right + 22, y + 40, 30, C.text, { font: 'bold' });
-  text(cv, 'Sample layout', right + rw - 22, y + 38, 21, C.dim, { align: 'right' });
+  const gap = world.hudDisplay && world.hudDisplay.lastGap;
+  text(cv, gap ? 'Last gap  ·  ' + gap + '     /     Sample layout' : 'Sample layout',
+    right + rw - 22, y + 38, 21, C.dim, { align: 'right', width: rw - 245 });
   const b = layout('hud:800x480', cfg), k = (rw - 48) / 560;
   const top = y + 66, left = right + 24;
   cv.roundRect(left - 5, top - 8, rw - 38, 220, 16, '#060b11');

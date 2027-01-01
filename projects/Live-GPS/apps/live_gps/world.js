@@ -75,7 +75,26 @@ function boxOf(pts) {
 }
 
 // A traffic line as the map draws it.
-function laid(j, pts) { return { id: j.id, level: j.level, closed: j.closed, pts, box: boxOf(pts) }; }
+function laid(j, pts) { return { id: j.id, level: j.level, closed: j.closed, pts, box: boxOf(pts), expires: j.expires }; }
+
+// A smaller query says nothing about places it did not cover. A saturated
+// response may omit reports anywhere. Keep just one generation of omissions,
+// with their original age, and always let a complete local answer remove them.
+function mergeCoverage(list, previous, until, now, box, bounds) {
+  if (!previous.length || until <= now) return list;
+  const seen = new Set(list.map(r => r.id));
+  const retained = previous.filter(r => {
+    if (r.expires !== undefined || seen.has(r.id)) return false;
+    if (!box) return true;
+    const b = bounds(r);
+    return b[2] < box[0] || b[0] > box[2] || b[3] < box[1] || b[1] > box[3];
+  });
+  return list.concat(retained.map(r => Object.assign({}, r, { expires: until })));
+}
+
+function unexpired(list, now) {
+  return list.some(r => r.expires <= now) ? list.filter(r => r.expires === undefined || r.expires > now) : list;
+}
 
 // Whether a place and the badge that stands over it can be seen: whole, and not under a card. spare: px more on all sides.
 function inSight(cam, at, area, keep, spare) {
@@ -399,6 +418,8 @@ class World {
     this.sortAt = now;
     if (this.demo) { const d = this.demo; this.alerts = d.alerts(this.local, now); this.jams = d.jams(this.local); this.alertsAt = this.jamsAt = now; }
     if (now - this.alertsAt > STALE_MS && this.alerts.length) this.alerts = [];
+    this.alerts = unexpired(this.alerts, now);
+    this.jams = unexpired(this.jams, now);
     const traffic = this.demo || this.setting('traffic') !== false;
     if (this.jams.length && (!traffic || now - this.jamsAt > clamp(this._due() * 1500, JAMS_MS, STALE_MS))) this.jams = [];
     if (this.chosen && now - this.chosenAt > CHOSEN_MS) this.chosen = null;
@@ -481,8 +502,9 @@ class World {
         this._alerts(waze.readAlerts(json, info.server || this.now() + this.skew), full ? null : box);
       };
     } else if (kind === 'jams') {
-      url = waze.jamsUrl(this._box(now, 'jams'), MOST);
-      use = (json) => { this._fit('jams', json); this._jams(waze.readJams(json)); };
+      const box = this._box(now, 'jams');
+      url = waze.jamsUrl(box, MOST);
+      use = (json) => { this._jams(waze.readJams(json), this._fit('jams', json) ? null : box); };
     } else if (kind === 'search') {
       url = waze.searchUrl(p.text, here ? here.place : null);
       use = (json) => {
@@ -530,16 +552,20 @@ class World {
   _alerts(list, box) {
     if (!this.local) return;
     list.forEach((a) => { a.at2 = this.local(a.place); });
-    this.alerts = list;
+    const now = this.now(), area = box && [box.west, box.south, box.east, box.north];
+    this.alerts = mergeCoverage(list, this.alerts, this.alertsAt + this.reportLifetime(), now, area,
+      a => [a.place[0], a.place[1], a.place[0], a.place[1]]);
     this.asked = box;
-    this.alertsAt = this.now();
+    this.alertsAt = now;
     this.sortAt = -1e9;
   }
-  _jams(list) {
+  _jams(list, box) {
     if (!this.local) return;
     // A line across half the country is none that a car can be in: one wrong point would draw it over the whole map.
-    this.jams = list.map(j => laid(j, j.pts.map(this.local))).filter(j => j.box[2] - j.box[0] <= FAR && j.box[3] - j.box[1] <= FAR);
-    this.jamsAt = this.now();
+    const fresh = list.map(j => laid(j, j.pts.map(this.local))).filter(j => j.box[2] - j.box[0] <= FAR && j.box[3] - j.box[1] <= FAR);
+    const now = this.now(), area = box && this.local([box.west, box.south]).concat(this.local([box.east, box.north]));
+    this.jams = mergeCoverage(fresh, this.jams, this.jamsAt + this.reportLifetime(), now, area, j => j.box);
+    this.jamsAt = now;
   }
   _routes(id, list) {
     const t = this.trip;
@@ -642,6 +668,7 @@ class World {
   }
 
   // Seconds within which the next reports should be here: with traffic, every other request is for them.
+  reportLifetime() { return clamp(this._due() * 1000 + 60000, 300000, 900000); }
   _due() { return this.plan.every() / 1000 * (this.setting('traffic') === false ? 1 : 2) + 60; }
   _waze(now) {
     if (this.demo) return { state: 'ok', age: 0, due: 0, wait: null };

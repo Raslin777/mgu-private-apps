@@ -40,7 +40,7 @@ function rowsFor(world, cfg, now) {
       now - world.seenAt > 3000 || !Number.isFinite(world.fixAt) || now - world.fixAt > 15000 ||
       now - world.sortAt > 2000) return [];
   const limit = cfg.range * (cfg.units === 'km' ? 1000 : 1609.344);
-  const due = Math.min(15 * 60000, Math.max(300000, world._due() * 1000 + 60000));
+  const due = world.reportLifetime();
   const choices = [];
   if (now - world.alertsAt <= due) world.items.forEach(item => {
     const ahead = item.on === 'road' || item.on === 'route';
@@ -105,12 +105,14 @@ class Hud {
     this.paint = paint || pixels;
     this.status = 'Off';
   }
-  clear() {
+  clear(reason) {
+    if (reason && this.layer && this.signature && this.signature !== 'guide') this.lastGap = reason;
+    this.layerState = '';
     if (this.layer) this.client.drop(this.layer);
     this.layer = this.signature = this.geometry = null;
   }
-  close() {
-    this.clear();
+  close(reason) {
+    this.clear(reason);
     if (this.client) { this.client.close(); this.client = null; }
     this.blocked = false;
     this.key = null;
@@ -121,35 +123,45 @@ class Hud {
     this.status = 'Connecting to Cluster renderer';
     c.on('ready', () => { this.blocked = false; this.status = 'Connected'; });
     c.on('error', () => { this.status = 'Renderer unavailable'; });
-    c.on('disconnected', () => { this.clear(); this.status = 'Reconnecting'; });
-    const block = msg => { this.blocked = true; this.clear(); this.status = msg; };
+    c.on('disconnected', () => { this.clear('Renderer disconnected'); this.status = 'Reconnecting'; });
+    const block = msg => { this.blocked = true; this.clear(msg); this.status = msg; };
     c.on('refused', () => { if (!this.blocked) block('Layer refused. Toggle HUD to retry.'); });
     c.on('target', (name, state, holder, reason, guideDisabled, disabled) => {
       if (name === 'hud' && disabled) block('HUD disabled by renderer');
     });
     c.on('layer', (ref, state) => {
-      if (ref === this.layer && state === 'error') block('HUD layer error');
+      if (!this.layer || ref !== this.layer) return;
+      if (state === 'error') return block('HUD layer error');
+      if (state === 'shown') this.layerState = 'shown';
+      else if (['suspended', 'stalled', 'waiting', 'hidden'].indexOf(state) >= 0) {
+        if (this.layerState === 'shown' && this.signature !== 'guide') this.lastGap = 'Renderer ' + state;
+        this.layerState = state;
+      }
     });
     c.connect();
   }
   update(world, now) {
     const cfg = options(world.setting);
-    if (!cfg.enabled || !world.active() || world.stopped) { this.close(); return; }
+    if (!cfg.enabled || world.stopped) { this.close(); this.lastGap = ''; return; }
+    if (!world.active()) { this.close(!world.keys.get() ? 'Missing key' : 'Background inactive'); return; }
     if (!this.client) this.connect();
     const c = this.client;
     if (!c.ready || this.blocked) return;
     const box = layout(c.targets, cfg);
-    if (!box) { this.clear(); this.status = 'No HUD target'; return; }
+    if (!box) { this.clear('No HUD target'); this.status = 'No HUD target'; return; }
     if (world.carKmh(now) !== 0 || now - world.hudPageAt > 800 || !world.shown) world.guideUntil = 0;
     const guide = world.guideUntil > now;
     // Traffic lines are unchanged between sorts. Never scan them on every display frame.
     const key = [world.sortAt, world.alertsAt, world.jamsAt, world.keyState, JSON.stringify(cfg), Math.floor(now / 1000)].join('/');
     if (this.key !== key) { this.key = key; this.rows = rowsFor(world, cfg, now); }
     if (!guide && (!this.rows.length || !world.here || !world.keys.get() || world.demo)) {
-      this.clear();
       this.status = world.demo ? 'Simulation hidden' : !world.keys.get() ? 'Add your API key' :
-        !world.here || now - world.fixAt > 15000 ? 'Waiting for GPS' :
-        world.keyState === 'refused' ? 'API key refused' : 'Waiting for matching alerts';
+        !world.here || !Number.isFinite(world.fixAt) || now - world.fixAt > 15000 || now - world.seenAt > 3000 ? 'Waiting for GPS' :
+        world.keyState === 'refused' ? 'API key refused' :
+        now - world.sortAt > 2000 ? 'Updating distances' :
+        now - Math.max(world.alertsAt, world.jamsAt) > world.reportLifetime() ? 'Waiting for reports' :
+        !world.items.length && !world.jams.length ? 'No reports in search' : 'No matching alerts';
+      this.clear(this.status);
       return;
     }
     const geometry = JSON.stringify(box);
@@ -162,11 +174,11 @@ class Hud {
     }
     const signature = guide ? 'guide' : JSON.stringify(this.rows);
     if (signature !== this.signature) {
-      if (!c.pixels(this.layer, null, this.paint(this.rows, cfg.rows, guide))) { this.clear(); this.status = 'HUD upload failed'; return; }
+      if (!c.pixels(this.layer, null, this.paint(this.rows, cfg.rows, guide))) { this.clear('HUD upload failed'); this.status = 'HUD upload failed'; return; }
       c.set(this.layer, { visible: true });
       this.signature = signature;
     }
-    this.status = guide ? 'Position guide' : 'Sending alerts';
+    this.status = guide ? 'Position guide' : this.layerState ? 'Renderer ' + this.layerState : 'Sending alerts';
   }
 }
 module.exports = { Hud, options, rowsFor, layout, drawRows, pixels, FILTERS, H, W };

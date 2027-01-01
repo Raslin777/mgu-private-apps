@@ -1,6 +1,6 @@
 {
   "name": "mgu-live-gps",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "A live map with Waze's reports for iDrive 7 head units, about one request a minute",
   "license": "GPL-3.0-or-later",

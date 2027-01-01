@@ -2,7 +2,7 @@
   "id": "live_gps",
   "title": "Live GPS",
   "description": "Optional HUD alerts and background updates. A live map of the roads around the car, with Waze's police, accident, hazard and traffic reports, about one request a minute. Roads from OpenStreetMap, reports through the OpenWeb Ninja Waze API with your own API key, which you type in the app.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "vendor": "Raslin777",
   "license": "GPL-3.0-or-later",
   "loggingId": "LGPS",

@@ -1,5 +1,5 @@
 'use strict';
-// From Road Sight 0.9.8 (position.js), unchanged below this line but for the list of
+// From Road Sight 0.9.8 (position.js), adapted for fresh position selection and the list of
 // sources: only the ones whose form was read in the head unit's software are used here.
 // The car's own position, read from the head unit's position services.
 //
@@ -312,7 +312,12 @@ class Position {
         let pick = live[0] || null;
         this.stuck = null;
         if (pick) {
-            const fresher = !pick.spec.held ? null : live.filter(s => s !== pick && s.at - pick.at > STALE_MS && this._apart(s.fix, pick.fix) > STUCK)[0];
+            // A quiet navigation field can hold its last fix while the receiver
+            // keeps reporting. Prefer current data before the HUD's 15 s cutoff
+            // even at low speed, where both positions may be within 150 m.
+            const fresher = !pick.spec.held ? null : live.find(s => s !== pick &&
+                now - s.at <= EVENT_MS && s.at - pick.at > STALE_MS &&
+                (now - pick.at > 2 * STALE_MS || this._apart(s.fix, pick.fix) > STUCK));
             if (fresher) { this.stuck = pick; pick = fresher; }
         }
         this.used = pick;
@@ -371,7 +376,7 @@ class Position {
         const word = s => {
             const offered = this.offered(s.spec.service), read = s.reading !== null ? ' (read as ' + s.format.readings[s.reading].name + ')' : '';
             if (s === used) return 'in use' + read;
-            if (s === this.stuck) return 'left behind: unchanged while the car moved on';
+            if (s === this.stuck) return 'held position, using a fresher source';
             if (!s.count) return offered === false ? 'not offered' : offered === true ? 'silent' : 'waiting';
             if (!this._known(s)) {
                 if (!s.tried) return 'sends; not used: its form is not known, and no source of known form has sent beside it';

@@ -1,3 +1,16 @@
+# Live GPS 0.2.1 HUD continuity
+
+A simulated background drive reproduced a report disappearing at 122 seconds
+as a crowded search narrowed, then returning at 242 seconds. A second test
+paused navigation updates while a valid satellite position continued. In both
+cases the updated HUD kept the report visible. Additional tests cover explicit
+removal, expiry, renderer suspension and GPS recovery.
+
+The packaged client also ran on the PC renderer simulator for ten minutes
+with an unchanged alert list, followed by layout and visibility checks.
+All 608 checks passed over 38,304 frames. This does not establish which
+condition occurred in the car or verify a physical HUD subscription.
+
 # Live GPS 0.2.0 HUD verification
 
 The packaged client produced a transparent list and an eight-second position

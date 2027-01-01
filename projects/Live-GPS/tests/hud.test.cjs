@@ -10,7 +10,7 @@ const { move } = require('../apps/live_gps/hudpage');
 
 function fixture() {
   const settings = { hudEnabled:true };
-  const world = { setting:k=>settings[k], save:(k,v)=>{settings[k]=v;}, keys:{get:()=>true}, _due:()=>180,
+  const world = { setting:k=>settings[k], save:(k,v)=>{settings[k]=v;}, keys:{get:()=>true}, reportLifetime:()=>300000,
     now:()=>NOW, here:{}, fixAt:NOW, seenAt:NOW, sortAt:NOW, alertsAt:NOW, jamsAt:NOW, jams:[], at:[0,0],
     active:()=>true, carKmh:()=>0, shown:true, hudPageAt:NOW,
     items:[['police','near',300],['works','road',180],['closed','other',50],['accident','route',110],
@@ -181,4 +181,78 @@ test('packaged headless startup only opens vehicle services for a saved opt-in a
     } finally {app.emit('shutdown');}
     assert(w.stopped);
   }
+});
+
+for (const mode of ['narrower query','silent primary GPS']) {
+  test('background HUD stays up through alternating refreshes with a ' + mode, async () => {
+    const { HOME, beside } = require('./fake-world.cjs');
+    const p = beside(HOME,4600,0), c = new Client(), h = new Hud(()=>c,(r,n)=>Buffer.alloc(W*H*n*4));
+    let queries = 0, omitted = 0, quiet = false;
+    const f = make({hidden:()=>true, lost:()=>quiet,
+      settings:{hudEnabled:true,background:true,download:false,hudHazards:false,hudTraffic:false},
+      answer:e=>{
+        if (!/alerts$/.test(e.path)) return [];
+        const list = [];
+        if (+e.q.get('top_right').split(',')[0] >= p[1])
+          list.push({alert_id:'p',type:'POLICE',latitude:p[1],longitude:p[0]});
+        else omitted++;
+        if (mode === 'narrower query' && queries++ % 2 === 0)
+          for (let i=0;i<199;i++) list.push({alert_id:'h'+i,type:'HAZARD',latitude:HOME[1],longitude:HOME[0]+0.01});
+        return list;
+      }});
+    const w = f.world, tick = w.tick.bind(w);
+    w.tick = ()=>{
+      if (quiet) w.position.note('Positioning','rawPositionData',{fixType:3,position:{longitude:HOME[0],latitude:HOME[1]}},f.t.now);
+      tick();
+      h.update(w,f.t.now);
+    };
+    try {
+      f.useKey();
+      await f.run(60000);
+      assert(h.layer);
+      quiet = mode === 'silent primary GPS';
+      await f.run(70000);
+      assert.strictEqual(f.waze().length,3);
+      assert.strictEqual(omitted,quiet ? 0 : 1);
+      assert.strictEqual(c.drops,0);
+      quiet = false;
+      await f.run(120000);
+      assert.strictEqual(c.drops,0);
+      assert.strictEqual(w.alerts.filter(a=>a.id==='p').length,1);
+    } finally {w.stop();}
+  });
+}
+
+test('partial coverage preserves reports once, without extending age or overriding removals', () => {
+  const { HOME, beside } = require('./fake-world.cjs');
+  const f=make(), w=f.world, full={north:51,south:49,east:21,west:19};
+  const seed = ()=>{
+    w._alerts([{id:'p',kind:'police',place:HOME}],full);
+    w._jams([{id:'j',level:3,pts:[HOME,beside(HOME,100,0)]}],full);
+  };
+  const empty = box=>{ w._alerts([],box); w._jams([],box); };
+  const counts = n=>assert.deepStrictEqual([w.alerts.length,w.jams.length],[n,n]);
+  try {
+    w._settle(HOME);
+    seed(); empty(null); counts(1); empty(null); counts(0);
+    seed(); empty(full); counts(0);
+    seed(); empty(Object.assign({},full,{south:50.5})); counts(1);
+    w._sort(f.t.now + w.reportLifetime() + 1); counts(0);
+  } finally {w.stop();}
+});
+
+test('HUD retains the last interruption after GPS or renderer recovery until disabled', () => {
+  const {world,settings} = fixture(), c = new Client(), h = new Hud(()=>c,(r,n)=>Buffer.alloc(W*H*n*4));
+  const tick = ()=>h.update(world,NOW);
+  tick();
+  world.fixAt -= 16000; world.sortAt++; tick();
+  assert(!h.layer);
+  world.fixAt = NOW; world.sortAt++; tick();
+  assert(h.layer);
+  assert.strictEqual(h.lastGap,'Waiting for GPS');
+  for (const state of ['shown','suspended','shown']) c.emit('layer',h.layer,state);
+  tick();
+  assert.strictEqual(h.lastGap,'Renderer suspended');
+  settings.hudEnabled=false; tick();
+  assert(!h.lastGap);
 });

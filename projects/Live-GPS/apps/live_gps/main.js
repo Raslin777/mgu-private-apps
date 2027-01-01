@@ -60,7 +60,7 @@ mgu.run({
         world.tick();
         hud.update(world, clock());
       } catch (e) {
-        hud.close();
+        hud.close('Update error');
         complain('tick', e);
       }
     };
