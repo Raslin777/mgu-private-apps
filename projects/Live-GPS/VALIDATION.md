@@ -1,3 +1,17 @@
+# Live GPS 0.3.0 spoken HUD reports
+
+The kit checker matched the speech methods and status getter to a local
+iDrive 7 interface catalog. The packaged adapter was exercised with a
+simulated provider for registration, assignment of a readout instance,
+readiness, text submission, access refusal and cleanup.
+
+The HUD and voice tests cover rank, filters, imperial and metric distances,
+background opt-in, stale position, suspended layers, parked testing, brief
+gaps and cancellation while BMW is busy. A report ID is remembered for
+ten minutes after it leaves the list, in memory only. Speech testing in the
+car is still needed to establish service availability, background access,
+speaker output and interaction with other audio.
+
 # Live GPS 0.2.1 HUD continuity
 
 A simulated background drive reproduced a report disappearing at 122 seconds

@@ -11,6 +11,7 @@ try { require('v8').setFlagsFromString('--optimize_for_size'); require('v8').set
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const { Hud } = require('./hud');
+const { Voice } = require('./voice');
 const { HMI, FULL } = require('./kit/display');
 const { Pages, World, TABS, BUTTONS } = require('./pages');
 const { C, text } = require('./look');
@@ -54,6 +55,7 @@ mgu.run({
       get: key => bg.settings.get(key), set: (key, value) => bg.settings.set(key, value),
     });
     const hud = world.hudDisplay = new Hud();
+    const voice = world.voice = new Voice(bg.signals);
     let timer = null;
     const tick = () => {
       try {
@@ -62,7 +64,9 @@ mgu.run({
       } catch (e) {
         hud.close('Update error');
         complain('tick', e);
+        return;
       }
+      try { voice.update(world, clock()); } catch (e) { complain('speech', e); }
     };
     // The Store starts the package at boot. With background updates off, wait
     // for a visible page before starting the timer and reading vehicle data.
@@ -71,7 +75,7 @@ mgu.run({
       timer = setInterval(tick, TICK_MS);
       try { world.open(); } catch (e) { complain('open', e); }
     };
-    const stop = () => { clearInterval(timer); hud.close(); try { world.stop(); } catch (e) { /* on the way out */ } };
+    const stop = () => { clearInterval(timer); voice.stop(); hud.close(); try { world.stop(); } catch (e) { /* on the way out */ } };
     bg.app.on('shutdown', stop);
     process.once('exit', stop);
     if (world.setting('background') === true && world.keys.get()) world.wake();

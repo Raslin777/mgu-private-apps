@@ -35,7 +35,7 @@ function trafficDistance(j, at) {
   return Math.sqrt(best);
 }
 
-function rowsFor(world, cfg, now) {
+function ranked(world, cfg, now) {
   if (!world.here || world.demo || !world.keys.get() || world.keyState === 'refused' ||
       now - world.seenAt > 3000 || !Number.isFinite(world.fixAt) || now - world.fixAt > 15000 ||
       now - world.sortAt > 2000) return [];
@@ -48,7 +48,8 @@ function rowsFor(world, cfg, now) {
     if (!(item.metres >= 0 && item.metres <= limit)) return;
     const group = GROUPS.findIndex(g => g.kinds && g.kinds.indexOf(item.kind) >= 0);
     if (group < 1 || !cfg.filters[group - 1]) return;
-    choices.push({ kind: item.kind, metres: item.metres, ahead });
+    choices.push({ id: 'alert/' + item.id, kind: item.kind,
+      heavy: item.title === 'Heavy traffic' || item.title === 'Standstill traffic', metres: item.metres, ahead });
   });
   if (cfg.filters[3] && cfg.area && world.at && now - world.jamsAt <= due &&
       !choices.some(c => c.kind === 'jam' || c.kind === 'closed')) {
@@ -56,15 +57,21 @@ function rowsFor(world, cfg, now) {
     world.jams.forEach(j => {
       if (j.level < 2) return;
       const metres = trafficDistance(j, world.at);
-      if (metres <= limit && (!nearest || metres < nearest.metres)) nearest = { kind: j.closed ? 'closed' : 'jam', metres, ahead: false };
+      if (metres <= limit && (!nearest || metres < nearest.metres)) nearest = { id: 'line/' + j.id, heavy: j.level >= 3, kind: j.closed ? 'closed' : 'jam', metres, ahead: false };
     });
     if (nearest) choices.push(nearest);
   }
   choices.sort((a, b) => Number(b.ahead) - Number(a.ahead) || a.metres - b.metres);
-  return choices.slice(0, cfg.rows).map(c => ({
+  return choices.slice(0, cfg.rows);
+}
+
+function displayRows(choices, cfg) {
+  return choices.map(c => ({
     kind: c.kind, range: distance(c.metres, cfg.units), where: c.ahead ? 'Ahead' : 'Area',
   }));
 }
+
+function rowsFor(world, cfg, now) { return displayRows(ranked(world, cfg, now), cfg); }
 
 function layout(targets, cfg) {
   const found = /(?:^|[,;\s])hud:(\d+)x(\d+)(?:$|[,;\s])/.exec(String(targets || ''));
@@ -140,6 +147,11 @@ class Hud {
     });
     c.connect();
   }
+  reports() {
+    if (!this.layer || !this.signature || this.signature === 'guide' ||
+        (this.layerState && this.layerState !== 'shown')) return [];
+    return this.ranked || [];
+  }
   update(world, now) {
     const cfg = options(world.setting);
     if (!cfg.enabled || world.stopped) { this.close(); this.lastGap = ''; return; }
@@ -153,7 +165,11 @@ class Hud {
     const guide = world.guideUntil > now;
     // Traffic lines are unchanged between sorts. Never scan them on every display frame.
     const key = [world.sortAt, world.alertsAt, world.jamsAt, world.keyState, JSON.stringify(cfg), Math.floor(now / 1000)].join('/');
-    if (this.key !== key) { this.key = key; this.rows = rowsFor(world, cfg, now); }
+    if (this.key !== key) {
+      this.ranked = ranked(world, cfg, now);
+      this.rows = displayRows(this.ranked, cfg);
+      this.key = key;
+    }
     if (!guide && (!this.rows.length || !world.here || !world.keys.get() || world.demo)) {
       this.status = world.demo ? 'Simulation hidden' : !world.keys.get() ? 'Add your API key' :
         !world.here || !Number.isFinite(world.fixAt) || now - world.fixAt > 15000 || now - world.seenAt > 3000 ? 'Waiting for GPS' :
@@ -181,4 +197,4 @@ class Hud {
     this.status = guide ? 'Position guide' : this.layerState ? 'Renderer ' + this.layerState : 'Sending alerts';
   }
 }
-module.exports = { Hud, options, rowsFor, layout, drawRows, pixels, FILTERS, H, W };
+module.exports = { Hud, options, ranked, rowsFor, layout, drawRows, pixels, FILTERS, H, W };

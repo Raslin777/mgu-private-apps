@@ -25,7 +25,7 @@ test('versions and names agree', () => {
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version, spec.version);
   assert.strictEqual(spec.id, 'live_gps');
   assert.ok(!/waze/i.test(spec.title + spec.id), 'the app does not carry Waze\'s name');
-  Object.keys(spec.signals).forEach(i => Object.keys(spec.signals[i]).filter(k => k[0] !== '_').forEach(k => assert.ok(/^r?s$/.test(spec.signals[i][k]), 'only reads: ' + i + '.' + k)));
+  Object.keys(spec.signals).forEach(i => Object.keys(spec.signals[i]).filter(k => k[0] !== '_').forEach(k => assert.ok(/^(r|s|rs)$/.test(spec.signals[i][k]), 'only reads: ' + i + '.' + k)));
   const buttons = spec.screens[0].buttons.map(b => b[0]);
   assert.strictEqual(buttons[buttons.length - 1], 'BTN_SETTINGS');
 });

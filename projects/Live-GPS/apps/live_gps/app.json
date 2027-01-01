@@ -1,8 +1,8 @@
 {
   "id": "live_gps",
   "title": "Live GPS",
-  "description": "Optional HUD alerts and background updates. A live map of the roads around the car, with Waze's police, accident, hazard and traffic reports, about one request a minute. Roads from OpenStreetMap, reports through the OpenWeb Ninja Waze API with your own API key, which you type in the app.",
-  "version": "0.2.1",
+  "description": "Optional HUD alerts, spoken reports and background updates. A live map of the roads around the car, with Waze's police, accident, hazard and traffic reports, about one request a minute. Roads from OpenStreetMap, reports through the OpenWeb Ninja Waze API with your own API key, which you type in the app.",
+  "version": "0.3.0",
   "vendor": "Raslin777",
   "license": "GPL-3.0-or-later",
   "loggingId": "LGPS",
@@ -26,6 +26,15 @@
     }
   ],
   "signals": {
+    "de.bmw.infotainment.speech.readout2.ReadoutService2": {
+      "_instances": "ReadoutServiceHMI",
+      "_methods": ["registerReadoutClient", "unregisterReadoutClient"]
+    },
+    "de.bmw.infotainment.speech.readout2.ReadoutInstance2": {
+      "_instances": "*",
+      "_methods": ["startReadout"],
+      "currentStatus": "r"
+    },
     "de.bmw.infotainment.navigation.positioning.Positioning": {
       "_instances": "Main_Instance",
       "_optional": "the car's position as the navigation has it, and the satellite fix it passes on",
@@ -51,6 +60,7 @@
     }
   },
   "settings": [
+    {"key": "hudSpeech", "label": "Speak new alerts on the HUD list", "type": "bool", "default": false},
     {"key": "hudEnabled", "label": "HUD alert list", "type": "bool", "default": false},
     {"key": "background", "label": "Start with car and keep reports updated in background", "type": "bool", "default": false},
     {"key": "hudPolice", "label": "HUD police and cameras", "type": "bool", "default": true},

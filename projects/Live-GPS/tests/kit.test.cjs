@@ -28,6 +28,10 @@ test('starts on the key page, takes a key by finger, and goes round its pages', 
     for (const i of [0, 1, 2, 3, 0]) { await hu.tab(i); assert.strictEqual(hu.display.tabInfo.sel, i); }
     await hu.tab(4);
     assert.strictEqual(hu.display.tabInfo.tabs[4], 'HUD');
+    assert.strictEqual(hu.ctx.settings.get('hudSpeech'), false);
+    await hu.press('hudSpeech');
+    assert.strictEqual(hu.ctx.settings.get('hudSpeech'), true);
+    await hu.press('hudSpeech');
     await hu.press('hudPolice');
     assert.strictEqual(hu.ctx.settings.get('hudPolice'), false);
     await hu.tab(5);

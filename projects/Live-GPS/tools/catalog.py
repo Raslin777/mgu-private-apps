@@ -37,7 +37,7 @@ def write(name, data):
 
 
 details = dict(title='Live GPS', author='Raslin777', icon=icon.name, iconSha256=digest(icon),
-               description='Live map and optional movable HUD alerts with background updates. HUD needs Cluster renderer. Needs an OpenWeb Ninja '
+               description='Live map and optional spoken and visual HUD alerts with background updates. Voice requires BMW Readout2. HUD needs Cluster renderer. Needs an OpenWeb Ninja '
                            'API key, typed in the app, and internet through the Store.')
 store = write('mgu-store.json', {'apps': {app: details}})
 catalog = write('catalog.json', {'schema': 2, 'components': [{

@@ -6,7 +6,7 @@ hazards, road work, closed roads) and how the traffic flows. The reports come
 through the OpenWeb Ninja Waze API with **your own API key**, about one request
 a minute. You type the key in the app.
 
-**Version:** 0.2.1.
+**Version:** 0.3.0.
 
 This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
@@ -25,7 +25,19 @@ This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
 In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
 **Releases**, refresh, and install **Live GPS**. Or download the package from the
-[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.2.1).
+[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.3.0).
+
+## Spoken alerts
+
+Live GPS 0.3.0 adds optional spoken HUD reports through BMW Readout2.
+
+1. While parked, open **Live GPS → HUD** and turn on **HUD list** and **Speak alerts**. Voice is off by default. Press **Test voice** once the car reports zero speed. A successful request shows **Test sent to BMW**.
+2. Choose **Max alerts**. Select **3** for the top three. Speech follows your HUD categories, range, distance units, area setting and row count. It distinguishes reports ahead from those in the area.
+3. Enable **Start with car** with a saved API key for background alerts. Speech uses the same report requests as the HUD.
+
+The app announces new entries one at a time and suppresses repeats from changing distances, reordering and brief dropouts. Pending reports drop out when they leave the list or wait longer than 25 seconds. Turn off **Speak alerts** to keep the visual list alone.
+
+Speech requires BMW to accept the app's readout requests. The HUD tab shows errors if the service is unavailable or refuses access. The software tests used a simulated BMW service. Actual speaker playback, audio mixing and background permissions on a physical car remain unverified.
 
 ## HUD interruptions
 
@@ -48,7 +60,7 @@ Open **Live GPS → HUD** while parked. Turn on **HUD list** to show up to three
 - While stationary, use **Locate on HUD** for an eight-second outline. Move the list with **Left**, **Right**, **Up** and **Down**. The app saves the position. **Reset** returns it to the upper right. Keep the speed readout and factory warnings clear.
 - **Start with car** keeps reports updating after leaving Live GPS and starts updates at the next head-unit boot with a saved key. The HUD and background switches both default to off. Enable both for a persistent list. Background updates use your existing OpenWeb Ninja quota, internet connection and map download settings.
 
-![Live GPS HUD controls with example distances](https://github.com/Raslin777/mgu-private-apps/releases/download/live-gps-v0.2.1/live-gps-hud.png)
+![Live GPS HUD controls with example distances](https://github.com/Raslin777/mgu-private-apps/releases/download/live-gps-v0.3.0/live-gps-hud.png)
 
 The example list stays on iDrive. The windshield shows only matching live reports or the temporary placement outline. A blank HUD does not mean the road is clear. Community reports may be inaccurate, incomplete or delayed.
 
@@ -193,7 +205,7 @@ is out of date, because a head unit's clock can be wrong.
 
 | Setting | Default |
 |---|---|
-| HUD list / Start with car | both off |
+| HUD list / Speak alerts / Start with car | all off |
 | Police, accidents, hazards, traffic and area filters | all on |
 | HUD maximum reports / range | 2 / 3 mi or km |
 | Map view: tilted, from above, north up | tilted |

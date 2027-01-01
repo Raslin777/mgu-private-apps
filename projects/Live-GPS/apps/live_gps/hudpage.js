@@ -25,15 +25,23 @@ function drawHud(cv, a, world, now) {
   text(cv, 'HUD alerts', x + 22, y + 40, 30, C.text, { font: 'bold' });
   const status = cfg.enabled ? (world.hudDisplay && world.hudDisplay.status || 'Starting') : 'Off';
   text(cv, status, x + w - 20, y + 38, 21, cfg.enabled ? C.good : C.dim, { align: 'right', width: w - 220 });
-  const toggle = (key, label, on, i, top) => button(cv, x + 20 + i * (col + 12), y + top, col, 58,
+  const toggle = (key, label, on, i, top) => button(cv, x + 20 + i * (col + 12), y + top, col, 52,
     label + (on ? '   ON' : '   OFF'), () => world.save(key, !on), key, { on, size: 23, colour: on ? '#87dcff' : C.dim });
-  toggle('hudEnabled', 'HUD list', cfg.enabled, 0, 58);
-  toggle('background', 'Start with car', cfg.background, 1, 58);
-  text(cv, 'Start with car keeps requests running off screen.', x + 22, y + 144, 20, C.dim, { width: w - 44 });
-  FILTERS.forEach((k, i) => toggle(k, ['Police', 'Accidents', 'Hazards', 'Traffic'][i], cfg.filters[i], i % 2, 164 + Math.floor(i / 2) * 68));
-  toggle('hudArea', 'In the area', cfg.area, 0, 300);
+  toggle('hudEnabled', 'HUD list', cfg.enabled, 0, 55);
+  toggle('background', 'Start with car', cfg.background, 1, 55);
+  const speak = world.setting('hudSpeech') === true, voice = world.voice;
+  toggle('hudSpeech', 'Speak alerts', speak, 0, 113);
+  const test = speak && cfg.enabled && voice && speed === 0 && !world.demo;
+  button(cv, x + 32 + col, y + 113, col, 52, 'Test voice', () => voice.test(world),
+    'testVoice', { off: !test, size: 23 });
+  const hint = !speak ? 'Start with car keeps alerts active in the background.' :
+    voice && voice.status || (!cfg.enabled ? 'Enable HUD list for spoken alerts.' :
+      cfg.background ? 'Voice follows the HUD list in the background.' : 'Enable Start with car for background speech.');
+  text(cv, hint, x + 22, y + 187, 20, C.dim, { width: w - 44 });
+  FILTERS.forEach((k, i) => toggle(k, ['Police', 'Accidents', 'Hazards', 'Traffic'][i], cfg.filters[i], i % 2, 198 + Math.floor(i / 2) * 58));
+  toggle('hudArea', 'In the area', cfg.area, 0, 314);
   const ranges = [1, 3, 5, 10];
-  button(cv, x + 32 + col, y + 300, col, 58, 'Range   ' + cfg.range + ' ' + cfg.units,
+  button(cv, x + 32 + col, y + 314, col, 52, 'Range   ' + cfg.range + ' ' + cfg.units,
     () => world.save('hudRange', ranges[(ranges.indexOf(cfg.range) + 1) % ranges.length]), 'hudRange');
   text(cv, 'Max alerts', x + 22, y + 412, 24, C.text);
   const bw = (w - 210) / 3;
