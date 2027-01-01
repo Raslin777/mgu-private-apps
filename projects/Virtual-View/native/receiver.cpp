@@ -49,6 +49,7 @@ struct Decoder {
     ISVCDecoder *codec=nullptr;
     U pixels[maxW*maxH*4], unit[limit], held[limit];
     int used=0,w=0,h=0,seq=0;
+    static constexpr int fresh=220; // ms
     int heldSize=0;              // one complete picture, not decoded yet
     bool heldAlone=false;
     int64_t heldAt=0;            // when it arrived
@@ -122,6 +123,9 @@ struct Decoder {
         if(n) decode(held,n);
     }
     void settle() {
+        // A picture that waited too long for a request is not worth decoding.
+        // Time spent decoding does not count, or a slow decoder shows nothing.
+        if(heldSize && !hardware && heldAlone && ms()-heldAt>=fresh) {heldSize=0;resetCodec=true;}
         if(hardware || !heldAlone || want) decodeHeld();
         present();
     }
@@ -138,7 +142,7 @@ struct Decoder {
         if(result==IntelDecoder::Waiting) {fault=16;return true;}
         errors=0;
         if(++good>300) errorsTotal=0;
-        waiting=true;waitingAlone=alone;waitingAt=heldAt;
+        waiting=true;waitingAlone=alone;waitingAt=ms();
         return true;
     }
     void decode(const U *data,int n) {
@@ -179,7 +183,7 @@ struct Decoder {
         int a=fmt.iWidth,b=fmt.iHeight;
         if (a<16 || b<16 || a>4096 || b>2160 || !yuv[0] || !yuv[1] || !yuv[2] ||
             fmt.iStride[0]<a || fmt.iStride[1]<(a+1)/2 || fmt.iFormat!=videoFormatI420) return;
-        render(a,b,yuv[0],yuv[1],yuv[2],fmt.iStride[0],fmt.iStride[1],1,alone,heldAt);
+        render(a,b,yuv[0],yuv[1],yuv[2],fmt.iStride[0],fmt.iStride[1],1,alone,ms());
     }
     void render(int a,int b,const U *luma,const U *cb,const U *cr,int pitch,int chromaPitch,int step,
                 bool alone,int64_t at) {
@@ -380,7 +384,7 @@ static void streamVideo(int fd) {
             if (d.refused) {fail(fd,8);return;}
             d.settle();
         }
-        if(want && d.w && d.seq!=last && ms()-d.stamp<220) {
+        if(want && d.w && d.seq!=last && ms()-d.stamp<Decoder::fresh) {
             int backend=d.hardware?104:105;
             if(backend!=reported && !header(fd,0,0,backend)) return;
             reported=backend;

@@ -132,6 +132,14 @@ static void newest() {
     d.want=true;d.settle();
     assert(d.seq==2 && !d.heldSize);
     d.settle();assert(d.seq==2);
+    // Slow decoding keeps a picture, a long wait for a request does not.
+    d.want=false;
+    d.take(list[6].data(),int(list[6].size()));d.settle();
+    d.heldAt-=Decoder::fresh;d.want=true;d.settle();
+    assert(d.seq==2 && !d.heldSize && d.resetCodec);
+    d.take(list[6].data(),int(list[6].size()));d.settle();
+    assert(d.seq==3 && ms()-d.stamp<Decoder::fresh);
+    d.seq=2;
     d.intel.step=IntelDecoder::Damaged;d.intel.status=-17;
     assert(d.tag()==((9u<<8|17u)<<20|2u));
     d.hardware=true;assert(d.tag()==2);
