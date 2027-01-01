@@ -51,6 +51,8 @@ def main():
     stage = kit / 'dist' / APP / 'source'
     package_file = stage / 'package.json'
     package = json.loads(package_file.read_text(encoding='utf-8'))
+    if package.get('mguAppStartType') != 'autostart':
+        raise SystemExit('Live GPS background startup is missing')
     package['mguHmi'] = ['ID7']
     # the internet link of the MGU Store reaches only the packages that ask for it
     package['mguInternet'] = True

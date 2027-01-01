@@ -36,6 +36,8 @@ test('the package holds the app as it is here, and nothing that does not belong 
   assert.strictEqual(pack.version, spec.version);
   assert.deepStrictEqual(pack.mguHmi, ['ID7']);
   assert.strictEqual(pack.mguInternet, true);
+  assert.strictEqual(pack.mguAppStartType, 'autostart');
+  assert.ok(files['package/LICENSES/MPL-2.0.txt']);
   fs.readdirSync(app).filter(f => /\.(js|wad)$/.test(f)).forEach((f) => {
     const there = files['package/javascript/' + (f === 'main.js' ? 'app.js' : f)];
     assert.ok(there, f + ' is in the package');

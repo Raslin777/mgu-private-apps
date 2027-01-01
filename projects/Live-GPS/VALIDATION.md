@@ -1,3 +1,16 @@
+# Live GPS 0.2.0 HUD verification
+
+The packaged client produced a transparent list and an eight-second position
+guide. A PC build of Cluster renderer 0.10.0 with a simulated HUD accepted
+23 protocol packets across 504 frames, including eight layer checks. The test
+covered changes to row count, placement, filters, guide and clearing the HUD.
+It cannot confirm a physical RAMSES subscription, windshield alignment, or
+operation on the car. Test data and network responses were simulated.
+
+The automated suite now includes headless opt-in, saved key, background limits,
+HUD controls, age and direction filters, traffic distance, disconnect and renderer
+refusal. The previous release's results below are historical.
+
 # Live GPS 0.1.1 validation — December 25, 2026
 
 Built and tested on a PC, also with a real key and real answers of the Waze API.

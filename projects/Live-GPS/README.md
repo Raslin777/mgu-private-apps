@@ -6,7 +6,7 @@ hazards, road work, closed roads) and how the traffic flows. The reports come
 through the OpenWeb Ninja Waze API with **your own API key**, about one request
 a minute. You type the key in the app.
 
-**Version:** 0.1.1.
+**Version:** 0.2.0.
 
 This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
@@ -25,7 +25,23 @@ This is not an app by Waze, Google, OpenWeb Ninja or BMW.
 
 In the MGU Store add **Raslin777/mgu-private-apps** as a GitHub source, select
 **Releases**, refresh, and install **Live GPS**. Or download the package from the
-[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.1.1).
+[release](https://github.com/Raslin777/mgu-private-apps/releases/tag/live-gps-v0.2.0).
+
+## Movable HUD alerts
+
+Open **Live GPS → HUD** while parked. Turn on **HUD list** to show up to three reports on a compatible BMW head-up display. The HUD needs Cluster renderer installed separately. The map works without it.
+
+- Select **Police**, **Accidents**, **Hazards** and **Traffic** independently. Police includes camera reports. Hazards includes weather and road work. Traffic includes closures.
+- **Ahead** gives distance along the matched road or route. **Area** gives straight-line distance. Turn off **In the area** for matched reports only. The HUD skips reports classified as behind you or for the other side. Congested road segments without a known direction can appear as Area.
+- Choose **1–3** alerts and a range of **1, 3, 5 or 10** in your selected miles or kilometers. The Waze search area still limits availability.
+- While stationary, use **Locate on HUD** for an eight-second outline. Move the list with **Left**, **Right**, **Up** and **Down**. The app saves the position. **Reset** returns it to the upper right. Keep the speed readout and factory warnings clear.
+- **Start with car** keeps reports updating after leaving Live GPS and starts updates at the next head-unit boot with a saved key. The HUD and background switches both default to off. Enable both for a persistent list. Background updates use your existing OpenWeb Ninja quota, internet connection and map download settings.
+
+![Live GPS HUD controls with example distances](https://github.com/Raslin777/mgu-private-apps/releases/download/live-gps-v0.2.0/live-gps-hud.png)
+
+The example list stays on iDrive. The windshield shows only matching live reports or the temporary placement outline. A blank HUD does not mean the road is clear. Community reports may be inaccurate, incomplete or delayed.
+
+Tested in software with Node 8.16.2 and a simulated 800 × 480 HUD. Physical HUD visibility and startup on a car remain unverified.
 
 ## First start
 
@@ -127,8 +143,12 @@ the key, a search, and the route to a place you picked. While a route is under
 way its times are asked for again every five minutes, in place of one of the
 others.
 
-Nothing is asked for while the app is not on the screen, without internet, or
-before the car's position is known. A car that stands for long is asked for less
+Automatic Waze requests pause with Live GPS off screen unless **Start with car**
+is on. As long as that option is enabled, the same map and report requests can
+continue in the background, including refreshes of an active route. The package
+starts at boot to check the saved preference. With the option off it waits for
+the first visible page before reading GPS and speed. Automatic Waze requests
+also require internet and a known position. A car that stands for long is asked for less
 often. At the limit in the settings (10,000 requests in 31 days by default) the
 app stops asking. **On another plan, set the limit to match it.** The app counts
 its own requests only: the same key used elsewhere is not in that number, and
@@ -162,6 +182,9 @@ is out of date, because a head unit's clock can be wrong.
 
 | Setting | Default |
 |---|---|
+| HUD list / Start with car | both off |
+| Police, accidents, hazards, traffic and area filters | all on |
+| HUD maximum reports / range | 2 / 3 mi or km |
 | Map view: tilted, from above, north up | tilted |
 | Distances and speed: miles or kilometers | miles |
 | One Waze request every: 30 s to 5 min | 1 minute |
@@ -185,9 +208,9 @@ Node 8.16.2; for the second line a copy of its `node.exe` has to be in `.cache/`
 as `node8.exe`.
 
 ```
+python tools/build.py
 node --test tests/*.test.cjs
 node tools/check-node8.cjs
-python tools/build.py
 ```
 
 The first build fetches the app kit at a fixed commit into `.cache/`. The package

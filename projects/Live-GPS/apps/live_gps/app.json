@@ -1,13 +1,13 @@
 {
   "id": "live_gps",
   "title": "Live GPS",
-  "description": "A live map of the roads around the car, with Waze's police, accident, hazard and traffic reports, about one request a minute. Roads from OpenStreetMap, reports through the OpenWeb Ninja Waze API with your own API key, which you type in the app.",
-  "version": "0.1.1",
+  "description": "Optional HUD alerts and background updates. A live map of the roads around the car, with Waze's police, accident, hazard and traffic reports, about one request a minute. Roads from OpenStreetMap, reports through the OpenWeb Ninja Waze API with your own API key, which you type in the app.",
+  "version": "0.2.0",
   "vendor": "Raslin777",
   "license": "GPL-3.0-or-later",
   "loggingId": "LGPS",
   "iconGlyph": "LG",
-  "autostart": false,
+  "autostart": true,
   "maxDiskUsage": 104857600,
   "screens": [
     {
@@ -51,6 +51,15 @@
     }
   },
   "settings": [
+    {"key": "hudEnabled", "label": "HUD alert list", "type": "bool", "default": false},
+    {"key": "background", "label": "Start with car and keep reports updated in background", "type": "bool", "default": false},
+    {"key": "hudPolice", "label": "HUD police and cameras", "type": "bool", "default": true},
+    {"key": "hudAccidents", "label": "HUD accidents", "type": "bool", "default": true},
+    {"key": "hudHazards", "label": "HUD hazards and road work", "type": "bool", "default": true},
+    {"key": "hudTraffic", "label": "HUD traffic and closures", "type": "bool", "default": true},
+    {"key": "hudArea", "label": "HUD include reports in the area", "type": "bool", "default": true},
+    {"key": "hudRows", "label": "HUD maximum alerts", "type": "choice", "default": 2, "options": [[1, "1"], [2, "2"], [3, "3"]]},
+    {"key": "hudRange", "label": "HUD range in selected distance units", "type": "choice", "default": 3, "options": [[1, "1 mi or km"], [3, "3 mi or km"], [5, "5 mi or km"], [10, "10 mi or km"]]},
     {
       "key": "view",
       "label": "Map view",

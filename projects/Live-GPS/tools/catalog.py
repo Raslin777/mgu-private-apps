@@ -37,7 +37,7 @@ def write(name, data):
 
 
 details = dict(title='Live GPS', author='Raslin777', icon=icon.name, iconSha256=digest(icon),
-               description='A live map with Waze reports for police, accidents, hazards and traffic. Needs your own OpenWeb Ninja '
+               description='Live map and optional movable HUD alerts with background updates. HUD needs Cluster renderer. Needs an OpenWeb Ninja '
                            'API key, typed in the app, and internet through the Store.')
 store = write('mgu-store.json', {'apps': {app: details}})
 catalog = write('catalog.json', {'schema': 2, 'components': [{

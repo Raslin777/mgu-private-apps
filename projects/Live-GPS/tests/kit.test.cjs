@@ -27,6 +27,10 @@ test('starts on the key page, takes a key by finger, and goes round its pages', 
     assert.ok(!hu.log.lines.some(l => l.indexOf(hu.world.keys.get()) >= 0), 'the key is not in the log');
     for (const i of [0, 1, 2, 3, 0]) { await hu.tab(i); assert.strictEqual(hu.display.tabInfo.sel, i); }
     await hu.tab(4);
+    assert.strictEqual(hu.display.tabInfo.tabs[4], 'HUD');
+    await hu.press('hudPolice');
+    assert.strictEqual(hu.ctx.settings.get('hudPolice'), false);
+    await hu.tab(5);
     assert.ok(hu.display.sheet && hu.display.sheet.settings, 'the kit\'s settings');
     await hu.tab(0);
     assert.ok(!hu.display.sheet);

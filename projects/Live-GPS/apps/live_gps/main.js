@@ -10,6 +10,7 @@
 try { require('v8').setFlagsFromString('--optimize_for_size'); require('v8').setFlagsFromString('--semi_space_growth_factor=1'); } catch (e) { /* a Node that has them not */ }
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
+const { Hud } = require('./hud');
 const { HMI, FULL } = require('./kit/display');
 const { Pages, World, TABS, BUTTONS } = require('./pages');
 const { C, text } = require('./look');
@@ -52,12 +53,28 @@ mgu.run({
       dataDir: bg.dataDir, version: bg.spec && bg.spec.version, signals: bg.signals, log: bg.log, now: clock,
       get: key => bg.settings.get(key), set: (key, value) => bg.settings.set(key, value),
     });
-    const timer = setInterval(() => { try { world.tick(); } catch (e) { complain('tick', e); } }, TICK_MS);
-    const stop = () => { clearInterval(timer); try { world.stop(); } catch (e) { /* on the way out */ } };
+    const hud = world.hudDisplay = new Hud();
+    let timer = null;
+    const tick = () => {
+      try {
+        world.tick();
+        hud.update(world, clock());
+      } catch (e) {
+        hud.close();
+        complain('tick', e);
+      }
+    };
+    // The Store starts the package at boot. With background updates off, wait
+    // for a visible page before starting the timer and reading vehicle data.
+    world.wake = () => {
+      if (timer || world.stopped) return;
+      timer = setInterval(tick, TICK_MS);
+      try { world.open(); } catch (e) { complain('open', e); }
+    };
+    const stop = () => { clearInterval(timer); hud.close(); try { world.stop(); } catch (e) { /* on the way out */ } };
     bg.app.on('shutdown', stop);
     process.once('exit', stop);
-    // The services answer in their own time. The page is up before that.
-    try { world.open(); } catch (e) { complain('open', e); }
+    if (world.setting('background') === true && world.keys.get()) world.wake();
     return world;
   },
 
@@ -68,7 +85,7 @@ mgu.run({
     // Where the last finger came down, in the drawing's own pixels.
     pages.key.finger = () => (ctx.display && ctx.display.downAt) || null;
     // The first thing the app needs is its key. The simulated drive needs none.
-    if (!world.keys.get() && ctx.settings.get('simulate') !== true) pages.open(TABS.length - 1);
+    if (!world.keys.get() && ctx.settings.get('simulate') !== true) pages.open(TABS.indexOf('API key'));
     const run = (what, fn) => { try { return fn(); } catch (e) { complain(what, e); return undefined; } };
 
     ctx.ui.onClick('BTN_PAGE', () => run('button', () => pages.open((pages.page + 1) % TABS.length)));
@@ -106,6 +123,7 @@ mgu.run({
 
     let drawnAt = -1e9;
     ctx.loop('MAIN', SOFT_FPS, () => {
+      world.wake();
       const now = clock(), smooth = !!(ctx.display && ctx.display.active && ctx.display.active('MAIN'));
       if (smooth && !pages.fresh && now - drawnAt < (pages.page === 0 ? SMOOTH_MS : CALM_MS)) return undefined;
       const gpu = smooth && ctx.display.gpu, wire = gpu && gpu.sock;

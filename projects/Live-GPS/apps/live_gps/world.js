@@ -114,7 +114,7 @@ class World {
     this.lease = lease;
     this.store = new MapStore(path.join(dir, 'map'), o.deps);
     this.fetch = new MapFetch(this.store, {
-      allowed: () => this.shown && !this.demo && this.setting('download') !== false,
+      allowed: () => this.active() && !this.demo && this.setting('download') !== false,
       readLease: lease, get: web.get, now: this.now, version: o.version, fresh: (key) => { this.anew[key] = true; },
     });
     this.keys = new KeyStore(path.join(dir, 'waze.key'), o.deps);
@@ -230,6 +230,12 @@ class World {
   driving(now) { const v = this.carKmh(now); return v !== null && v > PARKED_KMH; }
   typing(now) { return this.setting('typing') === true || !this.driving(now); }
 
+  // Background mode shares this world's position, report cache and quota.
+  active() {
+    return !this.stopped && (this.shown || (this.setting('background') === true &&
+      !this.demo && !!this.keys.get()));
+  }
+
   // ---- four times a second ----
   tick() {
     if (this.stopped) return;
@@ -237,7 +243,7 @@ class World {
     this.shown = now - this.shownAt <= SHOWN_MS && now >= this.shownAt - 1000;
     this._demo(now);
     this._fix(now);
-    if (!this.shown) return;
+    if (!this.active()) return;
     if (now - this.workAt >= WORK_MS || now < this.workAt) { this.workAt = now; this._squares(); this._stand(now); }
     this._load(now);
     this._road(now);
@@ -290,6 +296,7 @@ class World {
     const place = [best.lon, best.lat], dir = best.heading === null ? null : [Math.cos(best.heading), Math.sin(best.heading)];
     if (!this.origin || geo.apart(this.origin, place) > FAR) this._settle(place);
     this.seenAt = now;
+    this.fixAt = best.at;
     this.at = this.local(place);
     this.here = { place, dir: dir || (this.here ? this.here.dir : null), speed: best.speed };
     const key = best.at + ':' + place[0] + ':' + place[1];
@@ -442,7 +449,7 @@ class World {
       this._refused(p, why);
     }
     if (this.demo) return;
-    const kind = this.plan.due({ shown: this.shown, key: has, online: this._online(), place: this.here ? this.here.place : null, traffic: this.setting('traffic') !== false,
+    const kind = this.plan.due({ shown: this.active(), key: has, online: this._online(), place: this.here ? this.here.place : null, traffic: this.setting('traffic') !== false,
       route: this._routeNeed(now), still: this.stoodAt ? now - this.stoodAt : 0 });
     if (kind) this._send(kind, { kind });
   }

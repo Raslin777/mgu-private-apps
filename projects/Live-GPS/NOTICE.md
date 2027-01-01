@@ -29,3 +29,12 @@ Waze, Google, OpenWeb Ninja or the OpenStreetMap Foundation. Their names are
 used only to say where data comes from or which car the app is for.
 
 No BMW software (`oap-sdk`) is included in this package.
+
+## HUD renderer client
+
+`apps/live_gps/cluster_render_client.js` is Robert Nisipeanu's unmodified
+Cluster renderer client, copyright 2026, under MPL-2.0. It comes from
+`apps/redline/cluster_render_client.js` in cauliflowermossgrape/idrive7-apps
+at 2c6cfdfaa6902f1b469c3784508fadae12b577eb. See LICENSES/MPL-2.0.txt
+and the [client source](https://github.com/Raslin777/mgu-private-apps/blob/live-gps-v0.2.0/projects/Live-GPS/apps/live_gps/cluster_render_client.js).
+The renderer service is installed separately.

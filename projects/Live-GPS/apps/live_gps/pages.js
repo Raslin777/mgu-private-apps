@@ -1,5 +1,5 @@
 'use strict';
-// The app's four pages, and what a press does on each: a finger, the iDrive controller (both through the kit's
+// The app's pages, and what a press does on each: a finger, the iDrive controller (both through the kit's
 // targets), or the head unit's own button bar where the app cannot draw its own buttons.
 const { World } = require('./world');
 const { MapView } = require('./mapview');
@@ -9,9 +9,10 @@ const { AlertsPage } = require('./alertspage');
 const { KeyPage } = require('./keypage');
 const { GoPage } = require('./gopage');
 const { C } = require('./look');
+const { drawHud, move } = require('./hudpage');
 
-const TABS = ['Map', 'Alerts', 'Go to', 'API key'];
-const MAP = 0, ALERTS = 1, GO = 2, KEY = 3;
+const TABS = ['Map', 'Alerts', 'Go to', 'API key', 'HUD'];
+const MAP = 0, ALERTS = 1, GO = 2, KEY = 3, HUD = 4;
 // The bar's five free buttons, by page.
 const BUTTONS = ['BTN_ONE', 'BTN_TWO', 'BTN_THREE', 'BTN_FOUR', 'BTN_FIVE'];
 const NAMES = [
@@ -19,6 +20,7 @@ const NAMES = [
   ['Down', 'Up', 'Show on map', 'Page down', 'Page up'],
   ['Left', 'Right', 'Up', 'Down', 'Press'],
   ['Left', 'Right', 'Up', 'Down', 'Press'],
+  ['Left', 'Right', 'Up', 'Down', 'Reset'],
 ];
 const DRAFT_MS = 5 * 60000;   // a half typed key is forgotten after this long away from its page
 
@@ -49,6 +51,7 @@ class Pages {
   open(i) {
     if (!(i >= 0 && i < TABS.length)) return;
     if (i === KEY) this.leftKeyAt = null; else if (this.page === KEY) this.leftKeyAt = this.world.now();
+    if (this.page === HUD) this.world.guideUntil = 0;
     this.page = i;
     this.fresh = true;
   }
@@ -75,6 +78,7 @@ class Pages {
     cv.fillRect(area.x, area.y, area.w, area.h, C.page);
     if (this.page === ALERTS) this.alerts.draw(cv, area, w.hud(now), this.act);
     else if (this.page === GO) this.goto.draw(cv, area, w.goInfo(now), this.goAct);
+    else if (this.page === HUD) drawHud(cv, area, w, now);
     else this.key.draw(cv, area, w.keyInfo(now), this.keyAct);
     // Whatever is pressed shows at once. A page that does not move would else show a typed letter some time later, and
     // take the press on Save that follows it for one that comes too early.
@@ -107,6 +111,7 @@ class Pages {
     const w = this.world;
     if (this.page === MAP) [() => w.zoomBy(-1), () => w.zoomBy(1), () => w.nextView(), () => w.zoomAuto(), () => this._nextAlert()][i]();
     else if (this.page === ALERTS) [() => this.alerts.move(1), () => this.alerts.move(-1), () => this.alerts.press(), () => this.alerts.move(5), () => this.alerts.move(-5)][i]();
+    else if (this.page === HUD) move(w, i);
     else {
       const page = this.page === GO ? this.goto : this.key;
       [() => page.move(-1, 0), () => page.move(1, 0), () => page.move(0, -1), () => page.move(0, 1), () => page.press()][i]();
