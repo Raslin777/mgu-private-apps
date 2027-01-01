@@ -58,7 +58,7 @@ int ias_avbbridge_register_H264_cb(void *h, void (*receive)(void*,const struct P
         if(pthread_create(&t,NULL,second,NULL)) return 1;
         pthread_detach(t);
     }
-    if(mode && !strcmp(mode,"fail-empty")) for(int i=0;i<10;i++) receive(h,&p,ctx);
+    if(mode && !strcmp(mode,"fail-empty")) for(int i=0;i<9;i++) receive(h,&p,ctx);
     return 0;
 }
 void ias_avbbridge_destroy_receiver(void *h) { (void)h; }
